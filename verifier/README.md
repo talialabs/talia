@@ -2,7 +2,7 @@
 
 The Rust server is checked against upstream T3 Code by replaying upstream's own recorded conversations and comparing the final state. This directory holds the answer key and the tools that produce it.
 
-- Upstream commit: `5c94125ba96bf33835f8d2eddedd13bef4dee550` (tag `spec/t3code-redesign-5c94125` in this repository).
+- Upstream commit: `5c94125ba96bf33835f8d2eddedd13bef4dee550` in [pingdotgg/t3code](https://github.com/pingdotgg/t3code/commit/5c94125ba96bf33835f8d2eddedd13bef4dee550). Fetch it with `git fetch --depth 1 https://github.com/pingdotgg/t3code.git 5c94125ba96bf33835f8d2eddedd13bef4dee550`.
 - Generated on 2026-12-07 with Node 26.13.1 and pnpm 12.14.0, on macOS arm64.
 - Background reading: [docs/upstream/15-test-harnesses-as-verifier.md](../docs/upstream/15-test-harnesses-as-verifier.md).
 
