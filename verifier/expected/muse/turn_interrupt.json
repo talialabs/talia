@@ -1,0 +1,2521 @@
+{
+ "format": 1,
+ "upstreamCommit": "5c94125ba96bf33835f8d2eddedd13bef4dee550",
+ "testName": "Muse replay fixtures > runs turn_interrupt/muse through OrchestratorV2 using deterministic replay",
+ "registryRun": true,
+ "fixture": "turn_interrupt",
+ "driver": "muse",
+ "variant": {
+  "driver": "muse",
+  "modelSelection": {
+   "instanceId": "muse",
+   "model": "muse-spark-1.3-contributor"
+  },
+  "transcriptFile": "turn_interrupt/muse_transcript.ndjson"
+ },
+ "fixtureInput": {
+  "steps": [
+   {
+    "type": "message",
+    "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally."
+   },
+   {
+    "type": "interrupt",
+    "targetRunIndex": 1
+   }
+  ]
+ },
+ "workspace": "<workspace>",
+ "projectionThreadIds": [
+  "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+ ],
+ "transcript": {
+  "provider": "muse",
+  "protocol": "muse.msp-jsonl",
+  "version": "1.4.3-R5018.1",
+  "scenario": "turn_interrupt",
+  "metadata": {
+   "generatedBy": "live-muse-recorder",
+   "model": "muse-spark-1.3-contributor",
+   "commandIds": [
+    [
+     "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+     "01a11a6d-2d3e-7000-b0e7-f04c53ee070b",
+     "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+     "01a11a6d-2f0b-7000-a1d4-359cf54e471a"
+    ]
+   ]
+  },
+  "entries": [
+   {
+    "type": "expect_outbound",
+    "label": "host_start",
+    "frame": {
+     "type": "host_start",
+     "args": [
+      "serve",
+      "--trust-workspace",
+      "--disable-sandbox"
+     ]
+    }
+   },
+   {
+    "type": "expect_outbound",
+    "label": "initialize",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {
+      "clientInfo": {
+       "name": "t3_code",
+       "title": "T3 Code",
+       "version": "1"
+      },
+      "capabilities": {
+       "requestedCapabilities": [
+        "sessionMcp"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "response:initialize",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "serverInfo": {
+       "name": "muse",
+       "version": "1.4.3"
+      },
+      "userAgent": "muse-build/1.4.3 (non-interactive; macos-aarch64; build 5c1bccecf3f125ff8fdc53f63558f6527ee70e56)",
+      "museHome": "~/.local/share/muse",
+      "platformFamily": "unix",
+      "platformOs": "macos",
+      "schema": {
+       "version": 1,
+       "fingerprint": "sha256:4cb671082574037fc1070a136db7c0c8dc24e65e78cf3d209a10944ff9f9845f"
+      },
+      "grantedCapabilities": [
+       "sessionMcp"
+      ],
+      "experimentalApi": false,
+      "sessionDurability": "durable"
+     }
+    }
+   },
+   {
+    "type": "expect_outbound",
+    "label": "initialized",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "initialized"
+    }
+   },
+   {
+    "type": "expect_outbound",
+    "label": "session/start",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "session/start",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "workspaceRoot": "<workspace>",
+      "modelId": "muse-spark-1.3-contributor",
+      "providerId": "meta",
+      "approvalMode": "allowAll",
+      "permissionProfile": ":unrestricted",
+      "commandId": "01a11a6d-2d3e-7000-b0e7-f04c53ee070b"
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/started",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/started",
+     "params": {
+      "session": {
+       "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+       "path": "~/.local/share/muse/sessions/2026/10/08/01a11a6d-2d3d-7000-8178-411fdb90bc34/session.jsonl",
+       "status": "idle",
+       "activeTurnId": null,
+       "createdAt": "2026-10-08T07:32:05.094285Z",
+       "updatedAt": "2026-10-08T07:32:05.094289Z",
+       "workspaceRoot": "<workspace>",
+       "providerId": "meta",
+       "modelId": "muse-spark-1.3-contributor",
+       "turnCount": 0,
+       "forkedFrom": null,
+       "approvalMode": {
+        "mode": "allowAll",
+        "source": "startup",
+        "lastCommandId": null
+       },
+       "createdByClient": {
+        "name": "t3_code",
+        "version": "1"
+       },
+       "kind": "root"
+      }
+     },
+     "emittedAtMs": 1791444725265
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "response:session/start",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "session": {
+       "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+       "path": "~/.local/share/muse/sessions/2026/10/08/01a11a6d-2d3d-7000-8178-411fdb90bc34/session.jsonl",
+       "status": "idle",
+       "activeTurnId": null,
+       "createdAt": "2026-10-08T07:32:05.094285Z",
+       "updatedAt": "2026-10-08T07:32:05.094289Z",
+       "workspaceRoot": "<workspace>",
+       "providerId": "meta",
+       "modelId": "muse-spark-1.3-contributor",
+       "turnCount": 0,
+       "forkedFrom": null,
+       "approvalMode": {
+        "mode": "allowAll",
+        "source": "startup",
+        "lastCommandId": null
+       },
+       "createdByClient": {
+        "name": "t3_code",
+        "version": "1"
+       },
+       "kind": "root"
+      },
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:1"
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/approvalModeChanged",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/approvalModeChanged",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:1",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "9865268e-0a39-43a0-89d0-251a820ec8a3",
+        "sequence": 5
+       },
+       "last": {
+        "id": "9865268e-0a39-43a0-89d0-251a820ec8a3",
+        "sequence": 5
+       }
+      },
+      "mode": "allowAll",
+      "source": "approvalReconfigure",
+      "commandId": "01a11a6d-2d3e-7000-b0e7-f04c53ee070b",
+      "clientName": "t3_code"
+     },
+     "emittedAtMs": 1791444725268
+    }
+   },
+   {
+    "type": "expect_outbound",
+    "label": "turn/start",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "turn/start",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "input": [
+       {
+        "type": "text",
+        "text": "<runtime_info>In case you're asked: you are running in T3 Code through the Muse Code harness, as muse-spark-1.3-contributor with high reasoning effort. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. For PRs and their checks, prefer pull_request_* tools, ci_logs and ci_rerun over forge CLIs; if the user asks for a CLI, use it. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>"
+       },
+       {
+        "type": "text",
+        "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally."
+       }
+      ],
+      "displayText": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+      "workspaceRoots": [
+       "<workspace>"
+      ],
+      "ifBusy": "queue",
+      "reasoningEffort": "high",
+      "commandId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5"
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/branchChanged",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/branchChanged",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:2",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "531b0e9e-c96d-4fa5-a6dd-5cc7d4569543",
+        "sequence": 16
+       },
+       "last": {
+        "id": "531b0e9e-c96d-4fa5-a6dd-5cc7d4569543",
+        "sequence": 16
+       }
+      },
+      "workspaceRoot": "<workspace>",
+      "branch": "main",
+      "vcs": "git"
+     },
+     "emittedAtMs": 1791444725509
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "response:turn/start",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "commandId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "status": "accepted",
+      "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "startedNewTurn": true,
+      "disposition": "started"
+     }
+    }
+   },
+   {
+    "type": "expect_outbound",
+    "label": "turn/interrupt",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "turn/interrupt",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "commandId": "01a11a6d-2f0b-7000-a1d4-359cf54e471a"
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/statusChanged",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/statusChanged",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "status": "running",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:3"
+     },
+     "emittedAtMs": 1791444725522
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "turn/started",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "turn/started",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:3",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "50d1fd8c-232b-47b9-9bfa-9b543961bbc9",
+        "sequence": 18
+       },
+       "last": {
+        "id": "50d1fd8c-232b-47b9-9bfa-9b543961bbc9",
+        "sequence": 18
+       }
+      },
+      "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "commandId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5"
+     },
+     "emittedAtMs": 1791444725523
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "item/completed",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "item/completed",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:4",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "50d1fd8c-232b-47b9-9bfa-9b543961bbc9",
+        "sequence": 18
+       },
+       "last": {
+        "id": "50d1fd8c-232b-47b9-9bfa-9b543961bbc9",
+        "sequence": 18
+       }
+      },
+      "item": {
+       "itemId": "cfa989ad-2359-4da2-9fca-562855cc0ae8",
+       "kind": "userMessage",
+       "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "revision": 1,
+       "status": "completed",
+       "recordedAt": "2026-10-08T07:32:05.510508Z",
+       "text": "<runtime_info>In case you're asked: you are running in T3 Code through the Muse Code harness, as muse-spark-1.3-contributor with high reasoning effort. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. For PRs and their checks, prefer pull_request_* tools, ci_logs and ci_rerun over forge CLIs; if the user asks for a CLI, use it. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+       "commandId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5"
+      }
+     },
+     "emittedAtMs": 1791444725523
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "item/updated",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "item/updated",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:5",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "5db75d92-0e52-4bce-bb81-40e254b40bc3",
+        "sequence": 20
+       },
+       "last": {
+        "id": "5db75d92-0e52-4bce-bb81-40e254b40bc3",
+        "sequence": 20
+       }
+      },
+      "item": {
+       "itemId": "cfa989ad-2359-4da2-9fca-562855cc0ae8",
+       "kind": "userMessage",
+       "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "revision": 2,
+       "status": "completed",
+       "recordedAt": "2026-10-08T07:32:05.530992Z",
+       "text": "<runtime_info>In case you're asked: you are running in T3 Code through the Muse Code harness, as muse-spark-1.3-contributor with high reasoning effort. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. For PRs and their checks, prefer pull_request_* tools, ci_logs and ci_rerun over forge CLIs; if the user asks for a CLI, use it. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+       "displayText": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+       "commandId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5"
+      }
+     },
+     "emittedAtMs": 1791444725539
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "item/started",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "item/started",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:6",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "ae604001-22b9-479c-a45b-3dcfed45996c",
+        "sequence": 37
+       },
+       "last": {
+        "id": "ae604001-22b9-479c-a45b-3dcfed45996c",
+        "sequence": 37
+       }
+      },
+      "item": {
+       "itemId": "ae604001-22b9-479c-a45b-3dcfed45996c",
+       "kind": "reminderChild",
+       "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "revision": 1,
+       "status": "inProgress",
+       "recordedAt": "2026-10-08T07:32:05.638142Z",
+       "fallbackText": "Reminder child session",
+       "childSessionId": "1f58196a-6bf6-42da-9499-8f53a439e6e1",
+       "reminderAgentId": "skill-reminder",
+       "generationId": 1,
+       "taskId": "01a11a6d-2f65-70b1-bb8f-69b33bb4fc62"
+      }
+     },
+     "emittedAtMs": 1791444725646
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "response:turn/interrupt",
+    "frame": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+      "commandId": "01a11a6d-2f0b-7000-a1d4-359cf54e471a",
+      "status": "accepted",
+      "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5"
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "item/completed",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "item/completed",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:7",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "ae604001-22b9-479c-a45b-3dcfed45996c",
+        "sequence": 37
+       },
+       "last": {
+        "id": "3962d8d1-4608-4dda-8fdc-39a1804474aa",
+        "sequence": 50
+       }
+      },
+      "item": {
+       "itemId": "ae604001-22b9-479c-a45b-3dcfed45996c",
+       "kind": "reminderChild",
+       "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "revision": 2,
+       "status": "cancelled",
+       "recordedAt": "2026-10-08T07:32:05.727236Z",
+       "fallbackText": "Reminder child session",
+       "failureReason": "main run cancelled",
+       "childSessionId": "1f58196a-6bf6-42da-9499-8f53a439e6e1",
+       "reminderAgentId": "skill-reminder",
+       "generationId": 1,
+       "taskId": "01a11a6d-2f65-70b1-bb8f-69b33bb4fc62"
+      }
+     },
+     "emittedAtMs": 1791444725734
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/statusChanged",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/statusChanged",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "status": "idle",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:8"
+     },
+     "emittedAtMs": 1791444725743
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "turn/completed",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "turn/completed",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:8",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "647bf662-6210-407f-b125-d7d2f649dacd",
+        "sequence": 52
+       },
+       "last": {
+        "id": "647bf662-6210-407f-b125-d7d2f649dacd",
+        "sequence": 52
+       }
+      },
+      "turnId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "terminal": "cancelled",
+      "reason": "cancelled during model step",
+      "durationMs": 228
+     },
+     "emittedAtMs": 1791444725743
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/branchChanged",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/branchChanged",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:9",
+      "sourceRange": {
+       "stream": {
+        "kind": "session",
+        "id": "01a11a6d-2d3d-7000-8178-411fdb90bc34"
+       },
+       "first": {
+        "id": "e7695021-b73e-4f99-b729-0eb7ef241321",
+        "sequence": 53
+       },
+       "last": {
+        "id": "e7695021-b73e-4f99-b729-0eb7ef241321",
+        "sequence": 53
+       }
+      },
+      "workspaceRoot": "<workspace>",
+      "branch": "main",
+      "vcs": "git"
+     },
+     "emittedAtMs": 1791444725751
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/closed",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/closed",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "reason": "hostShutdown",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:9"
+     },
+     "emittedAtMs": 1791444725815
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session/statusChanged",
+    "frame": {
+     "jsonrpc": "2.0",
+     "method": "session/statusChanged",
+     "params": {
+      "sessionId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "status": "notLoaded",
+      "viewCursor": "v:01a11a6d-2d3d-7000-8178-411fdb90bc34:9"
+     },
+     "emittedAtMs": 1791444725815
+    }
+   }
+  ]
+ },
+ "commands": [
+  {
+   "type": "thread.create",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "command:fixture:turn_interrupt:thread-create:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+   "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "projectId": "project:fixture:turn_interrupt:f2604e9d-55b7-45de-a716-838867faae7e",
+   "title": "Replay fixture: turn_interrupt",
+   "modelSelection": {
+    "instanceId": "muse",
+    "model": "muse-spark-1.3-contributor"
+   },
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "branch": null,
+   "worktreePath": null
+  },
+  {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+   "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "messageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+   "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+   "attachments": [],
+   "modelSelection": {
+    "instanceId": "muse",
+    "model": "muse-spark-1.3-contributor"
+   },
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  {
+   "type": "run.interrupt",
+   "commandId": "command:fixture:turn_interrupt:interrupt-1:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+   "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1"
+  }
+ ],
+ "steps": [
+  {
+   "type": "dispatch",
+   "command": {
+    "type": "thread.create",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "command:fixture:turn_interrupt:thread-create:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+    "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+    "projectId": "project:fixture:turn_interrupt:f2604e9d-55b7-45de-a716-838867faae7e",
+    "title": "Replay fixture: turn_interrupt",
+    "modelSelection": {
+     "instanceId": "muse",
+     "model": "muse-spark-1.3-contributor"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null
+   },
+   "await": true
+  },
+  {
+   "type": "advance_clock",
+   "durationMillis": 1
+  },
+  {
+   "type": "dispatch",
+   "command": {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+    "messageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+    "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+    "attachments": [],
+    "modelSelection": {
+     "instanceId": "muse",
+     "model": "muse-spark-1.3-contributor"
+    },
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   },
+   "await": false,
+   "key": "run:1"
+  },
+  {
+   "type": "advance_clock",
+   "durationMillis": 1
+  },
+  {
+   "type": "await_run_steerable",
+   "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1"
+  },
+  {
+   "type": "dispatch",
+   "command": {
+    "type": "run.interrupt",
+    "commandId": "command:fixture:turn_interrupt:interrupt-1:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+    "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+    "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1"
+   },
+   "await": true
+  },
+  {
+   "type": "await",
+   "key": "run:1"
+  },
+  {
+   "type": "advance_clock",
+   "durationMillis": 1
+  },
+  {
+   "type": "await_thread_idle",
+   "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+  }
+ ],
+ "result": {
+  "storedEvents": [
+   {
+    "sequence": 1,
+    "commandId": "command:fixture:turn_interrupt:thread-create:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Athread-create%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:f2604e9d-55b7-45de-a716-838867faae7e",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.000Z",
+     "type": "thread.created",
+     "payload": {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "projectId": "project:fixture:turn_interrupt:f2604e9d-55b7-45de-a716-838867faae7e",
+      "title": "Replay fixture: turn_interrupt",
+      "providerInstanceId": "muse",
+      "modelSelection": {
+       "instanceId": "muse",
+       "model": "muse-spark-1.3-contributor"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "branch": null,
+      "worktreePath": null,
+      "pullRequests": [],
+      "activeProviderThreadId": null,
+      "lineage": {
+       "parentThreadId": null,
+       "relationshipToParent": null,
+       "rootThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+      },
+      "forkedFrom": null,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z",
+      "archivedAt": null,
+      "settledOverride": null,
+      "settledAt": null,
+      "snoozedUntil": null,
+      "snoozedAt": null,
+      "lastVisitedAt": null,
+      "deletedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 2,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "thread.metadata-updated",
+     "payload": {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "projectId": "project:fixture:turn_interrupt:f2604e9d-55b7-45de-a716-838867faae7e",
+      "title": "Replay fixture: turn_interrupt",
+      "providerInstanceId": "muse",
+      "modelSelection": {
+       "instanceId": "muse",
+       "model": "muse-spark-1.3-contributor"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "branch": null,
+      "worktreePath": null,
+      "pullRequests": [],
+      "activeProviderThreadId": null,
+      "lineage": {
+       "parentThreadId": null,
+       "relationshipToParent": null,
+       "rootThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+      },
+      "forkedFrom": null,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z",
+      "archivedAt": null,
+      "settledOverride": null,
+      "settledAt": null,
+      "snoozedUntil": null,
+      "snoozedAt": null,
+      "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+      "deletedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 3,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "providerSessionId": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "not_loaded",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    }
+   },
+   {
+    "sequence": 4,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "run.created",
+     "payload": {
+      "id": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "muse",
+      "modelSelection": {
+       "instanceId": "muse",
+       "model": "muse-spark-1.3-contributor"
+      },
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "starting",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    }
+   },
+   {
+    "sequence": 5,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "run-attempt.created",
+     "payload": {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "muse",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 6,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:63eeefed-6d16-4148-87c0-1fc053d7697f",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "node.updated",
+     "payload": {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "pending",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": null,
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 7,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:b840ed8c-dc22-461b-9638-4a7526021f79",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "checkpoint-scope.created",
+     "payload": {
+      "id": "checkpoint-scope:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "<workspace>",
+      "createdAt": "1970-01-01T00:00:00.001Z"
+     }
+    }
+   },
+   {
+    "sequence": 8,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:4f546d75-4aea-4531-b605-37a50b11eff2",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "message.updated",
+     "payload": {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "role": "user",
+      "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    }
+   },
+   {
+    "sequence": 9,
+    "commandId": "command:fixture:turn_interrupt:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:dce9078c-dbe7-4a4c-aabe-c14cc39b54cd",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:message:message%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "inputIntent": "turn_start",
+      "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+      "attachments": []
+     }
+    }
+   },
+   {
+    "sequence": 10,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-session.attached",
+     "payload": {
+      "id": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "status": "ready",
+      "cwd": "<workspace>",
+      "model": "muse-spark-1.3-contributor",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": false,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": true,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": true,
+        "supportsSteeringByInterruptRestart": false,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": true,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": true
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": true,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": true,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": false,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": false,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": false,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "strong",
+        "nativeItemIds": "strong",
+        "nativeRequestIds": "strong"
+       },
+       "runtimePolicy": {
+        "enforcement": "native"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "lastError": null
+     }
+    }
+   },
+   {
+    "sequence": 11,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:7a16900a-16fb-4595-acb7-aadbd72e38a3",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-session.updated",
+     "payload": {
+      "id": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "status": "ready",
+      "cwd": "<workspace>",
+      "model": "muse-spark-1.3-contributor",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": false,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": true,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": true,
+        "supportsSteeringByInterruptRestart": false,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": true,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": true
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": true,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": true,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": false,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": false,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": false,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "strong",
+        "nativeItemIds": "strong",
+        "nativeRequestIds": "strong"
+       },
+       "runtimePolicy": {
+        "enforcement": "native"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "lastError": null
+     }
+    }
+   },
+   {
+    "sequence": 12,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:6737dc57-1fcc-475e-b9c0-09c826c08619",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "providerSessionId": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 13,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:36247615-9857-4272-a312-be63cf804442",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "run.updated",
+     "payload": {
+      "id": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "muse",
+      "modelSelection": {
+       "instanceId": "muse",
+       "model": "muse-spark-1.3-contributor"
+      },
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "running",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    }
+   },
+   {
+    "sequence": 14,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:f7722a9a-786c-435e-9717-e5c31f12a418",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "run-attempt.updated",
+     "payload": {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeThreadId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "muse",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null,
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    }
+   },
+   {
+    "sequence": 15,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:60ae850c-0af3-4468-9967-365ecc316207",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "node.updated",
+     "payload": {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "running",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 16,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:4d5d9862-e86b-4ae5-89bd-fef707188ea9",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-session.updated",
+     "payload": {
+      "id": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "status": "running",
+      "cwd": "<workspace>",
+      "model": "muse-spark-1.3-contributor",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": false,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": true,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": true,
+        "supportsSteeringByInterruptRestart": false,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": true,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": true
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": true,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": true,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": false,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": false,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": false,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "strong",
+        "nativeItemIds": "strong",
+        "nativeRequestIds": "strong"
+       },
+       "runtimePolicy": {
+        "enforcement": "native"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "lastError": null
+     }
+    }
+   },
+   {
+    "sequence": 17,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:82db2fd3-8161-4e09-90a5-257cd19ecdc7",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-turn.updated",
+     "payload": {
+      "id": "provider-turn:provider:muse:native-turn:muse%3A01a11a6d-2d3d-7000-8178-411fdb90bc34%3A01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "runAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeTurnRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 18,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:93cc7724-4120-478e-ac3c-e12809d7e033",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "providerSessionId": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 19,
+    "commandId": "command:fixture:turn_interrupt:interrupt-1:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Aturn_interrupt%3Ainterrupt-1%3A8478dfa5-4dc9-4a11-8643-f5bef8200b7d:5dbefaa2-c267-4efd-b8cd-6c26bbe184e5",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:muse:native-turn:muse%3A01a11a6d-2d3d-7000-8178-411fdb90bc34%3A01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "completed",
+      "title": "Interrupt requested",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "type": "run_interrupt_request",
+      "message": "Stopped by user"
+     }
+    }
+   },
+   {
+    "sequence": 20,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:3bb0ca6c-65c5-4af2-b541-2f2ffb33e2c0",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "provider-session.updated",
+     "payload": {
+      "id": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "status": "ready",
+      "cwd": "<workspace>",
+      "model": "muse-spark-1.3-contributor",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": false,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": true,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": true,
+        "supportsSteeringByInterruptRestart": false,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": true,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": true
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": true,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": true,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": false,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": false,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": false,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "strong",
+        "nativeItemIds": "strong",
+        "nativeRequestIds": "strong"
+       },
+       "runtimePolicy": {
+        "enforcement": "native"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "lastError": "cancelled during model step"
+     }
+    }
+   },
+   {
+    "sequence": 21,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:6ba8464e-b9d7-4907-96af-00316e4a3c76",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "provider-turn.updated",
+     "payload": {
+      "id": "provider-turn:provider:muse:native-turn:muse%3A01a11a6d-2d3d-7000-8178-411fdb90bc34%3A01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "runAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeTurnRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "interrupted",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 22,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Amuse%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:994cc9c2-ee4d-47ee-adf5-be8a0f3f9e6b",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "muse",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "providerSessionId": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 23,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:d2e582e1-617c-4c2f-9eb0-24ce2c5ebc9e",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "run-attempt.updated",
+     "payload": {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeThreadId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "muse",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "interrupted",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.003Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    }
+   },
+   {
+    "sequence": 24,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:bfe022cb-a480-4387-a40c-911017e18388",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-result",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "ordinal": 1000003,
+      "status": "interrupted",
+      "title": "Interrupted",
+      "startedAt": "1970-01-01T00:00:00.003Z",
+      "completedAt": "1970-01-01T00:00:00.003Z",
+      "updatedAt": "1970-01-01T00:00:00.003Z",
+      "type": "run_interrupt_result",
+      "message": "Stopped by user"
+     }
+    }
+   },
+   {
+    "sequence": 25,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:110eed0e-70f9-4e05-98b5-f71cdc6279a2",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "run.updated",
+     "payload": {
+      "id": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "muse",
+      "modelSelection": {
+       "instanceId": "muse",
+       "model": "muse-spark-1.3-contributor"
+      },
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "interrupted",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.003Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    }
+   },
+   {
+    "sequence": 26,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:c706cd23-e77a-4599-8583-393d3f7490c2",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "node.updated",
+     "payload": {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "interrupted",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.003Z"
+     }
+    }
+   },
+   {
+    "sequence": 27,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:b6230d0f-7c18-4f5c-aad0-6ace63bbf897",
+     "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "providerInstanceId": "muse",
+     "occurredAt": "1970-01-01T00:00:00.003Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "providerSessionId": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.003Z"
+     }
+    }
+   }
+  ],
+  "domainEventsMatchStored": true,
+  "projections": {
+   "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "projectId": "project:fixture:turn_interrupt:f2604e9d-55b7-45de-a716-838867faae7e",
+     "title": "Replay fixture: turn_interrupt",
+     "providerInstanceId": "muse",
+     "modelSelection": {
+      "instanceId": "muse",
+      "model": "muse-spark-1.3-contributor"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.003Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "muse",
+      "modelSelection": {
+       "instanceId": "muse",
+       "model": "muse-spark-1.3-contributor"
+      },
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "interrupted",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.003Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ],
+    "attempts": [
+     {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeThreadId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "muse",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "interrupted",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.003Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "interrupted",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.003Z"
+     }
+    ],
+    "subagents": [],
+    "providerSessions": [
+     {
+      "id": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "status": "ready",
+      "cwd": "<workspace>",
+      "model": "muse-spark-1.3-contributor",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": false,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": true,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": true,
+        "supportsSteeringByInterruptRestart": false,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": true,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": true
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": true,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": true,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": false,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": false,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": false,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "strong",
+        "nativeItemIds": "strong",
+        "nativeRequestIds": "strong"
+       },
+       "runtimePolicy": {
+        "enforcement": "native"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "lastError": "cancelled during model step"
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "muse",
+      "providerInstanceId": "muse",
+      "providerSessionId": "provider-session:provider-instance:muse:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2d3d-7000-8178-411fdb90bc34",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.003Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:provider:muse:native-turn:muse%3A01a11a6d-2d3d-7000-8178-411fdb90bc34%3A01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "runAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeTurnRef": {
+       "driver": "muse",
+       "nativeId": "01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "interrupted",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z"
+     }
+    ],
+    "runtimeRequests": [],
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "role": "user",
+      "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "plans": [],
+    "turnItems": [
+     {
+      "id": "turn-item:message:message%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "inputIntent": "turn_start",
+      "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+      "attachments": []
+     },
+     {
+      "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:muse:native-turn:muse%3A01a11a6d-2d3d-7000-8178-411fdb90bc34%3A01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "completed",
+      "title": "Interrupt requested",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "type": "run_interrupt_request",
+      "message": "Stopped by user"
+     },
+     {
+      "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-result",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "ordinal": 1000003,
+      "status": "interrupted",
+      "title": "Interrupted",
+      "startedAt": "1970-01-01T00:00:00.003Z",
+      "completedAt": "1970-01-01T00:00:00.003Z",
+      "updatedAt": "1970-01-01T00:00:00.003Z",
+      "type": "run_interrupt_result",
+      "message": "Stopped by user"
+     }
+    ],
+    "checkpointScopes": [
+     {
+      "id": "checkpoint-scope:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "<workspace>",
+      "createdAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [
+     {
+      "position": 0,
+      "visibility": "local",
+      "sourceThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "sourceItemId": "turn-item:message:message%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "item": {
+       "id": "turn-item:message:message%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+       "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+       "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+       "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+       "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+       "providerTurnId": null,
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1000001,
+       "status": "completed",
+       "title": null,
+       "startedAt": "1970-01-01T00:00:00.001Z",
+       "completedAt": "1970-01-01T00:00:00.001Z",
+       "updatedAt": "1970-01-01T00:00:00.001Z",
+       "createdBy": "user",
+       "creationSource": "web",
+       "type": "user_message",
+       "messageId": "message:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+       "inputIntent": "turn_start",
+       "text": "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.",
+       "attachments": []
+      }
+     },
+     {
+      "position": 1,
+      "visibility": "local",
+      "sourceThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "sourceItemId": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "item": {
+       "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+       "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+       "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+       "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+       "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+       "providerTurnId": "provider-turn:provider:muse:native-turn:muse%3A01a11a6d-2d3d-7000-8178-411fdb90bc34%3A01a11a6d-2ee0-7000-be19-f20eda7ce5d5",
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1000002,
+       "status": "completed",
+       "title": "Interrupt requested",
+       "startedAt": "1970-01-01T00:00:00.002Z",
+       "completedAt": "1970-01-01T00:00:00.002Z",
+       "updatedAt": "1970-01-01T00:00:00.002Z",
+       "type": "run_interrupt_request",
+       "message": "Stopped by user"
+      }
+     },
+     {
+      "position": 2,
+      "visibility": "local",
+      "sourceThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "sourceItemId": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-result",
+      "item": {
+       "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-result",
+       "threadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+       "runId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+       "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+       "providerThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+       "providerTurnId": null,
+       "nativeItemRef": null,
+       "parentItemId": "turn-item:run:run%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+       "ordinal": 1000003,
+       "status": "interrupted",
+       "title": "Interrupted",
+       "startedAt": "1970-01-01T00:00:00.003Z",
+       "completedAt": "1970-01-01T00:00:00.003Z",
+       "updatedAt": "1970-01-01T00:00:00.003Z",
+       "type": "run_interrupt_result",
+       "message": "Stopped by user"
+      }
+     }
+    ],
+    "updatedAt": "1970-01-01T00:00:00.003Z"
+   }
+  },
+  "shellSnapshot": {
+   "schemaVersion": 2,
+   "snapshotSequence": 27,
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "projectId": "project:fixture:turn_interrupt:f2604e9d-55b7-45de-a716-838867faae7e",
+     "title": "Replay fixture: turn_interrupt",
+     "providerInstanceId": "muse",
+     "modelSelection": {
+      "instanceId": "muse",
+      "model": "muse-spark-1.3-contributor"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+     },
+     "forkedFrom": null,
+     "activeProviderThreadId": "provider-thread:provider:muse:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aturn_interrupt%253Aproject%253Aproject%25253Afixture%25253Aturn_interrupt%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+     "latestRunId": "run:thread:thread%3Afixture%3Aturn_interrupt%3Aproject%3Aproject%253Afixture%253Aturn_interrupt%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "latestRunRequestedAt": "1970-01-01T00:00:00.001Z",
+     "latestRunStartedAt": "1970-01-01T00:00:00.002Z",
+     "latestRunCompletedAt": "1970-01-01T00:00:00.003Z",
+     "latestRunStopRequested": true,
+     "latestRunBackgroundWake": false,
+     "activeRunId": null,
+     "activityRunStartedAt": null,
+     "activityRunStatus": null,
+     "blockedOnThreadWait": false,
+     "status": "interrupted",
+     "lastError": "cancelled during model step",
+     "lastErrorClass": null,
+     "lastErrorCode": null,
+     "usageLimitResetAt": null,
+     "pendingRuntimeRequest": null,
+     "pendingGuestMessageCount": 0,
+     "latestVisibleMessage": null,
+     "latestUserMessageAt": "1970-01-01T00:00:00.001Z",
+     "latestUserAuthoredMessageAt": "1970-01-01T00:00:00.001Z",
+     "hasActionableProposedPlan": false,
+     "pendingBackgroundTasks": [],
+     "providerInstanceHistory": [
+      "muse"
+     ],
+     "goal": null,
+     "itemCount": 3,
+     "visibleItemCount": 3,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.003Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "unsettledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "limitRecovery": null,
+     "pinnedAt": null,
+     "autoSettleDisabledAt": null,
+     "pinOrderKey": null,
+     "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+     "opens": null,
+     "titleRegeneration": null,
+     "lastTitleRegeneration": null,
+     "deletedAt": null
+    }
+   ],
+   "archivedThreads": []
+  },
+  "capturedShellSnapshots": {},
+  "commandOutput": {}
+ },
+ "workspaceFilesAfter": [
+  {
+   "path": "README.md",
+   "size": 17,
+   "sha256": "3c2f0f8683e68763ab586fcc7cdce97991668c256cf322fcda39520afd89bd6c"
+  }
+ ],
+ "encoding": {
+  "command": "codecJson",
+  "storedEvent": "codecJson",
+  "domainEvent": "codecJson",
+  "projection": "codecJson",
+  "shellSnapshot": "codecJson"
+ }
+}

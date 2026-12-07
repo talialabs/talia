@@ -1,0 +1,149 @@
+{
+ "claudeAgent/claude_background_subagent_after_root.json": [
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/messages/[2]/id",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/messages/[2]/nodeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[0]/id",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[0]/nativeItemRef/nativeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[0]/parentNodeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[0]/providerTurnId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[0]/rootNodeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[0]/runId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[1]/id",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[1]/nativeItemRef/nativeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[1]/parentNodeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[1]/providerTurnId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[1]/rootNodeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/nodes/[1]/runId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/providerSessions/[0]/id",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/providerThreads/[0]/providerSessionId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/providerTurns/[0]/nativeTurnRef/nativeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/providerTurns/[1]/nativeTurnRef/nativeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/providerTurns/[1]/tokenUsage/outputTokens",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/providerTurns/[1]/tokenUsage/promptCacheExpiresAt",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/providerTurns/[1]/tokenUsage/usedTokens",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/turnItems/[6]/id",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/turnItems/[6]/messageId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/turnItems/[6]/nativeItemRef/nativeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/turnItems/[6]/nodeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/visibleTurnItems/[6]/item/id",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/visibleTurnItems/[6]/item/messageId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/visibleTurnItems/[6]/item/nativeItemRef/nativeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/visibleTurnItems/[6]/item/nodeId",
+  "/projections/thread:fixture:claude_background_subagent_after_root:project:project%3Afixture%3Aclaude_background_subagent_after_root%3A<uuid:0>:<uuid:1>/visibleTurnItems/[6]/sourceItemId",
+  "/shellSnapshot/snapshotSequence"
+ ],
+ "claudeAgent/claude_background_subagent_lifecycle.json": [
+  "/projections/thread:fixture:claude_background_subagent_lifecycle:project:project%3Afixture%3Aclaude_background_subagent_lifecycle%3A<uuid:0>:<uuid:1>/checkpoints/[2]/capturedAt",
+  "/projections/thread:fixture:claude_background_subagent_lifecycle:project:project%3Afixture%3Aclaude_background_subagent_lifecycle%3A<uuid:0>:<uuid:1>/turnItems/[7]/completedAt",
+  "/projections/thread:fixture:claude_background_subagent_lifecycle:project:project%3Afixture%3Aclaude_background_subagent_lifecycle%3A<uuid:0>:<uuid:1>/turnItems/[7]/startedAt",
+  "/projections/thread:fixture:claude_background_subagent_lifecycle:project:project%3Afixture%3Aclaude_background_subagent_lifecycle%3A<uuid:0>:<uuid:1>/turnItems/[7]/updatedAt",
+  "/projections/thread:fixture:claude_background_subagent_lifecycle:project:project%3Afixture%3Aclaude_background_subagent_lifecycle%3A<uuid:0>:<uuid:1>/visibleTurnItems/[7]/item/completedAt",
+  "/projections/thread:fixture:claude_background_subagent_lifecycle:project:project%3Afixture%3Aclaude_background_subagent_lifecycle%3A<uuid:0>:<uuid:1>/visibleTurnItems/[7]/item/startedAt",
+  "/projections/thread:fixture:claude_background_subagent_lifecycle:project:project%3Afixture%3Aclaude_background_subagent_lifecycle%3A<uuid:0>:<uuid:1>/visibleTurnItems/[7]/item/updatedAt"
+ ],
+ "codex/codex_model_reroute.json": [
+  "/projections/thread:fixture:codex_model_reroute:project:project%3Afixture%3Acodex_model_reroute%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:codex_model_reroute:project:project%3Afixture%3Acodex_model_reroute%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt"
+ ],
+ "codex/command_output_streaming.json": [
+  "/projections/thread:fixture:command_output_streaming:project:project%3Afixture%3Acommand_output_streaming%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/extra/Codex_replay_fixtures_records_prompt_delivery_after_Stop_received_false.json": [
+  "/projections/thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/extra/Codex_replay_fixtures_records_prompt_delivery_after_Stop_received_true.json": [
+  "/projections/thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/extra/persists_recorded_Codex_snapshots_through_provider_transactions_in_the_real_run_consumer.json": [
+  "/projections/thread:fixture:multi_turn:project:project%3Afixture%3Amulti_turn%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:multi_turn:project:project%3Afixture%3Amulti_turn%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt"
+ ],
+ "codex/message_steering.json": [
+  "/projections/thread:fixture:message_steering:project:project%3Afixture%3Amessage_steering%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/multi_turn.json": [
+  "/projections/thread:fixture:multi_turn:project:project%3Afixture%3Amulti_turn%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:multi_turn:project:project%3Afixture%3Amulti_turn%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt"
+ ],
+ "codex/plan_questions.json": [
+  "/projections/thread:fixture:plan_questions:project:project%3Afixture%3Aplan_questions%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/proposed_plan.json": [
+  "/projections/thread:fixture:proposed_plan:project:project%3Afixture%3Aproposed_plan%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/queued_cancelled_while_active.json": [
+  "/projections/thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3A<uuid:0>:<uuid:1>/providerSessions/[0]/createdAt",
+  "/projections/thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/queued_turn.json": [
+  "/projections/thread:fixture:queued_turn:project:project%3Afixture%3Aqueued_turn%3A<uuid:0>:<uuid:1>/providerSessions/[0]/createdAt",
+  "/projections/thread:fixture:queued_turn:project:project%3Afixture%3Aqueued_turn%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:queued_turn:project:project%3Afixture%3Aqueued_turn%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt"
+ ],
+ "codex/simple.json": [
+  "/projections/thread:fixture:simple:project:project%3Afixture%3Asimple%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/subagent.json": [
+  "/projections/thread:fixture:subagent:project:project%3Afixture%3Asubagent%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/subagent_continue.json": [
+  "/projections/thread:fixture:subagent_continue:project:project%3Afixture%3Asubagent_continue%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:subagent_continue:project:project%3Afixture%3Asubagent_continue%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt"
+ ],
+ "codex/subagent_v2.json": [
+  "/projections/thread:fixture:subagent_v2:project:project%3Afixture%3Asubagent_v2%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/subagent_v2_approval.json": [
+  "/projections/thread:fixture:subagent_v2_approval:project:project%3Afixture%3Asubagent_v2_approval%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/subagent_v2_nested.json": [
+  "/projections/thread:fixture:subagent_v2_nested:project:project%3Afixture%3Asubagent_v2_nested%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/subagent_v2_nested_approval.json": [
+  "/projections/thread:fixture:subagent_v2_nested_approval:project:project%3Afixture%3Asubagent_v2_nested_approval%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/thread_rollback.json": [
+  "/projections/thread:fixture:thread_rollback:project:project%3Afixture%3Athread_rollback%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:thread_rollback:project:project%3Afixture%3Athread_rollback%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt",
+  "/projections/thread:fixture:thread_rollback:project:project%3Afixture%3Athread_rollback%3A<uuid:0>:<uuid:1>/providerTurns/[2]/startedAt"
+ ],
+ "codex/thread_rollback_after_restart.json": [
+  "/projections/thread:fixture:thread_rollback_after_restart:project:project%3Afixture%3Athread_rollback_after_restart%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:thread_rollback_after_restart:project:project%3Afixture%3Athread_rollback_after_restart%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt",
+  "/projections/thread:fixture:thread_rollback_after_restart:project:project%3Afixture%3Athread_rollback_after_restart%3A<uuid:0>:<uuid:1>/providerTurns/[2]/startedAt"
+ ],
+ "codex/thread_rollback_to_stopped_turn.json": [
+  "/projections/thread:fixture:thread_rollback_to_stopped_turn:project:project%3Afixture%3Athread_rollback_to_stopped_turn%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt",
+  "/projections/thread:fixture:thread_rollback_to_stopped_turn:project:project%3Afixture%3Athread_rollback_to_stopped_turn%3A<uuid:0>:<uuid:1>/providerTurns/[1]/startedAt",
+  "/projections/thread:fixture:thread_rollback_to_stopped_turn:project:project%3Afixture%3Athread_rollback_to_stopped_turn%3A<uuid:0>:<uuid:1>/providerTurns/[2]/startedAt",
+  "/projections/thread:fixture:thread_rollback_to_stopped_turn:project:project%3Afixture%3Athread_rollback_to_stopped_turn%3A<uuid:0>:<uuid:1>/providerTurns/[3]/startedAt"
+ ],
+ "codex/todo_list.json": [
+  "/projections/thread:fixture:todo_list:project:project%3Afixture%3Atodo_list%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/tool_call_read_only_on_request.json": [
+  "/projections/thread:fixture:tool_call_read_only_on_request:project:project%3Afixture%3Atool_call_read_only_on_request%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/tool_call_restricted_granular.json": [
+  "/projections/thread:fixture:tool_call_restricted_granular:project:project%3Afixture%3Atool_call_restricted_granular%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/tool_call_workspace_never.json": [
+  "/projections/thread:fixture:tool_call_workspace_never:project:project%3Afixture%3Atool_call_workspace_never%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/turn_interrupt.json": [
+  "/projections/thread:fixture:turn_interrupt:project:project%3Afixture%3Aturn_interrupt%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/turn_interrupt_mid_tool.json": [
+  "/projections/thread:fixture:turn_interrupt_mid_tool:project:project%3Afixture%3Aturn_interrupt_mid_tool%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "codex/web_search.json": [
+  "/projections/thread:fixture:web_search:project:project%3Afixture%3Aweb_search%3A<uuid:0>:<uuid:1>/providerTurns/[0]/startedAt"
+ ],
+ "kiro/kiro_tool_call_read_only_on_request.json": [
+  "/projections/thread:fixture:kiro_tool_call_read_only_on_request:project:project%3Afixture%3Akiro_tool_call_read_only_on_request%3A<uuid:0>:<uuid:1>/turnItems/[4]/completedAt",
+  "/projections/thread:fixture:kiro_tool_call_read_only_on_request:project:project%3Afixture%3Akiro_tool_call_read_only_on_request%3A<uuid:0>:<uuid:1>/turnItems/[4]/status",
+  "/projections/thread:fixture:kiro_tool_call_read_only_on_request:project:project%3Afixture%3Akiro_tool_call_read_only_on_request%3A<uuid:0>:<uuid:1>/visibleTurnItems/[4]/item/completedAt",
+  "/projections/thread:fixture:kiro_tool_call_read_only_on_request:project:project%3Afixture%3Akiro_tool_call_read_only_on_request%3A<uuid:0>:<uuid:1>/visibleTurnItems/[4]/item/status",
+  "/shellSnapshot/snapshotSequence"
+ ]
+}

@@ -1,0 +1,45 @@
+diff --git a/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts b/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts
+index 3a36dbf20..3ea1a08d1 100644
+--- a/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts
++++ b/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts
+@@ -22,6 +22,7 @@ import {
+   type OrchestratorV2ProviderReplayHarness,
+ } from "./ProviderReplayHarness.ts";
+ import { materializeReplayTranscriptRuntimeInstructions } from "./ReplayRuntimeInstructions.ts";
++import { taliaDumpReplayFixture } from "./TaliaDump.ts";
+ 
+ // Each driver's fixtures run from its own <Provider>ReplayFixtures.integration.test.ts,
+ // so a focused run loads one adapter. A fixture for a driver missing here would
+@@ -124,11 +125,11 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+   );
+   const fixtureInput = input.buildInput();
+   const workspace = yield* checkpointWorkspace(input.fixtureName, fixtureInput.workspaceFiles);
+-  const transcript = yield* input.harness.decodeTranscript(
++  const taliaTranscript =
+     input.materializeWorkspace === undefined
+       ? replayTranscript
+-      : yield* input.materializeWorkspace(replayTranscript, workspace),
+-  );
++      : yield* input.materializeWorkspace(replayTranscript, workspace);
++  const transcript = yield* input.harness.decodeTranscript(taliaTranscript);
+   const materialized = yield* materializeFixtureInput({
+     scenario: input.fixtureName,
+     fixtureInput,
+@@ -195,6 +196,17 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+     );
+     assert.equal(threadStartCheckpoint.status, "ready");
+   }
++  taliaDumpReplayFixture({
++    fixtureName: input.fixtureName,
++    variant: input.driver,
++    fixtureInput,
++    workspace,
++    transcript: taliaTranscript,
++    commands: materialized.commands,
++    steps: materialized.steps,
++    projectionThreadIds: materialized.projectionThreadIds,
++    result,
++  });
+   return result;
+ });
+ 

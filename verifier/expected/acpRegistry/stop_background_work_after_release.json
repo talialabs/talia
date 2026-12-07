@@ -1,0 +1,2308 @@
+{
+ "format": 1,
+ "upstreamCommit": "5c94125ba96bf33835f8d2eddedd13bef4dee550",
+ "testName": "ACP registry replay fixtures > runs stop_background_work_after_release/acpRegistry through OrchestratorV2 using deterministic replay",
+ "registryRun": true,
+ "fixture": "stop_background_work_after_release",
+ "driver": "acpRegistry",
+ "variant": {
+  "driver": "acpRegistry",
+  "recordedScenario": "stop_background_work_after_failed_turn",
+  "modelSelection": {
+   "instanceId": "acpRegistry",
+   "model": "default"
+  },
+  "transcriptFile": "stop_background_work_after_failed_turn/registry_transcript.ndjson"
+ },
+ "fixtureInput": {
+  "steps": [
+   {
+    "type": "message",
+    "text": "Start the dev server in the background with `bun run dev` and keep it running."
+   },
+   {
+    "type": "advance_clock",
+    "duration": "31 minutes",
+    "releasesProviderSession": true
+   },
+   {
+    "type": "stop_background_work",
+    "targetRunIndex": 1
+   }
+  ]
+ },
+ "workspace": "<workspace>",
+ "projectionThreadIds": [
+  "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+ ],
+ "transcript": {
+  "provider": "acpRegistry",
+  "protocol": "acp.ndjson-jsonrpc",
+  "version": "1",
+  "scenario": "stop_background_work_after_failed_turn",
+  "metadata": {
+   "generatedBy": "hand-ported: tool_call_read_only_on_request registry frames + grok_prompt_error session/prompt error frame",
+   "nativeSessionId": "grok-replay-session-1"
+  },
+  "entries": [
+   {
+    "type": "expect_outbound",
+    "label": "initialize",
+    "frame": {
+     "kind": "request",
+     "method": "initialize",
+     "params": {
+      "protocolVersion": 2,
+      "info": "<any>",
+      "capabilities": "<any>",
+      "clientCapabilities": "<any>",
+      "clientInfo": "<any>"
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "initialized",
+    "frame": {
+     "kind": "response",
+     "method": "initialize",
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "mcpCapabilities": {
+        "http": true,
+        "sse": true
+       },
+       "promptCapabilities": {
+        "audio": false,
+        "embeddedContext": true,
+        "image": false
+       }
+      },
+      "authMethods": [
+       {
+        "id": "replay",
+        "name": "Replay"
+       }
+      ],
+      "agentInfo": {
+       "name": "grok-replay",
+       "version": "1"
+      }
+     }
+    }
+   },
+   {
+    "type": "expect_outbound",
+    "label": "session.new",
+    "frame": {
+     "kind": "request",
+     "method": "session/new",
+     "params": {
+      "cwd": "<workspace>",
+      "mcpServers": "<any>"
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "session.created",
+    "frame": {
+     "kind": "response",
+     "method": "session/new",
+     "result": {
+      "sessionId": "grok-replay-session-1",
+      "models": {
+       "currentModelId": "grok-build",
+       "availableModels": [
+        {
+         "modelId": "grok-build",
+         "name": "Grok Build"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "type": "expect_outbound",
+    "label": "session.prompt",
+    "frame": {
+     "kind": "request",
+     "method": "session/prompt",
+     "params": {
+      "sessionId": "grok-replay-session-1",
+      "prompt": [
+       {
+        "type": "text",
+        "text": "<t3_code_instructions>\n<any>\n</t3_code_instructions>\n\n<user_request>\nStart the dev server in the background with `bun run dev` and keep it running.\n</user_request>"
+       },
+       {
+        "type": "text",
+        "text": "<runtime_info>In case you're asked: you are running in T3 Code through the acpRegistry harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. For PRs and their checks, prefer pull_request_* tools, ci_logs and ci_rerun over forge CLIs; if the user asks for a CLI, use it. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "tool.started",
+    "frame": {
+     "kind": "notification",
+     "method": "session/update",
+     "params": {
+      "sessionId": "grok-replay-session-1",
+      "update": {
+       "sessionUpdate": "tool_call",
+       "toolCallId": "dev-server",
+       "title": "Start dev server",
+       "kind": "execute",
+       "status": "pending",
+       "rawInput": {
+        "command": "bun run dev"
+       }
+      }
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "tool.running",
+    "frame": {
+     "kind": "notification",
+     "method": "session/update",
+     "params": {
+      "sessionId": "grok-replay-session-1",
+      "update": {
+       "sessionUpdate": "tool_call_update",
+       "toolCallId": "dev-server",
+       "status": "in_progress"
+      }
+     }
+    }
+   },
+   {
+    "type": "emit_inbound",
+    "label": "prompt.failed",
+    "frame": {
+     "kind": "response",
+     "method": "session/prompt",
+     "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": {
+       "message": "API error (status 400 Bad Request): invalid_request_error: grok prompt error fixture",
+       "http_status": 400
+      }
+     }
+    }
+   },
+   {
+    "type": "runtime_exit",
+    "status": "success"
+   }
+  ]
+ },
+ "commands": [
+  {
+   "type": "thread.create",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "command:fixture:stop_background_work_after_release:thread-create:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+   "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "projectId": "project:fixture:stop_background_work_after_release:f2604e9d-55b7-45de-a716-838867faae7e",
+   "title": "Replay fixture: stop_background_work_after_release",
+   "modelSelection": {
+    "instanceId": "acpRegistry",
+    "model": "default"
+   },
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "branch": null,
+   "worktreePath": null
+  },
+  {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+   "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "messageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+   "text": "Start the dev server in the background with `bun run dev` and keep it running.",
+   "attachments": [],
+   "modelSelection": {
+    "instanceId": "acpRegistry",
+    "model": "default"
+   },
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  {
+   "type": "run.interrupt",
+   "commandId": "command:fixture:stop_background_work_after_release:stop-background-work-1:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+   "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+   "holdQueue": true
+  }
+ ],
+ "steps": [
+  {
+   "type": "dispatch",
+   "command": {
+    "type": "thread.create",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "command:fixture:stop_background_work_after_release:thread-create:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+    "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+    "projectId": "project:fixture:stop_background_work_after_release:f2604e9d-55b7-45de-a716-838867faae7e",
+    "title": "Replay fixture: stop_background_work_after_release",
+    "modelSelection": {
+     "instanceId": "acpRegistry",
+     "model": "default"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null
+   },
+   "await": true
+  },
+  {
+   "type": "advance_clock",
+   "durationMillis": 1
+  },
+  {
+   "type": "dispatch",
+   "command": {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+    "messageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+    "text": "Start the dev server in the background with `bun run dev` and keep it running.",
+    "attachments": [],
+    "modelSelection": {
+     "instanceId": "acpRegistry",
+     "model": "default"
+    },
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   },
+   "await": true
+  },
+  {
+   "type": "advance_clock",
+   "durationMillis": 1
+  },
+  {
+   "type": "await_thread_idle",
+   "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+  },
+  {
+   "type": "advance_clock",
+   "awaitProviderSessionRelease": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+   "durationMillis": 1860000
+  },
+  {
+   "type": "await_thread_idle",
+   "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+  },
+  {
+   "type": "capture_shell_snapshot",
+   "key": "before-stop"
+  },
+  {
+   "type": "dispatch",
+   "command": {
+    "type": "run.interrupt",
+    "commandId": "command:fixture:stop_background_work_after_release:stop-background-work-1:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+    "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+    "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+    "holdQueue": true
+   },
+   "await": true
+  },
+  {
+   "type": "await_no_background_work",
+   "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+  }
+ ],
+ "result": {
+  "storedEvents": [
+   {
+    "sequence": 1,
+    "commandId": "command:fixture:stop_background_work_after_release:thread-create:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Athread-create%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:f2604e9d-55b7-45de-a716-838867faae7e",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.000Z",
+     "type": "thread.created",
+     "payload": {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "projectId": "project:fixture:stop_background_work_after_release:f2604e9d-55b7-45de-a716-838867faae7e",
+      "title": "Replay fixture: stop_background_work_after_release",
+      "providerInstanceId": "acpRegistry",
+      "modelSelection": {
+       "instanceId": "acpRegistry",
+       "model": "default"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "branch": null,
+      "worktreePath": null,
+      "pullRequests": [],
+      "activeProviderThreadId": null,
+      "lineage": {
+       "parentThreadId": null,
+       "relationshipToParent": null,
+       "rootThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+      },
+      "forkedFrom": null,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z",
+      "archivedAt": null,
+      "settledOverride": null,
+      "settledAt": null,
+      "snoozedUntil": null,
+      "snoozedAt": null,
+      "lastVisitedAt": null,
+      "deletedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 2,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "thread.metadata-updated",
+     "payload": {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "projectId": "project:fixture:stop_background_work_after_release:f2604e9d-55b7-45de-a716-838867faae7e",
+      "title": "Replay fixture: stop_background_work_after_release",
+      "providerInstanceId": "acpRegistry",
+      "modelSelection": {
+       "instanceId": "acpRegistry",
+       "model": "default"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "branch": null,
+      "worktreePath": null,
+      "pullRequests": [],
+      "activeProviderThreadId": null,
+      "lineage": {
+       "parentThreadId": null,
+       "relationshipToParent": null,
+       "rootThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+      },
+      "forkedFrom": null,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z",
+      "archivedAt": null,
+      "settledOverride": null,
+      "settledAt": null,
+      "snoozedUntil": null,
+      "snoozedAt": null,
+      "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+      "deletedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 3,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "providerSessionId": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "not_loaded",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    }
+   },
+   {
+    "sequence": 4,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "run.created",
+     "payload": {
+      "id": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "acpRegistry",
+      "modelSelection": {
+       "instanceId": "acpRegistry",
+       "model": "default"
+      },
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "starting",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    }
+   },
+   {
+    "sequence": 5,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "run-attempt.created",
+     "payload": {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "acpRegistry",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 6,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:63eeefed-6d16-4148-87c0-1fc053d7697f",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "node.updated",
+     "payload": {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "pending",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": null,
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 7,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:b840ed8c-dc22-461b-9638-4a7526021f79",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "checkpoint-scope.created",
+     "payload": {
+      "id": "checkpoint-scope:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "<workspace>",
+      "createdAt": "1970-01-01T00:00:00.001Z"
+     }
+    }
+   },
+   {
+    "sequence": 8,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:4f546d75-4aea-4531-b605-37a50b11eff2",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "message.updated",
+     "payload": {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "role": "user",
+      "text": "Start the dev server in the background with `bun run dev` and keep it running.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    }
+   },
+   {
+    "sequence": 9,
+    "commandId": "command:fixture:stop_background_work_after_release:message-1:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Amessage-1%3Aeb0c8710-ce93-4a66-a7a4-438c4bb1eece:dce9078c-dbe7-4a4c-aabe-c14cc39b54cd",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.001Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:message:message%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "inputIntent": "turn_start",
+      "text": "Start the dev server in the background with `bun run dev` and keep it running.",
+      "attachments": []
+     }
+    }
+   },
+   {
+    "sequence": 10,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-session.attached",
+     "payload": {
+      "id": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "status": "ready",
+      "cwd": "<workspace>",
+      "model": "default",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": true,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": false,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": false,
+        "supportsSteeringByInterruptRestart": true,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": false,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": false
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": false,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": false,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": true,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": true,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": true,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "weak",
+        "nativeItemIds": "weak",
+        "nativeRequestIds": "weak"
+       },
+       "runtimePolicy": {
+        "enforcement": "client-boundary"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "lastError": null
+     }
+    }
+   },
+   {
+    "sequence": 11,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:7a16900a-16fb-4595-acb7-aadbd72e38a3",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-session.updated",
+     "payload": {
+      "id": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "status": "ready",
+      "cwd": "<workspace>",
+      "model": "default",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": true,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": false,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": false,
+        "supportsSteeringByInterruptRestart": true,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": false,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": false
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": false,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": false,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": true,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": true,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": true,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "weak",
+        "nativeItemIds": "weak",
+        "nativeRequestIds": "weak"
+       },
+       "runtimePolicy": {
+        "enforcement": "client-boundary"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "lastError": null
+     }
+    }
+   },
+   {
+    "sequence": 12,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:6737dc57-1fcc-475e-b9c0-09c826c08619",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "providerSessionId": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": {
+       "itemIdentityVersion": 2
+      },
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 13,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:36247615-9857-4272-a312-be63cf804442",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "run.updated",
+     "payload": {
+      "id": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "acpRegistry",
+      "modelSelection": {
+       "instanceId": "acpRegistry",
+       "model": "default"
+      },
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "running",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    }
+   },
+   {
+    "sequence": 14,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:f7722a9a-786c-435e-9717-e5c31f12a418",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "run-attempt.updated",
+     "payload": {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeThreadId": "grok-replay-session-1",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "acpRegistry",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null,
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    }
+   },
+   {
+    "sequence": 15,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:60ae850c-0af3-4468-9967-365ecc316207",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "node.updated",
+     "payload": {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "running",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 16,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:4d5d9862-e86b-4ae5-89bd-fef707188ea9",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-turn.updated",
+     "payload": {
+      "id": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "runAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeTurnRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1:turn:1",
+       "strength": "weak"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 17,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:82db2fd3-8161-4e09-90a5-257cd19ecdc7",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "providerSessionId": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": {
+       "itemIdentityVersion": 2
+      },
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 18,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:93cc7724-4120-478e-ac3c-e12809d7e033",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "node.updated",
+     "payload": {
+      "id": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "tool_call",
+      "status": "running",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": {
+       "driver": "acpRegistry",
+       "nativeId": "dev-server",
+       "strength": "strong"
+      },
+      "runtimeRequestId": null,
+      "checkpointScopeId": null,
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null
+     }
+    }
+   },
+   {
+    "sequence": 19,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:5dbefaa2-c267-4efd-b8cd-6c26bbe184e5",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": {
+       "driver": "acpRegistry",
+       "nativeId": "dev-server",
+       "strength": "strong"
+      },
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "pending",
+      "title": "Ran command",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null,
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "type": "command_execution",
+      "input": "bun run dev"
+     }
+    }
+   },
+   {
+    "sequence": 20,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:3bb0ca6c-65c5-4af2-b541-2f2ffb33e2c0",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": {
+       "driver": "acpRegistry",
+       "nativeId": "dev-server",
+       "strength": "strong"
+      },
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "running",
+      "title": "Ran command",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null,
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "type": "command_execution",
+      "input": "bun run dev"
+     }
+    }
+   },
+   {
+    "sequence": 21,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:6ba8464e-b9d7-4907-96af-00316e4a3c76",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-turn.updated",
+     "payload": {
+      "id": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "runAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeTurnRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1:turn:1",
+       "strength": "weak"
+      },
+      "ordinal": 1,
+      "status": "failed",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "turnTokenUsage": {
+       "usageScope": "main_agent",
+       "hasSubagents": false,
+       "usageStatus": "unavailable"
+      }
+     }
+    }
+   },
+   {
+    "sequence": 22,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:994cc9c2-ee4d-47ee-adf5-be8a0f3f9e6b",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "providerSessionId": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": {
+       "itemIdentityVersion": 2
+      },
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 23,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:110eed0e-70f9-4e05-98b5-f71cdc6279a2",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:provider:acpRegistry:native-item:terminal-failure%3Aprovider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AacpRegistry%253Agrok-replay-session-1%253Aturn%253A1",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000003,
+      "status": "failed",
+      "title": "Provider error",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "type": "error",
+      "failure": {
+       "class": "provider_error",
+       "message": "Internal error",
+       "code": "-32603",
+       "retryable": null
+      }
+     }
+    }
+   },
+   {
+    "sequence": 24,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:bfe022cb-a480-4387-a40c-911017e18388",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "run-attempt.updated",
+     "payload": {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeThreadId": "grok-replay-session-1",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "acpRegistry",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "failed",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    }
+   },
+   {
+    "sequence": 25,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:c706cd23-e77a-4599-8583-393d3f7490c2",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "run.updated",
+     "payload": {
+      "id": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "acpRegistry",
+      "modelSelection": {
+       "instanceId": "acpRegistry",
+       "model": "default"
+      },
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "failed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    }
+   },
+   {
+    "sequence": 26,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:b6230d0f-7c18-4f5c-aad0-6ace63bbf897",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "node.updated",
+     "payload": {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "failed",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 27,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:d2e582e1-617c-4c2f-9eb0-24ce2c5ebc9e",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:00:00.002Z",
+     "type": "provider-thread.updated",
+     "payload": {
+      "id": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "providerSessionId": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": {
+       "itemIdentityVersion": 2
+      },
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    }
+   },
+   {
+    "sequence": 28,
+    "commandId": null,
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3AacpRegistry%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aea50ea93-b0ab-4c77-a9e4-4fcde38dabb3:45aabfbe-9d28-4faa-9cb6-f838414eda38",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "driver": "acpRegistry",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:02:30.002Z",
+     "type": "provider-session.updated",
+     "payload": {
+      "id": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "status": "stopped",
+      "cwd": "<workspace>",
+      "model": "default",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": true,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": false,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": false,
+        "supportsSteeringByInterruptRestart": true,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": false,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": false
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": false,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": false,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": true,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": true,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": true,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "weak",
+        "nativeItemIds": "weak",
+        "nativeRequestIds": "weak"
+       },
+       "runtimePolicy": {
+        "enforcement": "client-boundary"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:02:30.002Z",
+      "lastError": null
+     }
+    }
+   },
+   {
+    "sequence": 29,
+    "commandId": "command:fixture:stop_background_work_after_release:stop-background-work-1:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Astop-background-work-1%3A8478dfa5-4dc9-4a11-8643-f5bef8200b7d:b93128f7-9ed1-48f9-8694-bd1833f13cce",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:31:00.002Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000004,
+      "status": "completed",
+      "title": "Interrupt requested",
+      "startedAt": "1970-01-01T00:31:00.002Z",
+      "completedAt": "1970-01-01T00:31:00.002Z",
+      "updatedAt": "1970-01-01T00:31:00.002Z",
+      "type": "run_interrupt_request",
+      "message": "Stopped by user"
+     }
+    }
+   },
+   {
+    "sequence": 30,
+    "commandId": "command:fixture:stop_background_work_after_release:stop-background-work-1:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+    "event": {
+     "id": "event:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Afixture%3Astop_background_work_after_release%3Astop-background-work-1%3A8478dfa5-4dc9-4a11-8643-f5bef8200b7d:987ce235-3bb2-4e54-ac94-197e4a733889",
+     "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+     "providerInstanceId": "acpRegistry",
+     "occurredAt": "1970-01-01T00:31:00.002Z",
+     "type": "turn-item.updated",
+     "payload": {
+      "id": "turn-item:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": {
+       "driver": "acpRegistry",
+       "nativeId": "dev-server",
+       "strength": "strong"
+      },
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "interrupted",
+      "title": "Ran command",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:31:00.002Z",
+      "updatedAt": "1970-01-01T00:31:00.002Z",
+      "type": "command_execution",
+      "input": "bun run dev"
+     }
+    }
+   }
+  ],
+  "domainEventsMatchStored": true,
+  "projections": {
+   "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "projectId": "project:fixture:stop_background_work_after_release:f2604e9d-55b7-45de-a716-838867faae7e",
+     "title": "Replay fixture: stop_background_work_after_release",
+     "providerInstanceId": "acpRegistry",
+     "modelSelection": {
+      "instanceId": "acpRegistry",
+      "model": "default"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:31:00.002Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ordinal": 1,
+      "providerInstanceId": "acpRegistry",
+      "modelSelection": {
+       "instanceId": "acpRegistry",
+       "model": "default"
+      },
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "userMessageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "status": "failed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ],
+    "attempts": [
+     {
+      "id": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeThreadId": "grok-replay-session-1",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerInstanceId": "acpRegistry",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "failed",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "tool_call",
+      "status": "running",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": {
+       "driver": "acpRegistry",
+       "nativeId": "dev-server",
+       "strength": "strong"
+      },
+      "runtimeRequestId": null,
+      "checkpointScopeId": null,
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": null
+     },
+     {
+      "id": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "kind": "root_turn",
+      "status": "failed",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z"
+     }
+    ],
+    "subagents": [],
+    "providerSessions": [
+     {
+      "id": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "status": "stopped",
+      "cwd": "<workspace>",
+      "model": "default",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": true,
+        "canRollbackThread": true,
+        "canForkThread": false,
+        "canForkFromTurn": false,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": false,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": false,
+        "supportsActiveSteering": false,
+        "supportsSteeringByInterruptRestart": true,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": true,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": false
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": false,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": false
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": false,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": false,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": false,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": false,
+        "acceptsDeveloperContext": false,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": true,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": true,
+        "providerCanRollbackConversation": false,
+        "providerRollbackReturnsSnapshot": true,
+        "providerCanReadConversationSnapshot": true
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "weak",
+        "nativeItemIds": "weak",
+        "nativeRequestIds": "weak"
+       },
+       "runtimePolicy": {
+        "enforcement": "client-boundary"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:02:30.002Z",
+      "lastError": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "driver": "acpRegistry",
+      "providerInstanceId": "acpRegistry",
+      "providerSessionId": "provider-session:provider-instance:acpRegistry:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
+      "appThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": {
+       "itemIdentityVersion": 2
+      },
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "runAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
+      "nativeTurnRef": {
+       "driver": "acpRegistry",
+       "nativeId": "grok-replay-session-1:turn:1",
+       "strength": "weak"
+      },
+      "ordinal": 1,
+      "status": "failed",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "turnTokenUsage": {
+       "usageScope": "main_agent",
+       "hasSubagents": false,
+       "usageStatus": "unavailable"
+      }
+     }
+    ],
+    "runtimeRequests": [],
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "role": "user",
+      "text": "Start the dev server in the background with `bun run dev` and keep it running.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "plans": [],
+    "turnItems": [
+     {
+      "id": "turn-item:message:message%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "inputIntent": "turn_start",
+      "text": "Start the dev server in the background with `bun run dev` and keep it running.",
+      "attachments": []
+     },
+     {
+      "id": "turn-item:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": {
+       "driver": "acpRegistry",
+       "nativeId": "dev-server",
+       "strength": "strong"
+      },
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "interrupted",
+      "title": "Ran command",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:31:00.002Z",
+      "updatedAt": "1970-01-01T00:31:00.002Z",
+      "type": "command_execution",
+      "input": "bun run dev"
+     },
+     {
+      "id": "turn-item:provider:acpRegistry:native-item:terminal-failure%3Aprovider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AacpRegistry%253Agrok-replay-session-1%253Aturn%253A1",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000003,
+      "status": "failed",
+      "title": "Provider error",
+      "startedAt": "1970-01-01T00:00:00.002Z",
+      "completedAt": "1970-01-01T00:00:00.002Z",
+      "updatedAt": "1970-01-01T00:00:00.002Z",
+      "type": "error",
+      "failure": {
+       "class": "provider_error",
+       "message": "Internal error",
+       "code": "-32603",
+       "retryable": null
+      }
+     },
+     {
+      "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000004,
+      "status": "completed",
+      "title": "Interrupt requested",
+      "startedAt": "1970-01-01T00:31:00.002Z",
+      "completedAt": "1970-01-01T00:31:00.002Z",
+      "updatedAt": "1970-01-01T00:31:00.002Z",
+      "type": "run_interrupt_request",
+      "message": "Stopped by user"
+     }
+    ],
+    "checkpointScopes": [
+     {
+      "id": "checkpoint-scope:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
+      "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "<workspace>",
+      "createdAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [
+     {
+      "position": 0,
+      "visibility": "local",
+      "sourceThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "sourceItemId": "turn-item:message:message%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "item": {
+       "id": "turn-item:message:message%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+       "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+       "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+       "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+       "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+       "providerTurnId": null,
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1000001,
+       "status": "completed",
+       "title": null,
+       "startedAt": "1970-01-01T00:00:00.001Z",
+       "completedAt": "1970-01-01T00:00:00.001Z",
+       "updatedAt": "1970-01-01T00:00:00.001Z",
+       "createdBy": "user",
+       "creationSource": "web",
+       "type": "user_message",
+       "messageId": "message:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+       "inputIntent": "turn_start",
+       "text": "Start the dev server in the background with `bun run dev` and keep it running.",
+       "attachments": []
+      }
+     },
+     {
+      "position": 1,
+      "visibility": "local",
+      "sourceThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "sourceItemId": "turn-item:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+      "item": {
+       "id": "turn-item:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+       "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+       "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+       "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Atool%3Adev-server",
+       "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+       "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+       "nativeItemRef": {
+        "driver": "acpRegistry",
+        "nativeId": "dev-server",
+        "strength": "strong"
+       },
+       "parentItemId": null,
+       "ordinal": 1000002,
+       "status": "interrupted",
+       "title": "Ran command",
+       "startedAt": "1970-01-01T00:00:00.002Z",
+       "completedAt": "1970-01-01T00:31:00.002Z",
+       "updatedAt": "1970-01-01T00:31:00.002Z",
+       "type": "command_execution",
+       "input": "bun run dev"
+      }
+     },
+     {
+      "position": 2,
+      "visibility": "local",
+      "sourceThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "sourceItemId": "turn-item:provider:acpRegistry:native-item:terminal-failure%3Aprovider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AacpRegistry%253Agrok-replay-session-1%253Aturn%253A1",
+      "item": {
+       "id": "turn-item:provider:acpRegistry:native-item:terminal-failure%3Aprovider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AacpRegistry%253Agrok-replay-session-1%253Aturn%253A1",
+       "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+       "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+       "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+       "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+       "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1000003,
+       "status": "failed",
+       "title": "Provider error",
+       "startedAt": "1970-01-01T00:00:00.002Z",
+       "completedAt": "1970-01-01T00:00:00.002Z",
+       "updatedAt": "1970-01-01T00:00:00.002Z",
+       "type": "error",
+       "failure": {
+        "class": "provider_error",
+        "message": "Internal error",
+        "code": "-32603",
+        "retryable": null
+       }
+      }
+     },
+     {
+      "position": 3,
+      "visibility": "local",
+      "sourceThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "sourceItemId": "turn-item:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+      "item": {
+       "id": "turn-item:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:signal:interrupt-request",
+       "threadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+       "runId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+       "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
+       "providerThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+       "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AacpRegistry%3Agrok-replay-session-1%3Aturn%3A1",
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1000004,
+       "status": "completed",
+       "title": "Interrupt requested",
+       "startedAt": "1970-01-01T00:31:00.002Z",
+       "completedAt": "1970-01-01T00:31:00.002Z",
+       "updatedAt": "1970-01-01T00:31:00.002Z",
+       "type": "run_interrupt_request",
+       "message": "Stopped by user"
+      }
+     }
+    ],
+    "updatedAt": "1970-01-01T00:31:00.002Z"
+   }
+  },
+  "shellSnapshot": {
+   "schemaVersion": 2,
+   "snapshotSequence": 30,
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+     "projectId": "project:fixture:stop_background_work_after_release:f2604e9d-55b7-45de-a716-838867faae7e",
+     "title": "Replay fixture: stop_background_work_after_release",
+     "providerInstanceId": "acpRegistry",
+     "modelSelection": {
+      "instanceId": "acpRegistry",
+      "model": "default"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+     },
+     "forkedFrom": null,
+     "activeProviderThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+     "latestRunId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+     "latestRunRequestedAt": "1970-01-01T00:00:00.001Z",
+     "latestRunStartedAt": "1970-01-01T00:00:00.002Z",
+     "latestRunCompletedAt": "1970-01-01T00:00:00.002Z",
+     "latestRunStopRequested": true,
+     "latestRunBackgroundWake": false,
+     "activeRunId": null,
+     "activityRunStartedAt": null,
+     "activityRunStatus": null,
+     "blockedOnThreadWait": false,
+     "status": "failed",
+     "lastError": "Internal error",
+     "lastErrorClass": "provider_error",
+     "lastErrorCode": "-32603",
+     "usageLimitResetAt": null,
+     "pendingRuntimeRequest": null,
+     "pendingGuestMessageCount": 0,
+     "latestVisibleMessage": null,
+     "latestUserMessageAt": "1970-01-01T00:00:00.001Z",
+     "latestUserAuthoredMessageAt": "1970-01-01T00:00:00.001Z",
+     "hasActionableProposedPlan": false,
+     "pendingBackgroundTasks": [],
+     "providerInstanceHistory": [
+      "acpRegistry"
+     ],
+     "goal": null,
+     "itemCount": 4,
+     "visibleItemCount": 4,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:31:00.002Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "unsettledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "limitRecovery": null,
+     "pinnedAt": null,
+     "autoSettleDisabledAt": null,
+     "pinOrderKey": null,
+     "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+     "opens": null,
+     "titleRegeneration": null,
+     "lastTitleRegeneration": null,
+     "deletedAt": null
+    }
+   ],
+   "archivedThreads": []
+  },
+  "capturedShellSnapshots": {
+   "before-stop": {
+    "schemaVersion": 2,
+    "snapshotSequence": 28,
+    "threads": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+      "projectId": "project:fixture:stop_background_work_after_release:f2604e9d-55b7-45de-a716-838867faae7e",
+      "title": "Replay fixture: stop_background_work_after_release",
+      "providerInstanceId": "acpRegistry",
+      "modelSelection": {
+       "instanceId": "acpRegistry",
+       "model": "default"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "branch": null,
+      "worktreePath": null,
+      "pullRequests": [],
+      "lineage": {
+       "parentThreadId": null,
+       "relationshipToParent": null,
+       "rootThreadId": "thread:fixture:stop_background_work_after_release:project:project%3Afixture%3Astop_background_work_after_release%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7"
+      },
+      "forkedFrom": null,
+      "activeProviderThreadId": "provider-thread:provider:acpRegistry:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Astop_background_work_after_release%253Aproject%253Aproject%25253Afixture%25253Astop_background_work_after_release%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
+      "latestRunId": "run:thread:thread%3Afixture%3Astop_background_work_after_release%3Aproject%3Aproject%253Afixture%253Astop_background_work_after_release%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
+      "latestRunRequestedAt": "1970-01-01T00:00:00.001Z",
+      "latestRunStartedAt": "1970-01-01T00:00:00.002Z",
+      "latestRunCompletedAt": "1970-01-01T00:00:00.002Z",
+      "latestRunStopRequested": false,
+      "latestRunBackgroundWake": false,
+      "activeRunId": null,
+      "activityRunStartedAt": null,
+      "activityRunStatus": null,
+      "blockedOnThreadWait": false,
+      "status": "failed",
+      "lastError": "Internal error",
+      "lastErrorClass": "provider_error",
+      "lastErrorCode": "-32603",
+      "usageLimitResetAt": null,
+      "pendingRuntimeRequest": null,
+      "pendingGuestMessageCount": 0,
+      "latestVisibleMessage": null,
+      "latestUserMessageAt": "1970-01-01T00:00:00.001Z",
+      "latestUserAuthoredMessageAt": "1970-01-01T00:00:00.001Z",
+      "hasActionableProposedPlan": false,
+      "pendingBackgroundTasks": [
+       {
+        "taskId": "dev-server",
+        "description": "Ran command",
+        "kind": "command"
+       }
+      ],
+      "providerInstanceHistory": [
+       "acpRegistry"
+      ],
+      "goal": null,
+      "itemCount": 3,
+      "visibleItemCount": 3,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:02:30.002Z",
+      "archivedAt": null,
+      "settledOverride": null,
+      "settledAt": null,
+      "unsettledAt": null,
+      "snoozedUntil": null,
+      "snoozedAt": null,
+      "limitRecovery": null,
+      "pinnedAt": null,
+      "autoSettleDisabledAt": null,
+      "pinOrderKey": null,
+      "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+      "opens": null,
+      "titleRegeneration": null,
+      "lastTitleRegeneration": null,
+      "deletedAt": null
+     }
+    ],
+    "archivedThreads": []
+   }
+  },
+  "commandOutput": {}
+ },
+ "workspaceFilesAfter": [
+  {
+   "path": "README.md",
+   "size": 37,
+   "sha256": "cb547833084ba4b58e32fda59ab8fea3e2fea2f62ae8eb4e9916e272e15264a2"
+  }
+ ],
+ "encoding": {
+  "command": "codecJson",
+  "storedEvent": "codecJson",
+  "domainEvent": "codecJson",
+  "projection": "codecJson",
+  "shellSnapshot": "codecJson"
+ }
+}
