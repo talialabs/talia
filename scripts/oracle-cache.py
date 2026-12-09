@@ -17,8 +17,8 @@ raw bytes under a key made of everything the run reads:
 
 - the script and every other file in its directory (the helpers it imports),
 - each input's contents and its path, recursively for a directory. Inputs
-  under the repository's verifier/ are keyed by their path inside the
-  repository, so worktrees share them (their output was checked to be the
+  under the repository's verifier/expected/ are keyed by their path inside
+  the repository, so worktrees share them (their output was checked to be the
   same from any checkout). Every other input is keyed by its absolute path,
   because a script may write that path into an output file's name.
 - every TALIA_* environment variable, TZ, LANG and LC_ALL,
@@ -38,7 +38,8 @@ Everything else goes straight to Node, with nothing saved:
 - TALIA_SQL_LOG, TALIA_HISTORY_DB or TALIA_HISTORY_DUMP is set (an output, or
   a database whose journal the key cannot see),
 - another TALIA_* variable holds a path, absolute or relative to Node's
-  working directory, except TALIA_COLLATE, whose file is read into the key,
+  working directory, except TALIA_COLLATE, whose file's contents (not its
+  path) go into the key,
 - an input file has a SQLite `-wal` or `-journal` file beside it,
 - Node exits non-zero,
 - an output's name or contents, stdout or stderr contain the repository's,
@@ -68,7 +69,7 @@ import subprocess
 import sys
 import tempfile
 
-VERSION = b"talia-oracle-cache 2\n"
+VERSION = b"talia-oracle-cache 3\n"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IGNORED_ENV = {"TALIA_UPSTREAM", "TALIA_NODE_DIR", "TALIA_ORACLE_CACHE", "TALIA_REQUIRE_UPSTREAM"}
 PATH_ENV_READ = {"TALIA_COLLATE"}
@@ -82,13 +83,14 @@ def file_hash(path):
     return h.hexdigest()
 
 
-SHARED = os.path.join(ROOT, "verifier") + os.sep
+SHARED = os.path.join(ROOT, "verifier", "expected") + os.sep
 OUTPUT_ENV = {"TALIA_SQL_LOG", "TALIA_HISTORY_DB", "TALIA_HISTORY_DUMP"}
 
 
 def name_of(path):
-    """The path as the key sees it: inside verifier/ relative to the
-    repository, so worktrees share it; anywhere else absolute."""
+    """The path as the key sees it: inside verifier/expected/ (the prefix the
+    oracles strip from output names) relative to the repository, so worktrees
+    share it; anywhere else absolute."""
     full = os.path.abspath(path)
     if full.startswith(SHARED):
         return os.path.relpath(full, ROOT)
@@ -105,7 +107,7 @@ def describe(h, path, name=None):
                 full = os.path.join(base, name)
                 h.update(f"  {os.path.relpath(full, path)} {file_hash(full)}\n".encode())
     else:
-        h.update(f"F {name_of(path)} {file_hash(path)}\n".encode())
+        h.update(f"F {name or name_of(path)} {file_hash(path)}\n".encode())
 
 
 def git(*args):
@@ -142,7 +144,9 @@ def cache_key(script, inputs):
         if os.sep in value or os.path.exists(value):
             if name not in PATH_ENV_READ or not os.path.isfile(value):
                 return None
-            describe(h, os.path.abspath(value))
+            # By contents only, opened as Node opens it: the oracles read the
+            # collation file but do not write its path anywhere.
+            describe(h, value, name)
         else:
             h.update(value.encode() + b"\n")
     for arg in inputs:

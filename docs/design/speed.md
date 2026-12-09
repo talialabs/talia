@@ -213,7 +213,7 @@ onto `rust-server` (see "Applying this to rust-server" below).
 
 `scripts/oracle-cache.py` runs an oracle script, or returns the saved output
 of the same run. The key covers everything the run reads: the script folder,
-the inputs' contents and paths (inputs outside `verifier/` by absolute path), `TALIA_*` variables, and upstream's commit,
+the inputs' contents and paths (inputs outside `verifier/expected/` by absolute path), `TALIA_*` variables, and upstream's commit,
 cleanliness, dependency install and Node version. The cache is shared by every
 worktree on the machine, so one Node run serves all builders until the script
 or the answer key changes. Saved output is raw bytes, never rewritten. A run
@@ -428,7 +428,7 @@ directories were mode 700, and stayed 700):
 |---|---|---:|
 | `commands.mjs`, all 158 files, first copy | Node ran | 85.1 s |
 | the same from the second copy | hit; byte-identical | 0.5 s |
-| an input outside `verifier/`, cold | Node ran | 5.5 s |
+| an input outside `verifier/expected/`, cold | Node ran | 5.5 s |
 | the same bytes and file name in another folder | miss: keyed by path | 4.7 s |
 | the first folder again | hit | 0.2 s |
 | `TALIA_SQL_LOG` set to a relative path | Node ran, nothing saved | 4.9 s |
