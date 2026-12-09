@@ -40,20 +40,25 @@ for b in "$@"; do
     continue
   fi
   conflicts=$(git diff --name-only --diff-filter=U)
-  if [ "$conflicts" = "Cargo.lock" ]; then
-    git checkout --ours -- Cargo.lock
-    if cargo metadata --format-version 1 --offline >/dev/null 2>&1 \
-      || cargo metadata --format-version 1 >/dev/null 2>&1; then
-      git add Cargo.lock
-      git commit --no-edit >/dev/null 2>&1
-      merged+=("$b")
-      echo "merged   $b (Cargo.lock regenerated)"
-      continue
-    fi
+  if [ "$conflicts" = "Cargo.lock" ] \
+    && git checkout --ours -- Cargo.lock \
+    && { cargo metadata --format-version 1 --offline >/dev/null 2>&1 \
+         || cargo metadata --format-version 1 >/dev/null; } \
+    && git add Cargo.lock \
+    && git commit --no-edit >/dev/null 2>&1; then
+    merged+=("$b")
+    echo "merged   $b (Cargo.lock regenerated)"
+    continue
   fi
-  git merge --abort
+  if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    git merge --abort || { echo "could not abort the merge of $b; stopping" >&2; exit 1; }
+  fi
   skipped+=("$b")
-  echo "skipped  $b, conflicts in: $(echo "$conflicts" | tr '\n' ' ')"
+  if [ -n "$conflicts" ]; then
+    echo "skipped  $b, conflicts in: $(echo "$conflicts" | tr '\n' ' ')"
+  else
+    echo "skipped  $b, the merge failed without a conflict (run git merge $b to see why)"
+  fi
 done
 
 echo

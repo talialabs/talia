@@ -58,15 +58,15 @@ scripts/check-changed.sh --dependents  # instead, when other crates use what you
 
 ## Ending your turn
 
-Your turn ends in one of two ways, and no other:
+Your turn ends in one of three ways, and no other:
 
-1. **Done**: the work is committed and `scripts/check-changed.sh` passes.
-2. **Blocked**: you cannot go on without an answer. Commit what you have, then
+1. **DONE**: the work is committed and `scripts/check-changed.sh` passes.
+2. **PARTIAL**: the task is too big for one turn. Commit the part that passes
+   its checks and list what is left.
+3. **BLOCKED**: you cannot go on without an answer. Commit what you have, then
    say exactly what blocks you.
 
-Do not stop because the task is long. If you are running out of room, commit
-the part that passes and report it as **PARTIAL**, with the list of what is
-left. Uncommitted work is lost to the coordinator.
+Do not stop for any other reason. Uncommitted work is lost to the coordinator.
 
 ## Report
 

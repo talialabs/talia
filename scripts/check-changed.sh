@@ -43,7 +43,7 @@ if [ -z "$base" ]; then
 fi
 [ -n "$base" ] || { echo "no base found; pass --base <rev>" >&2; exit 2; }
 
-changed=$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+changed=$( { git diff --no-renames --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
 
 # Map changed paths to workspace packages. Prints "WORKSPACE" when a change
 # reaches every crate.
@@ -53,27 +53,29 @@ changed = [p for p in os.environ["CHANGED"].split("\n") if p]
 whole = ("Cargo.toml", "rust-toolchain.toml", "clippy.toml", "deny.toml")
 if any(p in whole or p.startswith(".config/") for p in changed):
     print("WORKSPACE"); sys.exit()
+# --no-deps: no resolution, so a dependency that is not downloaded yet does
+# not stop the check. Edges between workspace crates come from path
+# dependencies (normal, dev and build).
 meta = json.loads(subprocess.run(
-    ["cargo", "metadata", "--format-version", "1", "--offline"],
-    check=True, capture_output=True, text=True).stdout)
+    ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+    check=True, stdout=subprocess.PIPE, text=True).stdout)
 root = meta["workspace_root"] + "/"
 members = set(meta["workspace_members"])
-dirs = {}
-for p in meta["packages"]:
-    if p["id"] in members:
-        dirs[os.path.dirname(p["manifest_path"])[len(root):] + "/"] = p
+packages = [p for p in meta["packages"] if p["id"] in members]
+dirs = {os.path.dirname(p["manifest_path"])[len(root):] + "/": p for p in packages}
 picked = set()
 for path in changed:
     for d, p in dirs.items():
         if path.startswith(d):
             picked.add(p["id"])
 if os.environ["DEPENDENTS"] == "1" and picked:
+    by_dir = {os.path.dirname(p["manifest_path"]): p["id"] for p in packages}
     users = {}
-    for node in meta["resolve"]["nodes"]:
-        if node["id"] not in members:
-            continue
-        for dep in node["deps"]:
-            users.setdefault(dep["pkg"], set()).add(node["id"])
+    for p in packages:
+        for dep in p["dependencies"]:
+            target = by_dir.get(os.path.normpath(dep.get("path") or ""))
+            if target:
+                users.setdefault(target, set()).add(p["id"])
     todo = list(picked)
     while todo:
         for user in users.get(todo.pop(), ()):
@@ -97,6 +99,6 @@ fi
 [ $list -eq 0 ] || exit 0
 
 set -x
-cargo fmt --all --check
+if [ "$packages" = "WORKSPACE" ]; then cargo fmt --all --check; else cargo fmt "${scope[@]}" --check; fi
 offload cargo clippy "${scope[@]}" --all-targets -- -D warnings
 offload cargo nextest run "${scope[@]}" --no-tests=pass "$@"

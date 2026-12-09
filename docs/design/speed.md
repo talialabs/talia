@@ -22,7 +22,7 @@ marked **estimate**. The measurements and how they were taken are in
 - **63% of all test time goes to tests whose upstream side runs under Node.**
   That side gives the same answer for the same inputs, and every builder
   recomputes it. One run of the core oracle takes 107–223 s on this machine;
-  a cache hit from another checkout takes 0.9 s (in this PR).
+  a cache hit from another checkout takes 0.7 s (in this PR).
 - **The machine runs out of memory.** 16 cores, 31 GB, no swap, load 40–65.
   While this note was written, the out-of-memory guard killed 16 `rustc`
   processes in ten minutes.
@@ -213,15 +213,23 @@ onto `rust-server` (see "Applying this to rust-server" below).
 
 `scripts/oracle-cache.py` runs an oracle script, or returns the saved output
 of the same run. The key covers everything the run reads: the script folder,
-the inputs' contents and names, `TALIA_*` variables, and upstream's commit,
-cleanliness and Node version. The cache is shared by every worktree on the
-machine, so one Node run serves all builders until the script or the answer
-key changes. [`speed/oracle-cache-runners.patch`](speed/oracle-cache-runners.patch)
+the inputs' contents and paths, `TALIA_*` variables, and upstream's commit,
+cleanliness, dependency install and Node version. The cache is shared by every
+worktree on the machine, so one Node run serves all builders until the script
+or the answer key changes. Saved output is raw bytes, never rewritten. A run
+goes straight to Node, with nothing saved, whenever the cache cannot be sure:
+- a call that prints its result or writes a single file,
+- a `NODE_*` variable or a path-valued `TALIA_*` variable other than
+  `TALIA_COLLATE`,
+- a dirty upstream checkout,
+- a SQLite journal beside an input,
+- a failed run,
+- output that contains a checkout or temporary path. [`speed/oracle-cache-runners.patch`](speed/oracle-cache-runners.patch)
 routes talia-core's and talia-projection's `run.sh` through it.
 
 - **Measured**: see [Evidence](#oracle-cache). For talia-core's
   `commands.mjs` over all 158 answer-key files, a hit from another
-  checkout took 0.9 s, against 107–223 s for Node, and the output was
+  checkout took 0.7 s, against 107–223 s for Node, and the output was
   byte-identical.
 - **Expected**: these tests are 63% of test time. A builder working in
   talia-core or talia-projection gets most of that back on every run after
@@ -231,9 +239,12 @@ routes talia-core's and talia-projection's `run.sh` through it.
 - **Risk**: an input the key misses would hide a difference. Run the batch
   check with `--fresh-oracles` (Node every time) every few batches and before
   any milestone.
-- Not covered: the oracles in talia-store, talia-search, talia-mcp and
-  talia-terminal-output take their arguments in another order. Together
-  they are under 3% of test time.
+- Not covered: talia-core's oracles that write one output file
+  (`coalesce.mjs`, `titles.mjs` and others) or print their result
+  (`projects.mjs`) run Node every time. They take seconds, not minutes. The
+  oracles in talia-store, talia-search, talia-mcp and talia-terminal-output
+  take their arguments in another order. Together those crates' tests are
+  under 3% of test time.
 
 ### 2. Builders never run the whole workspace (in this PR)
 
@@ -388,21 +399,26 @@ read the transcripts and logs and printed only totals.
 
 `scripts/oracle-cache.py` with `oracle-cache-runners.patch` applied to two
 copies of `d145e95` at different paths. The cache directory was private to
-the test. Load was 42–52.
+the test, and load was 40–55. This is the final version of the script, after
+review.
 
 | Run | Result | Time |
 |---|---|---:|
-| talia-core `commands.mjs`, all 158 files, first copy | Node ran, 1 entry saved | 107.5 s |
-| the same from the second copy | hit; output byte-identical to the first | 0.9 s |
-| one file, cold | Node ran | 6.9 s |
-| the same file again | hit | 0.3 s |
-| after appending a comment to a helper script (`routing.mjs`) | miss, Node ran | 7.5 s |
-| an input with the same name and changed contents | miss, Node ran | 8.5 s |
+| talia-core `commands.mjs`, all 158 files, first copy | Node ran, 1 entry saved | 117.1 s |
+| the same from the second copy | hit; output byte-identical to the first | 0.7 s |
+| one file, cold | Node ran | 6.5 s |
+| the same file again | hit | 0.6 s |
+| after appending a comment to a helper script (`routing.mjs`) | miss, Node ran | 6.0 s |
+| an outside input with changed contents | miss, Node ran | 6.4 s |
 | `TALIA_ORACLE_CACHE=off` | Node ran, nothing saved | 6.0 s |
-| a missing input | Node failed (exit 1), nothing saved | 8.0 s |
-| talia-projection `reads.mjs`, `codex/simple.json`, first copy | Node ran | 9.5 s |
-| the same from the second copy | hit; byte-identical | 0.27 s |
-| the same with the cache off | Node ran; byte-identical to the first run | 9.1 s |
+| `NODE_OPTIONS` set | Node ran, nothing saved | 5.4 s |
+| `TALIA_SQL_LOG` set (an output path) | Node ran, nothing saved | 6.1 s |
+| a missing input | Node failed (exit 1), nothing saved | 4.9 s |
+| `projects.mjs`, no arguments, prints its result | passed to Node; stdout identical to running Node directly | |
+| `coalesce.mjs`, writes one output file | passed to Node; file written | |
+| talia-projection `reads.mjs`, `codex/simple.json`, first copy | Node ran | 7.1 s |
+| the same from the second copy | hit; byte-identical | 0.2 s |
+| the same with the cache off (first version of the script) | Node ran; byte-identical to the cold run | 9.1 s |
 
 The two earlier full `commands.mjs` runs without the cache (223 s and
 173 s) are the determinism check above. They differ only in
