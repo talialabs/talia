@@ -16,8 +16,11 @@ or directories. The first run's output files, stdout and stderr are saved as
 raw bytes under a key made of everything the run reads:
 
 - the script and every other file in its directory (the helpers it imports),
-- each input's contents and its path (relative to the repository when it is
-  inside it, else absolute), recursively for a directory,
+- each input's contents and its path, recursively for a directory. Inputs
+  under the repository's verifier/ are keyed by their path inside the
+  repository, so worktrees share them (their output was checked to be the
+  same from any checkout). Every other input is keyed by its absolute path,
+  because a script may write that path into an output file's name.
 - every TALIA_* environment variable, TZ, LANG and LC_ALL,
 - upstream's commit, its dependency install (node_modules/.modules.yaml and
   node_modules/.pnpm/lock.yaml), its working directory and Node's version.
@@ -32,13 +35,23 @@ Everything else goes straight to Node, with nothing saved:
   (scripts that print their result or write one output file),
 - upstream's checkout has uncommitted changes, or its install cannot be read,
 - any NODE_* environment variable is set,
-- a TALIA_* variable other than TALIA_COLLATE holds an absolute path (it may
-  be an output, such as TALIA_SQL_LOG, or a database, such as
-  TALIA_HISTORY_DB),
+- TALIA_SQL_LOG, TALIA_HISTORY_DB or TALIA_HISTORY_DUMP is set (an output, or
+  a database whose journal the key cannot see),
+- another TALIA_* variable holds a path, absolute or relative to Node's
+  working directory, except TALIA_COLLATE, whose file is read into the key,
 - an input file has a SQLite `-wal` or `-journal` file beside it,
 - Node exits non-zero,
-- an output, stdout or stderr contains the repository's, out_dir's or an
-  outside input's absolute path (the saved bytes would not fit another run).
+- an output's name or contents, stdout or stderr contain the repository's,
+  out_dir's or an outside input's absolute path.
+
+Known difference from a fresh run: talia-core's commands.mjs writes the wall
+time of each migration (effect_sql_migrations.created_at). A hit returns the
+first run's times. The talia-core test strips that field before comparing
+(support.rs, comparable_tables), so it cannot change a result.
+
+Not in the key: the contents of upstream's node_modules beyond pnpm's install
+records. AGENTS.md forbids changing the shared upstream checkout; a fresh
+install changes the records. The periodic --fresh-oracles run is the check.
 
 TALIA_ORACLE_CACHE=<dir> moves the cache (default ~/.cache/talia-oracle).
 Nothing is removed automatically; delete the directory to start over.
@@ -69,18 +82,23 @@ def file_hash(path):
     return h.hexdigest()
 
 
+SHARED = os.path.join(ROOT, "verifier") + os.sep
+OUTPUT_ENV = {"TALIA_SQL_LOG", "TALIA_HISTORY_DB", "TALIA_HISTORY_DUMP"}
+
+
 def name_of(path):
-    """The path as the key sees it: repository-relative inside it, else absolute."""
+    """The path as the key sees it: inside verifier/ relative to the
+    repository, so worktrees share it; anywhere else absolute."""
     full = os.path.abspath(path)
-    if full.startswith(ROOT + os.sep):
+    if full.startswith(SHARED):
         return os.path.relpath(full, ROOT)
     return full
 
 
-def describe(h, path):
+def describe(h, path, name=None):
     """Adds a path's name and contents to the hash."""
     if os.path.isdir(path):
-        h.update(b"D " + name_of(path).encode() + b"\n")
+        h.update(b"D " + (name or name_of(path)).encode() + b"\n")
         for base, dirs, files in os.walk(path):
             dirs.sort()
             for name in sorted(files):
@@ -112,16 +130,19 @@ def cache_key(script, inputs):
     node = subprocess.run(["node", "--version"], capture_output=True, text=True)
     h.update(f"upstream {head.stdout.strip()}\ncwd {os.getcwd()}\nnode {node.stdout.strip()}\n".encode())
     h.update(f"script {os.path.basename(script)}\n".encode())
-    describe(h, os.path.dirname(os.path.abspath(script)))
+    folder = os.path.dirname(os.path.abspath(script))
+    describe(h, folder, os.path.relpath(folder, ROOT))
     for name in sorted(os.environ):
         if not (name.startswith("TALIA_") or name in ("TZ", "LANG", "LC_ALL")) or name in IGNORED_ENV:
             continue
         value = os.environ[name]
+        if name in OUTPUT_ENV and value:
+            return None
         h.update(f"env {name}\n".encode())
-        if os.path.isabs(value):
+        if os.sep in value or os.path.exists(value):
             if name not in PATH_ENV_READ or not os.path.isfile(value):
                 return None
-            describe(h, value)
+            describe(h, os.path.abspath(value))
         else:
             h.update(value.encode() + b"\n")
     for arg in inputs:
@@ -196,7 +217,13 @@ def main():
     out_dir, inputs = args[0], args[1:]
     entry = os.path.join(cache, key)
     if os.path.isdir(entry):
-        shutil.copytree(os.path.join(entry, "out"), out_dir, dirs_exist_ok=True)
+        saved = os.path.join(entry, "out")
+        for base, _dirs, names in os.walk(saved):
+            for name in names:
+                src = os.path.join(base, name)
+                dst = os.path.join(out_dir, os.path.relpath(src, saved))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(src, dst)
         with open(os.path.join(entry, "stdout"), "rb") as f:
             stdout = f.read()
         with open(os.path.join(entry, "stderr"), "rb") as f:
@@ -211,7 +238,7 @@ def main():
         paths += [os.path.abspath(a) for a in inputs
                   if os.path.exists(a) and not os.path.abspath(a).startswith(ROOT + os.sep)]
         files = read_tree(out_dir)
-        blobs = [done.stdout, done.stderr, *files.values()]
+        blobs = [done.stdout, done.stderr, *files.values(), *(n.encode() for n in files)]
         if not any(p.encode() in blob for p in paths for blob in blobs):
             save(entry, files, done.stdout, done.stderr)
     return done.returncode
