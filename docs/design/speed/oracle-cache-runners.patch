@@ -1,0 +1,22 @@
+diff --git a/crates/talia-core/tests/upstream/run.sh b/crates/talia-core/tests/upstream/run.sh
+index e99c992..6040af9 100755
+--- a/crates/talia-core/tests/upstream/run.sh
++++ b/crates/talia-core/tests/upstream/run.sh
+@@ -17,4 +17,5 @@ fi
+ script="$here/$1"
+ shift
+ cd "$TALIA_UPSTREAM/apps/server"
+-exec node - "$@" < "$script"
++# Through the oracle cache: a run that reads nothing new reuses saved output.
++exec python3 -I "$here/../../../../scripts/oracle-cache.py" "$script" "$@"
+diff --git a/crates/talia-projection/tests/upstream/run.sh b/crates/talia-projection/tests/upstream/run.sh
+index 251661b..3498894 100755
+--- a/crates/talia-projection/tests/upstream/run.sh
++++ b/crates/talia-projection/tests/upstream/run.sh
+@@ -16,4 +16,5 @@ if ! . "$here/../../../../scripts/upstream-env.sh"; then
+ fi
+ 
+ cd "$TALIA_UPSTREAM/apps/server"
+-exec node - "$@" < "$here/${TALIA_SCRIPT:-fold.mjs}"
++# Through the oracle cache: a run that reads nothing new reuses saved output.
++exec python3 -I "$here/../../../../scripts/oracle-cache.py" "$here/${TALIA_SCRIPT:-fold.mjs}" "$@"
