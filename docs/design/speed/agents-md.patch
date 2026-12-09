@@ -1,0 +1,42 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 58e00bf..3350730 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -61,15 +61,21 @@ Prefer checks that compare against upstream output over tests you write from you
+ 
+ ## Checks
+ 
+-Run these before you report. This machine is shared, so prefix them with `offload`:
++Run these before you report:
+ 
+ ```sh
+ cargo fmt --all
+-offload cargo clippy --workspace --all-targets -- -D warnings
+-offload cargo nextest run --workspace
+-offload cargo deny check          # only if you changed dependencies
++scripts/check-changed.sh               # clippy and tests of the crates your branch changed
++scripts/check-changed.sh --dependents  # instead, when other crates use what you changed
++offload cargo deny check               # only if you changed dependencies
+ ```
+ 
++Do not run `cargo nextest run --workspace` or `cargo clippy --workspace`. The coordinator runs the whole workspace once per merge batch (`scripts/merge-branches.sh --check`). A workspace test run costs this machine about 22 CPU-minutes, and before builders stopped running them they took 79 of the 100 CPU-hours spent on checks ([docs/design/speed.md](docs/design/speed.md)). To repeat one failing test, name it: `offload cargo nextest run -p <crate> -E 'test(<name>)'`.
++
++A check that runs longer than a minute: start it in the background and read upstream for your next step while it runs. Do not edit the crate under test until it finishes.
++
++The tests that run upstream's code under Node reuse saved output when nothing the run reads has changed (`scripts/oracle-cache.py`). `TALIA_ORACLE_CACHE=off` runs Node every time.
++
+ Builds are limited to three jobs on this machine and share a compile cache, so the first build of a new dependency is slow and later ones are fast. Do not start long builds in a loop.
+ 
+ Disk is short and every worktree has its own `target/`, which grows to several gigabytes. When your work is committed and your last checks have run, delete your worktree's `target/` before you report.
+@@ -79,7 +85,11 @@ Disk is short and every worktree has its own `target/`, which grows to several g
+ - Work on the branch your checkout is on. If it is a detached HEAD, create a branch named after your task.
+ - Commit your work in small, described commits. Do not push, do not open pull requests and do not ask anyone for review. The coordinating thread merges your branch.
+ - Do not edit files outside your task's area unless the task says so. If you need a change elsewhere (a shared type, a workspace dependency), make the smallest one that works and name it in your report.
++- Write what you built into `docs/design/as-built/<crate>.md`, not into `core.md`, `mcp.md` or `docs/upstream/00-overview.md`. The coordinator edits those, because builders appending to them caused most doc conflicts.
++- Keep a branch to about 1,500 changed lines. If the task is bigger, commit and report the first part that passes its checks; the coordinator merges it and sends the rest as a new task.
+ 
+ ## Reporting
+ 
++Your turn ends when the work is committed and its checks pass, or when you are blocked and say exactly by what. Do not stop because the task is long: commit the part that passes and report it as partial, with what is left. Uncommitted work is lost to the coordinator.
++
+ End with a short report: what you built, the branch and commit, the exact checks you ran with their results, what you could not verify, and anything you found in upstream that the notes had wrong or missing.
