@@ -109,7 +109,8 @@ fn check_at_rest(at: &str, world: &World) {
             }
         }
         let text = |value: &dyn erased::Json| value.json();
-        for session in &records.provider_sessions {
+        let detached = state.detached.get(thread_id).into_iter().flatten();
+        for session in records.provider_sessions.iter().chain(detached) {
             let status = text(session)["status"].clone();
             assert!(status == "stopped" || status == "error", "{at}: {status}");
         }

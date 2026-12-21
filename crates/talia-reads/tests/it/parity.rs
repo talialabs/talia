@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use talia_kernel::{ReadError, Reads, RecordFilter, TurnStartContext};
+use talia_kernel::{EffectStatus, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
 use talia_model::*;
 use talia_reads::SqlReads;
 use talia_store::rusqlite::params_from_iter;
@@ -166,6 +166,42 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
                 Err(error) => return Err(error.into()),
             }
         }
+        "storedEffect" => {
+            let effect_id = call.effect_id.as_deref().context("effectId")?;
+            match reads.stored_effect(effect_id).await? {
+                Some(effect) => stored_effect(&effect)?,
+                None => Value::Null,
+            }
+        }
+        "commandEffects" => {
+            let command_id = CommandId::new(call.command_id.clone().context("commandId")?)?;
+            let effects = reads.command_effects(&command_id).await?;
+            effects
+                .iter()
+                .map(stored_effect)
+                .collect::<Result<Vec<_>>>()?
+                .into()
+        }
+        "recoveryRecords" => match reads.recovery_records(&thread_id).await {
+            Ok(records) => {
+                anyhow::ensure!(
+                    records.plans.is_empty()
+                        && records.checkpoints.is_empty()
+                        && records.checkpoint_scopes.is_empty()
+                        && records.context_handoffs.is_empty()
+                        && records.context_transfers.is_empty(),
+                    "a list upstream does not read"
+                );
+                let mut answer = serde_json::Map::new();
+                answer.insert("thread".into(), stored(&records.thread)?.into());
+                for name in RECOVERY_LISTS {
+                    answer.insert(name.into(), list(&records, field(name)?)?);
+                }
+                answer.into()
+            }
+            Err(ReadError::NotFound(_)) => json!({ "error": "notFound" }),
+            Err(error) => return Err(error.into()),
+        },
         "messageCount" => reads.message_count(&thread_id).await?.into(),
         "effectIsUnsettled" => {
             let effect_id = call.effect_id.as_deref().context("effectId")?;
@@ -205,6 +241,38 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
         other => anyhow::bail!("unknown read {other}"),
     };
     Ok(answer)
+}
+
+/// The lists upstream's recovery projection has.
+const RECOVERY_LISTS: [&str; 10] = [
+    "runs",
+    "attempts",
+    "nodes",
+    "subagents",
+    "providerSessions",
+    "providerThreads",
+    "providerTurns",
+    "runtimeRequests",
+    "messages",
+    "turnItems",
+];
+
+fn stored_effect(effect: &StoredEffect) -> Result<Value> {
+    let status = match effect.status {
+        EffectStatus::Pending => "pending",
+        EffectStatus::Running => "running",
+        EffectStatus::Succeeded => "succeeded",
+        EffectStatus::Failed => "failed",
+        EffectStatus::Cancelled => "cancelled",
+    };
+    Ok(json!({
+        "id": effect.id,
+        "threadId": effect.thread_id.as_str(),
+        "request": talia_json::from_str::<Value>(&stored(&effect.request)?)?,
+        "status": status,
+        "attempts": effect.attempts,
+        "createdAt": effect.created_at.to_string(),
+    }))
 }
 
 /// The lists upstream's turn start context has.
@@ -283,7 +351,7 @@ fn expected(call: &Call, strings: &[String]) -> Result<Value> {
     }
     match call.read.as_str() {
         "findThread" | "turnItem" => text(&call.expect),
-        "threadRecords" => records(&call.expect),
+        "threadRecords" | "recoveryRecords" => records(&call.expect),
         "turnStart" => {
             let mut answer = call.expect.clone();
             answer["records"] = records(&call.expect["records"])?;

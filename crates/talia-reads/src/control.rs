@@ -8,10 +8,10 @@ use talia_contracts::{
     OrchestrationV2NotificationSource as NotificationSource,
     OrchestrationV2TurnItemNotification as NotificationItem,
 };
-use talia_kernel::{ReadError, cause};
+use talia_kernel::{EffectRequest, EffectStatus, ReadError, StoredEffect, cause};
 use talia_model::*;
-use talia_store::FromRow;
 use talia_store::rusqlite::{self, Connection};
+use talia_store::{FromRow, Json};
 
 use crate::error::Failure;
 use crate::query::Sql;
@@ -79,6 +79,81 @@ fn failed(error: impl std::error::Error + Send + Sync + 'static) -> ReadError {
         cause: cause(error),
     }
 }
+
+const EFFECT_COLUMNS: &str = "SELECT effect_id, thread_id, payload_json, status, attempt_count, \
+     created_at FROM orchestration_v2_effect_outbox";
+
+/// `EffectOutbox.get`.
+pub(crate) fn stored_effect(
+    conn: &Connection,
+    effect_id: &str,
+) -> Result<Option<StoredEffect>, Failure> {
+    let mut sql = Sql::new(EFFECT_COLUMNS);
+    sql.push("WHERE effect_id =").bind(effect_id);
+    Ok(effects(conn, &sql)?.into_iter().next())
+}
+
+/// `EffectOutbox.listByCommandId`.
+pub(crate) fn command_effects(
+    conn: &Connection,
+    command_id: &CommandId,
+) -> Result<Vec<StoredEffect>, Failure> {
+    let mut sql = Sql::new(EFFECT_COLUMNS);
+    sql.push("WHERE command_id =")
+        .bind(command_id.as_str())
+        .push("ORDER BY created_at ASC, effect_id ASC");
+    effects(conn, &sql)
+}
+
+fn effects(conn: &Connection, sql: &Sql) -> Result<Vec<StoredEffect>, Failure> {
+    sql.rows::<EffectRow>(conn)?
+        .into_iter()
+        .map(|row| {
+            let status = match row.status.as_str() {
+                "pending" => EffectStatus::Pending,
+                "running" => EffectStatus::Running,
+                "succeeded" => EffectStatus::Succeeded,
+                "failed" => EffectStatus::Failed,
+                "cancelled" => EffectStatus::Cancelled,
+                other => return Err(failed(UnknownStatus(other.to_owned())).into()),
+            };
+            Ok(StoredEffect {
+                id: row.id,
+                thread_id: thread(row.thread_id)?,
+                request: row.request,
+                status,
+                attempts: row.attempts,
+                created_at: Timestamp::parse(&row.created_at).map_err(failed)?,
+            })
+        })
+        .collect()
+}
+
+struct EffectRow {
+    id: String,
+    thread_id: String,
+    request: EffectRequest,
+    status: String,
+    attempts: u32,
+    created_at: String,
+}
+
+impl FromRow for EffectRow {
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            thread_id: row.get(1)?,
+            request: row.get::<_, Json<EffectRequest>>(2)?.0,
+            status: row.get(3)?,
+            attempts: row.get(4)?,
+            created_at: row.get(5)?,
+        })
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("Unknown effect status {0}.")]
+struct UnknownStatus(String);
 
 /// When the outbox stored the effect.
 pub(crate) fn effect_created_at(conn: &Connection, effect_id: &str) -> Result<Timestamp, Failure> {
@@ -235,6 +310,56 @@ pub(crate) fn next_turn_item_ordinal(
     sql.bind(thread_id.as_str());
     let next = sql.column::<i64>(conn)?.first().copied();
     Ok(next.and_then(|next| u64::try_from(next).ok()).unwrap_or(1))
+}
+
+/// `hasProviderThread`: a row of any thread.
+pub(crate) fn has_provider_thread(
+    conn: &Connection,
+    provider_thread_id: &ProviderThreadId,
+) -> Result<bool, Failure> {
+    let mut sql = Sql::new(
+        "SELECT 1 FROM orchestration_v2_projection_provider_threads WHERE provider_thread_id =",
+    );
+    sql.bind(provider_thread_id.as_str()).push("LIMIT 1");
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
+/// `listLiveNestedThreads`: each with its parent.
+pub(crate) fn live_nested_threads(
+    conn: &Connection,
+    thread_id: &ThreadId,
+) -> Result<Vec<(ThreadId, ThreadId)>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT json_array(t.thread_id, json_extract(t.payload_json, '$.lineage.parentThreadId'))
+        FROM orchestration_v2_projection_threads t
+        WHERE CASE WHEN json_valid(t.payload_json)
+            THEN json_extract(t.payload_json, '$.lineage.rootThreadId') END = (
+            SELECT json_extract(member.payload_json, '$.lineage.rootThreadId')
+            FROM orchestration_v2_projection_threads member
+            WHERE member.thread_id =",
+    );
+    sql.bind(thread_id.as_str()).push(
+        ")
+          AND t.deleted_at IS NULL
+          AND json_extract(t.payload_json, '$.lineage.parentThreadId') IS NOT NULL
+          AND (json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+            OR json_extract(t.payload_json, '$.lineage.sideChat') = 1)
+        ORDER BY t.thread_id",
+    );
+    sql.column::<String>(conn)?
+        .into_iter()
+        .map(|pair| {
+            let (child, parent): (String, String) = serde_json::from_str(&pair)?;
+            let id = |id| {
+                ThreadId::new(id).map_err(|error| {
+                    Failure::Read(ReadError::Failed {
+                        cause: cause(error),
+                    })
+                })
+            };
+            Ok((id(child)?, id(parent)?))
+        })
+        .collect()
 }
 
 pub(crate) fn app_owned_children(

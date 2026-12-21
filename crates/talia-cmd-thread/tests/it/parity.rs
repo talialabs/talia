@@ -62,7 +62,16 @@ fn records(value: &Value) -> ThreadRecords {
 fn normal(value: &mut Value) {
     match value {
         Value::Array(items) => items.iter_mut().for_each(normal),
-        Value::Object(fields) => fields.values_mut().for_each(normal),
+        Value::Object(fields) => {
+            // Upstream leaves out what an import never set; the contract
+            // type always writes these two, and both read back the same.
+            fields.retain(|key, value| match key.as_str() {
+                "pendingBackgroundTasks" => value.as_array().is_none_or(|a| !a.is_empty()),
+                "goal" => !value.is_null(),
+                _ => true,
+            });
+            fields.values_mut().for_each(normal);
+        }
         Value::Number(number) => {
             if let Some(float) = number.as_f64() {
                 *value = json!(float);

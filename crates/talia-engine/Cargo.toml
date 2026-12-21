@@ -25,5 +25,8 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
-talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-log = { path = "../talia-log" }
+talia-store = { path = "../talia-store" }
+tempfile.workspace = true

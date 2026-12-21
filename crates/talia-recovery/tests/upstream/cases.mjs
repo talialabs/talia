@@ -753,6 +753,21 @@ const killed = {
       wait,
     ],
   },
+  "killed-detached-session": {
+    prepare: [
+      ...done,
+      {
+        events: (t) => [
+          {
+            type: "provider-session.detached",
+            threadId: one,
+            payload: { providerSessionId: t.providerSessions[0].id, detachedAt: time },
+          },
+        ],
+      },
+      wait,
+    ],
+  },
   "killed-subagents-after-turn": {
     prepare: [
       create(two),

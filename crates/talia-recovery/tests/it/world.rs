@@ -12,6 +12,7 @@ use talia_model::*;
 use talia_prims::ManualClock;
 use talia_recovery::Recovery;
 
+use crate::narrow::narrow;
 use crate::snapshot::{read, records};
 
 pub struct Row {
@@ -34,6 +35,8 @@ pub struct Written {
 #[derive(Default)]
 pub struct State {
     pub threads: BTreeMap<ThreadId, ThreadRecords>,
+    /// Sessions a thread detached from. Only recovery's own read finds them.
+    pub detached: BTreeMap<ThreadId, Vec<ProviderSession>>,
     pub effects: Vec<Row>,
     pub writes: Vec<Written>,
 }
@@ -90,6 +93,7 @@ impl World {
         let threads = threads.as_object().expect("threads").values().map(records);
         let state = State {
             threads: threads.map(|r| (r.thread.id.clone(), r)).collect(),
+            detached: BTreeMap::new(),
             effects: effects
                 .as_array()
                 .expect("effects")
@@ -118,6 +122,7 @@ impl World {
             &snapshot["now"],
         );
         world.to_recover = read(&snapshot["toRecover"]);
+        world.state().detached = read(&snapshot["detached"]);
         world
     }
 
@@ -167,7 +172,13 @@ impl State {
             EventBody::RunAttemptUpdated(attempt) => upsert!(attempts, attempt),
             EventBody::NodeUpdated(node) => upsert!(nodes, node),
             EventBody::SubagentUpdated(task) => upsert!(subagents, task),
-            EventBody::ProviderSessionUpdated(session) => upsert!(provider_sessions, session),
+            EventBody::ProviderSessionUpdated(session) => {
+                upsert!(provider_sessions, session);
+                let mut detached = self.detached.values_mut().flatten();
+                if let Some(old) = detached.find(|old| old.id == session.id) {
+                    *old = session.as_ref().clone();
+                }
+            }
             EventBody::ProviderThreadUpdated(thread) => upsert!(provider_threads, thread),
             EventBody::ProviderTurnUpdated(turn) => upsert!(provider_turns, turn),
             EventBody::RuntimeRequestUpdated(request) => upsert!(runtime_requests, request),
@@ -317,6 +328,15 @@ impl Reads for World {
 
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Ok(self.to_recover.clone())
+    }
+
+    async fn recovery_records(&self, thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        let state = self.state();
+        let mut all = state.threads[thread_id].clone();
+        let detached = state.detached.get(thread_id);
+        all.provider_sessions
+            .extend(detached.into_iter().flatten().cloned());
+        Ok(narrow(all))
     }
 
     async fn command_effects(

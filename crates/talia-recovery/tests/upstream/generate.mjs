@@ -166,6 +166,8 @@ const boot = Effect.fn("boot")(function* (testCase, database) {
     );
     const threads = {};
     const recovery = {};
+    /** Sessions a thread detached from: only the recovery's read finds them. */
+    const detached = {};
     for (const { thread_id: threadId } of rows) {
       const { visibleTurnItems: _v, updatedAt: _u, ...records } =
         yield* orchestrator.getThreadProjection(threadId);
@@ -174,11 +176,14 @@ const boot = Effect.fn("boot")(function* (testCase, database) {
       recovery[threadId] = Object.fromEntries(
         LISTS.map((list) => [list, state[list].map(({ id }) => id)]),
       );
+      const bound = new Set(records.providerSessions.map(({ id }) => id));
+      detached[threadId] = plain(state.providerSessions.filter(({ id }) => !bound.has(id)));
     }
     return {
       now: yield* nowIso,
       threads,
       recovery,
+      detached,
       toRecover: plain(yield* store.getRecoveryThreadIds("runtime")),
       effects: yield* effectRows,
     };

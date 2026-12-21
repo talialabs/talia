@@ -6,7 +6,6 @@
 
 mod command_runs;
 mod control;
-mod effects;
 mod error;
 mod order;
 mod query;
@@ -102,6 +101,25 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn has_provider_thread(
+        &self,
+        _thread_id: &ThreadId,
+        provider_thread_id: &ProviderThreadId,
+    ) -> Result<bool, ReadError> {
+        let provider_thread_id = provider_thread_id.clone();
+        self.read(move |conn| control::has_provider_thread(conn, &provider_thread_id))
+            .await
+    }
+
+    async fn live_nested_threads(
+        &self,
+        thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::live_nested_threads(conn, &thread_id))
+            .await
+    }
+
     async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))
@@ -131,18 +149,25 @@ impl Reads for SqlReads {
         self.read(recovery::threads_to_recover).await
     }
 
+    async fn recovery_records(&self, thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| recovery::recovery_records(conn, &thread_id))
+            .await
+    }
+
     async fn command_effects(
         &self,
         command_id: &CommandId,
     ) -> Result<Vec<StoredEffect>, ReadError> {
         let command_id = command_id.clone();
-        self.read(move |conn| effects::of_command(conn, &command_id))
+        self.read(move |conn| control::command_effects(conn, &command_id))
             .await
     }
 
     async fn stored_effect(&self, effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
         let effect_id = effect_id.to_owned();
-        self.read(move |conn| effects::get(conn, &effect_id)).await
+        self.read(move |conn| control::stored_effect(conn, &effect_id))
+            .await
     }
 
     async fn effect_created_at(&self, effect_id: &str) -> Result<Timestamp, ReadError> {

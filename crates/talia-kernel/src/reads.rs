@@ -99,7 +99,6 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("live_nested_threads"))
     }
 
-    /// Threads with a run that is not over, for startup recovery.
     /// Threads that startup recovery has to look at, oldest first
     /// (`getRecoveryThreadIds("runtime")`, `ProjectionStore.ts:7347-7436`): not
     /// only those with a run that is not over, but also with a pending request,
@@ -108,6 +107,13 @@ pub trait Reads: Send + Sync {
     /// deleted threads.
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("threads_to_recover"))
+    }
+
+    /// The records of a thread that recovery decides about
+    /// (`getRuntimeRecoveryProjection`, `ProjectionStore.ts:8182-8535`),
+    /// also the live sessions the thread has detached from.
+    async fn recovery_records(&self, _thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        Err(ReadError::NotBuilt("recovery_records"))
     }
 
     /// The effects a command asked for, settled ones too, oldest first

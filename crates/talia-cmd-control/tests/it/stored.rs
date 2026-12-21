@@ -86,7 +86,7 @@ fn filter_json(filter: &RecordFilter) -> Value {
         runtime_request_statuses => "runtimeRequestStatuses",
         provider_thread_ids => "providerThreadIds", provider_turn_ids => "providerTurnIds",
         provider_turn_attempt_ids => "providerTurnAttemptIds",
-        provider_turn_thread_ids => "providerTurnThreadIds",
+        provider_turn_thread_ids => "providerTurnThreadIds", attempt_ids => "attemptIds",
     );
     flag!(
         omit_settled_leaf_nodes => "omitSettledLeafNodes",
@@ -119,6 +119,7 @@ fn keeps(filter: &Value, list: &str, row: &Value) -> bool {
         }
         "nodes" => one_of("nodeIds", "id") && is("nodeRunId", "runId"),
         "runs" => one_of("runStatuses", "status"),
+        "attempts" => one_of("attemptIds", "id"),
         "runtimeRequests" => one_of("runtimeRequestStatuses", "status"),
         "providerThreads" => one_of("providerThreadIds", "id"),
         "providerTurns" => {

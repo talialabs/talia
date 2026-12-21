@@ -4,7 +4,8 @@
 //!
 //! The same pass runs twice in a server's life: when it stops in order, and
 //! when the next one starts, which is where the work of a killed process ends.
-//! Running it again changes nothing.
+//! Running it again changes nothing, with upstream's one exception: a prompt that
+//! waits to be sent again gets a new effect in place of the old one.
 //!
 //! What talia leaves out is to carry a cut-off run on by itself. The effect that
 //! asks for it (`provider-runtime.continue`) is stored as upstream stores it;
@@ -13,11 +14,7 @@
 mod continuation;
 mod items;
 mod names;
-mod narrow;
 mod reconcile;
-#[cfg(test)]
-#[path = "../tests/support/snapshot.rs"]
-mod snapshot;
 mod work;
 
 use std::collections::HashMap;
@@ -208,7 +205,7 @@ impl Recovery {
             let continues = continues(&settings, &records.thread.project_id);
             let live: Vec<ProviderSession> = {
                 let sessions = records.provider_sessions.iter();
-                sessions.filter(|s| narrow::is_live(s)).cloned().collect()
+                sessions.filter(|s| items::is_live(s)).cloned().collect()
             };
             let decision = self.decide(records, trigger, continues, &stopped).await?;
             summary.terminalized_runs += decision.terminalized_runs;
@@ -275,12 +272,7 @@ impl Recovery {
     }
 
     async fn load(&self, thread_id: &ThreadId) -> Result<ThreadRecords, RecoveryError> {
-        let all = RecordFilter::default();
-        let read = self
-            .reads
-            .thread_records(thread_id, &narrow::FIELDS, all)
-            .await;
-        let read = read.map(narrow::narrow);
+        let read = self.reads.recovery_records(thread_id).await;
         read.map_err(|error| Operation::ReadProjections.failed(thread_id, error))
     }
 

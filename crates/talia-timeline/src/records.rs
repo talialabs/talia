@@ -4,8 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use talia_contracts::{
-    OrchestrationV2PendingBackgroundTask as BackgroundTask,
-    OrchestrationV2RunStatus as RunStatus,
+    OrchestrationV2PendingBackgroundTask as BackgroundTask, OrchestrationV2RunStatus as RunStatus,
 };
 use talia_model::{Message, ProviderThread, Thread, ThreadId, TurnItem};
 use talia_store::rusqlite::types::Value;
@@ -830,7 +829,10 @@ fn task_run_id(task: &BackgroundTask) -> Option<&str> {
 }
 
 fn pending_task_runs(thread: &ProviderThread) -> impl Iterator<Item = &str> {
-    thread.pending_background_tasks.iter().filter_map(task_run_id)
+    thread
+        .pending_background_tasks
+        .iter()
+        .filter_map(task_run_id)
 }
 
 /// A provider's own subagent thread is opened by its first message.
@@ -879,7 +881,10 @@ fn pruned_messages(conn: &Connection, projection: &Projection) -> Result<Vec<Mes
     }
     latest_assistant.extend(latest_run.map(|run| run.id.as_str()));
     let mut unloaded: Vec<&str> = Vec::new();
-    let task_runs = projection.provider_threads.iter().flat_map(pending_task_runs);
+    let task_runs = projection
+        .provider_threads
+        .iter()
+        .flat_map(pending_task_runs);
     let checkpoint_runs = projection
         .checkpoints
         .iter()
@@ -1015,9 +1020,7 @@ pub fn sort_messages(mut messages: Vec<Message>, items: &[Item]) -> Vec<Message>
         order(left)
             .cmp(&order(right))
             .then_with(|| left.created_at.cmp(&right.created_at))
-            .then_with(|| {
-                talia_prims::collate::locale_compare(left.id.as_str(), right.id.as_str())
-            })
+            .then_with(|| talia_prims::collate::locale_compare(left.id.as_str(), right.id.as_str()))
     });
     messages
 }

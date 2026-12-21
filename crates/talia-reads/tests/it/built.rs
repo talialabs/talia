@@ -36,7 +36,7 @@ async fn no_read_answers_not_built() -> Result<()> {
     let command = CommandId::new("command:none")?;
 
     // Each method once, on an empty database: any answer but `NotBuilt` will do.
-    let answers: [(&str, Option<ReadError>); 16] = [
+    let answers: [(&str, Option<ReadError>); 17] = [
         ("find_thread", reads.find_thread(&thread).await.err()),
         (
             "thread_records",
@@ -83,6 +83,11 @@ async fn no_read_answers_not_built() -> Result<()> {
             "live_nested_threads",
             reads.live_nested_threads(&thread).await.err(),
         ),
+        ("threads_to_recover", reads.threads_to_recover().await.err()),
+        (
+            "recovery_records",
+            reads.recovery_records(&thread).await.err(),
+        ),
         (
             "command_effects",
             reads.command_effects(&command).await.err(),
@@ -91,7 +96,6 @@ async fn no_read_answers_not_built() -> Result<()> {
             "stored_effect",
             reads.stored_effect("effect:none").await.err(),
         ),
-        ("threads_to_recover", reads.threads_to_recover().await.err()),
     ];
     for (name, error) in &answers {
         assert!(

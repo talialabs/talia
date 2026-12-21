@@ -34,6 +34,10 @@ export const message = (n, extra = {}) => ({
   ...extra,
 });
 
+/** The ids upstream gives the thread's first turn; the same in every run. */
+export const providerThread = "provider-thread:L4fudtakyAtlPJHpwdWdni";
+export const providerTurn = "provider-turn:run-attempt:zRNlM0AQveIdtFtQAPnXay:1";
+
 export const run = (ordinal) => `run:thread:${encodeURIComponent(threadId)}:ordinal:${ordinal}`;
 
 export const interrupt = (extra = {}) => ({
@@ -138,3 +142,23 @@ export const backgroundTasks = {
     SET payload_json = json_set(payload_json, '$.pendingBackgroundTasks',
       json('[{"taskId":"task:watch","kind":"background_task","description":"Watching"}]'))`,
 };
+
+export const respond = (extra = {}) => ({
+  type: "runtime-request.respond",
+  commandId: "command:respond",
+  threadId,
+  requestId: "request:question",
+  ...extra,
+});
+
+/** Changes a field of the stored thread. */
+export const threadSet = (path, value) => ({
+  sql: `UPDATE orchestration_v2_projection_threads
+    SET payload_json = json_set(payload_json, '$.${path}', json('${JSON.stringify(value)}'))`,
+});
+
+/** Changes how the pending request can be answered. */
+export const capability = (value) => ({
+  sql: `UPDATE orchestration_v2_projection_runtime_requests
+    SET payload_json = json_set(payload_json, '$.responseCapability', json('${JSON.stringify(value)}'))`,
+});
