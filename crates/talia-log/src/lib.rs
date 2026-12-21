@@ -5,25 +5,36 @@
 mod error;
 mod events;
 mod fold;
+mod outbox;
 mod publish;
+mod receipts;
 mod sink;
 mod subscribe;
 
 use std::sync::Arc;
 
 use talia_app::Need;
+use talia_kernel::Env;
+use talia_model::Timestamp;
 use talia_store::Store;
 
-pub use fold::{Fold, FoldError};
+pub use fold::{FoldError, ReadTables, Tables};
 
 use events::Prompts;
 use publish::Publisher;
 
 struct Shared {
     store: Need<Store>,
-    fold: Need<dyn Fold>,
+    env: Need<Env>,
+    tables: Arc<dyn ReadTables>,
     prompts: Prompts,
     publisher: Publisher,
+}
+
+impl Shared {
+    fn now(&self) -> Timestamp {
+        self.env.get().now()
+    }
 }
 
 /// The log of one database. Clones share it.
@@ -31,14 +42,24 @@ struct Shared {
 pub struct Log(Arc<Shared>);
 
 impl Log {
-    pub fn new(store: Store, fold: Arc<dyn Fold>) -> Self {
-        Self::from_needs(Need::ready(Arc::new(store)), Need::ready(fold))
+    pub fn new(store: Store, env: Env) -> Self {
+        Self::with_tables(store, env, Arc::new(Tables))
     }
 
-    fn from_needs(store: Need<Store>, fold: Need<dyn Fold>) -> Self {
+    /// With other read tables than [`Tables`].
+    pub fn with_tables(store: Store, env: Env, tables: Arc<dyn ReadTables>) -> Self {
+        Self::from_needs(
+            Need::ready(Arc::new(store)),
+            Need::ready(Arc::new(env)),
+            tables,
+        )
+    }
+
+    fn from_needs(store: Need<Store>, env: Need<Env>, tables: Arc<dyn ReadTables>) -> Self {
         Self(Arc::new(Shared {
             store,
-            fold,
+            env,
+            tables,
             prompts: Prompts::default(),
             publisher: Publisher::default(),
         }))

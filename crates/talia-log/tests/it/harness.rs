@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
-use talia_log::{Fold, FoldError, Log};
+use talia_kernel::testing::env;
+use talia_kernel::{CommandCommit, EffectRequest, PendingEffect};
+use talia_log::{FoldError, Log, ReadTables};
 use talia_model::*;
 use talia_store::{Options, StateDir, Store, WriteTx};
 use tempfile::TempDir;
@@ -30,7 +32,7 @@ impl TestFold {
     }
 }
 
-impl Fold for TestFold {
+impl ReadTables for TestFold {
     fn place(
         &self,
         _tx: &WriteTx<'_>,
@@ -40,7 +42,12 @@ impl Fold for TestFold {
         Ok(())
     }
 
-    fn apply(&self, _tx: &WriteTx<'_>, events: &[StoredEvent]) -> Result<(), FoldError> {
+    fn apply(
+        &self,
+        _tx: &WriteTx<'_>,
+        events: &[StoredEvent],
+        _now: Timestamp,
+    ) -> Result<(), FoldError> {
         if *self.fail.lock().unwrap() {
             return Err("the fold was told to fail".into());
         }
@@ -68,7 +75,7 @@ impl Harness {
             .await
             .unwrap();
         let fold = Arc::new(TestFold::default());
-        let log = Log::new(store.clone(), fold.clone());
+        let log = Log::with_tables(store.clone(), env(), fold.clone());
         Self {
             log,
             store,
@@ -134,4 +141,45 @@ pub fn is_waiting(stream: &mut talia_kernel::EventStream) -> bool {
 
 pub fn ids(events: &[Arc<StoredEvent>]) -> Vec<String> {
     events.iter().map(|e| e.event.id.to_string()).collect()
+}
+
+pub fn id<T: serde::de::DeserializeOwned>(text: &str) -> T {
+    serde_json::from_value(Value::from(text)).unwrap()
+}
+
+pub fn at(text: &str) -> Timestamp {
+    Timestamp::parse(text).unwrap()
+}
+
+/// A command for `thread` that writes these events.
+pub fn commit(command: &str, thread: &str, events: Vec<Event>) -> CommandCommit {
+    CommandCommit {
+        command_id: id(command),
+        thread_id: id(thread),
+        command_type: "thread.visit",
+        accepted_at: at("2026-12-21T10:00:01.000Z"),
+        events,
+        effects: Vec::new(),
+        cancel_effects: None,
+        delegated_completion_only_run: None,
+    }
+}
+
+pub fn effect(effect_id: &str, command: &str, thread: &str, request: EffectRequest) -> PendingEffect {
+    PendingEffect {
+        id: effect_id.to_owned(),
+        command_id: id(command),
+        thread_id: id(thread),
+        request,
+        available_at: None,
+    }
+}
+
+pub fn turn_start(effect_id: &str, thread: &str) -> PendingEffect {
+    effect(
+        effect_id,
+        "command:x",
+        thread,
+        EffectRequest::TurnStart { run_id: id("run:1") },
+    )
 }

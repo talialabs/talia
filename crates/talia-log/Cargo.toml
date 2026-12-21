@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
+talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }

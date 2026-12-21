@@ -1,7 +1,7 @@
 //! Appending and publishing: commit order, and subscribers that join late.
 
 use serde_json::json;
-use talia_kernel::{SinkError, Subscription, Write};
+use talia_kernel::{EventSink, SinkError, Subscription, Write};
 use talia_model::ThreadId;
 
 use crate::harness::{Harness, event, ids, is_waiting, note, take};

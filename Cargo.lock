@@ -1169,6 +1169,7 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-model",
