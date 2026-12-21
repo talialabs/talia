@@ -109,6 +109,37 @@ pub trait ProjectFolders: Send + Sync {
 #[error("{0}")]
 pub struct PolicyAboveCeiling(pub String);
 
+/// The project settings of the server settings, which clients resolve a
+/// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
+#[async_trait]
+pub trait ProjectSettings: Send + Sync {
+    /// Merges a change into the project's entry
+    /// (`updateProjectSettingsOverrides`).
+    async fn update(
+        &self,
+        project_id: &ProjectId,
+        change: ProjectSettingsChange,
+    ) -> Result<(), Cause>;
+
+    /// Drops the entry of a deleted project, keeping only its worktree cleanup
+    /// policy (`deletedProjectOverridePatch`).
+    async fn clear(&self, project_id: &ProjectId) -> Result<(), Cause>;
+}
+
+/// What a project change sets. A field that is `None` stays; `Some(None)`
+/// removes the key, so the project inherits the machine's setting again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProjectSettingsChange {
+    /// `defaultProjectScripts`.
+    pub scripts: Option<Vec<ProjectScript>>,
+    /// `defaultModelSelection`.
+    pub default_model_selection: Option<Option<ModelSelection>>,
+    /// `defaultThreadEnvMode`.
+    pub default_thread_env_mode: Option<Option<ThreadEnvMode>>,
+    /// `defaultAutoPull`.
+    pub auto_pull: Option<bool>,
+}
+
 /// Mode, folder and environment a thread's turns run with
 /// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
 #[async_trait]

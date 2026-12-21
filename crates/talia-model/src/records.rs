@@ -3,9 +3,9 @@
 pub use talia_contracts::{
     ChatAttachment, CheckpointId, CheckpointScopeId, CommandId, ContextHandoffId,
     ContextTransferId, EventId, MessageId, ModelSelection, NodeId, PlanId, ProjectId,
-    ProviderApprovalDecision, ProviderDriverKind, ProviderInstanceId, ProviderInteractionMode,
+    ProjectScript, ProviderApprovalDecision, ProviderDriverKind, ProviderInstanceId, ProviderInteractionMode,
     ProviderSessionId, ProviderThreadId, ProviderTurnId, RawEventId, RunAttemptId, RunId,
-    RuntimeMode, RuntimeRequestId, ServerSettings, ThreadId, TurnItemId,
+    RuntimeMode, RuntimeRequestId, ServerSettings, ThreadEnvMode, ThreadId, TurnItemId,
 };
 pub use talia_contracts::{
     DateTimeUtc as Timestamp, OrchestrationV2AppThread as Thread,
