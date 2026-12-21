@@ -1,0 +1,60 @@
+//! How a feature crate plugs into the server.
+//!
+//! A feature implements [`Feature`] and, in `register`, says what it offers and
+//! what it needs. `talia-server` holds one list of features and nothing else, so
+//! a new feature crate is one line there.
+//!
+//! ```
+//! use std::sync::Arc;
+//! use serde_json::json;
+//! use talia_app::{Feature, Registry};
+//!
+//! trait Greeting: Send + Sync {
+//!     fn text(&self) -> String;
+//! }
+//! struct Hello;
+//! impl Greeting for Hello {
+//!     fn text(&self) -> String {
+//!         "hello".into()
+//!     }
+//! }
+//!
+//! struct GreetingFeature;
+//! impl Feature for GreetingFeature {
+//!     fn name(&self) -> &'static str {
+//!         "greeting"
+//!     }
+//!     fn register(&self, app: &mut Registry) {
+//!         app.provides::<dyn Greeting>(Arc::new(Hello));
+//!     }
+//! }
+//!
+//! struct ProbeFeature;
+//! impl Feature for ProbeFeature {
+//!     fn name(&self) -> &'static str {
+//!         "probe"
+//!     }
+//!     fn register(&self, app: &mut Registry) {
+//!         // Resolved when every feature has registered, so order does not matter.
+//!         let greeting = app.needs::<dyn Greeting>();
+//!         app.unary("server.probe", move |_request| {
+//!             let greeting = greeting.clone();
+//!             async move { Ok(json!({ "text": greeting.get().text() })) }
+//!         });
+//!     }
+//! }
+//!
+//! let app = talia_app::assemble(&[&ProbeFeature, &GreetingFeature]).expect("features fit");
+//! assert!(app.rpc.is_built("server.probe"));
+//! ```
+
+mod lifecycle;
+mod registry;
+mod rpc;
+
+pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
+pub use registry::{App, Feature, HttpRoute, Need, Problem, Problems, Registry, Want, assemble};
+pub use rpc::{
+    BoxFuture, ClientSession, MethodKind, Placeholder, RpcError, RpcRequest, RpcSink, RpcTable,
+    SinkClosed, Streaming, Unary,
+};

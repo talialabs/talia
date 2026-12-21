@@ -1,0 +1,206 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::Value;
+use tokio_util::sync::CancellationToken;
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Who is on the other end of the socket.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClientSession {
+    pub session_id: String,
+    /// One browser tab or window. Several share a session.
+    pub client_id: String,
+    pub scopes: BTreeSet<String>,
+    /// The query of the `/ws` upgrade: surface, client version, capabilities.
+    pub query: BTreeMap<String, String>,
+}
+
+impl ClientSession {
+    pub fn has_scope(&self, scope: &str) -> bool {
+        self.scopes.contains(scope)
+    }
+}
+
+/// One call. Scopes were checked before the handler runs.
+#[derive(Clone, Debug)]
+pub struct RpcRequest {
+    pub method: String,
+    pub payload: Value,
+    pub session: Arc<ClientSession>,
+    /// Cancelled when the client interrupts the call or leaves.
+    pub cancelled: CancellationToken,
+}
+
+impl RpcRequest {
+    /// A call without a real client, for tests.
+    pub fn local(method: &str, payload: Value) -> Self {
+        Self {
+            method: method.to_owned(),
+            payload,
+            session: Arc::new(ClientSession::default()),
+            cancelled: CancellationToken::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+pub enum RpcError {
+    /// An error of the method's own error schema, already encoded (`_tag` first).
+    #[error("{0}")]
+    Fail(Value),
+    /// A defect: the client shows a generic failure and does not retry.
+    #[error("{0}")]
+    Die(String),
+    #[error("interrupted")]
+    Interrupted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the client closed the stream")]
+pub struct SinkClosed;
+
+impl From<SinkClosed> for RpcError {
+    fn from(_: SinkClosed) -> Self {
+        Self::Interrupted
+    }
+}
+
+/// Where a stream handler puts its items. `send` waits while the client has not
+/// acknowledged earlier chunks, so a handler never buffers for a slow client.
+#[async_trait]
+pub trait RpcSink: Send {
+    /// One chunk. All items of the first chunk reach the client together, which
+    /// upstream uses to put `synchronized` beside the snapshot.
+    async fn send(&mut self, items: Vec<Value>) -> Result<(), SinkClosed>;
+}
+
+#[async_trait]
+impl RpcSink for Vec<Value> {
+    async fn send(&mut self, mut items: Vec<Value>) -> Result<(), SinkClosed> {
+        self.append(&mut items);
+        Ok(())
+    }
+}
+
+#[async_trait]
+pub trait Unary: Send + Sync {
+    async fn call(&self, request: RpcRequest) -> Result<Value, RpcError>;
+}
+
+#[async_trait]
+impl<F, Fut> Unary for F
+where
+    F: Fn(RpcRequest) -> Fut + Send + Sync,
+    Fut: Future<Output = Result<Value, RpcError>> + Send,
+{
+    async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        self(request).await
+    }
+}
+
+/// Returning ends the stream. A subscription waits for `request.cancelled`.
+#[async_trait]
+pub trait Streaming: Send + Sync {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MethodKind {
+    Unary,
+    Stream,
+}
+
+/// A harmless answer for a method nobody has built yet.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Placeholder {
+    /// A unary method answers with this value.
+    Value(Value),
+    /// A stream sends these items, then stays open and silent.
+    ThenOpen(Vec<Value>),
+}
+
+/// Every method a client can call and what answers it.
+///
+/// A handler beats a placeholder. A known method with neither gets
+/// a defect (unary) or an open, silent stream; an unknown tag dies as upstream's `RpcServer.ts:286` does.
+#[derive(Clone, Default)]
+pub struct RpcTable {
+    pub(crate) unary: BTreeMap<String, Arc<dyn Unary>>,
+    pub(crate) streams: BTreeMap<String, Arc<dyn Streaming>>,
+    pub(crate) placeholders: BTreeMap<String, Placeholder>,
+    /// All methods of the contract, from `talia-contracts`.
+    pub(crate) known: BTreeMap<String, MethodKind>,
+}
+
+impl RpcTable {
+    pub fn is_built(&self, method: &str) -> bool {
+        self.unary.contains_key(method) || self.streams.contains_key(method)
+    }
+
+    pub fn kind(&self, method: &str) -> Option<MethodKind> {
+        if self.streams.contains_key(method) {
+            return Some(MethodKind::Stream);
+        }
+        if self.unary.contains_key(method) {
+            return Some(MethodKind::Unary);
+        }
+        match self.placeholders.get(method) {
+            Some(Placeholder::ThenOpen(_)) => Some(MethodKind::Stream),
+            Some(Placeholder::Value(_)) => Some(MethodKind::Unary),
+            None => self.known.get(method).copied(),
+        }
+    }
+
+    /// Known methods without a handler, for the parity list.
+    pub fn unbuilt(&self) -> impl Iterator<Item = &str> {
+        self.known
+            .keys()
+            .map(String::as_str)
+            .filter(|method| !self.is_built(method))
+    }
+
+    fn unknown(method: &str) -> RpcError {
+        RpcError::Die(format!("Unknown request tag: {method}"))
+    }
+
+    pub async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        if let Some(handler) = self.unary.get(&request.method) {
+            return handler.call(request).await;
+        }
+        match self.placeholders.get(&request.method) {
+            Some(Placeholder::Value(value)) => Ok(value.clone()),
+            _ if self.known.contains_key(&request.method) => Err(RpcError::Die(format!(
+                "{} is not available on this server yet",
+                request.method
+            ))),
+            _ => Err(Self::unknown(&request.method)),
+        }
+    }
+
+    /// An unbuilt stream stays open and silent: a defect would make the client
+    /// park or retry the subscription and log it.
+    pub async fn stream(
+        &self,
+        request: RpcRequest,
+        sink: &mut dyn RpcSink,
+    ) -> Result<(), RpcError> {
+        if let Some(handler) = self.streams.get(&request.method) {
+            return handler.run(request, sink).await;
+        }
+        let items = match self.placeholders.get(&request.method) {
+            Some(Placeholder::ThenOpen(items)) => items.clone(),
+            _ if self.known.contains_key(&request.method) => Vec::new(),
+            _ => return Err(Self::unknown(&request.method)),
+        };
+        if !items.is_empty() {
+            sink.send(items).await?;
+        }
+        request.cancelled.cancelled().await;
+        Err(RpcError::Interrupted)
+    }
+}
