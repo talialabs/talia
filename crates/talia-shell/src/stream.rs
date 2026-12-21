@@ -75,7 +75,13 @@ fn publishes(stored: &StoredEvent, subagents: &mut HashSet<String>) -> bool {
 
 enum Change {
     Thread(Arc<StoredEvent>),
-    Project(ProjectChange),
+    Project(Box<ProjectChange>),
+}
+
+impl Change {
+    fn project(change: ProjectChange) -> Self {
+        Self::Project(Box::new(change))
+    }
 }
 
 /// Why a subscription ended early.
@@ -148,7 +154,7 @@ async fn project_changes(
         .into_iter()
         .map(|(sequence, project_id)| {
             let project = listed.iter().find(|p| p.id.as_str() == project_id);
-            Change::Project(ProjectChange {
+            Change::project(ProjectChange {
                 sequence,
                 project: project.cloned(),
                 project_id,
@@ -201,7 +207,7 @@ impl Subscriber<'_> {
                     entry.1 |= ACKNOWLEDGED.contains(&stored.event.body.kind());
                 }
                 Change::Project(change) => {
-                    projects.insert(change.project_id.clone(), change);
+                    projects.insert(change.project_id.clone(), *change);
                 }
             }
         }
@@ -280,7 +286,7 @@ impl Subscriber<'_> {
         let projects = match &self.service.reader.projects {
             Some(projects) => projects
                 .changes(after)
-                .map(|change| change.map(Change::Project).map_err(ReadError::Projects))
+                .map(|change| change.map(Change::project).map_err(ReadError::Projects))
                 .boxed(),
             None => stream::pending().boxed(),
         };
