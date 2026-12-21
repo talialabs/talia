@@ -53,20 +53,8 @@
      "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw"
     }
    },
-   "uuids": [
-    "68e8980c-fd79-46ea-be14-0e9f2be7df0a",
-    "2605de90-0e99-4d7e-932c-bb22b096f7c4",
-    "e5df153c-f88f-4060-91c0-f01b80c2188f",
-    "a932ad74-aee5-404f-b6f3-a1b506003428",
-    "3b3cc4ed-9736-428d-861e-af3c66b06ccc",
-    "ce7e0a83-d49d-4efc-949d-2ed98d21e8c4",
-    "3a30c0cb-bb04-483a-9569-20aaad050f57"
-   ],
-   "bytes": [
-    "b92ce6636fb708fe4ccbb767",
-    "bba1ba0cf523e7dafe08cd04",
-    "cec4c5dfb3dae42cc10d52f0"
-   ],
+   "uuids": [],
+   "bytes": [],
    "response": {
     "status": 200,
     "headers": {
@@ -100,25 +88,6 @@
       "proof_key_thumbprint": null
      },
      {
-      "session_id": "2605de90-0e99-4d7e-932c-bb22b096f7c4",
-      "subject": "one-time-token",
-      "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
-      "method": "dpop-access-token",
-      "client_label": null,
-      "client_ip_address": null,
-      "client_user_agent": null,
-      "client_device_type": "unknown",
-      "client_os": null,
-      "client_browser": null,
-      "issued_at": "2026-01-02T03:04:05.678Z",
-      "expires_at": "2026-04-02T03:04:05.678Z",
-      "last_connected_at": null,
-      "revoked_at": null,
-      "client_surface": null,
-      "client_app_version": null,
-      "proof_key_thumbprint": "phone-key"
-     },
-     {
       "session_id": "68e8980c-fd79-46ea-be14-0e9f2be7df0a",
       "subject": "one-time-token",
       "scopes": "[\"orchestration:read\"]",
@@ -138,23 +107,23 @@
       "proof_key_thumbprint": "phone-key"
      },
      {
-      "session_id": "a932ad74-aee5-404f-b6f3-a1b506003428",
-      "subject": "cli-issued-session",
+      "session_id": "2605de90-0e99-4d7e-932c-bb22b096f7c4",
+      "subject": "one-time-token",
       "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
-      "method": "bearer-access-token",
-      "client_label": "CLI",
+      "method": "dpop-access-token",
+      "client_label": null,
       "client_ip_address": null,
       "client_user_agent": null,
-      "client_device_type": "bot",
+      "client_device_type": "unknown",
       "client_os": null,
       "client_browser": null,
       "issued_at": "2026-01-02T03:04:05.678Z",
-      "expires_at": "2026-02-01T03:04:05.678Z",
+      "expires_at": "2026-04-02T03:04:05.678Z",
       "last_connected_at": null,
       "revoked_at": null,
       "client_surface": null,
       "client_app_version": null,
-      "proof_key_thumbprint": null
+      "proof_key_thumbprint": "phone-key"
      },
      {
       "session_id": "e5df153c-f88f-4060-91c0-f01b80c2188f",
@@ -174,19 +143,38 @@
       "client_surface": null,
       "client_app_version": null,
       "proof_key_thumbprint": null
+     },
+     {
+      "session_id": "a932ad74-aee5-404f-b6f3-a1b506003428",
+      "subject": "cli-issued-session",
+      "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
+      "method": "bearer-access-token",
+      "client_label": "CLI",
+      "client_ip_address": null,
+      "client_user_agent": null,
+      "client_device_type": "bot",
+      "client_os": null,
+      "client_browser": null,
+      "issued_at": "2026-01-02T03:04:05.678Z",
+      "expires_at": "2026-02-01T03:04:05.678Z",
+      "last_connected_at": null,
+      "revoked_at": null,
+      "client_surface": null,
+      "client_app_version": null,
+      "proof_key_thumbprint": null
      }
     ],
     "auth_pairing_links": [
      {
-      "id": "3a30c0cb-bb04-483a-9569-20aaad050f57",
-      "credential": "AUTO-G67ZMU6E3FLJ",
+      "id": "7a7ebcb8-70b9-4213-890d-6650a18dee85",
+      "credential": "5MLJBGTATCKK",
       "method": "one-time-token",
-      "scopes": "[\"orchestration:read\"]",
-      "subject": "mcp-approval:auto",
+      "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"]",
+      "subject": "administrative-bootstrap",
       "label": null,
       "created_at": "2026-01-02T03:04:05.678Z",
       "expires_at": "2026-01-02T03:09:05.678Z",
-      "consumed_at": null,
+      "consumed_at": "2026-01-02T03:04:05.678Z",
       "revoked_at": null,
       "proof_key_thumbprint": null,
       "requires_connect_approval": 0,
@@ -210,22 +198,6 @@
       "connect_denied": 0
      },
      {
-      "id": "7a7ebcb8-70b9-4213-890d-6650a18dee85",
-      "credential": "5MLJBGTATCKK",
-      "method": "one-time-token",
-      "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"]",
-      "subject": "administrative-bootstrap",
-      "label": null,
-      "created_at": "2026-01-02T03:04:05.678Z",
-      "expires_at": "2026-01-02T03:09:05.678Z",
-      "consumed_at": "2026-01-02T03:04:05.678Z",
-      "revoked_at": null,
-      "proof_key_thumbprint": null,
-      "requires_connect_approval": 0,
-      "requested_client_json": null,
-      "connect_denied": 0
-     },
-     {
       "id": "ce7e0a83-d49d-4efc-949d-2ed98d21e8c4",
       "credential": "V3UEP59UYAF6",
       "method": "one-time-token",
@@ -240,17 +212,33 @@
       "requires_connect_approval": 0,
       "requested_client_json": null,
       "connect_denied": 0
+     },
+     {
+      "id": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+      "credential": "AUTO-G67ZMU6E3FLJ",
+      "method": "one-time-token",
+      "scopes": "[\"orchestration:read\"]",
+      "subject": "mcp-approval:auto",
+      "label": null,
+      "created_at": "2026-01-02T03:04:05.678Z",
+      "expires_at": "2026-01-02T03:09:05.678Z",
+      "consumed_at": null,
+      "revoked_at": null,
+      "proof_key_thumbprint": null,
+      "requires_connect_approval": 0,
+      "requested_client_json": null,
+      "connect_denied": 0
      }
     ],
     "auth_connect_devices": [
      {
-      "proof_key_thumbprint": "other-key",
-      "client_json": "{\"deviceType\":\"desktop\"}",
+      "proof_key_thumbprint": "phone-key",
+      "client_json": "{\"label\":\"Phone\",\"deviceType\":\"mobile\"}",
       "approved_at": "2026-01-02T03:04:05.678Z"
      },
      {
-      "proof_key_thumbprint": "phone-key",
-      "client_json": "{\"label\":\"Phone\",\"deviceType\":\"mobile\"}",
+      "proof_key_thumbprint": "other-key",
+      "client_json": "{\"deviceType\":\"desktop\"}",
       "approved_at": "2026-01-02T03:04:05.678Z"
      }
     ]
@@ -576,6 +564,7 @@
    "kind": "subscribe",
    "at": 1767323045678,
    "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "watcher": 0,
    "uuids": [],
    "bytes": [],
    "events": [
@@ -867,6 +856,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -904,6 +894,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -1124,6 +1115,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,

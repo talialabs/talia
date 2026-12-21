@@ -1,0 +1,113 @@
+//! What ends an open socket.
+
+use std::time::Duration;
+
+use serde_json::json;
+use talia_auth::Connection;
+
+use crate::support::{Server, SignedIn, post};
+
+const DAY: Duration = Duration::from_hours(24);
+
+async fn revoke(server: &Server, by: &SignedIn, who: &SignedIn) {
+    let body = json!({ "sessionId": who.id });
+    let request = post("/api/auth/clients/revoke", &body, &[("cookie", &by.cookie)]);
+    let answer = server.send(request).await;
+    assert_eq!(answer.body, "{\"revoked\":true}");
+}
+
+async fn open(server: &Server, who: &SignedIn) -> Connection {
+    let connection = server.sessions.connected(&Server::session(&who.id)).await;
+    server.settled().await;
+    assert!(!connection.ended.is_cancelled());
+    connection
+}
+
+/// Only a failing test waits this long.
+async fn ends(connection: &Connection) {
+    tokio::time::timeout(Duration::from_secs(10), connection.ended.cancelled())
+        .await
+        .expect("the socket stayed open");
+}
+
+#[tokio::test]
+async fn revoking_a_client_ends_its_sockets_and_no_others() {
+    let server = Server::unscripted().await;
+    let (owner, guest) = (server.sign_in().await, server.sign_in().await);
+    let mine = open(&server, &owner).await;
+    let (first, second) = (open(&server, &guest).await, open(&server, &guest).await);
+    revoke(&server, &owner, &guest).await;
+    ends(&first).await;
+    ends(&second).await;
+    server.settled().await;
+    assert!(!mine.ended.is_cancelled());
+
+    // Nor does it come back, with the ticket it still has or the cookie.
+    assert_eq!(server.upgrade("", &[("cookie", &guest.cookie)]).await, 401);
+}
+
+#[tokio::test]
+async fn revoking_all_others_ends_their_sockets() {
+    let server = Server::unscripted().await;
+    let (owner, guest) = (server.sign_in().await, server.sign_in().await);
+    let (mine, theirs) = (open(&server, &owner).await, open(&server, &guest).await);
+    let path = "/api/auth/clients/revoke-others";
+    let answer = server.send(post(path, &json!({}), &[("cookie", &owner.cookie)]));
+    assert_eq!(answer.await.body, "{\"revokedCount\":1}");
+    ends(&theirs).await;
+    server.settled().await;
+    assert!(!mine.ended.is_cancelled());
+}
+
+#[tokio::test]
+async fn a_session_replaced_in_its_browser_ends_its_sockets() {
+    let server = Server::unscripted().await;
+    let before = server.sign_in().await;
+    let socket = open(&server, &before).await;
+    let body = json!({ "credential": server.code().await });
+    let request = post(
+        "/api/auth/browser-session",
+        &body,
+        &[("cookie", &before.cookie)],
+    );
+    assert_eq!(server.send(request).await.status, 200);
+    ends(&socket).await;
+}
+
+#[tokio::test]
+async fn an_expiring_session_ends_its_sockets() {
+    let server = Server::unscripted().await;
+    let who = server.sign_in().await;
+    let socket = open(&server, &who).await;
+    while server.clock.sleepers() == 0 {
+        server.settled().await;
+    }
+    server.clock.advance(29 * DAY).await;
+    server.settled().await;
+    assert!(!socket.ended.is_cancelled());
+    server.clock.advance(DAY).await;
+    ends(&socket).await;
+}
+
+/// The session was good when the socket asked, and is over before it opened.
+#[tokio::test]
+async fn a_socket_that_opens_too_late_ends_at_once() {
+    let server = Server::unscripted().await;
+    let (owner, guest) = (server.sign_in().await, server.sign_in().await);
+    revoke(&server, &owner, &guest).await;
+    ends(&server.sessions.connected(&Server::session(&guest.id)).await).await;
+}
+
+#[tokio::test]
+async fn a_closed_socket_leaves_no_watch_behind() {
+    let server = Server::unscripted().await;
+    let who = server.sign_in().await;
+    let socket = open(&server, &who).await;
+    while server.clock.sleepers() == 0 {
+        server.settled().await;
+    }
+    drop(socket);
+    while server.clock.sleepers() > 0 {
+        server.settled().await;
+    }
+}
