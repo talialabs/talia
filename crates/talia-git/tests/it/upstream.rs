@@ -378,6 +378,8 @@ cases!(
     list_refs_bare,
     list_refs_no_repository,
     list_refs_missing_folder,
+    switch_ref,
+    create_ref,
 );
 
 #[test]

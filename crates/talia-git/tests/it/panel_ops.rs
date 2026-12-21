@@ -18,6 +18,13 @@ fn local_options(input: &Value) -> LocalStatusOptions {
     }
 }
 
+/// The wire input of a step that runs in `cwd`.
+fn decoded<T: serde::de::DeserializeOwned>(cwd: &Path, input: &Value) -> T {
+    let mut input = input.clone();
+    input["cwd"] = json!(cwd);
+    serde_json::from_value(input).unwrap()
+}
+
 /// Only newer git makes a remote's HEAD on fetch.
 fn without_remote_heads(refs: &str) -> String {
     refs.split_inclusive('\n')
@@ -55,12 +62,22 @@ pub async fn answer(
             )
             .await
             .map(|details| json!(details)),
-        "listRefs" => {
-            let mut input = input.clone();
-            input["cwd"] = json!(cwd);
-            let input = serde_json::from_value(input).unwrap();
-            git.list_refs(&input).await.map(|refs| json!(refs))
-        }
+        "listRefs" => git
+            .list_refs(&decoded(cwd, input))
+            .await
+            .map(|refs| json!(refs)),
+        "switchRef" => git
+            .switch_ref(&decoded(cwd, input))
+            .await
+            .map(|switched| json!(switched)),
+        "createRef" => git
+            .create_ref(&decoded(cwd, input))
+            .await
+            .map(|created| json!(created)),
+        "listLocalBranchNames" => git
+            .list_local_branch_names(cwd)
+            .await
+            .map(|names| json!(names)),
         "refSnapshot" => git
             .ref_snapshot(cwd, None)
             .await

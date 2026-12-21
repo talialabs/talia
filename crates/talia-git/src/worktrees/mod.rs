@@ -196,7 +196,7 @@ impl GitDriver {
 
     /// Runs a write that is safe to repeat, waiting out another git's lock on
     /// the shared config.
-    async fn retry_config_locked<'a>(&self, make: impl Fn() -> Exec<'a>) -> Result<()> {
+    pub(crate) async fn retry_config_locked<'a>(&self, make: impl Fn() -> Exec<'a>) -> Result<()> {
         let mut attempt = 0;
         loop {
             match self.run_git(make()).await {
@@ -232,7 +232,12 @@ impl GitDriver {
         .await
     }
 
-    async fn show_ref(&self, operation: &'static str, cwd: &Path, full_name: &str) -> Result<bool> {
+    pub(crate) async fn show_ref(
+        &self,
+        operation: &'static str,
+        cwd: &Path,
+        full_name: &str,
+    ) -> Result<bool> {
         let exec = Exec::new(
             operation,
             cwd,

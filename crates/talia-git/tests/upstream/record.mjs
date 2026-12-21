@@ -68,6 +68,9 @@ const CORE_OPS = new Set([
   "statusDetails",
   "listRefs",
   "refSnapshot",
+  "switchRef",
+  "createRef",
+  "listLocalBranchNames",
 ]);
 
 const nameAnswers = (names) => ({
@@ -341,6 +344,13 @@ async function record(test) {
         break;
       case "listRefs":
         answer = await runCore(core.listRefs({ cwd, ...input }));
+        break;
+      case "switchRef":
+      case "createRef":
+        answer = await runCore(core[step.op]({ cwd, ...input }));
+        break;
+      case "listLocalBranchNames":
+        answer = await runCore(core.listLocalBranchNames(cwd));
         break;
       case "refSnapshot":
         // Only newer git makes a remote's HEAD on fetch.

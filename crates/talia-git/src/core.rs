@@ -381,7 +381,7 @@ static REASONS: LazyLock<Vec<(Regex, GitFailureReason)>> = LazyLock::new(|| {
 });
 
 /// Only git's own diagnostic lines are matched: hooks can print anything.
-fn classify_git_failure(stderr: &str) -> Option<GitFailureReason> {
+pub(crate) fn classify_git_failure(stderr: &str) -> Option<GitFailureReason> {
     let plain = COLOR.replace_all(stderr, "");
     let diagnostics = plain
         .split('\n')

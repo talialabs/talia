@@ -4104,6 +4104,270 @@
     }
    ],
    "cwd": "nowhere"
+  },
+  {
+   "name": "switch_ref",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git push -q origin main:remote-only main:nested/name main:both main:taken main:mine-elsewhere",
+    "git checkout -qb changed && echo changed > a.txt && git commit -qam changed && git checkout -q main",
+    "git branch both && git branch --no-track taken",
+    "git branch -q --track mine origin/mine-elsewhere",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git tag v1 HEAD~1"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/remote-only"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/remote-only"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/nested/name"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/mine-elsewhere"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/both"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/taken"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "team/fork/main"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "team/fork/remote-only"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "team/fork/nested/name"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "nope"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "v1"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "-"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "HEAD~1"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "-x"
+     }
+    },
+    {
+     "sh": [
+      "echo dirty >> a.txt"
+     ]
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "changed"
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q -- a.txt"
+     ]
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "changed"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "create_ref",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git push -q origin main:remote-only main:nested/name main:both main:taken main:mine-elsewhere",
+    "git checkout -qb changed && echo changed > a.txt && git commit -qam changed && git checkout -q main",
+    "git branch both && git branch --no-track taken",
+    "git branch -q --track mine origin/mine-elsewhere",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git tag v1 HEAD~1"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "new/one"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "new/one"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "new"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "two",
+      "switchRef": true
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "-bad"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "bad..name"
+     }
+    },
+    {
+     "sh": [
+      "git config branch.autoSetupMerge always"
+     ]
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "from-two"
+     }
+    },
+    {
+     "sh": [
+      "echo dirty >> a.txt && git checkout -q changed 2>/dev/null; true"
+     ]
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "switched-dirty",
+      "switchRef": true
+     }
+    },
+    {
+     "op": "listLocalBranchNames",
+     "input": {}
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
   }
  ]
 }

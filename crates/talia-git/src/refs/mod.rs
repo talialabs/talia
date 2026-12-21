@@ -3,6 +3,7 @@
 
 mod digest;
 mod search;
+mod switch;
 pub(crate) mod worktrees;
 
 use std::collections::{HashMap, HashSet};

@@ -723,6 +723,68 @@ case("list_refs_bare", [
 case("list_refs_no_repository", [], [refs(), SNAPSHOT_REFS])
 case("list_refs_missing_folder", [], [refs()], cwd="nowhere")
 
+# Switching and creating branches.
+def switch(name):
+    return op("switchRef", refName=name)
+
+
+def make(name, **input):
+    return op("createRef", refName=name, **input)
+
+
+BRANCHES = [
+    *ORIGIN,
+    "git push -q origin main:remote-only main:nested/name main:both main:taken main:mine-elsewhere",
+    "git checkout -qb changed && echo changed > a.txt && git commit -qam changed && git checkout -q main",
+    "git branch both && git branch --no-track taken",
+    "git branch -q --track mine origin/mine-elsewhere",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git tag v1 HEAD~1",
+]
+
+case("switch_ref", BRANCHES, [
+    refs(refKind="local"),
+    switch("origin/remote-only"),
+    refs(refKind="local"),
+    WT,
+    switch("main"),
+    switch("origin/remote-only"),
+    switch("origin/nested/name"),
+    switch("origin/mine-elsewhere"),
+    switch("origin/both"),
+    switch("origin/taken"),
+    switch("team/fork/main"),
+    switch("team/fork/remote-only"),
+    switch("team/fork/nested/name"),
+    switch("nope"),
+    switch("v1"),
+    switch("-"),
+    switch("HEAD~1"),
+    switch("main"),
+    switch("-x"),
+    sh("echo dirty >> a.txt"),
+    switch("changed"),
+    sh("git checkout -q -- a.txt"),
+    switch("changed"),
+    WT,
+])
+case("create_ref", BRANCHES, [
+    refs(refKind="local"),
+    make("new/one"),
+    refs(refKind="local"),
+    make("new/one"),
+    make("new"),
+    make("two", switchRef=True),
+    make("-bad"),
+    make("bad..name"),
+    sh("git config branch.autoSetupMerge always"),
+    make("from-two"),
+    sh("echo dirty >> a.txt && git checkout -q changed 2>/dev/null; true"),
+    make("switched-dirty", switchRef=True),
+    op("listLocalBranchNames"),
+    WT,
+])
+
 data = {
     "gitconfig": [
         "[user]", "name = Test", "email = test@example.com",
