@@ -42,9 +42,9 @@ events with and without deltas and compact form.
 - `getWorktreeThreadIds`: upstream answers it from its task folders.
 - Upstream's live stream replaces queued items by newer ones for a slow client.
   Here changes are only batched for 50 ms.
-- Not compared with upstream: the error bodies, the refetch when a child of a
-  trimmed-away thread wakes, project items in the stream, and a run against the
-  web app.
+- Not compared with upstream: the error bodies, what a resume from a cursor
+  sends, the refetch when a child of a trimmed-away thread wakes, project items
+  in the stream, and a run against the web app.
 
 ## Surprises
 

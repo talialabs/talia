@@ -30,7 +30,6 @@ url.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
-reqwest.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-prims = { path = "../talia-prims" }
 tempfile.workspace = true
