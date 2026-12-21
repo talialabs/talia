@@ -102,7 +102,10 @@ async fn answers_and_rows_are_upstreams() -> Result<()> {
         .store
         .read(|conn| {
             Ok::<_, talia_store::Error>((
-                table(conn, "SELECT * FROM projection_projects ORDER BY project_id")?,
+                table(
+                    conn,
+                    "SELECT * FROM projection_projects ORDER BY project_id",
+                )?,
                 table(
                     conn,
                     "SELECT * FROM orchestration_events WHERE aggregate_kind = 'project' \
@@ -129,7 +132,13 @@ async fn answers_and_rows_are_upstreams() -> Result<()> {
         .collect();
     let got = server.blanked(&json!(receipts))?;
     assert_eq!(got, json!(upstream));
-    let settings = json!(*server.settings.entries.lock().map_err(|_| anyhow!("lock"))?);
+    let settings = json!(
+        *server
+            .settings
+            .entries
+            .lock()
+            .map_err(|_| anyhow!("lock"))?
+    );
     assert_eq!(settings, expected["overrides"]);
 
     // The threads go in upstream's order.

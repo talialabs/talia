@@ -14,8 +14,8 @@ use talia_app::{
 };
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks,
-    ProjectFolders, ProjectSettings, ProjectSettingsChange, ThreadGuard,
+    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks, ProjectFolders,
+    ProjectSettings, ProjectSettingsChange, ThreadGuard,
 };
 use talia_model::{ClientCommand, Command, ProjectId, ThreadId};
 use talia_prims::ManualClock;

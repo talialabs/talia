@@ -143,7 +143,10 @@ async fn git(root: &str, args: &[&str]) -> Option<String> {
     command
         .env("GIT_CONFIG_COUNT", (count + 1).to_string())
         .env(format!("GIT_CONFIG_KEY_{count}"), "safe.bareRepository")
-        .env(format!("GIT_CONFIG_VALUE_{count}"), OsString::from("explicit"))
+        .env(
+            format!("GIT_CONFIG_VALUE_{count}"),
+            OsString::from("explicit"),
+        )
         .stdin(std::process::Stdio::null());
     let output = command.output().await.ok()?;
     output
