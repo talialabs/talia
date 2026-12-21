@@ -1,0 +1,209 @@
+//! What the process side (`talia-claude`) and this crate say to each other.
+
+use std::sync::Arc;
+
+use talia_model::*;
+use talia_prims::Random;
+use talia_provider::{AdapterEvent, StartTurn};
+
+/// What one call produced. Send the events on in order, then do the actions.
+#[must_use]
+#[derive(Debug, Default)]
+pub struct Step {
+    pub events: Vec<AdapterEvent>,
+    pub actions: Vec<Action>,
+}
+
+/// Something only the process side can do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    /// Close the CLI of this process. Its exit still has to be reported with
+    /// [`crate::ClaudeEvents::process_exited`].
+    CloseProcess(ProcessId),
+    /// Ask the CLI to stop one background task (`query.stopTask`).
+    StopTask { process: ProcessId, task_id: String },
+    /// The first `init` of a process: the session exists on disk from here on.
+    SessionStarted {
+        process: ProcessId,
+        native_thread_id: String,
+    },
+    /// The CLI moved to another session id. Keys the process side holds by
+    /// native thread id move with it.
+    NativeThreadMoved { from: String, to: String },
+    /// `connected` or not, for the MCP servers named in an `init`.
+    McpConnected { thread: ThreadId, server: String },
+    /// `init` listed servers that were not ready, and the turn has a result:
+    /// ask the CLI for their state now (`mcpServerStatus`).
+    CheckMcpStartup {
+        process: ProcessId,
+        thread: ThreadId,
+    },
+    /// The raw `rate_limit_info` of a `rate_limit_event`.
+    UsageLimits(serde_json::Value),
+    /// The turn ended. A selection change that waited for it can be applied.
+    TurnSettled {
+        process: ProcessId,
+        turn: ProviderTurnId,
+        completed: bool,
+    },
+    /// Claude took this steer (or its turn ended first, `accepted: false`).
+    SteerSettled { prompt_uuid: String, accepted: bool },
+    /// The conversation was compacted: notes sent earlier are gone from it.
+    Compacted { native_thread_id: String },
+}
+
+/// One run of the CLI. A message of a process that was replaced is recognised
+/// by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ProcessId(pub(crate) u64);
+
+/// Claude's `permissionMode`, as the CLI spells it.
+pub type PermissionMode = String;
+
+/// What a CLI was started with.
+#[derive(Clone, Debug)]
+pub struct OpenedProcess {
+    pub native_thread_id: String,
+    /// Started with `--resume`.
+    pub resumed: bool,
+    pub permission_mode: PermissionMode,
+}
+
+/// One prompt, or a continuation that sends none.
+#[derive(Clone, Debug)]
+pub struct Turn {
+    pub input: StartTurn,
+    /// The uuid of the prompt's line on stdin; `None` when nothing is sent.
+    /// Claude echoes it, so it has to be fresh.
+    pub prompt_uuid: Option<String>,
+    /// What `resolveAutoCompactWindow` gave: a number as text, or `""`.
+    pub auto_compact_window: String,
+    /// Whether the turn's policy asked for `bypassPermissions` and the process
+    /// runs with less. A notice says so once per thread.
+    pub bypass_downgraded: bool,
+}
+
+/// A message sent into the running turn.
+#[derive(Clone, Debug)]
+pub struct Steer {
+    pub turn: ProviderTurnId,
+    pub prompt_uuid: String,
+    pub message_id: MessageId,
+    pub text: String,
+    pub requeued_if_unread: bool,
+}
+
+/// Why a CLI ended.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProcessExit {
+    /// `None` when stdout ended without an error.
+    pub failure: Option<ProcessFailure>,
+}
+
+/// A failed run of the CLI, in the parts the turn's failure is worded from.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProcessFailure {
+    /// Text safe to show: upstream's `knownProviderFailureMessage` of the cause.
+    pub known_message: Option<String>,
+    pub code: Option<String>,
+    /// The error's own message, which upstream only searches.
+    pub detail: String,
+    pub stderr: String,
+}
+
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+pub enum TurnError {
+    /// Upstream's reason `previous_turn_active`.
+    #[error("Claude provider turn {0} is still active.")]
+    PreviousTurnActive(ProviderTurnId),
+    #[error("Claude provider turn {0} is not the active turn.")]
+    NotActive(ProviderTurnId),
+    #[error("Claude provider turn {0} ended before the steer was sent.")]
+    EndedBeforeSteer(ProviderTurnId),
+    #[error("Claude provider query ended before the turn could start.")]
+    ProcessEnded,
+}
+
+/// What the adapter knows about models (`ClaudeModelCatalog.ts`). The defaults
+/// know none.
+pub trait Models: Send + Sync {
+    /// `resolveClaudeModelSlug`: the catalog's slug of a slug or alias.
+    fn slug(&self, model: &str) -> String {
+        model.to_owned()
+    }
+    /// `resolveClaudeReportedModelSlug`: the same for a model id the CLI names.
+    fn reported_slug(&self, model: &str) -> String {
+        model.to_owned()
+    }
+    /// `resolveClaudeCatalogContextWindowTokens`.
+    fn context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        None
+    }
+    /// `compileClaudeModelSelection(…).apiModelId`.
+    fn api_model_id(&self, selection: &ModelSelection) -> String {
+        selection.model.as_str().to_owned()
+    }
+    /// Whether the model has an effort option of this value.
+    fn offers_effort(&self, _model: &str, _effort: &str) -> bool {
+        false
+    }
+    /// The display name, where a notice names a model.
+    fn name(&self, model: &str) -> String {
+        model.to_owned()
+    }
+}
+
+/// [`Models`] without a catalog.
+pub struct NoModels;
+
+impl Models for NoModels {}
+
+/// One task of Claude's task list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedTask {
+    pub id: String,
+    pub text: String,
+    /// `pending`, `running` or `completed`.
+    pub status: String,
+}
+
+/// Reads of files and settings, which this crate does not do itself. They are
+/// called while a message is handled, so an implementation keeps them short.
+/// The defaults find nothing.
+pub trait Lookup: Send + Sync {
+    /// The host of a custom `ANTHROPIC_BASE_URL` in the settings that apply in
+    /// this folder (`customClaudeApiEndpointHost`).
+    fn custom_api_host(&self, _cwd: Option<&str>) -> Option<String> {
+        None
+    }
+    /// `claudeSignedOutMessage`.
+    fn signed_out_message(&self) -> Option<String> {
+        None
+    }
+    /// Which settings turned auto mode off here
+    /// (`resolveClaudeModeAvailability(…).autoDisabledBy`).
+    fn auto_mode_disabled_by(&self, _cwd: Option<&str>) -> Option<String> {
+        None
+    }
+    /// Claude's task list files of this session (`readClaudeTaskList`).
+    fn task_list(&self, _cwd: Option<&str>, _native_thread_id: &str) -> Option<Vec<ListedTask>> {
+        None
+    }
+}
+
+/// [`Lookup`] that finds nothing.
+pub struct NoLookup;
+
+impl Lookup for NoLookup {}
+
+/// One adapter session.
+#[derive(Clone)]
+pub struct Config {
+    pub instance_id: ProviderInstanceId,
+    /// The session as it was opened; its updates repeat it.
+    pub session: ProviderSession,
+    pub models: Arc<dyn Models>,
+    pub lookup: Arc<dyn Lookup>,
+    /// For ids that are not derived (plans).
+    pub random: Arc<dyn Random>,
+}
