@@ -1,0 +1,100 @@
+//! Every method of `Reads` answers. A method added to the trait has a default
+//! body that returns `NotBuilt`, so whatever calls it fails only at run time;
+//! this fails first.
+
+use std::collections::BTreeSet;
+
+use anyhow::{Context, Result};
+use talia_kernel::{ReadError, Reads, RecordFilter};
+use talia_model::*;
+use talia_reads::SqlReads;
+use talia_store::{Options, StateDir, Store};
+
+/// The trait's source, to know which methods it has.
+const TRAIT: &str = include_str!("../../../talia-kernel/src/reads.rs");
+
+fn declared() -> Result<BTreeSet<&'static str>> {
+    let (_, body) = TRAIT.split_once("pub trait Reads").context("the trait")?;
+    let (body, _) = body.split_once("\n}").context("the end of the trait")?;
+    Ok(body
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("async fn "))
+        .filter_map(|signature| signature.split_once('('))
+        .map(|(name, _)| name)
+        .collect())
+}
+
+#[tokio::test]
+async fn no_read_answers_not_built() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(directory.path()))).await?;
+    let reads = SqlReads::new(store);
+    let thread = ThreadId::new("thread:none")?;
+    let run = RunId::new("run:none")?;
+    let item = TurnItemId::new("item:none")?;
+    let provider_thread = ProviderThreadId::new("pt:none")?;
+    let command = CommandId::new("command:none")?;
+
+    // Each method once, on an empty database: any answer but `NotBuilt` will do.
+    let answers: [(&str, Option<ReadError>); 14] = [
+        ("find_thread", reads.find_thread(&thread).await.err()),
+        (
+            "thread_records",
+            reads
+                .thread_records(&thread, &[], RecordFilter::default())
+                .await
+                .err(),
+        ),
+        ("turn_item", reads.turn_item(&thread, &item).await.err()),
+        (
+            "next_turn_item_ordinal",
+            reads.next_turn_item_ordinal(&thread).await.err(),
+        ),
+        (
+            "app_owned_children",
+            reads.app_owned_children(&thread).await.err(),
+        ),
+        (
+            "has_provider_thread",
+            reads
+                .has_provider_thread(&thread, &provider_thread)
+                .await
+                .err(),
+        ),
+        (
+            "has_unsettled_capture",
+            reads.has_unsettled_capture(&thread).await.err(),
+        ),
+        (
+            "effect_created_at",
+            reads.effect_created_at("effect:none").await.err(),
+        ),
+        ("turn_start", reads.turn_start(&thread, &run).await.err()),
+        ("message_count", reads.message_count(&thread).await.err()),
+        (
+            "effect_is_unsettled",
+            reads.effect_is_unsettled("effect:none").await.err(),
+        ),
+        (
+            "command_has_unsettled_effects",
+            reads.command_has_unsettled_effects(&command).await.err(),
+        ),
+        (
+            "live_nested_threads",
+            reads.live_nested_threads(&thread).await.err(),
+        ),
+        ("threads_to_recover", reads.threads_to_recover().await.err()),
+    ];
+    for (name, error) in &answers {
+        assert!(
+            !matches!(error, Some(ReadError::NotBuilt(_))),
+            "{name} is not built"
+        );
+    }
+    let called = answers
+        .iter()
+        .map(|(name, _)| *name)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(declared()?, called, "call every method of Reads above");
+    Ok(())
+}
