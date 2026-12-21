@@ -1323,6 +1323,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-thread-stream"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-store",
+ "talia-timeline",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "talia-timeline"
 version = "0.0.0"
 dependencies = [

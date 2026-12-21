@@ -49,8 +49,16 @@ fn omit_local_visible(projection: &mut Projection) -> bool {
     omitted > 0
 }
 
-/// The fields a bounded snapshot sends after `snapshotSequence`.
-pub fn bounded_snapshot(snapshot: Snapshot, options: WireOptions) -> Result<Map<String, Value>> {
+/// An encoded snapshot, and the records it carries.
+#[derive(Debug)]
+pub struct Response {
+    /// From `snapshotSequence` on, in upstream's order.
+    pub fields: Map<String, Value>,
+    pub projection: Projection,
+}
+
+/// A bounded snapshot.
+pub fn bounded_snapshot(snapshot: Snapshot, options: WireOptions) -> Result<Response> {
     let mut projection = snapshot.projection;
     wire::projection(&mut projection, false);
     let window = bounded(
@@ -88,11 +96,11 @@ pub fn bounded_snapshot(snapshot: Snapshot, options: WireOptions) -> Result<Map<
     if options.compact_ids {
         intern_ids(&mut fields, "projection");
     }
-    Ok(fields)
+    Ok(Response { fields, projection })
 }
 
 /// The fields of a snapshot of the whole thread.
-pub fn full_snapshot(snapshot: Snapshot, options: WireOptions) -> Result<Map<String, Value>> {
+pub fn full_snapshot(snapshot: Snapshot, options: WireOptions) -> Result<Response> {
     let mut projection = snapshot.projection;
     wire::projection(&mut projection, options.compact_item_bodies);
     if options.dedupe_bodies {
@@ -101,7 +109,7 @@ pub fn full_snapshot(snapshot: Snapshot, options: WireOptions) -> Result<Map<Str
     let mut fields = Map::new();
     fields.insert("snapshotSequence".into(), snapshot.snapshot_sequence.into());
     fields.insert("projection".into(), serde_json::to_value(&projection)?);
-    Ok(fields)
+    Ok(Response { fields, projection })
 }
 
 fn is_id_key(key: &str) -> bool {
