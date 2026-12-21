@@ -149,8 +149,7 @@ fn with_detached_prompt(
             None,
         )
     };
-    let (Some(prompt), Some(prompt_row), Some(oldest)) =
-        (prompt, prompt_row, window.items.first())
+    let (Some(prompt), Some(prompt_row), Some(oldest)) = (prompt, prompt_row, window.items.first())
     else {
         return unchanged(window);
     };
@@ -189,7 +188,10 @@ fn newer(left: (&Timestamp, &str), right: (&Timestamp, &str)) -> std::cmp::Order
 
 fn pending_task_run(task: &impl serde::Serialize) -> Option<String> {
     let value = serde_json::to_value(task).ok()?;
-    value.get("runId").and_then(Value::as_str).map(str::to_owned)
+    value
+        .get("runId")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 /// The messages the window's rows and the thread's controls refer to.
