@@ -148,10 +148,11 @@ class Upstream:
                 hi += delta
             elif old_start <= end:
                 intact = False
+                # A range end inside a rewritten block goes to the matching end of the new text.
                 if old_start <= start:
-                    lo = start + (new_start - old_start)
+                    lo = new_start + min(start - old_start, new_len - 1) if new_len else new_start + 1
                 if last >= end:
-                    hi = new_start + max(new_len, 1) - 1 + (lo - start if new_len == 0 else 0)
+                    hi = new_start + max(new_len, 1) - 1
                 else:
                     hi += delta
         return intact, max(lo, 1), max(hi, lo, 1)
@@ -391,6 +392,8 @@ def table(up, reports, repo_notes):
         "look at the new files listed under the note.",
         "- **Corrected**: the copy in this directory has since been checked against the pin. "
         "Trust a corrected note over its trust rating.",
+        "- Links in the notes to `docs/design/`, `tools/` and `verifier/` (other than `verifier/claude-cli/`) "
+        "point into the first attempt and do not resolve here.",
         "",
         "| Note | Trust | Lines intact | Churn | Files cited | unchanged | changed | moved | gone | Corrected |",
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -447,6 +450,9 @@ def remap(up, note):
     lines = list(note.lines)
     by_span = collections.defaultdict(list)
     for index, a, b, path, start, end in note.refs:
+        # A bare name under .repos/ usually means the installed package, which is not in git.
+        if path.startswith(".repos/"):
+            continue
         by_span[(index, a, b)].append((path, start, end))
     changed = []
     for (index, a, b), refs in sorted(by_span.items(), key=lambda kv: (kv[0][0], -kv[0][1])):
@@ -461,13 +467,39 @@ def remap(up, note):
             def sub(m, lo=lo, hi=hi, mark=mark, gone=gone, ranged=not old):
                 if gone:
                     return m.group(0)
-                return f"{mark}{lo}{m.group(1)}{hi}" if ranged else f"{mark}{lo}"
+                return f"{mark}{lo}{m.group(1)}{hi}" if ranged and lo != hi else f"{mark}{lo}"
 
             text = re.sub(pattern, sub, text, count=1)
             if not intact:
                 changed.append((index + 1, path, start, end, lo, hi))
         lines[index] = lines[index][:a] + text + lines[index][b:]
     return "\n".join(lines), sorted(changed)
+
+
+def stamp(up, reports, repo_notes):
+    """Puts the line saying how far to trust it on top of each imported note not yet corrected."""
+    for r in reports:
+        path = os.path.join(repo_notes, r.note.name)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        first, _, rest = text.partition("\n")
+        if first.startswith("> Read at "):
+            if "corrected against" in first:
+                continue
+            text = rest.lstrip("\n")
+        detail = []
+        if r.refs:
+            detail.append(f"{r.refs_text()} of cited lines unchanged")
+        if r.churn is not None:
+            detail.append(f"{100 * r.churn:.0f}% churn in cited files")
+        line = (
+            f"> Read at upstream `{up.old[:8]}`. Drift to the pin `{up.new[:10]}`: **{r.verdict}** trust, "
+            f"{', '.join(detail) or 'cites no upstream file'} ([drift table](drift.md)). Not yet corrected."
+        )
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"{line}\n\n{text}")
 
 
 def pinned_commit():
@@ -485,6 +517,7 @@ def main():
     parser.add_argument("--old", default=OLD)
     parser.add_argument("--new", default=None, help="default: the pin in scripts/upstream-pin.sh")
     parser.add_argument("--out", help="default: stdout")
+    parser.add_argument("--stamp", action="store_true", help="also write the trust line on top of each note in --repo-notes")
     parser.add_argument("--remap", metavar="NOTE", help="print NOTE with its line numbers moved to the pin")
     args = parser.parse_args()
     new = args.new or pinned_commit()
@@ -500,6 +533,8 @@ def main():
 
     names = sorted(n for n in os.listdir(args.notes) if re.match(r"\d\d-.*\.md$", n))
     reports = [Report(up, Note(up, os.path.join(args.notes, n))) for n in names]
+    if args.stamp:
+        stamp(up, reports, args.repo_notes)
     text = table(up, reports, args.repo_notes)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:

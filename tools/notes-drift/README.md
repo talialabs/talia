@@ -5,7 +5,7 @@ The study notes in `docs/upstream/` were read at upstream `5c94125b`. This says 
 ```sh
 . scripts/upstream-env.sh
 # The table (docs/upstream/drift.md). --notes is the directory with the notes as first written.
-python3 tools/notes-drift/drift.py --out docs/upstream/drift.md
+python3 tools/notes-drift/drift.py --stamp --out docs/upstream/drift.md   # --stamp: the trust line on each note
 # One note with its line numbers moved to the pin; refs whose text changed get "~" and are listed on stderr.
 python3 tools/notes-drift/drift.py --remap path/to/note.md > moved.md
 ```
