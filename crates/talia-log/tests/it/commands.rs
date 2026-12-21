@@ -1,10 +1,14 @@
 //! Receipts: a command is committed once, and a refusal is remembered.
 
-use talia_kernel::{
-    CancelEffects, EventSink, ReceiptStatus, RejectedCommand, SinkError, Subscription,
-};
+use std::sync::Arc;
 
-use crate::harness::{Harness, at, commit, id, ids, note, take, turn_start};
+use serde_json::json;
+use talia_kernel::{
+    CancelEffects, EventSink, ReceiptStatus, RejectedCommand, SinkError, Subscription, Write,
+};
+use talia_log::Tables;
+
+use crate::harness::{Harness, at, commit, event, id, ids, note, take, turn_start};
 
 fn error_cause(error: &SinkError) -> String {
     match error {
@@ -291,4 +295,36 @@ async fn an_item_keeps_the_place_reserved_for_it() {
         h.column("SELECT COUNT(*) FROM orchestration_events").await,
         ["0"]
     );
+}
+
+#[tokio::test]
+async fn a_new_item_can_go_ahead_of_its_run() {
+    let h = Harness::with_tables(Arc::new(Tables)).await;
+    let notice = |n: usize, item: &str| {
+        let now = "2026-12-21T10:00:00.000Z";
+        event(json!({
+            "id": format!("event:{n}"), "threadId": "thread:a", "runId": "run:1",
+            "occurredAt": now, "type": "turn-item.updated",
+            "payload": {
+                "id": item, "threadId": "thread:a", "runId": "run:1", "nodeId": null,
+                "providerThreadId": null, "providerTurnId": null, "nativeItemRef": null,
+                "parentItemId": null, "ordinal": 7, "status": "completed", "title": null,
+                "startedAt": now, "completedAt": now, "updatedAt": now,
+                "type": "system_notice", "message": item,
+            },
+        }))
+    };
+    let items = ["item:prompt", "item:summary", "item:summary"];
+    for (n, item) in items.into_iter().enumerate() {
+        let first = (item == "item:summary").then(|| (id("run:1"), id(item)));
+        let write = Write {
+            events: vec![notice(n, item)],
+            turn_item_at_run_start: first,
+            ..Write::default()
+        };
+        h.log.write(write).await.unwrap();
+    }
+    let places = "SELECT turn_item_id || ' ' || ordinal \
+        FROM orchestration_v2_turn_item_positions ORDER BY ordinal";
+    assert_eq!(h.column(places).await, ["item:summary 0", "item:prompt 1"]);
 }

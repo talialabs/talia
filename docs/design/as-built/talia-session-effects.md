@@ -10,6 +10,13 @@ What the server does to a live session after a command was stored.
   events, then sends `thread.background-work.settle`. An agent that does not
   confirm gets `thread.interrupt.unresponsive` instead. Also stops one of the
   agent's own subagents.
+- `provider-turn.steer`: a message for the turn that runs. When the turn has
+  completed or the agent declines, `message.dispatch` queues it as a turn of its
+  own; other failures are repeated. Results of delegated tasks are sent only
+  while the parent still waits for them, then `notification.delivery.accept`.
+- `provider-session.apply-model-selection` and
+  `provider-session.apply-thread-title`: only for a live session whose
+  `SessionFeatures` say it can. Others get it with their next turn.
 - `runtime-request.respond`: permission answers and questions. When the last
   attempt fails it sends `runtime-request.delivery.fail`.
 - `SessionEffects` registers all of it.
@@ -24,10 +31,11 @@ What the server does to a live session after a command was stored.
 
 ## What is missing
 
-- `provider-turn.steer` and `provider-session.detach`.
-- `provider-session.apply-model-selection` and
-  `provider-session.apply-thread-title`: `talia-cmd-thread` emits them and no
-  crate handles them.
+- `provider-session.detach`.
+- Links to attached context (`projectComposerContextForProvider`). A steer with
+  one starts a turn of its own instead, and `talia-turn-start` refuses that with
+  a message.
+- Notes of MCP apps (`McpAppModelContext`): a steer carries none.
 - Nothing provides `ManagedCeiling`, `InstanceModes`, `ThreadFolders` or
   `ForgeEnvironment` yet. The policy treats them as absent: no managed limit,
   every mode supported, no extra folder or variable.
@@ -44,6 +52,14 @@ the time a subagent's stop was asked for from the stored effect.
 - An error text such as "is not active" counts as a successful stop.
 - An answer is delivered from a request that is already stored as resolved; one
   still pending is refused.
+
+- When a steer finds the parent's delivery outdated, it sends nothing to the
+  agent but still accepts the delivery.
+- A message for an instance that was disabled meanwhile is dropped without an
+  error (`ThreadManagementProviderInstanceDisabledError`). Upstream checks this
+  before the orchestrator, `Dispatcher` does not, so it is checked here.
+- An agent that does not support steering is a failure that is repeated, not a
+  new turn. The decision must not send it a steer.
 
 ## Proof
 
