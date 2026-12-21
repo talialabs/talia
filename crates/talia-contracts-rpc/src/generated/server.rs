@@ -219,7 +219,7 @@ pub struct ServerProcessDiagnosticsResult {
 /// Written inline upstream, in `packages/contracts/src/server.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerProcessDiagnosticsResultErrorValue {
-    pub message: String,
+    pub message: TrimmedNonEmptyString,
 }
 
 /// Upstream `ServerProcessResourceHistoryBucket`, `packages/contracts/src/server.ts`.
@@ -306,7 +306,7 @@ pub struct ServerProcessResourceHistoryResult {
 pub struct ServerProcessResourceHistoryResultErrorValue {
     #[serde(rename = "failureTag")]
     pub failure_tag: ServerProcessResourceHistoryFailureTag,
-    pub message: String,
+    pub message: TrimmedNonEmptyString,
 }
 
 /// Upstream `ServerProcessResourceHistorySummary`, `packages/contracts/src/server.ts`.
@@ -525,7 +525,7 @@ pub struct ServerSignalProcessResult {
     pub pid: PositiveInt,
     pub signal: ServerProcessSignal,
     pub signaled: bool,
-    pub message: EffectOption<String>,
+    pub message: EffectOption<TrimmedNonEmptyString>,
 }
 
 /// Upstream `ServerTraceDiagnosticsErrorKind`, `packages/contracts/src/server.ts`.
@@ -637,7 +637,7 @@ pub struct ServerTraceDiagnosticsResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerTraceDiagnosticsResultErrorValue {
     pub kind: ServerTraceDiagnosticsErrorKind,
-    pub message: String,
+    pub message: TrimmedNonEmptyString,
 }
 
 /// Written inline upstream, in `packages/contracts/src/server.ts`; the name comes from where it sits.

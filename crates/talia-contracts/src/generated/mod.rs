@@ -15,6 +15,7 @@ mod acp_registry;
 mod agent_feedback;
 mod agent_tools;
 mod assets;
+mod assistant_citations;
 mod auth;
 mod base_schemas;
 mod chat_attachment;
@@ -56,6 +57,7 @@ pub use acp_registry::*;
 pub use agent_feedback::*;
 pub use agent_tools::*;
 pub use assets::*;
+pub use assistant_citations::*;
 pub use auth::*;
 pub use base_schemas::*;
 pub use chat_attachment::*;
@@ -108,6 +110,8 @@ mod prelude {
     pub use crate::number::Number;
     #[allow(unused_imports)]
     pub use crate::option::EffectOption;
+    #[allow(unused_imports)]
+    pub use crate::ProviderOptionSelections;
     #[allow(unused_imports)]
     pub use crate::strings::{CliArgsString, GitRefName, NonBlankString, TrimmedNonEmptyString, TrimmedString};
 }

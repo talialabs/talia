@@ -1222,10 +1222,10 @@ pub struct ServerProvidersItem {
     pub update_required_models: Option<Vec<ServerProviderUpdateRequiredModel>>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "slashCommands", default = "defaults::server_providers_item__slash_commands", deserialize_with = "defaults::server_providers_item__slash_commands_or_null")]
-    pub slash_commands: Vec<ServerProvidersItemSlashCommandsItem>,
+    pub slash_commands: Vec<ServerProviderSlashCommand>,
     /// Absent on the wire decodes to `[]`.
     #[serde(default = "defaults::server_providers_item__skills", deserialize_with = "defaults::server_providers_item__skills_or_null")]
-    pub skills: Vec<ServerProvidersItemSkillsItem>,
+    pub skills: Vec<ServerProviderSkill>,
     #[serde(rename = "workspaceSnapshots", default, skip_serializing_if = "Option::is_none")]
     pub workspace_snapshots: Option<Vec<ServerProviderWorkspaceSnapshot>>,
     #[serde(rename = "workspaceRescannedAt", default, skip_serializing_if = "Option::is_none")]
@@ -1275,42 +1275,6 @@ pub struct ServerProvidersItemSetup {
     pub can_install: bool,
     #[serde(rename = "documentationUrl", default, skip_serializing_if = "Option::is_none")]
     pub documentation_url: Option<TrimmedNonEmptyString>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/server.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerProvidersItemSkillsItem {
-    pub name: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<String>>,
-    pub path: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub scope: Option<Option<String>>,
-    pub enabled: bool,
-    #[serde(rename = "displayName", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub display_name: Option<Option<String>>,
-    #[serde(rename = "shortDescription", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub short_description: Option<Option<String>>,
-    #[serde(rename = "userInvocationOnly", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub user_invocation_only: Option<Option<bool>>,
-    #[serde(rename = "userInvocable", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub user_invocable: Option<Option<bool>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/server.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerProvidersItemSlashCommandsItem {
-    pub name: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub input: Option<Option<ServerProvidersItemSlashCommandsItemInput>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/server.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerProvidersItemSlashCommandsItemInput {
-    pub hint: String,
 }
 
 /// Written inline upstream, in `packages/contracts/src/server.ts`; the name comes from where it sits.
