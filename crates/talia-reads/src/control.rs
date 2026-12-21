@@ -101,10 +101,11 @@ fn truncated_command_prefix(notification: &NotificationItem) -> Option<String> {
             r#""(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?[0-9]+\))?(?: and command "|, command(?: "|(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?[0-9]+\))? and command "))"#,
         )
     });
-    // Upstream decodes the older `background_command` to `command`.
+    // Upstream's `command` source, which the contracts read and write in its
+    // older spelling.
     if !matches!(
         notification.source,
-        NotificationSource::Command(_) | NotificationSource::BackgroundCommand(_)
+        NotificationSource::BackgroundCommand(_)
     ) {
         return None;
     }
