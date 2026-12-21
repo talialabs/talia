@@ -42,6 +42,8 @@ pub enum Prompt {
 struct State {
     /// Payloads by record type and id, in the order they were first written.
     rows: HashMap<String, Vec<(String, Value)>>,
+    /// Of the items, by thread and id.
+    places: HashMap<(String, String), u64>,
     log: Vec<Value>,
     calls: HashMap<&'static str, usize>,
     fail_writes: usize,
@@ -225,6 +227,42 @@ impl State {
         rows.iter().find(|(key, _)| key == id).map(|(_, row)| row)
     }
 
+    /// `TurnItemPositionStore.allocate`: the next free place among the items of
+    /// the same run, unless the item has one.
+    fn place(&mut self, thread: &str, item: &str, run: Option<&str>) -> u64 {
+        let key = (thread.to_owned(), item.to_owned());
+        if let Some(place) = self.places.get(&key) {
+            return *place;
+        }
+        let base = run.map_or(0, |_| 1_000_000);
+        let others = self.places.iter().filter(|((of, _), _)| of == thread);
+        let in_run = others.map(|(_, place)| *place);
+        let in_run = in_run.filter(|place| (base..base + 1_000_000).contains(place));
+        let place = in_run.max().unwrap_or(base) + 1;
+        self.places.insert(key, place);
+        place
+    }
+
+    /// The events as they are stored: each item in its place.
+    fn placed(&mut self, events: Vec<Event>) -> Vec<Event> {
+        let place = |event: Event| {
+            let mut json = json!(event);
+            if json["type"] != "turn-item.updated" {
+                return event;
+            }
+            let item = &json["payload"];
+            let text = |key: &str| item[key].as_str().map(str::to_owned);
+            let place = self.place(
+                &text("threadId").unwrap(),
+                &text("id").unwrap(),
+                text("runId").as_deref(),
+            );
+            json["payload"]["ordinal"] = json!(place);
+            serde_json::from_value(json).unwrap()
+        };
+        events.into_iter().map(place).collect()
+    }
+
     fn keep(&mut self, events: &[Value]) {
         for event in events {
             let (kind, id) = row_of(event);
@@ -297,10 +335,21 @@ impl EventSink for World {
         };
         let hazard = self.reach("write");
         let mut state = self.state();
+        let unchanged = write.skip_unchanged_node
+            && events.iter().all(|event| {
+                let (kind, id) = row_of(event);
+                state.row(&kind, &id) == Some(&event["payload"])
+            });
+        // Upstream asks the sink only about tool calls, and compares the other
+        // nodes itself.
+        if unchanged && events[0]["payload"]["kind"] != "tool_call" {
+            return Ok(Written::default());
+        }
         let mut entry = Map::new();
         let written: Vec<Value> = events.iter().map(without_id).collect();
         entry.insert("write".into(), json!(written));
         let (guard, holds) = state.holds_guard(write.guard);
+        let holds = holds && !unchanged;
         if let Some(guard) = guard {
             entry.insert("guard".into(), json!(guard));
         }
@@ -340,8 +389,10 @@ impl EventSink for World {
         {
             state.ends += 1;
         }
+        let placed = state.placed(write.events);
+        let events: Vec<Value> = placed.iter().map(|event| json!(event)).collect();
         state.keep(&events);
-        let stored = write.events.into_iter().map(|event| {
+        let stored = placed.into_iter().map(|event| {
             Arc::new(StoredEvent {
                 sequence: 1,
                 command_id: None,
@@ -356,9 +407,9 @@ impl EventSink for World {
 
     async fn reserve_turn_item(
         &self,
-        _thread: &ThreadId,
+        thread: &ThreadId,
         item: &TurnItemId,
-        _run: Option<&RunId>,
+        run: Option<&RunId>,
     ) -> Result<(), SinkError> {
         if self.reach("reserve") {
             return Err(SinkError::Write {
@@ -366,6 +417,8 @@ impl EventSink for World {
                 cause: Some(broken("the disk")),
             });
         }
+        let run = run.map(RunId::as_str);
+        self.state().place(thread.as_str(), item.as_str(), run);
         self.log(json!({ "reserve": item }));
         Ok(())
     }
