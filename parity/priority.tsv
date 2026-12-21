@@ -1,0 +1,170 @@
+# kind	pattern	priority
+# The first matching line decides; anything unmatched is 3. `%` matches any
+# text; `*` is an ordinary character (it is part of some names).
+# 1: needed to load the UI and hold a Claude conversation. 2: daily use
+# (worktrees, delegation, git, files, terminal, settings). 3: the rest.
+rpc	server.getConfig	1
+rpc	server.getSettings	1
+rpc	server.updateSettings	1
+rpc	server.probe	1
+rpc	server.reportClientActivity	1
+rpc	subscribeServerConfig	1
+rpc	subscribeServerLifecycle	1
+rpc	subscribeAuthAccess	1
+rpc	orchestration.subscribeShell	1
+rpc	orchestration.subscribeThread	1
+rpc	orchestration.dispatchCommand	1
+rpc	orchestration.launchThread	1
+rpc	orchestration.getThreadProjection	1
+rpc	orchestration.getTurnItem	1
+rpc	orchestration.subscribeCommandOutput	1
+rpc	projects.mutate	1
+rpc	filesystem.browse	1
+rpc	subscribeProjectClones	1
+rpc	terminal.%	2
+rpc	subscribeTerminalMetadata	2
+rpc	vcs.%	2
+rpc	subscribeVcsStatus	2
+rpc	subscribeVcsBranch	2
+rpc	git.%	2
+rpc	review.%	2
+rpc	projects.%	2
+rpc	filesystem.%	2
+rpc	workspace.%	2
+rpc	assets.%	2
+rpc	attachments.%	2
+rpc	threads.%	2
+rpc	shell.%	2
+rpc	agentSessions.%	2
+rpc	subscribeWorktreeSetup	2
+rpc	worktreeSetup.%	2
+rpc	orchestration.%	2
+rpc	server.upsertKeybinding	2
+rpc	server.removeKeybinding	2
+rpc	server.refreshProviders	2
+rpc	server.discoverSourceControl	2
+rpc	sourceControl.%	2
+command	project.create	1
+command	project.update	1
+command	project.meta.update	1
+command	thread.create	1
+command	message.dispatch	1
+command	run.interrupt	1
+command	thread.stop	1
+command	runtime-request.respond	1
+command	thread.visit	1
+command	thread.metadata.update	1
+command	thread.model-selection.set	1
+command	thread.runtime-mode.set	1
+command	thread.interaction-mode.set	1
+command	queued-run.%	2
+command	queue.%	2
+command	queued-message.%	2
+command	thread.guest%	3
+command	thread.pull-request%	3
+command	thread.issue%	3
+command	thread.%	2
+command	project.%	2
+command	delegated_task.%	2
+command	prepared-run.%	2
+command	subagent.stop	2
+command	checkpoint.%	2
+command	provider.switch	2
+command	provider-session.detach	2
+command	notification.%	2
+command	runtime-request.%	2
+event	thread.created	1
+event	thread.metadata-updated	1
+event	thread.visit-recorded	1
+event	thread.visited	1
+event	thread.model-selection-updated	1
+event	thread.runtime-mode-updated	1
+event	thread.interaction-mode-updated	1
+event	run.created	1
+event	run.updated	1
+event	run-attempt.%	1
+event	node.updated	1
+event	provider-session.attached	1
+event	provider-session.updated	1
+event	provider-session.detached	1
+event	provider-thread.updated	1
+event	provider-turn.updated	1
+event	runtime-request.updated	1
+event	message.updated	1
+event	turn-item.updated	1
+event	plan.updated	1
+event	checkpoint-scope.created	1
+event	checkpoint.captured	1
+event	project.created	1
+event	project.meta-updated	1
+event	thread.pull-request%	3
+event	thread.issue%	3
+event	thread.guest%	3
+event	thread.%	2
+event	project.deleted	2
+event	subagent.updated	2
+event	context-%	2
+event	checkpoint.%	2
+event	run.%	2
+http	GET /.well-known/t3/environment	1
+http	GET /api/auth/session	1
+http	POST /api/auth/browser-session	1
+http	POST /oauth/token	1
+http	POST /api/auth/websocket-ticket	1
+http	POST /api/auth/websocket-ticket/:use	1
+http	GET /api/orchestration/shell	1
+http	GET /api/orchestration/threads/:threadId%	1
+http	GET /ws	1
+http	GET *	1
+http	GET /api/assets%	1
+http	* /mcp	2
+http	% /api/attachments%	2
+http	% /api/projects%	2
+http	% /api/auth%	2
+mcp	delegate_task	2
+mcp	task_status	2
+mcp	task_cancel	2
+mcp	orchestrator_capabilities	2
+mcp	t3_thread_%	2
+mcp	t3_worktree_%	2
+mcp	t3_project_%	2
+mcp	create_threads	2
+mcp	html_%	2
+mcp	send_to_user	2
+mcp	t3_queue	2
+mcp	t3_pending_request	2
+setting	providerInstances	1
+setting	providerInstances.*.driver	1
+setting	providerInstances.*.enabled	1
+setting	providerInstances.*.environment	1
+setting	providerInstances.*.config	1
+setting	providerInstances.*.config[claudeAgent].%	1
+setting	responseStreamingMode	1
+setting	defaultModelSelection	1
+setting	defaultRuntimeMode	1
+setting	textGenerationModelSelection	1
+setting	worktreeCleanup%	2
+setting	storageCleanup%	2
+setting	worktreesDirectory	2
+setting	defaultThreadEnvMode	2
+setting	newWorktreesStartFromOrigin	2
+setting	worktreeSubmodules	2
+setting	branch%	2
+setting	defaultAutoPull	2
+setting	defaultProjectScripts	2
+setting	project%	2
+setting	enableAgentBrowserAccess	2
+setting	enableProviderUpdateChecks	2
+setting	continueThreadsAfterServerUpdate	2
+setting	threadTitleInstructions	2
+setting	automaticGitFetchInterval	2
+setting	backgroundActivity%	2
+setting	providerHealthRefreshInterval	2
+setting	mcpServers%	2
+setting	disabledSkills	2
+setting	promptSuggestionsEnabled	2
+setting	environmentName	2
+setting	sidebar%	2
+setting	sourceControlWriterModelSelection	2
+setting	sourceControlWritingStyle%	2
+setting	removeAgentCreditsOnMerge	2
