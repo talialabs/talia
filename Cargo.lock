@@ -2035,12 +2035,14 @@ name = "talia-settings"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "futures-util",
  "serde_json",
  "talia-app",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
  "talia-schema",
+ "talia-store",
  "tempfile",
  "thiserror",
  "tokio",

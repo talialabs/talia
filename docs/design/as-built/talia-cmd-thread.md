@@ -1,0 +1,57 @@
+# talia-cmd-thread
+
+The thread commands. `CmdThread` registers one handler for 22 types: `thread.create`, `visit`,
+`metadata.update`, `model-selection.set`, `runtime-mode.set`, `interaction-mode.set`, `archive`,
+`unarchive`, `settle`, `unsettle`, `snooze`, `unsnooze`, `auto-settle.set`, `pin`, `unpin`,
+`pin.reorder`, `active.reorder`, `mark-unread`, `tag.set`, `title.regeneration.complete`, `delete`
+and `created.record`.
+
+## Proof
+
+`tests/cases.mjs` holds the cases; `tests/regenerate.sh` runs them through upstream's orchestrator
+(`tools/upstream-decide`) and writes `tests/expected/`. The test compares events, effects and
+cancelled effects of each, or the refusal. Where upstream's plan also holds another handler's work
+(a first message, answering a question while settling), only this crate's part is compared and the
+nested command's type checked.
+
+The refusal for a session with background work has its own test, since upstream's stub agent is
+never busy. Not compared with upstream: the same refusal for a session that serves several provider
+threads, thread groups turned on, and a run held `waiting` for its checkpoint while archiving.
+
+## Not built
+
+- `thread.auto-settle`, `provider.switch`, `provider-session.detach`, `thread.workspace.move`,
+  `thread.tool-overrides.set`, groups, pull request and issue links, guest shares.
+- `metadata.update` with `linkedPullRequest` or `continuation`, and archiving a thread with a guest
+  share, are refused as not available.
+- A model or provider change does not look for a rollback still pending.
+- Deleting does not collect render artifacts or keep attachments a fork still shows.
+
+## Differs from upstream
+
+- A cascade (side chats on archive and unarchive, side chats and subagent threads on delete) is
+  decided under the command's own thread lock. Upstream locks every thread of the cascade first.
+- Settling cancels automatic queued runs through `queued-run.cancel`, which cannot say what
+  upstream says there: dispose the run's whole cohort of delegated results.
+
+## Needs from others
+
+- `message.dispatch` (a thread created with its first message), `runtime-request.respond` and
+  `queued-run.cancel` (settling) are nested into their owners' handlers.
+- Added: `Reads::has_provider_thread` and `Reads::live_nested_threads`, implemented in
+  `talia-reads`; `AdapterCatalog::metadata` with `InstanceMetadata`, whose default is upstream's for
+  instances without settings.
+
+## Written here, could be shared
+
+Usage limits (`limits.rs`), the run a list row shows (`presented.rs`), background work that holds a
+settle (`work.rs`), thread opens (`opens.rs`), the session transition of a model change
+(`model.rs`).
+
+## What surprised me
+
+- A delete finds nested threads by lineage, not by the parent's
+  subagent records, which a provider can report after the child.
+- `hasProviderThread` takes a thread id and ignores it in the query.
+- The contract types always write a provider thread's `pendingBackgroundTasks` and `goal`, where
+  upstream's import writes neither. Both read back the same.
