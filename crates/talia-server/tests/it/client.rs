@@ -173,7 +173,9 @@ impl Client {
         };
         let schema = talia_schema::schema(&format!("rpc:{}:success", R::METHOD))
             .unwrap_or_else(|| panic!("no schema for the answer of {}", R::METHOD));
-        let decoded = schema.decode(value).map_err(|error| fails(error.message()))?;
+        let decoded = schema
+            .decode(value)
+            .map_err(|error| fails(error.message()))?;
         serde_json::from_value(decoded).map_err(|error| fails(error.to_string()))
     }
 

@@ -182,7 +182,8 @@ fn main() {
             }
         })
     });
-    let session = session.expect("a session id");
+    // A probe asks what the CLI can do and starts no session of its own.
+    let session = session.unwrap_or_else(|| "00000000-0000-4000-8000-000000000000".to_owned());
     let cwd = std::env::current_dir().expect("a folder");
     let folder: String = cwd
         .to_string_lossy()
