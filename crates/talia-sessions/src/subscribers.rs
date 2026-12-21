@@ -129,16 +129,10 @@ async fn forward(
             match signal {
                 Signal::Event(event) => reader.send(Ok(event)).await.ok()?,
                 Signal::Fail(error, guard) => {
-                    reader.send(Err(*error)).await.ok()?;
-                    reader.closed().await;
-                    drop(guard);
-                    return None;
-                }
-                // There is room when the reader took the last event.
-                Signal::End(guard) => {
-                    let _ = reader.reserve().await;
+                    let _ = reader.send(Err(*error)).await;
                     return Some(guard);
                 }
+                Signal::End(guard) => return Some(guard),
             }
         }
     };
@@ -147,12 +141,14 @@ async fn forward(
         () = silence.cancelled() => {
             // The stream must not end: a run would take that for a failure.
             reader.closed().await;
-            None
+            return;
         }
         ended = deliver => ended,
     };
-    drop(reader);
     if let Some(guard) = ended {
+        // There is room when the reader took the last event.
+        let _ = reader.reserve().await;
+        drop(reader);
         clock.sleep(LAST_EVENT_GRACE).await;
         drop(guard);
     }

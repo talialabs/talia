@@ -274,10 +274,9 @@ pub trait Sessions: Send + Sync {
     /// prompt is sent, so nothing is missed.
     ///
     /// On a session of several threads the stream also carries events of other
-    /// turns; the run picks its own. After an error, drop the receiver: that
-    /// tells the manager that everything before it was read. When the server
-    /// shuts down the stream does not end, it goes silent, so that the run
-    /// stays as it is for the next start's recovery.
+    /// turns; the run picks its own. When the server shuts down the stream does
+    /// not end, it goes silent, so that the run stays as it is for the next
+    /// start's recovery.
     async fn turn_events(
         &self,
         id: &ProviderSessionId,
