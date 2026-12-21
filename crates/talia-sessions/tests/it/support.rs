@@ -14,7 +14,7 @@ use talia_model::*;
 use talia_prims::ManualClock;
 use talia_provider::*;
 use talia_sessions::{SessionDeps, SessionManager};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 pub use talia_kernel::testing::id;
@@ -27,8 +27,6 @@ pub struct Store {
     pub log: FakeSink,
     records: Mutex<FakeReads>,
     effects: Mutex<Vec<PendingEffect>>,
-    /// Events and effects as JSON, in the order of the writes.
-    pub journal: Mutex<Vec<Value>>,
     failing: Mutex<Option<Failing>>,
     pub failures: AtomicUsize,
 }
@@ -146,15 +144,6 @@ impl EventSink for Store {
         }
         for event in &write.events {
             self.apply(event);
-            let json = serde_json::to_value(event).expect("an event is JSON");
-            locked(&self.journal).push(json);
-        }
-        for effect in &write.effects {
-            let effect = json!({
-                "id": effect.id, "commandId": effect.command_id,
-                "threadId": effect.thread_id, "request": effect.request,
-            });
-            locked(&self.journal).push(json!({ "effect": effect }));
         }
         locked(&self.effects).append(&mut write.effects);
         self.log.write(write).await
@@ -192,6 +181,121 @@ impl Reads for Store {
     ) -> Result<Option<TurnItem>, ReadError> {
         let reads = locked(&self.records).clone();
         reads.turn_item(thread, item).await
+    }
+}
+
+/// Notes what was written and counts the calls that have not returned, so that
+/// a test knows when a database on other threads is done.
+pub struct Noted<S: ?Sized> {
+    pub inner: Arc<S>,
+    pub busy: Arc<Busy>,
+    /// Events and effects as JSON, as they were stored.
+    pub journal: Mutex<Vec<Value>>,
+}
+
+#[derive(Default)]
+pub struct Busy {
+    calls: AtomicUsize,
+    returned: Notify,
+}
+
+struct Calling<'a>(&'a Busy);
+
+impl Busy {
+    fn call(&self) -> Calling<'_> {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        Calling(self)
+    }
+
+    /// Until nothing is called any more, not even by what an answer set off.
+    pub async fn done(&self, clock: &ManualClock) {
+        loop {
+            clock.advance(Duration::ZERO).await;
+            if self.calls.load(Ordering::Relaxed) == 0 {
+                return;
+            }
+            self.returned.notified().await;
+        }
+    }
+}
+
+impl Drop for Calling<'_> {
+    fn drop(&mut self) {
+        self.0.calls.fetch_sub(1, Ordering::Relaxed);
+        self.0.returned.notify_one();
+    }
+}
+
+impl<S: ?Sized> Noted<S> {
+    pub fn new(inner: Arc<S>, busy: &Arc<Busy>) -> Arc<Self> {
+        let (busy, journal) = (Arc::clone(busy), Mutex::default());
+        Arc::new(Self {
+            inner,
+            busy,
+            journal,
+        })
+    }
+}
+
+#[async_trait]
+impl<S: EventSink + ?Sized> EventSink for Noted<S> {
+    async fn commit_command(&self, commit: CommandCommit) -> Result<Committed, SinkError> {
+        self.inner.commit_command(commit).await
+    }
+    async fn commit_rejected(&self, no: RejectedCommand) -> Result<CommandReceipt, SinkError> {
+        self.inner.commit_rejected(no).await
+    }
+    async fn write(&self, write: Write) -> Result<Written, SinkError> {
+        let _calling = self.busy.call();
+        let effects = write.effects.clone();
+        let written = self.inner.write(write).await?;
+        if written.committed {
+            let mut journal = locked(&self.journal);
+            for stored in &written.events {
+                journal.push(serde_json::to_value(&stored.event).expect("an event is JSON"));
+            }
+            for effect in effects {
+                journal.push(json!({ "effect": {
+                    "id": effect.id, "commandId": effect.command_id,
+                    "threadId": effect.thread_id, "request": effect.request,
+                }}));
+            }
+        }
+        Ok(written)
+    }
+    async fn receipt(&self, command: &CommandId) -> Result<Option<CommandReceipt>, SinkError> {
+        self.inner.receipt(command).await
+    }
+    async fn latest_sequence(&self, thread: Option<&ThreadId>) -> Result<i64, SinkError> {
+        self.inner.latest_sequence(thread).await
+    }
+    fn subscribe(&self, subscription: Subscription) -> EventStream {
+        self.inner.subscribe(subscription)
+    }
+}
+
+#[async_trait]
+impl<S: Reads + ?Sized> Reads for Noted<S> {
+    async fn find_thread(&self, thread: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        let _calling = self.busy.call();
+        self.inner.find_thread(thread).await
+    }
+    async fn thread_records(
+        &self,
+        thread: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        let _calling = self.busy.call();
+        self.inner.thread_records(thread, fields, filter).await
+    }
+    async fn turn_item(
+        &self,
+        thread: &ThreadId,
+        item: &TurnItemId,
+    ) -> Result<Option<TurnItem>, ReadError> {
+        let _calling = self.busy.call();
+        self.inner.turn_item(thread, item).await
     }
 }
 
@@ -352,6 +456,19 @@ pub struct Adapter {
     pub opened: Mutex<Vec<OpenSession>>,
 }
 
+impl Adapter {
+    pub fn new(clock: ManualClock) -> Arc<Self> {
+        Arc::new(Self {
+            instance: id("codex"),
+            driver: id("codex"),
+            clock,
+            behaviour: Arc::default(),
+            agents: Mutex::default(),
+            opened: Mutex::default(),
+        })
+    }
+}
+
 #[async_trait]
 impl ProviderAdapter for Adapter {
     fn instance_id(&self) -> &ProviderInstanceId {
@@ -381,11 +498,12 @@ impl ProviderAdapter for Adapter {
             gate.cancelled().await;
         }
         let mut session = session(&input.provider_session_id, exclusive);
+        let thread_id = input.thread_id.clone();
         locked(&self.opened).push(input);
         let now = talia_prims::Clock::now_millis(&self.clock);
         session.created_at = Timestamp::from_epoch_millis(now).expect("a time");
         session.updated_at = session.created_at;
-        let thread = provider_thread("provider-thread:1", "thread:1", session.id.as_str());
+        let thread = provider_thread("provider-thread:1", thread_id.as_str(), session.id.as_str());
         let (fake, send, events) = FakeSession::new(session, thread);
         let agent = Arc::new(Agent {
             fake,
@@ -538,7 +656,7 @@ pub struct World {
     pub manager: SessionManager,
 }
 
-struct Catalog(Arc<Adapter>);
+pub struct Catalog(pub Arc<Adapter>);
 
 #[async_trait]
 impl AdapterCatalog for Catalog {
@@ -569,17 +687,18 @@ impl World {
 
     /// A server that starts on what another one left.
     pub fn on(store: Arc<Store>) -> Self {
-        let clock = ManualClock::at(0);
+        let (sink, reads) = (Arc::clone(&store) as _, Arc::clone(&store) as _);
+        Self {
+            store,
+            ..Self::with(ManualClock::at(0), sink, reads)
+        }
+    }
+
+    /// With another store than [`Store`], which is then unused.
+    pub fn with(clock: ManualClock, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -> Self {
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
-        let adapter = Arc::new(Adapter {
-            instance: id("codex"),
-            driver: id("codex"),
-            clock: clock.clone(),
-            behaviour: Arc::default(),
-            agents: Mutex::default(),
-            opened: Mutex::default(),
-        });
+        let adapter = Adapter::new(clock.clone());
         let env = Env {
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
@@ -587,15 +706,15 @@ impl World {
         let manager = SessionManager::new(SessionDeps {
             env: Need::ready(Arc::new(env)),
             catalog: Need::ready(Arc::new(Catalog(Arc::clone(&adapter)))),
-            sink: Need::ready(Arc::clone(&store) as _),
-            reads: Need::ready(Arc::clone(&store) as _),
+            sink: Need::ready(sink),
+            reads: Need::ready(reads),
             dispatcher: Need::ready(Arc::clone(&commands) as _),
             settings: Want::absent(),
             session_events: Want::ready(Arc::clone(&session_events) as _),
         });
         Self {
             clock,
-            store,
+            store: Arc::default(),
             commands,
             session_events,
             adapter,
