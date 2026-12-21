@@ -1201,6 +1201,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cmd-message"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "talia-contracts"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,242 @@
+//! Runs the handler on an answer's starting point, with its clock and its ids.
+
+use std::collections::VecDeque;
+use std::error::Error;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::Want;
+use talia_cmd_message::{MessageDispatch, Services};
+use talia_contracts::stored;
+use talia_kernel::testing::{UpsertOverlay, id};
+use talia_kernel::{
+    Cause, CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan,
+    PolicyResolver, Reads,
+};
+use talia_model::*;
+use talia_prims::{ManualClock, UuidSource};
+use talia_provider::{
+    AdapterCatalog, AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter, RuntimePolicy,
+    SelectionTransition,
+};
+
+use crate::stored::Stored;
+
+pub fn answer(name: &str) -> Value {
+    let path = format!(
+        "{}/tests/upstream/expected/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    serde_json::from_str(&text).unwrap()
+}
+
+/// Hands out the ids upstream drew, in its order.
+struct Drawn {
+    v7: Mutex<VecDeque<String>>,
+    v4: Mutex<VecDeque<String>>,
+}
+
+impl Drawn {
+    fn by(answer: &Value) -> Self {
+        let events = answer["plan"]["events"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let known = answer["before"].to_string();
+        let mut sessions = VecDeque::new();
+        for event in &events {
+            let session = event["payload"]["providerSessionId"].as_str();
+            let new = session
+                .filter(|id| event["type"] == "provider-thread.updated" && !known.contains(id));
+            if let Some(uuid) = new.and_then(|id| id.rsplit(':').next()) {
+                sessions.push_back(uuid.to_owned());
+            }
+        }
+        let ids = events.iter().map(|event| {
+            let id = event["id"].as_str().unwrap();
+            id.strip_prefix("event:").unwrap().to_owned()
+        });
+        Self {
+            v7: Mutex::new(ids.collect()),
+            v4: Mutex::new(sessions),
+        }
+    }
+}
+
+impl UuidSource for Drawn {
+    fn v4(&self) -> String {
+        let next = self.v4.lock().unwrap().pop_front();
+        next.unwrap_or_else(|| "one more than upstream drew".to_owned())
+    }
+    fn v7(&self) -> String {
+        let next = self.v7.lock().unwrap().pop_front();
+        next.unwrap_or_else(|| "one more than upstream drew".to_owned())
+    }
+}
+
+struct Agent {
+    instance: ProviderInstanceId,
+    driver: ProviderDriverKind,
+    capabilities: ProviderCapabilities,
+}
+
+#[async_trait]
+impl ProviderAdapter for Agent {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.instance
+    }
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.driver
+    }
+    async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
+        Ok(self.capabilities.clone())
+    }
+    async fn plan_selection_transition(
+        &self,
+        _current: &ModelSelection,
+        _target: &ModelSelection,
+        _session: &ProviderCapabilities,
+    ) -> Result<SelectionTransition, AdapterError> {
+        panic!("a new run does not ask")
+    }
+    async fn open_session(&self, _input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        panic!("a decision opens no session")
+    }
+}
+
+struct Agents(Vec<Arc<Agent>>);
+
+#[async_trait]
+impl AdapterCatalog for Agents {
+    async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
+        let found = self.0.iter().find(|agent| agent.instance == *instance);
+        found.map(|agent| agent.clone() as Arc<dyn ProviderAdapter>)
+    }
+    async fn list(&self) -> Vec<ProviderInstanceId> {
+        self.0.iter().map(|agent| agent.instance.clone()).collect()
+    }
+}
+
+struct Folder;
+
+#[async_trait]
+impl PolicyResolver for Folder {
+    async fn resolve(
+        &self,
+        thread: &Thread,
+        _selection: &ModelSelection,
+        _include_workspace: bool,
+    ) -> Result<RuntimePolicy, Cause> {
+        let worktree = thread.worktree_path.as_ref();
+        Ok(RuntimePolicy {
+            runtime_mode: thread.runtime_mode,
+            interaction_mode: thread.interaction_mode,
+            cwd: Some(
+                worktree
+                    .map_or("/workspace", |path| path.as_str())
+                    .to_owned(),
+            ),
+            approval_policy: None,
+            sandbox_policy: None,
+            max_runtime_mode: None,
+            workspace: None,
+            environment: Default::default(),
+        })
+    }
+}
+
+/// The services of an answer: its agents, and `/workspace` for every thread.
+pub fn services(answer: &Value) -> Services {
+    let agents = answer["providers"].as_object().unwrap().iter();
+    let agents = agents.map(|(instance, agent)| {
+        Arc::new(Agent {
+            instance: id(instance),
+            driver: id(agent["driver"].as_str().unwrap()),
+            capabilities: serde_json::from_value(agent["capabilities"].clone()).unwrap(),
+        })
+    });
+    Services {
+        adapters: Want::ready(Arc::new(Agents(agents.collect()))),
+        policy: Want::ready(Arc::new(Folder)),
+        sessions: Want::absent(),
+        queue: Want::absent(),
+        holds: Want::absent(),
+    }
+}
+
+pub struct Decided {
+    pub outcome: Result<Plan, DispatchError>,
+    /// Reads that upstream did not make.
+    pub own_reads: Vec<Value>,
+}
+
+/// Decides `answer.command` where upstream decided it.
+pub async fn decide(answer: &Value, services: Services) -> Decided {
+    let command: ClientCommand = serde_json::from_value(answer["command"].clone()).unwrap();
+    let command = Command::from(command);
+    let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
+    let env = Env {
+        clock: Arc::new(ManualClock::at(now.epoch_millis())),
+        uuids: Arc::new(Drawn::by(answer)),
+    };
+    let stored = Arc::new(Stored::new(answer));
+    let reads: Arc<dyn Reads> = stored.clone();
+    let overlay: Arc<dyn Overlay> = Arc::new(UpsertOverlay);
+    let commands = CommandTable::default();
+    let locks = KeyedLocks::default();
+    let lock = locks.thread(command.thread_id().clone()).await;
+    let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
+    let result = MessageDispatch::new(services)
+        .decide(&mut cx, &command)
+        .await;
+    let own_reads = stored.own.lock().unwrap().clone();
+    Decided {
+        outcome: result.map(|()| cx.plan),
+        own_reads,
+    }
+}
+
+pub fn plan_json(plan: &Plan) -> Value {
+    let effects: Vec<Value> = { plan.effects.iter() }
+        .map(|effect| {
+            json!({
+                "id": effect.id,
+                "commandId": effect.command_id,
+                "threadId": effect.thread_id,
+                "request": effect.request,
+            })
+        })
+        .collect();
+    json!({
+        "events": stored::to_value(&plan.events).unwrap(),
+        "effects": effects,
+    })
+}
+
+/// An error as `upstream-decide` describes one.
+pub fn error_json(error: &DispatchError) -> Value {
+    let tag = match error {
+        DispatchError::Dispatch { .. } => "OrchestratorDispatchError",
+        DispatchError::Rejected { .. } => "OrchestratorCommandRejectedError",
+        DispatchError::Projection { .. } => "OrchestratorProjectionError",
+        DispatchError::Adapter { .. } => "OrchestratorProviderAdapterError",
+        other => panic!("{other:?}"),
+    };
+    let cause = error
+        .source()
+        .map(ToString::to_string)
+        .or_else(|| cause_of(error));
+    json!({ "tag": tag, "message": error.to_string(), "cause": cause })
+}
+
+pub fn cause_of(error: &DispatchError) -> Option<String> {
+    match error {
+        DispatchError::Dispatch { cause, .. }
+        | DispatchError::Rejected { cause, .. }
+        | DispatchError::Projection { cause, .. }
+        | DispatchError::Adapter { cause, .. } => cause.as_ref().map(ToString::to_string),
+        _ => None,
+    }
+}

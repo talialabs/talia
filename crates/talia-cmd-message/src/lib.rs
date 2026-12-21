@@ -1,0 +1,84 @@
+//! `message.dispatch`: upstream's `dispatchMessage` (`Orchestrator.ts:8550-11573`)
+//! and the guards of its command case.
+//!
+//! A message to an idle thread starts a run; one sent while a run is active
+//! waits in the queue. What is left out refuses with a sentence that says so:
+//! steering, restarts, forks, provider switches, plans and the server's own
+//! wakes. See `docs/design/as-built/talia-cmd-message.md`.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_app::{Feature, Registry, Want};
+use talia_kernel::{
+    CommandHandler, Decide, DispatchError, OrchestrationRegistry, PolicyResolver, QueueControl,
+    Sessions, WorkspaceHolds,
+};
+use talia_model::{ClientCommand, Command};
+use talia_provider::AdapterCatalog;
+
+mod context;
+mod dispatch;
+mod guards;
+mod queue;
+mod records;
+mod refuse;
+mod selection;
+mod start;
+
+/// What a message asks other crates for.
+#[derive(Clone)]
+pub struct Services {
+    /// Without it no message can be sent: every run names its agent.
+    pub adapters: Want<dyn AdapterCatalog>,
+    /// Without it no message can be sent: the run's folder comes from here.
+    pub policy: Want<dyn PolicyResolver>,
+    /// Live agent processes. Without it no session has background work.
+    pub sessions: Want<dyn Sessions>,
+    /// Without it no run waits for a rewind.
+    pub queue: Want<dyn QueueControl>,
+    /// Without it no worktree is being prepared.
+    pub holds: Want<dyn WorkspaceHolds>,
+}
+
+/// The handler of `message.dispatch`.
+pub struct MessageDispatch {
+    services: Services,
+}
+
+impl MessageDispatch {
+    pub fn new(services: Services) -> Self {
+        Self { services }
+    }
+}
+
+#[async_trait]
+impl CommandHandler for MessageDispatch {
+    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        if let Command::Client(client) = command
+            && let ClientCommand::MessageDispatch(message) = client.as_ref()
+        {
+            return dispatch::run(&self.services, cx, command, message).await;
+        }
+        Err(refuse::unbuilt(cx, command, command.kind()))
+    }
+}
+
+pub struct CmdMessage;
+
+impl Feature for CmdMessage {
+    fn name(&self) -> &'static str {
+        "cmd-message"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let services = Services {
+            adapters: app.wants::<dyn AdapterCatalog>(),
+            policy: app.wants::<dyn PolicyResolver>(),
+            sessions: app.wants::<dyn Sessions>(),
+            queue: app.wants::<dyn QueueControl>(),
+            holds: app.wants::<dyn WorkspaceHolds>(),
+        };
+        app.command("message.dispatch", Arc::new(MessageDispatch::new(services)));
+    }
+}
