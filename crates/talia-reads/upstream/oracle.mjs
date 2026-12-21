@@ -1,6 +1,15 @@
 // Builds a database with upstream's projection store, makes a list of reads
 // on it, and returns the rows and the answers.
-import { Contracts, Effect, ProjectionStore, Schema, SqlClient, withStore } from "./lib.mjs";
+import {
+  Contracts,
+  Effect,
+  EffectOutbox,
+  Option,
+  ProjectionStore,
+  Schema,
+  SqlClient,
+  withStore,
+} from "./lib.mjs";
 
 /** The tables the reads look at, in the order their rows are inserted again. */
 const TABLES = [
@@ -50,6 +59,19 @@ export const FIELDS = Object.keys(ENCODERS).filter((field) => field !== "thread"
 
 const decodeEvent = Schema.decodeUnknownEffect(Contracts.OrchestrationV2DomainEventJson);
 
+const encodeRequest = Schema.encodeSync(EffectOutbox.OrchestrationEffectRequestV2);
+
+const storedEffect = (effect) => ({
+  id: effect.id,
+  threadId: effect.threadId,
+  request: encodeRequest(effect.request),
+  status: effect.status,
+  attempts: effect.attemptCount,
+  createdAt: effect.createdAt,
+});
+
+const isUnsettled = (effect) => effect.status === "pending" || effect.status === "running";
+
 const isNotFound = (error) => error?._tag === "ProjectionStoreThreadNotFoundError";
 
 /**
@@ -83,7 +105,7 @@ function encodeRecords(records, strings) {
 }
 
 /** One read; `call.read` names it. */
-const answer = Effect.fn("answer")(function* (store, sql, call, strings) {
+const answer = Effect.fn("answer")(function* (store, outbox, call, strings) {
   const record = (field) => (value) =>
     value === null || value === undefined ? null : strings.of(ENCODERS[field](value));
   switch (call.read) {
@@ -91,24 +113,31 @@ const answer = Effect.fn("answer")(function* (store, sql, call, strings) {
       const records = yield* store.getThreadRecords(call.threadId, call.fields, call.filter);
       return encodeRecords(records, strings);
     }
+    case "hasProviderThread":
+      return yield* store.hasProviderThread(call.threadId, call.providerThreadId);
+    case "liveNestedThreads":
+      return (yield* store.listLiveNestedThreads(call.threadId)).map((each) => [
+        each.threadId,
+        each.parentThreadId,
+      ]);
+    case "threadsToRecover":
+      return yield* store.getRecoveryThreadIds("runtime");
+    case "effectCreatedAt": {
+      const effect = yield* outbox.get(call.effectId);
+      return Option.isSome(effect) ? effect.value.createdAt : { error: "missing" };
+    }
     case "messageCount":
       return yield* store.getMessageCount(call.threadId);
-    // What `EffectOutbox.get` and `listByCommandId` are asked for. Their rows
-    // carry payloads this database does not have, so the SQL is repeated here.
-    case "effectIsUnsettled": {
-      const rows = yield* sql`
-        SELECT 1 FROM orchestration_v2_effect_outbox
-        WHERE effect_id = ${call.effectId} AND status IN ('pending', 'running')
-      `;
-      return rows.length > 0;
-    }
-    case "commandHasUnsettledEffects": {
-      const rows = yield* sql`
-        SELECT 1 FROM orchestration_v2_effect_outbox
-        WHERE command_id = ${call.commandId} AND status IN ('pending', 'running')
-      `;
-      return rows.length > 0;
-    }
+    case "effectIsUnsettled":
+      return Option.exists(yield* outbox.get(call.effectId), isUnsettled);
+    case "commandHasUnsettledEffects":
+      return (yield* outbox.listByCommandId(call.commandId)).some(isUnsettled);
+    case "storedEffect":
+      return Option.getOrNull(Option.map(yield* outbox.get(call.effectId), storedEffect));
+    case "commandEffects":
+      return (yield* outbox.listByCommandId(call.commandId)).map(storedEffect);
+    case "recoveryRecords":
+      return encodeRecords(yield* store.getRuntimeRecoveryProjection(call.threadId), strings);
     case "findThread":
       return record("thread")(yield* store.findThread(call.threadId));
     case "turnStart": {
@@ -129,31 +158,32 @@ const answer = Effect.fn("answer")(function* (store, sql, call, strings) {
       return yield* store.getNextTurnItemOrdinal(call.threadId);
     case "appOwnedChildren":
       return yield* store.listAppOwnedChildThreadIds(call.threadId);
-    case "hasUnsettledCapture": {
-      // `hasUnsettledCheckpointCapture`, `EffectOutbox.ts:605-624`.
-      const rows = yield* sql`
-        SELECT 1 FROM orchestration_v2_effect_outbox
-        WHERE thread_id = ${call.threadId} AND status IN ('pending', 'running')
-          AND effect_type = 'checkpoint.capture'
-        LIMIT 1
-      `;
-      return rows.length > 0;
-    }
+    case "hasUnsettledCapture":
+      return yield* outbox.hasUnsettledCheckpointCapture(call.threadId);
     default:
       throw new Error(`unknown read ${call.read}`);
   }
 });
 
-const insertOutbox = (sql, effect) => sql`
-  INSERT INTO orchestration_v2_effect_outbox (
-    effect_id, command_id, thread_id, effect_type, payload_json, status, attempt_count,
-    available_at, created_at, updated_at
-  ) VALUES (
-    ${effect.effectId}, ${`command:${effect.effectId}`}, ${effect.threadId}, ${effect.type},
-    '{}', ${effect.status}, 0, ${"1970-01-01T00:00:00.000Z"}, ${"1970-01-01T00:00:00.000Z"},
-    ${"1970-01-01T00:00:00.000Z"}
-  )
-`;
+/** The request of an effect whose scenario does not spell one out. */
+const requestOf = (effect) =>
+  effect.type === "checkpoint.capture"
+    ? { type: effect.type, runId: "run:x", scopeId: "scope:x" }
+    : { type: effect.type, sourceRunId: "run:x" };
+
+const insertOutbox = (sql, effect) => {
+  const epoch = "1970-01-01T00:00:00.000Z";
+  return sql`
+    INSERT INTO orchestration_v2_effect_outbox (
+      effect_id, command_id, thread_id, effect_type, payload_json, status, attempt_count,
+      available_at, created_at, updated_at
+    ) VALUES (
+      ${effect.effectId}, ${effect.commandId ?? `command:${effect.effectId}`}, ${effect.threadId},
+      ${effect.type}, ${JSON.stringify(effect.request ?? requestOf(effect))}, ${effect.status},
+      ${effect.attempts ?? 0}, ${epoch}, ${effect.createdAt ?? epoch}, ${epoch}
+    )
+  `;
+};
 
 const dump = Effect.fn("dump")(function* (sql) {
   const tables = {};
@@ -174,6 +204,7 @@ export const run = (scenario) =>
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
       const sql = yield* SqlClient.SqlClient;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
       for (const [index, event] of scenario.events.entries()) {
         const decoded = yield* decodeEvent(event).pipe(
           Effect.mapError((cause) => new Error(`${scenario.name} event ${index}: ${cause}`)),
@@ -185,7 +216,7 @@ export const run = (scenario) =>
       const strings = pool();
       const calls = [];
       for (const call of scenario.calls) {
-        const expect = yield* answer(store, sql, call, strings).pipe(
+        const expect = yield* answer(store, outbox, call, strings).pipe(
           Effect.catchIf(isNotFound, () => Effect.succeed({ error: "notFound" })),
         );
         calls.push({ ...call, expect });

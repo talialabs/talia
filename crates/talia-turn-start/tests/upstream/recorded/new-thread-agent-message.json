@@ -259,7 +259,7 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "[T3 Code: the agent in T3 thread \"thread:\\\"2\\\"\" sent this message, not the user.]\n\nRequest 1",
-    "attachments": 0,
+    "attachments": [],
     "inlineContextLength": null,
     "resume": false,
     "restartContinuationOf": null
