@@ -50,7 +50,7 @@ keeps its fields.
   values with their key order and failures with their text. Every RPC payload,
   HTTP request part and MCP tool schema is among them; contract exports are
   sampled.
-- 1827 runs of single predicates and transformations against upstream's own
+- 1828 runs of single predicates and transformations against upstream's own
   functions.
 
 `tools/schema-ast/regenerate.sh` writes the data again, identically for the
