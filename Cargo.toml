@@ -39,6 +39,8 @@ icu_normalizer = "2.4.0"
 icu_properties = "2.4.0"
 ignore = "0.4.35"
 indexmap = { version = "2.14.2", features = ["serde"] }
+# Integer formatting, as serde_json does it.
+itoa = "1.0.18"
 insta = { version = "1.49.0", features = ["json"] }
 jiff = "1.1.0"
 jsonc-parser = { version = "0.34.2", features = ["serde"] }
@@ -51,6 +53,8 @@ regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "form"] }
 ring = "0.17.14"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+# `Number.prototype.toString` as ECMAScript specifies it.
+ryu-js = "1.0.2"
 rustix = { version = "1.1.6", features = ["process"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order: free-form JSON that passes through talia keeps the key order
