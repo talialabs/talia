@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
-use talia_app::ClientSession;
 use futures_util::stream::BoxStream;
+use talia_app::ClientSession;
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,

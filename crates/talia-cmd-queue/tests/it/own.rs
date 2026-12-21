@@ -1,0 +1,154 @@
+//! What no recorded case shows.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_app::Want;
+use talia_kernel::testing::id;
+use talia_kernel::{Dispatcher, QueueControl, Reactor, SettingsReader};
+use talia_model::*;
+
+use crate::compare::replay;
+use crate::world::{THREAD, World, answer, stored_event};
+
+const RUN_1: &str = "run:thread:thread%3Aqueue:ordinal:1";
+const RUN_2: &str = "run:thread:thread%3Aqueue:ordinal:2";
+
+/// The states of the runs a write updates.
+fn runs(write: &Value) -> Vec<(String, String)> {
+    let events = write["events"].as_array().unwrap().iter();
+    let runs = events.filter(|event| event["type"] == "run.updated");
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    runs.map(|run| (text(&run["payload"]["id"]), text(&run["payload"]["status"])))
+        .collect()
+}
+
+fn starts(run: &str) -> Vec<(String, String)> {
+    vec![(run.to_owned(), "starting".to_owned())]
+}
+
+/// The first run's end, as it is before its checkpoint is stored.
+fn ended_without_checkpoint(answer: &Value) -> StoredEvent {
+    let rows = answer["events"].as_array().unwrap();
+    let row = rows.iter().find(|row| row["event_type"] == "run.updated");
+    let mut event = stored_event(row.unwrap());
+    let EventBody::RunUpdated(run) = &mut event.event.draft.body else {
+        panic!("no run")
+    };
+    run.checkpoint_id = None;
+    event
+}
+
+#[tokio::test]
+async fn the_queue_goes_on_when_the_checkpoint_cannot_be_captured() {
+    let answer = answer("completed");
+    let world = World::of(&answer);
+    world.log.stored.forget_recorded();
+    let event = ended_without_checkpoint(&answer);
+    world.queue.handle(&event).await.unwrap();
+    // The update is repeated, and still one waits.
+    world.queue.handle(&event).await.unwrap();
+    assert!(
+        world.writes().is_empty(),
+        "started before the capture ended"
+    );
+
+    let capture = format!("effect:checkpoint.capture:{RUN_1}");
+    world.log.settle(&capture, "failed");
+    assert_eq!(runs(&world.log.next_write().await), starts(RUN_2));
+    assert_eq!(world.writes().len(), 1);
+}
+
+/// `completed`, where the queued run is on another provider thread than the
+/// active one and a rewind of the thread has not finished.
+#[tokio::test]
+async fn a_run_waits_for_a_rewind_of_the_conversation_it_leaves() {
+    let answer = answer("fresh-context");
+    let world = World::of(&answer);
+    let stored = &world.log.stored;
+    stored.forget_recorded();
+    stored.change(THREAD, |thread| {
+        thread["thread"]["rollbackRequestId"] = json!("command:rewind");
+    });
+    stored.effects.lock().unwrap().push(json!({
+        "effect_id": "effect:command:rewind:rollback",
+        "command_id": "command:rewind",
+        "status": "running",
+    }));
+    let thread_id: ThreadId = id(THREAD);
+    replay(&answer, &world).await;
+    assert!(world.writes().is_empty(), "started during the rewind");
+    let waits = world.queue.start_after_rewind(&thread_id);
+    assert_eq!(waits, Some(id(RUN_2)));
+
+    world
+        .log
+        .settle("effect:command:rewind:rollback", "succeeded");
+    assert_eq!(runs(&world.log.next_write().await), starts(RUN_2));
+    assert_eq!(world.queue.start_after_rewind(&thread_id), None);
+}
+
+#[tokio::test]
+async fn an_agent_that_has_not_seen_the_thread_does_not_get_the_message() {
+    for name in ["other-provider", "failed-other-provider"] {
+        let answer = answer(name);
+        let world = World::of(&answer);
+        replay(&answer, &world).await;
+        let [write] = &world.writes()[..] else {
+            panic!("{name}: {:#?}", world.writes())
+        };
+        assert_eq!(write["effects"], json!([]), "{name}");
+        assert_eq!(runs(write), [(RUN_2.to_owned(), "failed".to_owned())]);
+        let events = write["events"].as_array().unwrap();
+        let shown = events.iter().find(|e| e["type"] == "turn-item.updated");
+        assert_eq!(
+            shown.unwrap()["payload"]["failure"]["message"],
+            "Continuing a thread on another provider is not available on this server yet"
+        );
+    }
+}
+
+struct Off;
+
+impl SettingsReader for Off {
+    fn current(&self) -> Arc<ServerSettings> {
+        let settings = json!({ "providerInstances": {
+            "claudeAgent": { "driver": "claudeAgent", "enabled": false },
+        } });
+        Arc::new(serde_json::from_value(settings).unwrap())
+    }
+}
+
+#[tokio::test]
+async fn a_disabled_agent_holds_the_queue() {
+    let answer = answer("completed-two");
+    let world = World::with(&answer, |services| {
+        services.settings = Want::ready(Arc::new(Off));
+    });
+    replay(&answer, &world).await;
+    let [write] = &world.writes()[..] else {
+        panic!("{:#?}", world.writes())
+    };
+    let events = write["events"].as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    for event in events {
+        assert_eq!(event["payload"]["queueHeld"], true);
+        assert_eq!(event["payload"]["status"], "queued");
+    }
+}
+
+#[tokio::test]
+async fn nothing_starts_while_a_run_is_active_or_the_thread_is_archived() {
+    let answer = answer("completed");
+    for (at, value) in [("runs", "running"), ("thread", "1970-01-01T00:00:02.000Z")] {
+        let world = World::of(&answer);
+        world.log.stored.forget_recorded();
+        world.log.stored.change(THREAD, |thread| match at {
+            "runs" => thread["runs"][0]["status"] = json!(value),
+            _ => thread["thread"]["archivedAt"] = json!(value),
+        });
+        let lock = world.locks.lock_thread(&id(THREAD)).await;
+        assert!(!world.queue.start_next(&lock).await.unwrap(), "{at}");
+        assert!(world.writes().is_empty(), "{at}");
+    }
+}
