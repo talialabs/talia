@@ -1,5 +1,6 @@
 //! Stop and answers: `run.interrupt` (`Orchestrator.ts:16265-16746`, and the
-//! delegation part of its `case`, `19031-19049`).
+//! delegation part of its `case`, `19031-19049`) and what the server sends
+//! itself once it has asked an agent to stop (`15949-16145`).
 //!
 //! See `docs/design/as-built/talia-cmd-control.md`.
 
@@ -11,12 +12,13 @@ use talia_kernel::{
     CommandHandler, Decide, DelegationHooks, DispatchError, EffectRequest, OrchestrationRegistry,
     Sessions,
 };
-use talia_model::{ClientCommand, Command};
+use talia_model::{ClientCommand, Command, InternalCommand};
 
 mod background;
 mod hold;
 mod interrupt;
 mod settle;
+mod stopped;
 mod support;
 
 /// What these commands ask other crates for.
@@ -37,21 +39,15 @@ impl Control {
     pub fn new(services: Services) -> Self {
         Self { services }
     }
-}
 
-#[async_trait]
-impl CommandHandler for Control {
-    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
-        let services = &self.services;
-        let (interrupt, settled_is_fine) = match command {
-            Command::Client(client) => match client.as_ref() {
-                ClientCommand::RunInterrupt(interrupt) => (interrupt, false),
-                _ => return Err(unbuilt(cx, command)),
-            },
-            Command::InterruptEvenIfSettled(interrupt) => (interrupt.as_ref(), true),
-            Command::Internal(_) => return Err(unbuilt(cx, command)),
-        };
-        interrupt::run_interrupt(services, cx, command, interrupt, settled_is_fine).await?;
+    async fn interrupt(
+        &self,
+        cx: &mut Decide<'_>,
+        command: &Command,
+        interrupt: &talia_contracts::OrchestrationV2CommandRunInterrupt,
+        settled_is_fine: bool,
+    ) -> Result<(), DispatchError> {
+        interrupt::run_interrupt(&self.services, cx, command, interrupt, settled_is_fine).await?;
         if support::value(&interrupt.hold_queue) == Some(&true) {
             let reason = support::value(&interrupt.reason).cloned();
             cx.effect(
@@ -61,6 +57,48 @@ impl CommandHandler for Control {
             );
         }
         Ok(())
+    }
+}
+
+#[async_trait]
+impl CommandHandler for Control {
+    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        let services = &self.services;
+        match command {
+            Command::Client(client) => match client.as_ref() {
+                ClientCommand::RunInterrupt(interrupt) => {
+                    self.interrupt(cx, command, interrupt, false).await
+                }
+                _ => Err(unbuilt(cx, command)),
+            },
+            Command::InterruptEvenIfSettled(interrupt) => {
+                self.interrupt(cx, command, interrupt, true).await
+            }
+            Command::Internal(internal) => match internal.as_ref() {
+                InternalCommand::ThreadBackgroundWorkSettle {
+                    provider_thread_id,
+                    provider_turn_id,
+                    reason,
+                    subagent,
+                    ..
+                } => {
+                    stopped::settle(
+                        services,
+                        cx,
+                        command,
+                        provider_thread_id,
+                        provider_turn_id,
+                        reason.as_deref(),
+                        subagent.as_ref(),
+                    )
+                    .await
+                }
+                InternalCommand::ThreadInterruptUnresponsive {
+                    provider_turn_id, ..
+                } => stopped::unresponsive(cx, command, provider_turn_id).await,
+                _ => Err(unbuilt(cx, command)),
+            },
+        }
     }
 }
 
@@ -82,6 +120,13 @@ impl Feature for CmdControl {
             sessions: app.wants::<dyn Sessions>(),
             delegation: app.wants::<dyn DelegationHooks>(),
         };
-        app.command("run.interrupt", Arc::new(Control::new(services)));
+        let control = Arc::new(Control::new(services));
+        for kind in [
+            "run.interrupt",
+            "thread.background-work.settle",
+            "thread.interrupt.unresponsive",
+        ] {
+            app.command(kind, control.clone());
+        }
     }
 }

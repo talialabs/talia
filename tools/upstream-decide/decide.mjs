@@ -275,8 +275,15 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       found.map((row) => plain({ ...row })),
     );
 
+  /** The server's own commands have no exported schema, but their times are still `DateTime`s. */
+  const withTimes = (value, key = "") => {
+    if (typeof value === "string") return key.endsWith("At") ? DateTime.makeUnsafe(value) : value;
+    if (Array.isArray(value)) return value.map((entry) => withTimes(entry));
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withTimes(v, k)]));
+  };
   /** A command of the client is decoded; the server's own have no exported schema. */
-  const commandOf = (wire) => (clientTypes.has(wire.type) ? decodeCommand(wire) : wire);
+  const commandOf = (wire) => (clientTypes.has(wire.type) ? decodeCommand(wire) : withTimes(wire));
   const dispatch = (wire, limit) =>
     orchestrator
       .dispatch(commandOf(wire))
