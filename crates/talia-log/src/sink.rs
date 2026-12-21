@@ -123,6 +123,18 @@ fn commit_command(
         return earlier_result(tx, &commit.command_id);
     }
     let mut events = commit.events;
+    if let Some(error) = guards::missing_source(tx, commit.command_type, &events)? {
+        receipt.result_sequence = events::latest_sequence(tx, Some(&commit.thread_id))?;
+        receipt.status = ReceiptStatus::Rejected;
+        receipt.error = Some(error.to_owned());
+        receipts::upsert(tx, &receipt)?;
+        return Ok(Committed {
+            receipt,
+            events: Vec::new(),
+            committed: false,
+            cancelled_effects: 0,
+        });
+    }
     if let Some(run_id) = &commit.delegated_completion_only_run {
         rewrite::delegated_completion_only(tx, &mut events, Some(run_id))?;
     }

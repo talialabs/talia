@@ -197,3 +197,42 @@ impl Harness {
         .await;
     }
 }
+
+pub fn thread(id: &str) -> Value {
+    json!({
+        "id": id, "projectId": "project:1", "title": "a title",
+        "providerInstanceId": "claude",
+        "modelSelection": {"instanceId": "claude", "model": "a-model"},
+        "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+        "worktreePath": null, "createdBy": "user", "creationSource": "web",
+        "activeProviderThreadId": null,
+        "lineage": {"parentThreadId": null, "relationshipToParent": null, "rootThreadId": id},
+        "forkedFrom": null, "createdAt": AT, "updatedAt": AT, "archivedAt": null,
+        "deletedAt": null,
+    })
+}
+
+pub fn merge_back() -> Value {
+    json!({
+        "id": "transfer:2", "type": "merge_back", "sourceThreadId": "thread:a",
+        "targetThreadId": "thread:b",
+        "sourcePoint": {"threadId": "thread:a", "runId": "run:1"},
+        "basePoint": null, "sourceProviderInstanceId": null,
+        "targetProviderInstanceId": null, "targetRunId": null, "status": "pending",
+        "resolution": null, "createdBy": "user", "error": null, "createdAt": AT,
+        "updatedAt": AT, "consumedAt": null,
+    })
+}
+
+impl Harness {
+    pub async fn seed_thread(&self, value: &Value) {
+        let thread: Thread = typed(value);
+        self.seed(
+            "INSERT OR REPLACE INTO orchestration_v2_projection_threads (thread_id, project_id, \
+             title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, \
+             payload_json) VALUES (?1, 'project:1', '', 'claude', '', '', '', '', ?2)",
+            &[thread.id.as_str(), &stored_form(&thread)],
+        )
+        .await;
+    }
+}

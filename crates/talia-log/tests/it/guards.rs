@@ -1,7 +1,7 @@
 //! Writes that are only made while something still holds.
 
-use serde_json::Value;
-use talia_kernel::{CancelEffects, EventSink, Guard, Write};
+use serde_json::{Value, json};
+use talia_kernel::{CancelEffects, EventSink, Guard, ReceiptStatus, Write};
 use talia_model::*;
 
 use crate::harness::{Harness, commit, id, note, turn_start};
@@ -212,6 +212,96 @@ async fn a_native_session_of_another_thread_is_not_taken() {
     assert!(
         h.log
             .write(import("thread:a", "n1"))
+            .await
+            .unwrap()
+            .committed
+    );
+}
+
+#[tokio::test]
+async fn a_fork_needs_a_live_source_or_a_live_fork_that_shows_the_run() {
+    let h = Harness::new().await;
+    let fork = |command: &str, run_id: &str| {
+        let mut thread = thread("thread:new");
+        thread["forkedFrom"] = json!({"type": "run", "threadId": "thread:a", "runId": run_id});
+        let created = about("thread:new", command, "thread.created", &thread);
+        let mut wanted = commit(command, "thread:new", vec![created]);
+        wanted.command_type = "thread.fork";
+        wanted
+    };
+
+    let refused = h
+        .log
+        .commit_command(fork("command:1", "run:1"))
+        .await
+        .unwrap();
+    assert!(!refused.committed && refused.events.is_empty());
+    assert_eq!(refused.receipt.status, ReceiptStatus::Rejected);
+    let error = "Cannot fork a missing or deleted thread.";
+    assert_eq!(refused.receipt.error.as_deref(), Some(error));
+    assert_eq!(event_count(&h).await, "0");
+    // A retry gets the same answer.
+    let again = h
+        .log
+        .commit_command(fork("command:1", "run:1"))
+        .await
+        .unwrap();
+    assert_eq!(again.receipt, refused.receipt);
+
+    // The deleted source's first run is still shown by an earlier fork.
+    let mut shown_by = thread("thread:fork");
+    shown_by["forkedFrom"] = json!({"type": "run", "threadId": "thread:a", "runId": "run:1"});
+    h.seed_thread(&shown_by).await;
+    h.seed_run(&run("run:1", "thread:a", "completed", "attempt:1"))
+        .await;
+    let mut later = run("run:2", "thread:a", "completed", "attempt:2");
+    later["ordinal"] = json!(2);
+    h.seed_run(&later).await;
+    h.seed(
+        "INSERT INTO orchestration_v2_projection_context_transfers (context_transfer_id, \
+         source_thread_id, target_thread_id, type, status, updated_at, payload_json) \
+         VALUES ('transfer:1', 'thread:a', 'thread:fork', 'fork', '', '', '{}')",
+        &[],
+    )
+    .await;
+
+    let later_run = h
+        .log
+        .commit_command(fork("command:2", "run:2"))
+        .await
+        .unwrap();
+    assert!(!later_run.committed);
+    let shown = h
+        .log
+        .commit_command(fork("command:3", "run:1"))
+        .await
+        .unwrap();
+    assert!(shown.committed);
+}
+
+#[tokio::test]
+async fn a_merge_back_needs_a_live_source() {
+    let h = Harness::new().await;
+    let merge = |command: &str| {
+        let created = about(
+            "thread:b",
+            command,
+            "context-transfer.created",
+            &merge_back(),
+        );
+        let mut wanted = commit(command, "thread:b", vec![created]);
+        wanted.command_type = "thread.merge_back";
+        wanted
+    };
+
+    let refused = h.log.commit_command(merge("command:1")).await.unwrap();
+    let error = "Cannot merge back from a missing or deleted thread.";
+    assert_eq!(refused.receipt.error.as_deref(), Some(error));
+
+    h.seed_thread(&thread("thread:a")).await;
+    assert!(
+        h.log
+            .commit_command(merge("command:2"))
             .await
             .unwrap()
             .committed

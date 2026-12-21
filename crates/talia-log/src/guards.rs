@@ -3,7 +3,10 @@
 //! `writeIf…` variants).
 
 use serde::Serialize;
-use talia_contracts::stored;
+use talia_contracts::{
+    OrchestrationV2AppThreadForkedFrom as ForkedFrom,
+    OrchestrationV2ContextTransferType as TransferType, stored,
+};
 use talia_kernel::Guard;
 use talia_model::*;
 use talia_store::rusqlite::{OptionalExtension, Params};
@@ -164,4 +167,80 @@ pub(crate) fn native_thread_owned(
         ),
     )?;
     Ok(owner.is_some())
+}
+
+/// The last run of a thread that a live fork of it still shows, directly or
+/// through further forks (`lastRunsShownByLiveForks`).
+const LAST_RUN_SHOWN_BY_FORKS: &str = "WITH RECURSIVE showing(thread_id, deleted_at, through) AS (
+  SELECT fork.thread_id, fork.deleted_at, fork_run.ordinal
+  FROM orchestration_v2_projection_context_transfers AS transfer
+  JOIN orchestration_v2_projection_threads AS fork ON fork.thread_id = transfer.target_thread_id
+  JOIN orchestration_v2_projection_runs AS fork_run
+    ON fork_run.run_id = json_extract(fork.payload_json, '$.forkedFrom.runId')
+  WHERE transfer.source_thread_id = ?1
+    AND transfer.type = 'fork'
+    AND fork_run.thread_id = ?1
+    AND json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'
+    AND json_extract(fork.payload_json, '$.forkedFrom.threadId') = ?1
+    AND json_extract(fork.payload_json, '$.lineage.sideChat') IS NOT 1
+  UNION
+  SELECT child.thread_id, child.deleted_at, showing.through
+  FROM showing
+  JOIN orchestration_v2_projection_context_transfers AS transfer
+    ON transfer.source_thread_id = showing.thread_id AND transfer.type = 'fork'
+  JOIN orchestration_v2_projection_threads AS child ON child.thread_id = transfer.target_thread_id
+  WHERE json_extract(child.payload_json, '$.forkedFrom.type') = 'run'
+    AND json_extract(child.payload_json, '$.forkedFrom.threadId') = showing.thread_id
+    AND json_extract(child.payload_json, '$.lineage.sideChat') IS NOT 1
+)
+SELECT run_id FROM orchestration_v2_projection_runs
+WHERE thread_id = ?1 AND run_id = ?2
+  AND ordinal <= (SELECT MAX(through) FROM showing WHERE deleted_at IS NULL)";
+
+/// Why a fork or merge-back command must be refused: its source thread is
+/// missing or deleted. A fork may still take a run that a live fork shows.
+pub(crate) fn missing_source(
+    tx: &WriteTx<'_>,
+    command_type: &str,
+    events: &[Event],
+) -> Result<Option<&'static str>, Failure> {
+    let merge_back = command_type == "thread.merge_back";
+    if !merge_back && command_type != "thread.fork" {
+        return Ok(None);
+    }
+    for event in events {
+        let (source, fork_run) = match &event.body {
+            EventBody::ThreadCreated(thread) if !merge_back => match &thread.forked_from {
+                Some(ForkedFrom::Run(from)) => (&from.thread_id, Some(&from.run_id)),
+                _ => continue,
+            },
+            EventBody::ContextTransferCreated(transfer)
+                if merge_back && transfer.r#type == TransferType::MergeBack =>
+            {
+                (&transfer.source_thread_id, None)
+            }
+            _ => continue,
+        };
+        let live = text(
+            tx,
+            "SELECT thread_id FROM orchestration_v2_projection_threads \
+             WHERE thread_id = ?1 AND deleted_at IS NULL",
+            [source.as_str()],
+        )?;
+        if live.is_some() {
+            continue;
+        }
+        let shown = match fork_run {
+            Some(run) => text(tx, LAST_RUN_SHOWN_BY_FORKS, (source.as_str(), run.as_str()))?,
+            None => None,
+        };
+        if shown.is_none() {
+            return Ok(Some(if merge_back {
+                "Cannot merge back from a missing or deleted thread."
+            } else {
+                "Cannot fork a missing or deleted thread."
+            }));
+        }
+    }
+    Ok(None)
 }
