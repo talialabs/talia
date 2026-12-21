@@ -11,7 +11,7 @@ mod capture;
 mod records;
 mod service;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
@@ -38,31 +38,29 @@ pub struct Services {
 
 /// The one [`Checkpoints`] of the server, made at its first use: features get
 /// their services only after all have registered.
-pub struct SharedCheckpoints {
-    options: Need<ServerOptions>,
-    env: Need<Env>,
-    made: OnceLock<Checkpoints>,
-}
+pub struct SharedCheckpoints(LazyLock<Checkpoints, Box<dyn FnOnce() -> Checkpoints + Send>>);
 
 impl SharedCheckpoints {
     pub fn new(options: Need<ServerOptions>, env: Need<Env>) -> Self {
-        Self {
-            options,
-            env,
-            made: OnceLock::new(),
-        }
-    }
-
-    pub fn get(&self) -> &Checkpoints {
-        self.made.get_or_init(|| {
-            let env = self.env.get();
+        Self(LazyLock::new(Box::new(move || {
+            let env = env.get();
             let mut settings = GitSettings::new(std::env::vars_os().collect());
             // A folder under the state directory never belongs to a repository
             // around it, say after `git init ~`.
-            settings.ceiling = Some(self.options.get().base_dir.clone());
+            settings.ceiling = Some(options.get().base_dir.clone());
             let git = GitDriver::new(settings, Arc::clone(&env.uuids));
             Checkpoints::new(git.with_clock(Arc::clone(&env.clock)), env.as_ref().clone())
-        })
+        })))
+    }
+
+    pub fn get(&self) -> &Checkpoints {
+        &self.0
+    }
+}
+
+impl From<Checkpoints> for SharedCheckpoints {
+    fn from(checkpoints: Checkpoints) -> Self {
+        Self(LazyLock::new(Box::new(move || checkpoints)))
     }
 }
 
