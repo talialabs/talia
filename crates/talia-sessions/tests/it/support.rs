@@ -456,6 +456,19 @@ pub struct Adapter {
     pub opened: Mutex<Vec<OpenSession>>,
 }
 
+impl Adapter {
+    pub fn new(clock: ManualClock) -> Arc<Self> {
+        Arc::new(Self {
+            instance: id("codex"),
+            driver: id("codex"),
+            clock,
+            behaviour: Arc::default(),
+            agents: Mutex::default(),
+            opened: Mutex::default(),
+        })
+    }
+}
+
 #[async_trait]
 impl ProviderAdapter for Adapter {
     fn instance_id(&self) -> &ProviderInstanceId {
@@ -485,11 +498,12 @@ impl ProviderAdapter for Adapter {
             gate.cancelled().await;
         }
         let mut session = session(&input.provider_session_id, exclusive);
+        let thread_id = input.thread_id.clone();
         locked(&self.opened).push(input);
         let now = talia_prims::Clock::now_millis(&self.clock);
         session.created_at = Timestamp::from_epoch_millis(now).expect("a time");
         session.updated_at = session.created_at;
-        let thread = provider_thread("provider-thread:1", "thread:1", session.id.as_str());
+        let thread = provider_thread("provider-thread:1", thread_id.as_str(), session.id.as_str());
         let (fake, send, events) = FakeSession::new(session, thread);
         let agent = Arc::new(Agent {
             fake,
@@ -642,7 +656,7 @@ pub struct World {
     pub manager: SessionManager,
 }
 
-struct Catalog(Arc<Adapter>);
+pub struct Catalog(pub Arc<Adapter>);
 
 #[async_trait]
 impl AdapterCatalog for Catalog {
@@ -684,14 +698,7 @@ impl World {
     pub fn with(clock: ManualClock, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -> Self {
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
-        let adapter = Arc::new(Adapter {
-            instance: id("codex"),
-            driver: id("codex"),
-            clock: clock.clone(),
-            behaviour: Arc::default(),
-            agents: Mutex::default(),
-            opened: Mutex::default(),
-        });
+        let adapter = Adapter::new(clock.clone());
         let env = Env {
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
