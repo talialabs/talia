@@ -1,0 +1,641 @@
+//! A store in memory and a fake agent, for tests of the whole manager.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{Need, Want};
+use talia_kernel::testing::{Call, CountingUuids, FakeReads, FakeSession, FakeSink, UpsertOverlay};
+use talia_kernel::*;
+use talia_model::*;
+use talia_prims::ManualClock;
+use talia_provider::*;
+use talia_sessions::{SessionDeps, SessionManager};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+pub use talia_kernel::testing::id;
+
+pub type Failing = fn(&Write) -> bool;
+
+/// Applies what is written to records that the reads answer from.
+#[derive(Default)]
+pub struct Store {
+    pub log: FakeSink,
+    records: Mutex<FakeReads>,
+    effects: Mutex<Vec<PendingEffect>>,
+    /// Events and effects as JSON, in the order of the writes.
+    pub journal: Mutex<Vec<Value>>,
+    failing: Mutex<Option<Failing>>,
+    pub failures: AtomicUsize,
+}
+
+pub fn locked<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("no test thread panicked")
+}
+
+fn item_id(item: &TurnItem) -> Value {
+    serde_json::to_value(item).expect("an item is JSON")["id"].clone()
+}
+
+impl Store {
+    pub fn apply(&self, event: &Event) {
+        let mut reads = locked(&self.records);
+        if let EventBody::ThreadCreated(thread) = &event.body {
+            let records = ThreadRecords::of(thread.as_ref().clone());
+            reads.threads.insert(event.thread_id.clone(), records);
+            return;
+        }
+        let Some(records) = reads.threads.get_mut(&event.thread_id) else {
+            return;
+        };
+        match &event.body {
+            EventBody::ThreadDeleted(thread) => records.thread = thread.as_ref().clone(),
+            EventBody::TurnItemUpdated(item) => {
+                let id = item_id(item);
+                match records.turn_items.iter_mut().find(|old| item_id(old) == id) {
+                    Some(old) => *old = item.as_ref().clone(),
+                    None => records.turn_items.push(item.as_ref().clone()),
+                }
+            }
+            EventBody::ProviderSessionDetached(detached) => records
+                .provider_sessions
+                .retain(|session| session.id != detached.provider_session_id),
+            EventBody::RunBackgroundWorkCancelled(noted) => {
+                for run in records.runs.iter_mut().filter(|run| run.id == noted.run_id) {
+                    run.restart_cancelled_background_work =
+                        Some(Some(noted.restart_cancelled_background_work.clone()));
+                }
+            }
+            _ => UpsertOverlay.apply(records, std::slice::from_ref(event)),
+        }
+    }
+
+    pub fn seed(&self, body: Value) {
+        self.apply(&serde_json::from_value(body).expect("an event"));
+    }
+
+    pub fn fail_when(&self, failing: Option<Failing>) {
+        *locked(&self.failing) = failing;
+    }
+
+    pub fn effects(&self) -> Vec<PendingEffect> {
+        locked(&self.effects).clone()
+    }
+
+    /// `<event type> <record id> <status>` of everything written.
+    pub fn written(&self) -> Vec<String> {
+        let events = self.log.events();
+        let line = |event: &Arc<StoredEvent>| {
+            let payload = event.event.body.payload_json().expect("a payload");
+            let text = |key: &str| payload[key].as_str().unwrap_or("-").to_owned();
+            format!(
+                "{} {} {}",
+                event.event.body.kind(),
+                text("id"),
+                text("status")
+            )
+        };
+        events.iter().map(line).collect()
+    }
+
+    fn holds(&self, guard: Guard, thread: Option<&ThreadId>) -> bool {
+        let reads = locked(&self.records);
+        let records = thread.and_then(|thread| reads.threads.get(thread));
+        match guard {
+            Guard::None => true,
+            Guard::OnlyIf(holds) => holds(),
+            Guard::ProviderThreadUnchanged(old) => {
+                records.is_some_and(|records| records.provider_threads.contains(&old))
+            }
+            Guard::TurnItemUnchanged(old) => {
+                records.is_some_and(|records| records.turn_items.contains(&old))
+            }
+            Guard::SubagentUnchanged(old) => {
+                records.is_some_and(|records| records.subagents.contains(&old))
+            }
+            Guard::RunCurrent { .. } | Guard::ProviderThreadOwner { .. } => {
+                panic!("the sessions do not use this guard")
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl EventSink for Store {
+    async fn commit_command(&self, commit: CommandCommit) -> Result<Committed, SinkError> {
+        self.log.commit_command(commit).await
+    }
+    async fn commit_rejected(&self, no: RejectedCommand) -> Result<CommandReceipt, SinkError> {
+        self.log.commit_rejected(no).await
+    }
+    async fn write(&self, mut write: Write) -> Result<Written, SinkError> {
+        if locked(&self.failing).is_some_and(|failing| failing(&write)) {
+            self.failures.fetch_add(1, Ordering::Relaxed);
+            return Err(SinkError::Write {
+                event_count: write.events.len(),
+                cause: None,
+            });
+        }
+        let thread = write.events.first().map(|event| event.thread_id.clone());
+        if !self.holds(std::mem::take(&mut write.guard), thread.as_ref()) {
+            return Ok(Written::default());
+        }
+        for event in &write.events {
+            self.apply(event);
+            let json = serde_json::to_value(event).expect("an event is JSON");
+            locked(&self.journal).push(json);
+        }
+        for effect in &write.effects {
+            let effect = json!({
+                "id": effect.id, "commandId": effect.command_id,
+                "threadId": effect.thread_id, "request": effect.request,
+            });
+            locked(&self.journal).push(json!({ "effect": effect }));
+        }
+        locked(&self.effects).append(&mut write.effects);
+        self.log.write(write).await
+    }
+    async fn receipt(&self, command: &CommandId) -> Result<Option<CommandReceipt>, SinkError> {
+        self.log.receipt(command).await
+    }
+    async fn latest_sequence(&self, thread: Option<&ThreadId>) -> Result<i64, SinkError> {
+        self.log.latest_sequence(thread).await
+    }
+    fn subscribe(&self, subscription: Subscription) -> EventStream {
+        self.log.subscribe(subscription)
+    }
+}
+
+#[async_trait]
+impl Reads for Store {
+    async fn find_thread(&self, thread: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        let reads = locked(&self.records).clone();
+        reads.find_thread(thread).await
+    }
+    async fn thread_records(
+        &self,
+        thread: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        let reads = locked(&self.records).clone();
+        reads.thread_records(thread, fields, filter).await
+    }
+    async fn turn_item(
+        &self,
+        thread: &ThreadId,
+        item: &TurnItemId,
+    ) -> Result<Option<TurnItem>, ReadError> {
+        let reads = locked(&self.records).clone();
+        reads.turn_item(thread, item).await
+    }
+}
+
+/// Records the commands and answers each as accepted.
+#[derive(Default)]
+pub struct Commands {
+    pub sent: Mutex<Vec<Command>>,
+    locks: KeyedLocks<ThreadId>,
+}
+
+#[async_trait]
+impl Dispatcher for Commands {
+    async fn dispatch(
+        &self,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        locked(&self.sent).push(command);
+        Ok(Dispatched {
+            sequence: 0,
+            events: Vec::new(),
+            replayed: false,
+        })
+    }
+    async fn lock_thread(&self, thread: &ThreadId) -> ThreadGuard {
+        self.locks.thread(thread.clone()).await
+    }
+}
+
+/// Records what the pump gives it.
+#[derive(Default)]
+pub struct SessionEvents(pub Mutex<Vec<(ThreadId, AdapterEvent)>>);
+
+#[async_trait]
+impl SessionEventStore for SessionEvents {
+    async fn store(
+        &self,
+        _session: &ProviderSession,
+        thread: &ThreadId,
+        event: AdapterEvent,
+    ) -> Result<(), Cause> {
+        locked(&self.0).push((thread.clone(), event));
+        Ok(())
+    }
+}
+
+/// How the fake agents behave from now on.
+#[derive(Default)]
+pub struct Behaviour {
+    pub features: SessionFeatures,
+    pub exclusive: bool,
+    /// Opening, closing and interrupting wait for these.
+    pub open_gate: Option<CancellationToken>,
+    pub close_gate: Option<CancellationToken>,
+    pub interrupt_gate: Option<CancellationToken>,
+    pub refuse_turns: bool,
+}
+
+/// A [`FakeSession`] with a [`Behaviour`].
+pub struct Agent {
+    pub fake: FakeSession,
+    /// The agent's side of its event stream. `None` when the test ended it.
+    pub events: Mutex<Option<mpsc::Sender<Result<AdapterEvent, AdapterError>>>>,
+    behaviour: Arc<Mutex<Behaviour>>,
+    features: SessionFeatures,
+    pub closed: AtomicBool,
+}
+
+impl Agent {
+    pub async fn emit(&self, event: AdapterEvent) {
+        let events = locked(&self.events).clone().expect("the stream is open");
+        events.send(Ok(event)).await.expect("somebody reads");
+    }
+
+    /// The process is gone: its stream ends without a word.
+    pub fn die(&self) {
+        locked(&self.events).take();
+    }
+
+    pub fn closes(&self) -> usize {
+        let calls = self.fake.calls();
+        let closes = calls.iter().filter(|call| matches!(call, Call::Close));
+        closes.count()
+    }
+
+    async fn wait(&self, gate: fn(&Behaviour) -> &Option<CancellationToken>) {
+        let gate = gate(&locked(&self.behaviour)).clone();
+        if let Some(gate) = gate {
+            gate.cancelled().await;
+        }
+    }
+}
+
+#[async_trait]
+impl SessionRuntime for Agent {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        self.fake.instance_id()
+    }
+    fn driver(&self) -> &ProviderDriverKind {
+        self.fake.driver()
+    }
+    fn provider_session(&self) -> &ProviderSession {
+        self.fake.provider_session()
+    }
+    fn features(&self) -> SessionFeatures {
+        self.features
+    }
+    async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
+        self.fake.ensure_thread(input).await
+    }
+    async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError> {
+        self.fake.resume_thread(input).await
+    }
+    async fn start_turn(&self, input: StartTurn) -> Result<(), AdapterError> {
+        self.fake.start_turn(input).await?;
+        if locked(&self.behaviour).refuse_turns {
+            return Err(self.unsupported("this turn"));
+        }
+        Ok(())
+    }
+    async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
+        self.fake.steer_turn(input).await
+    }
+    async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
+        self.fake.interrupt_turn(input).await?;
+        self.wait(|behaviour| &behaviour.interrupt_gate).await;
+        Ok(())
+    }
+    async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError> {
+        self.fake.respond_to_request(input).await
+    }
+    async fn read_thread_snapshot(
+        &self,
+        thread: &ProviderThread,
+    ) -> Result<ThreadSnapshot, AdapterError> {
+        self.fake.read_thread_snapshot(thread).await
+    }
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        self.fake.rollback_thread(input).await
+    }
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        self.fake.fork_thread(input).await
+    }
+    async fn close(&self) {
+        self.fake.close().await;
+        self.wait(|behaviour| &behaviour.close_gate).await;
+        self.closed.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Opens [`Agent`]s and keeps them, in order.
+pub struct Adapter {
+    instance: ProviderInstanceId,
+    driver: ProviderDriverKind,
+    clock: ManualClock,
+    pub behaviour: Arc<Mutex<Behaviour>>,
+    pub agents: Mutex<Vec<Arc<Agent>>>,
+    pub opened: Mutex<Vec<OpenSession>>,
+}
+
+#[async_trait]
+impl ProviderAdapter for Adapter {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.instance
+    }
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.driver
+    }
+    async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
+        Ok(capabilities(false))
+    }
+    async fn plan_selection_transition(
+        &self,
+        _current: &ModelSelection,
+        _target: &ModelSelection,
+        _session: &ProviderCapabilities,
+    ) -> Result<SelectionTransition, AdapterError> {
+        Ok(SelectionTransition::ApplyOnNextTurn)
+    }
+    async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        let (gate, exclusive, features) = {
+            let behaviour = locked(&self.behaviour);
+            let gate = behaviour.open_gate.clone();
+            (gate, behaviour.exclusive, behaviour.features)
+        };
+        if let Some(gate) = gate {
+            gate.cancelled().await;
+        }
+        let mut session = session(&input.provider_session_id, exclusive);
+        locked(&self.opened).push(input);
+        let now = talia_prims::Clock::now_millis(&self.clock);
+        session.created_at = Timestamp::from_epoch_millis(now).expect("a time");
+        session.updated_at = session.created_at;
+        let thread = provider_thread("provider-thread:1", "thread:1", session.id.as_str());
+        let (fake, send, events) = FakeSession::new(session, thread);
+        let agent = Arc::new(Agent {
+            fake,
+            events: Mutex::new(Some(send)),
+            behaviour: Arc::clone(&self.behaviour),
+            features,
+            closed: AtomicBool::new(false),
+        });
+        locked(&self.agents).push(Arc::clone(&agent));
+        Ok(OpenAdapterSession {
+            runtime: agent,
+            events,
+        })
+    }
+}
+
+fn parsed<T: serde::de::DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value).expect("a record")
+}
+
+/// Upstream's `CodexProviderCapabilities`, which its fake adapter has.
+pub fn capabilities(exclusive: bool) -> ProviderCapabilities {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream/capabilities.json");
+    let text = std::fs::read_to_string(path).expect("the file is part of the tests");
+    let mut value: Value = serde_json::from_str(&text).expect("JSON");
+    value["sessions"]["supportsMultipleProviderThreadsPerSession"] = json!(!exclusive);
+    parsed(value)
+}
+
+const AT: &str = "1970-01-01T00:00:00.000Z";
+
+pub fn session(id: &ProviderSessionId, exclusive: bool) -> ProviderSession {
+    parsed(json!({
+        "id": id, "driver": "codex", "providerInstanceId": "codex", "status": "ready",
+        "cwd": "/", "model": "gpt-5.4", "capabilities": capabilities(exclusive),
+        "createdAt": AT, "updatedAt": AT, "lastError": null,
+    }))
+}
+
+pub fn provider_thread(id: &str, thread: &str, session: &str) -> ProviderThread {
+    parsed(json!({
+        "id": id, "driver": "codex", "providerInstanceId": "codex",
+        "providerSessionId": session, "appThreadId": thread, "ownerNodeId": null,
+        "nativeThreadRef": { "driver": "codex", "nativeId": id, "strength": "strong" },
+        "nativeConversationHeadRef": null, "status": "idle", "firstRunOrdinal": null,
+        "lastRunOrdinal": null, "handoffIds": [], "forkedFrom": null,
+        "createdAt": AT, "updatedAt": AT,
+    }))
+}
+
+pub fn thread(id: &str) -> Thread {
+    parsed(json!({
+        "createdBy": "user", "creationSource": "web", "id": id, "projectId": "project:1",
+        "title": "A thread", "providerInstanceId": "codex",
+        "modelSelection": { "instanceId": "codex", "model": "gpt-5.4" },
+        "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+        "worktreePath": null, "activeProviderThreadId": null,
+        "lineage": { "parentThreadId": null, "relationshipToParent": null, "rootThreadId": id },
+        "forkedFrom": null, "createdAt": AT, "updatedAt": AT, "archivedAt": null,
+        "settledOverride": null, "settledAt": null, "lastVisitedAt": null, "deletedAt": null,
+    }))
+}
+
+pub fn event(thread: &str, kind: &str, payload: &impl serde::Serialize) -> Value {
+    json!({ "id": "event:seed", "threadId": thread, "occurredAt": AT, "type": kind, "payload": payload })
+}
+
+pub fn policy() -> RuntimePolicy {
+    RuntimePolicy {
+        runtime_mode: parsed(json!("full-access")),
+        interaction_mode: parsed(json!("default")),
+        cwd: None,
+        approval_policy: None,
+        sandbox_policy: None,
+        max_runtime_mode: None,
+        workspace: None,
+        environment: Default::default(),
+    }
+}
+
+pub fn selection() -> ModelSelection {
+    parsed(json!({ "instanceId": "codex", "model": "gpt-5.4" }))
+}
+
+pub fn opening(thread: &str, session: &str) -> OpenSession {
+    OpenSession {
+        thread_id: id(thread),
+        provider_session_id: id(session),
+        model_selection: selection(),
+        runtime_policy: policy(),
+        allow_prompt_suggestions: false,
+        background_compaction: false,
+        resume_from: None,
+        initial_native_thread_id: None,
+        item_identity_v2: false,
+    }
+}
+
+pub fn turn(thread_id: &str, provider_thread_id: &str, ordinal: i64) -> StartTurn {
+    StartTurn {
+        app_thread: thread(thread_id),
+        thread_id: id(thread_id),
+        run_id: id(&format!("run:{ordinal}")),
+        run_ordinal: ordinal,
+        native_thread_has_turns: None,
+        provider_turn_ordinal: ordinal,
+        restart_continuation_of: None,
+        resume: false,
+        attempt_id: id(&format!("attempt:{ordinal}")),
+        root_node_id: id(&format!("node:{ordinal}")),
+        provider_thread: provider_thread(provider_thread_id, thread_id, "session:1"),
+        message: TurnMessage {
+            message_id: id("message:1"),
+            text: "Hello".into(),
+            attachments: Vec::new(),
+            created_by: "user".into(),
+            creation_source: "web".into(),
+            scheduled_task_id: None,
+            sender_thread_id: None,
+            carried_steers: Vec::new(),
+        },
+        inline_context_length: None,
+        model_selection: selection(),
+        runtime_policy: policy(),
+        app_context: Vec::new(),
+        agent_feedback: None,
+    }
+}
+
+/// The end of the turn [`turn`] started.
+pub fn terminal(provider_thread_id: &str, ordinal: i64) -> AdapterEvent {
+    AdapterEvent::TurnTerminal {
+        provider_thread: id(provider_thread_id),
+        turn: id(&format!("turn:{ordinal}")),
+        run_ordinal: ordinal,
+        status: TerminalStatus::Completed { reason: None },
+        disposition: Disposition::Reusable,
+        prompt_dropped: false,
+        retained_requests: None,
+    }
+}
+
+/// The manager with everything around it.
+pub struct World {
+    pub clock: ManualClock,
+    pub store: Arc<Store>,
+    pub commands: Arc<Commands>,
+    pub session_events: Arc<SessionEvents>,
+    pub adapter: Arc<Adapter>,
+    pub manager: SessionManager,
+}
+
+struct Catalog(Arc<Adapter>);
+
+#[async_trait]
+impl AdapterCatalog for Catalog {
+    async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
+        let adapter: Arc<dyn ProviderAdapter> = Arc::clone(&self.0) as _;
+        (*instance == self.0.instance).then_some(adapter)
+    }
+    async fn list(&self) -> Vec<ProviderInstanceId> {
+        vec![self.0.instance.clone()]
+    }
+}
+
+impl World {
+    /// With `thread:1` and `thread:2`.
+    pub fn new() -> Self {
+        let world = Self::empty();
+        for name in ["thread:1", "thread:2"] {
+            world
+                .store
+                .seed(event(name, "thread.created", &thread(name)));
+        }
+        world
+    }
+
+    pub fn empty() -> Self {
+        Self::on(Arc::default())
+    }
+
+    /// A server that starts on what another one left.
+    pub fn on(store: Arc<Store>) -> Self {
+        let clock = ManualClock::at(0);
+        let commands = Arc::new(Commands::default());
+        let session_events = Arc::new(SessionEvents::default());
+        let adapter = Arc::new(Adapter {
+            instance: id("codex"),
+            driver: id("codex"),
+            clock: clock.clone(),
+            behaviour: Arc::default(),
+            agents: Mutex::default(),
+            opened: Mutex::default(),
+        });
+        let env = Env {
+            clock: Arc::new(clock.clone()),
+            uuids: Arc::new(CountingUuids::default()),
+        };
+        let manager = SessionManager::new(SessionDeps {
+            env: Need::ready(Arc::new(env)),
+            catalog: Need::ready(Arc::new(Catalog(Arc::clone(&adapter)))),
+            sink: Need::ready(Arc::clone(&store) as _),
+            reads: Need::ready(Arc::clone(&store) as _),
+            dispatcher: Need::ready(Arc::clone(&commands) as _),
+            settings: Want::absent(),
+            session_events: Want::ready(Arc::clone(&session_events) as _),
+        });
+        Self {
+            clock,
+            store,
+            commands,
+            session_events,
+            adapter,
+            manager,
+        }
+    }
+
+    pub fn behave(&self, change: impl FnOnce(&mut Behaviour)) {
+        change(&mut locked(&self.adapter.behaviour));
+    }
+
+    pub async fn open(&self, thread: &str, session: &str) -> Arc<dyn SessionRuntime> {
+        let opened = self.manager.open(opening(thread, session)).await;
+        opened.unwrap_or_else(|error| panic!("the session did not open: {error:?}"))
+    }
+
+    pub async fn events(&self, session: &str) -> AdapterEvents {
+        let events = self.manager.turn_events(&id(session), &[]).await;
+        events.expect("the session is live")
+    }
+
+    pub async fn release(&self, session: &str, reason: ReleaseReason) {
+        let released = self.manager.release(&id(session), reason, None).await;
+        released.expect("the release is stored");
+    }
+
+    pub fn agent(&self, index: usize) -> Arc<Agent> {
+        Arc::clone(&locked(&self.adapter.agents)[index])
+    }
+
+    pub fn agents(&self) -> usize {
+        locked(&self.adapter.agents).len()
+    }
+
+    pub async fn is_live(&self, session: &str) -> bool {
+        self.manager.get(&id(session)).await.is_some()
+    }
+
+    /// Lets every task run until it waits for something.
+    pub async fn settle(&self) {
+        self.clock.advance(Duration::ZERO).await;
+    }
+}

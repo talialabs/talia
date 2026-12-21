@@ -1,0 +1,1554 @@
+[
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 15
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 10
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 5
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "origin/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": true,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "origin/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 18
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "origin/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": true,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "origin/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 8
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 2
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 1
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": 3,
+   "totalCount": 8
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": 6,
+   "totalCount": 8
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": 6,
+   "totalCount": 15
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 15
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "side",
+     "current": true,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 15
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 15
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "team/fork/feature/Login",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/zeta",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "origin/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    },
+    {
+     "name": "team/fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    },
+    {
+     "name": "team/fork/only-remote",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "team/fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 15
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": false,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": 1,
+   "totalCount": 15
+  }
+ },
+ {
+  "op": "refSnapshot",
+  "ok": "cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 HEAD\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/Zed\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/bisecting\n10dfdfed77f588347050bb0709b716e07f92e981 refs/heads/feature/Login\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/gone\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/main\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/old\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/rebasing\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/side\n8440d39d8a98ac3fb9c74e012b721b9ef24c7275 refs/heads/zeta\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/éclair\n10dfdfed77f588347050bb0709b716e07f92e981 refs/remotes/origin/feature/Login\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/main\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/only-remote\n8440d39d8a98ac3fb9c74e012b721b9ef24c7275 refs/remotes/origin/zeta\n10dfdfed77f588347050bb0709b716e07f92e981 refs/remotes/team/fork/feature/Login\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/team/fork/main\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/team/fork/only-remote\n8440d39d8a98ac3fb9c74e012b721b9ef24c7275 refs/remotes/team/fork/zeta\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/tags/feature/Login\n\u0000refs/heads/main\n\u0000\u0000[\"bisecting\",\"$ROOT/wt-bisect\"]\n[\"main\",\"$ROOT/repo\"]\n[\"rebasing\",\"$ROOT/wt-rebase\"]\n[\"side\",\"$ROOT/wt-side\"]"
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "later",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 1
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "later",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 1
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "made-outside",
+     "current": true,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "later",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 12
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 0
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "later2",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 1
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "made-outside",
+     "current": true,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "later",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "later2",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 13
+  }
+ },
+ {
+  "op": "refSnapshot",
+  "ok": "cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 HEAD\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/Zed\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/bisecting\n10dfdfed77f588347050bb0709b716e07f92e981 refs/heads/feature/Login\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/gone\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/later\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/later2\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/made-outside\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/main\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/old\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/rebasing\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/side\n8440d39d8a98ac3fb9c74e012b721b9ef24c7275 refs/heads/zeta\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/éclair\n10dfdfed77f588347050bb0709b716e07f92e981 refs/remotes/origin/feature/Login\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/main\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/only-remote\n8440d39d8a98ac3fb9c74e012b721b9ef24c7275 refs/remotes/origin/zeta\n10dfdfed77f588347050bb0709b716e07f92e981 refs/remotes/team/fork/feature/Login\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/team/fork/main\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/team/fork/only-remote\n8440d39d8a98ac3fb9c74e012b721b9ef24c7275 refs/remotes/team/fork/zeta\ncd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/tags/feature/Login\n\u0000refs/heads/made-outside\n\u0000\u0000[\"bisecting\",\"$ROOT/wt-bisect\"]\n[\"made-outside\",\"$ROOT/repo\"]\n[\"rebasing\",\"$ROOT/wt-rebase\"]\n[\"side\",\"$ROOT/wt-side\"]"
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "made-outside",
+     "current": true,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "later",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "later2",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 13
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    },
+    {
+     "name": "bisecting",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-bisect"
+    },
+    {
+     "name": "éclair",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "gone",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "later",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "later2",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "made-outside",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "rebasing",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-rebase"
+    },
+    {
+     "name": "side",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt-side"
+    },
+    {
+     "name": "Zed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 13
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "feature/Login",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "zeta",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/zeta"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": 3,
+   "totalCount": 18
+  }
+ }
+]

@@ -1,0 +1,363 @@
+diff --git a/apps/server/src/orchestration-v2/EventSink.ts b/apps/server/src/orchestration-v2/EventSink.ts
+index ad90a26814..279c0c92b3 100644
+--- a/apps/server/src/orchestration-v2/EventSink.ts
++++ b/apps/server/src/orchestration-v2/EventSink.ts
+@@ -17,6 +17,7 @@ import {
+   ThreadTokenUsageSnapshot,
+ } from "@t3tools/contracts";
+ import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
++import * as TaliaSched from "../../testkit/TaliaSched.ts";
+ import * as ThreadViewers from "./ThreadViewers.ts";
+ import * as Context from "effect/Context";
+ import * as DateTime from "effect/DateTime";
+@@ -334,7 +335,7 @@ const layerBase: Layer.Layer<
+     const threadViewers = yield* ThreadViewers.ThreadViewers;
+     const commandReceipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
+     const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
+-    const eventStore = yield* EventStore.EventStoreV2;
++    const eventStore = TaliaSched.observedStore(yield* EventStore.EventStoreV2);
+     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+     const projectStore = yield* ProjectStore.ProjectStoreV2;
+     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
+@@ -447,10 +448,16 @@ const layerBase: Layer.Layer<
+       transaction: Effect.Effect<A, E, R>,
+       publish: (committed: A) => Effect.Effect<void>,
+     ) =>
+-      publishInOrder(
+-        (takeLane, restore) =>
+-          sql.withTransaction(Effect.tap(restore(transaction), () => takeLane)),
+-        publish,
++      Effect.flatMap(Effect.serviceOption(sql.transactionService), (outer) =>
++        Option.isSome(outer) ? Effect.void : TaliaSched.commitGate,
++      ).pipe(
++        Effect.andThen(
++          publishInOrder(
++            (takeLane, restore) =>
++              sql.withTransaction(Effect.tap(restore(transaction), () => takeLane)),
++            publish,
++          ),
++        ),
+       );
+ 
+     // A user can answer after terminal normalization reads the pending request.
+@@ -1612,7 +1619,7 @@ const layerBase: Layer.Layer<
+       threadViewers.isViewed,
+     );
+ 
+-    return EventSinkV2.of({
++    return TaliaSched.namedWrites(EventSinkV2.of({
+       consumeProviderEvents: coordinator.consume,
+       withProviderBatch,
+       write: (input) =>
+@@ -1745,7 +1752,7 @@ const layerBase: Layer.Layer<
+               }),
+           ),
+         ),
+-    } satisfies EventSinkV2Shape);
++    } satisfies EventSinkV2Shape));
+   }),
+ );
+ 
+diff --git a/apps/server/src/orchestration-v2/ProviderCommitBatch.ts b/apps/server/src/orchestration-v2/ProviderCommitBatch.ts
+index 0895448524..b19f2ca89d 100644
+--- a/apps/server/src/orchestration-v2/ProviderCommitBatch.ts
++++ b/apps/server/src/orchestration-v2/ProviderCommitBatch.ts
+@@ -11,6 +11,7 @@ import * as Semaphore from "effect/Semaphore";
+ import * as Stream from "effect/Stream";
+ 
+ import { withoutParentSpan } from "../serverActivation.ts";
++import * as TaliaSched from "../../testkit/TaliaSched.ts";
+ import { estimateSerializedBytes } from "./LiveStreamBudget.ts";
+ 
+ const MAX_EVENTS = 64;
+@@ -84,6 +85,7 @@ interface StreamState {
+   finishing: boolean;
+ }
+ interface Job {
++  readonly taliaEvent: unknown;
+   readonly stream: StreamState;
+   /** Still in its stream's queue, holding one of the backlog's `MAX_QUEUED` slots. */
+   queued: boolean;
+@@ -182,6 +184,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
+     entity: { readonly key: string; readonly threadId: string },
+     bytes: number,
+     skipped: A,
++    taliaEvent: unknown,
+   ) {
+     const caller = yield* Effect.context<R>();
+     const reply = yield* Deferred.make<A, E | CommitBatchError>();
+@@ -191,6 +194,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
+       if (pending.delete(job)) stream.unsettled--;
+     };
+     const job: Job = {
++      taliaEvent,
+       stream,
+       queued: false,
+       key: entity.key,
+@@ -393,9 +397,14 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
+   if (enabled) {
+     yield* Effect.forever(
+       Effect.gen(function* () {
++        if (![...streams].some((stream) => stream.jobs.length > 0)) return yield* Queue.take(wake);
++        yield* TaliaSched.batchGate;
+         const batch = nextBatch(yield* Clock.currentTimeMillis);
+-        if (batch === undefined) return yield* Queue.take(wake);
+-        const taken = yield* commitPrefix(batch.units, batch.reason);
++        if (batch === undefined) return;
++        TaliaSched.batchTaken(batch.units);
++        const taken = yield* commitPrefix(batch.units, batch.reason).pipe(
++          Effect.provideService(TaliaSched.InBatch, true),
++        );
+         let released = batch.dequeued;
+         if (taken < batch.units.length) {
+           // A command may now need a different stream. Restore the unfinished jobs
+@@ -502,6 +511,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
+               snapshotEntity(snapshot),
+               bytes,
+               false,
++              snapshot,
+             );
+           } else {
+             if (stream.unsettled > 0) stream.finishing = true;
+diff --git a/apps/server/src/orchestration-v2/ThreadViewers.ts b/apps/server/src/orchestration-v2/ThreadViewers.ts
+index 00abbb5845..40a855de89 100644
+--- a/apps/server/src/orchestration-v2/ThreadViewers.ts
++++ b/apps/server/src/orchestration-v2/ThreadViewers.ts
+@@ -51,7 +51,8 @@ export const layer = Layer.sync(ThreadViewers, () => {
+           listeners.delete(wake);
+           if (listeners.size === 0 && waiting.get(threadId) === listeners) waiting.delete(threadId);
+         });
+-      }),
++        // talia: a wait for another part of the program, not for something outside it.
++      }, { blockedOn: viewers }),
+     ),
+     isViewed: (threadId) => viewers.has(threadId),
+     previewTheme: (threadId) => [...(previewThemes.get(threadId) ?? [])].at(-1),
+diff --git a/apps/server/testkit/OrchestratorScenario.ts b/apps/server/testkit/OrchestratorScenario.ts
+index d7d7414a3e..e9bb1ec163 100644
+--- a/apps/server/testkit/OrchestratorScenario.ts
++++ b/apps/server/testkit/OrchestratorScenario.ts
+@@ -23,6 +23,7 @@ import * as Ref from "effect/Ref";
+ import * as Schema from "effect/Schema";
+ import * as Stream from "effect/Stream";
+ import { TestClock } from "effect/testing";
++import * as TaliaTape from "./TaliaTape.ts";
+ 
+ import * as Orchestrator from "../src/orchestration-v2/Orchestrator.ts";
+ import type { RecordedCommandOutput } from "./CommandOutputRecorder.ts";
+@@ -240,7 +241,7 @@ const scenarioWaitDeadline = () => performance.now() + SCENARIO_WAIT_DEADLINE_MS
+ const scenarioWaitExhausted = (attemptsRemaining: number, deadlineAt: number) =>
+   attemptsRemaining <= 0 && performance.now() >= deadlineAt;
+ 
+-const yieldToRuntime = Effect.yieldNow.pipe(
++const yieldToRuntime = TaliaTape.pollPause(Effect.yieldNow.pipe(
+   Effect.andThen(
+     Effect.promise(
+       () =>
+@@ -249,7 +250,7 @@ const yieldToRuntime = Effect.yieldNow.pipe(
+         }),
+     ),
+   ),
+-);
++));
+ 
+ function collectProjectionThreadIds(scenario: OrchestratorV2Scenario): ReadonlyArray<ThreadId> {
+   if (scenario.projectionThreadIds) {
+@@ -278,7 +279,7 @@ export function runOrchestratorV2Scenario(
+ > {
+   return Effect.scoped(
+     Effect.gen(function* () {
+-      const orchestrator = yield* Orchestrator.OrchestratorV2;
++      const orchestrator = TaliaTape.wrapOrchestrator(yield* Orchestrator.OrchestratorV2);
+       const storedEventGroups: Array<ReadonlyArray<OrchestrationV2StoredEvent>> = [];
+       const observedStoredEvents = yield* Ref.make<Array<OrchestrationV2StoredEvent>>([]);
+       let releaseWatch:
+@@ -536,6 +537,7 @@ export function runOrchestratorV2Scenario(
+             providerThread !== undefined &&
+             pendingTaskCount > 0
+           ) {
++            yield* TaliaTape.harnessStep({ k: "gate.release", label });
+             options.replayGate?.release(label);
+             yield* waitForProviderBackgroundTasksCleared(threadId, providerThread.id);
+             return;
+@@ -622,7 +624,7 @@ export function runOrchestratorV2Scenario(
+             });
+           }
+           consumedFinishReceipts = gate.finishArmedCount();
+-          yield* TestClock.adjust(armed.value);
++          yield* TaliaTape.adjustClock(armed.value);
+           const settled = yield* Effect.raceFirst(
+             waitForRunStatus(step.threadId, step.runId, step.status).pipe(Effect.as(true)),
+             Effect.promise(() => gate.waitForFinishArmed(consumedFinishReceipts)).pipe(
+@@ -646,6 +648,7 @@ export function runOrchestratorV2Scenario(
+             step: `release_replay_gate:${label}:not_configured`,
+           });
+         }
++        yield* TaliaTape.harnessStep({ k: "gate.release", label });
+         gate?.release(label);
+       });
+ 
+@@ -671,13 +674,13 @@ export function runOrchestratorV2Scenario(
+           }
+           case "advance_clock": {
+             if (step.awaitProviderSessionRelease === undefined) {
+-              yield* TestClock.adjust(step.duration);
++              yield* TaliaTape.adjustClock(step.duration);
+               break;
+             }
+             // The release runs on a woken fiber; a dispatch before it commits cancels it.
+             const released = yield* Deferred.make<void>();
+             releaseWatch = { threadId: step.awaitProviderSessionRelease, released };
+-            yield* TestClock.adjust(step.duration);
++            yield* TaliaTape.adjustClock(step.duration);
+             const settled = yield* Deferred.await(released).pipe(
+               Effect.timeoutOption(Duration.millis(SCENARIO_WAIT_DEADLINE_MS)),
+               Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
+@@ -777,6 +780,7 @@ export function runOrchestratorV2Scenario(
+         yield* options.afterSteps;
+       }
+ 
++      yield* TaliaTape.harnessEnd;
+       const shellSnapshot = yield* orchestrator.getShellSnapshot();
+       const projectionThreadIds = new Set(collectProjectionThreadIds(scenario));
+       for (const thread of shellSnapshot.threads) {
+@@ -790,6 +794,7 @@ export function runOrchestratorV2Scenario(
+       yield* Effect.yieldNow;
+ 
+       const observedEvents = yield* Ref.get(observedStoredEvents);
++      TaliaTape.harnessDone();
+       const storedEvents = (
+         observedEvents.length > 0 ? observedEvents : storedEventGroups.flat()
+       ).toSorted((left, right) => left.sequence - right.sequence);
+@@ -802,6 +807,7 @@ export function runOrchestratorV2Scenario(
+       };
+     }),
+   ).pipe(
++    TaliaTape.asHarness,
+     // Release held provider frames before shutdown so teardown cannot block on gates.
+     Effect.ensuring(Effect.sync(() => options.replayGate?.releaseAll())),
+   );
+diff --git a/apps/server/testkit/ProviderReplayFixtures.ts b/apps/server/testkit/ProviderReplayFixtures.ts
+index 43f4be037e..28d56d486d 100644
+--- a/apps/server/testkit/ProviderReplayFixtures.ts
++++ b/apps/server/testkit/ProviderReplayFixtures.ts
+@@ -23,6 +23,9 @@ import {
+   type OrchestratorV2ProviderReplayHarness,
+ } from "./ProviderReplayHarness.ts";
+ import { materializeReplayTranscriptRuntimeInstructions } from "./ReplayRuntimeInstructions.ts";
++import { taliaDumpReplayFixture } from "./TaliaDump.ts";
++import * as TaliaTape from "./TaliaTape.ts";
++import * as Exit from "effect/Exit";
+ 
+ // Each driver's fixtures run from its own <Provider>ReplayFixtures.integration.test.ts,
+ // so a focused run loads one adapter. A fixture for a driver missing here would
+@@ -125,11 +128,11 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+   );
+   const fixtureInput = input.buildInput();
+   const workspace = yield* checkpointWorkspace(input.fixtureName, fixtureInput.workspaceFiles);
+-  const transcript = yield* input.harness.decodeTranscript(
++  const taliaTranscript =
+     input.materializeWorkspace === undefined
+       ? replayTranscript
+-      : yield* input.materializeWorkspace(replayTranscript, workspace),
+-  );
++      : yield* input.materializeWorkspace(replayTranscript, workspace);
++  const transcript = yield* input.harness.decodeTranscript(taliaTranscript);
+   const materialized = yield* materializeFixtureInput({
+     scenario: input.fixtureName,
+     fixtureInput,
+@@ -148,12 +151,41 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+     },
+   };
+ 
++  TaliaTape.beginTape({
++    fixtureName: input.fixtureName,
++    driver: input.driver.driver,
++    workspace,
++  });
+   const result = yield* runOrchestratorV2ProviderReplayScenario(scenario, input.harness, {
+     settings: enabledInstanceSettings(input.driver),
+     ...(input.providerInstances === undefined
+       ? {}
+       : { providerInstances: input.providerInstances }),
+-  }).pipe(provideDeterministicTestRuntime);
++  }).pipe(
++    TaliaTape.guardRun,
++    (run) =>
++      provideDeterministicTestRuntime(
++        run,
++        TaliaTape.tapeMode() === undefined ? {} : { randomSeed: TaliaTape.CORE_SEED },
++      ),
++    Effect.onExit((exit) =>
++      Effect.sync(() => TaliaTape.endTape({ failed: !Exit.isSuccess(exit) })),
++    ),
++  );
++  const taliaDump = () =>
++    taliaDumpReplayFixture({
++      fixtureName: input.fixtureName,
++      variant: input.driver,
++      fixtureInput,
++      workspace,
++      transcript: taliaTranscript,
++      commands: materialized.commands,
++      steps: materialized.steps,
++      projectionThreadIds: materialized.projectionThreadIds,
++      result,
++    });
++  // With a tape the final state is wanted even when upstream's own assertions fail.
++  if (TaliaTape.tapeMode() !== undefined) taliaDump();
+   input.driver.assertOutput(result, transcript);
+   assertProviderNativeSubagentRootTurns(result);
+   const expectedAbsentWorkspacePaths = input.driver.expectedAbsentWorkspacePaths;
+@@ -196,6 +228,7 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+     );
+     assert.equal(threadStartCheckpoint.status, "ready");
+   }
++  if (TaliaTape.tapeMode() === undefined) taliaDump();
+   return result;
+ });
+ 
+diff --git a/apps/server/testkit/ProviderReplayHarness.ts b/apps/server/testkit/ProviderReplayHarness.ts
+index fe04ec2f8a..b43192c5e9 100644
+--- a/apps/server/testkit/ProviderReplayHarness.ts
++++ b/apps/server/testkit/ProviderReplayHarness.ts
+@@ -62,6 +62,7 @@ import {
+   type OrchestratorV2Scenario,
+   type OrchestratorV2ScenarioResult,
+ } from "./OrchestratorScenario.ts";
++import * as TaliaTape from "./TaliaTape.ts";
+ import {
+   makeProviderReplayGate,
+   type ProviderReplayGate,
+@@ -244,13 +245,13 @@ export function runOrchestratorV2ProviderReplayScenario<
+   | SqlError,
+   never
+ > {
+-  const replayGate = makeProviderReplayGate(
++  const taliaGateLabels =
+     scenario.steps?.flatMap((step) =>
+       step.type === "release_replay_gate" || step.type === "release_replay_gate_after_waiting"
+         ? [step.label]
+         : [],
+-    ) ?? [],
+-  );
++    ) ?? [];
++  const replayGate = TaliaTape.wrapGate(makeProviderReplayGate(taliaGateLabels), taliaGateLabels);
+   const layer = layerProviderReplay(scenario, harness, {
+     ...options,
+     replayGate,
+@@ -275,9 +276,11 @@ export function layerProviderReplay<Transcript extends ProviderReplayTranscript,
+   | ProviderSessionManager.ProviderSessionManagerV2,
+   Error | MigrationError | PlatformError.PlatformError | SqlError
+ > {
+-  const layerRegistry = harness.makeProviderAdapterRegistryLayer(
+-    scenario.transcript,
+-    options.replayGate === undefined ? {} : { replayGate: options.replayGate },
++  const layerRegistry = TaliaTape.wrapRegistryLayer(() =>
++    harness.makeProviderAdapterRegistryLayer(
++      scenario.transcript,
++      options.replayGate === undefined ? {} : { replayGate: options.replayGate },
++    ),
+   );
+   return layerWithRegistry(scenario, layerRegistry, options);
+ }

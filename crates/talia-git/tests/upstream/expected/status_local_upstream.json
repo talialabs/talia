@@ -1,0 +1,61 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": false,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "headSha": "62ba5b076892cf1db340bcbb157200aff05b80e9",
+   "upstreamRef": "main",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1
+  }
+ },
+ {
+  "op": "statusDetailsRemote",
+  "ok": {
+   "isRepo": true,
+   "hasPrimaryRemote": false,
+   "defaultBranch": null,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "upstreamRef": "main",
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1
+  }
+ },
+ {
+  "op": "statusDetails",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": false,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "headSha": "62ba5b076892cf1db340bcbb157200aff05b80e9",
+   "upstreamRef": "main",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1
+  }
+ }
+]
