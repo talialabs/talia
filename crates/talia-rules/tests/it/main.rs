@@ -4,6 +4,7 @@
 mod messages;
 mod models;
 mod policy;
+mod queue;
 mod runs;
 mod sessions;
 mod support;

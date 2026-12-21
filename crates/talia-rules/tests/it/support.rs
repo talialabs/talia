@@ -95,6 +95,27 @@ pub fn run_ids<'a>(runs: impl IntoIterator<Item = &'a Run>) -> Value {
     )
 }
 
+/// A value in the form upstream stores it.
+pub fn stored<T: serde::Serialize>(value: &T) -> Value {
+    talia_contracts::stored::to_value(value).expect("a stored value")
+}
+
+/// Event drafts as the case files record them; `occurredAt` is left out.
+pub fn events_json(events: &[EventDraft]) -> Value {
+    Value::Array(events.iter().map(event_json).collect())
+}
+
+pub fn event_json(event: &EventDraft) -> Value {
+    json!({
+        "type": event.body.kind(),
+        "threadId": event.thread_id,
+        "runId": event.run_id,
+        "nodeId": event.node_id,
+        "providerInstanceId": event.provider_instance_id,
+        "payload": event.body.payload_json().expect("a payload"),
+    })
+}
+
 /// Runs every case of `tests/data/cases_<group>.jsonl`.
 pub fn check(cases: &str, answer: impl Fn(&Case) -> Value) {
     let capabilities = lines(include_str!("../data/capabilities.jsonl"));
