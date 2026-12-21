@@ -2,17 +2,36 @@
 //! one runs on, and what the web app is told about them.
 
 mod adapters;
+mod claude;
 pub mod config;
+mod disabled;
+mod host;
+mod merge;
+mod registry;
+mod rpc;
 
 pub use adapters::{Adapters, Drivers, Settings};
+pub use host::{Host, Timeouts};
+pub use registry::Providers;
+pub use rpc::{Config, REFRESH, Refresh, Source};
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use talia_app::{Feature, Registry};
-use talia_kernel::{DriverList, SettingsReader};
+use talia_app::{ConfigParts, Feature, Phase, Registry, ServerOptions};
+use talia_contracts::DateTimeUtc;
+use talia_kernel::{DriverList, Env, SettingsReader};
 use talia_provider::AdapterCatalog;
+use tokio_util::sync::CancellationToken;
 
-/// Registers the adapter catalog.
+/// Epoch milliseconds as `Date.toISOString` writes them.
+fn iso(millis: i64) -> String {
+    DateTimeUtc::from_epoch_millis(millis)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Registers the adapter catalog, the `providers` config part and
+/// `server.refreshProviders`.
 pub struct ProvidersFeature;
 
 impl Feature for ProvidersFeature {
@@ -24,15 +43,43 @@ impl Feature for ProvidersFeature {
         // The slot exists even when no adapter crate fills it.
         app.slot::<DriverList>();
         let drivers = app.needs::<DriverList>();
-        let settings = app.wants::<dyn SettingsReader>();
-        let settings: Settings = Arc::new(move || match settings.get() {
-            Some(reader) => reader.current(),
-            None => Arc::new(config::default_settings()),
-        });
-        let adapters = Adapters::new(
-            settings,
+        let env = app.needs::<Env>();
+        let options = app.needs::<ServerOptions>();
+        let reader = app.wants::<dyn SettingsReader>();
+        let settings: Settings = {
+            let reader = reader.clone();
+            Arc::new(move || match reader.get() {
+                Some(reader) => reader.current(),
+                None => Arc::new(config::default_settings()),
+            })
+        };
+        app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
+            Arc::clone(&settings),
             Arc::new(move || DriverList::clone(drivers.get())),
-        );
-        app.provides::<dyn AdapterCatalog>(Arc::new(adapters));
+        )));
+        // The server's clock and folders are only there once every feature has
+        // registered.
+        let built = OnceLock::new();
+        let providers: Source = Arc::new(move || {
+            Arc::clone(built.get_or_init(|| {
+                let host = Host::current(options.get().state_dir.clone());
+                let env = env.clone();
+                Providers::new(host, Arc::clone(&settings), move || {
+                    Arc::clone(&env.get().clock)
+                })
+            }))
+        });
+        app.unary(REFRESH, Refresh(Arc::clone(&providers)));
+        app.slot::<ConfigParts>()
+            .0
+            .push(Arc::new(Config(Arc::clone(&providers))));
+        app.on_start(Phase::Background, move |stop: CancellationToken| {
+            let providers = providers();
+            let reader = reader.clone();
+            async move {
+                tokio::spawn(providers.run(reader.get().cloned(), stop));
+                Ok(())
+            }
+        });
     }
 }

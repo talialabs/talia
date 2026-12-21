@@ -2,7 +2,9 @@
 //! `ProviderInstanceRegistryHydration` derives them.
 
 use serde_json::Value;
-use talia_contracts::{ProviderDriverKind, ProviderInstanceConfig, ProviderInstanceId, ServerSettings};
+use talia_contracts::{
+    ProviderDriverKind, ProviderInstanceConfig, ProviderInstanceId, ServerSettings,
+};
 
 pub const CLAUDE: &str = "claudeAgent";
 
@@ -55,9 +57,7 @@ impl Instance {
     /// `resolveProviderInstanceEnabled`: either switch turns an instance off.
     pub fn enabled(&self) -> bool {
         let in_config = self.config("enabled").and_then(Value::as_bool);
-        if self.driver() == "grok"
-            || self.entry.enabled == Some(false)
-            || in_config == Some(false)
+        if self.driver() == "grok" || self.entry.enabled == Some(false) || in_config == Some(false)
         {
             return false;
         }
@@ -81,7 +81,10 @@ pub fn instances(settings: &ServerSettings) -> Vec<Instance> {
         })
         .collect();
     for driver in BUILT_IN {
-        if instances.iter().any(|instance| instance.id.as_str() == driver) {
+        if instances
+            .iter()
+            .any(|instance| instance.id.as_str() == driver)
+        {
             continue;
         }
         let (Ok(id), Ok(driver)) = (

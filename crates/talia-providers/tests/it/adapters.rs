@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_contracts::{ProviderDriverKind, ProviderInstanceId, ServerSettings};
-use talia_model::{ModelSelection, ProviderCapabilities};
 use talia_kernel::{Cause, DriverFactory, DriverList, cause};
+use talia_model::{ModelSelection, ProviderCapabilities};
 use talia_provider::{
     AdapterCatalog, AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter,
     SelectionTransition,
@@ -110,7 +110,10 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
         .collect();
     assert_eq!(listed, ["work", "claudeAgent"]);
     let first = catalog.get(&id("work")).await.unwrap();
-    assert!(Arc::ptr_eq(&first, &catalog.get(&id("work")).await.unwrap()));
+    assert!(Arc::ptr_eq(
+        &first,
+        &catalog.get(&id("work")).await.unwrap()
+    ));
     assert!(catalog.get(&id("codex_work")).await.is_none());
     assert!(catalog.get(&id("broken")).await.is_none());
     assert!(catalog.get(&id("nobody")).await.is_none());

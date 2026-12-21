@@ -1401,14 +1401,23 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
  "talia-contracts",
+ "talia-json",
  "talia-kernel",
  "talia-model",
+ "talia-prims",
  "talia-provider",
+ "tempfile",
  "tokio",
+ "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]
