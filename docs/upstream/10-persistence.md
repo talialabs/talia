@@ -1,15 +1,15 @@
-> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 4/11 (36%) of cited lines unchanged, 40% churn in cited files ([drift table](drift.md)). Not yet corrected.
+> Read at upstream `5c94125b`, corrected against `e6cb4d2b65` (the pin, migration head **173**). Line numbers are the pin's; `~` marks an approximate or changed range.
 
 # Persistence: SQLite schema, encoding, migrations, retention, on-disk layout
 
-- Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07; schema confirmed against a live database at migration head 133
+- Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07; schema confirmed against a live database at migration head 133; corrected against e6cb4d2b65 on 2026-12-21 (no live database was read for that)
 - Scope:
   - `apps/server/src/persistence/`: `Sqlite.ts`, `Migrations.ts`, `databaseMigrationHead.ts`, `DatabaseMigrationProgress.ts`, `initializeV2Database.ts`, `reconcileV2PreviewMigration.ts`, `OrchestrationEventStore.ts`, `OrchestrationCommandReceipts.ts`, `DatabaseStorage.ts`, `DatabaseMaintenance.ts`, and `Migrations/` 001–133 (in full except 025–054 and 110, which were skimmed)
   - `apps/server/src/orchestration-v2/`: `ProjectionMaintenance.ts`, `EventStore.ts`, `CommandReceiptStore.ts`, `messageSearchIndex.ts` and `TurnItemPositionStore.ts` in full. Partial reads:
-    - `EventSink.ts` lines 290–700 and 780–1240
-    - `EffectOutbox.ts` lines 140–480 and 640–873
+    - `EventSink.ts` lines ~329–1041 and ~1121–1621
+    - `EffectOutbox.ts` lines ~140–594 and ~771–1052
     - `ProjectionStore.ts`: the interface, lines ~1520–1640, ~2780–2940 and ~3400–3570
-    - `ShellStream.ts` lines 47–95
+    - `ShellStream.ts` lines ~47–102
     - `ThreadSearch.ts` and `threadHistoryPaging.ts`: constants only
   - `packages/shared/src/nodeSqliteClient.ts` and `packages/shared/src/databaseMigrationLog.ts`
   - `apps/server/src/config.ts`, `attachmentPaths.ts`, `attachmentStore.ts`, `serverOwnership.ts`, `noCopyOnWrite.ts`, `cloud/servicePreflight.ts` (preflight section), and `ws.ts` around lines 1452, 1498, 1544, 1604 and 1915–1935
@@ -19,7 +19,7 @@
 
 Paths in this note are relative to the upstream repo root. Anything not confirmed by reading code is marked **(inferred)**. "Live DB" means a real user's `~/.t3/userdata/statev2.sqlite`, opened read-only with `sqlite3 -readonly`. Only schema, pragmas, row counts and `dbstat` sizes were read from it, never row contents.
 
-The full DDL of the live DB is in [`schema-head-133.sql`](./schema-head-133.sql), next to this note. It has 72 `CREATE TABLE` statements, 1 FTS5 virtual table, 146 indexes and 13 triggers. It contains only `CREATE` statements; the only DML in it is inside trigger bodies.
+**The pin's schema is [`schema-head-173.sql`](./schema-head-173.sql)**: a new database made by upstream's own migrations, written by `tools/notes-drift/schema-dump.sh` (77 tables, 2 virtual tables, 184 indexes, 26 triggers, the ledger and the seeded rows). The head-133 DDL of the live DB is kept in [`schema-head-133.sql`](./schema-head-133.sql); it has 72 `CREATE TABLE` statements, 1 FTS5 virtual table, 146 indexes and 13 triggers. It contains only `CREATE` statements; the only DML in it is inside trigger bodies.
 
 - The 72 tables include `sqlite_sequence`, `sqlite_stat1` and the four shadow tables of the FTS5 table (`_config`, `_data`, `_docsize`, `_idx`).
 - SQLite also keeps 59 automatic indexes for `PRIMARY KEY` and `UNIQUE` constraints. They have no SQL text, so the dump does not show them; `sqlite_schema` lists 205 indexes in all.
@@ -27,9 +27,19 @@ The full DDL of the live DB is in [`schema-head-133.sql`](./schema-head-133.sql)
 
 ---
 
+## Changed since 5c94125b
+The one-file, one-event-log, one-transaction design is the same. Read `schema-head-173.sql` for the DDL. What differs:
+- **Head 133 to 173**, 40 migrations. Most add indexes. New: tables `home_widgets`, `orchestration_v2_projection_turn_item_ordinal_buckets` (trigger-maintained counts per `ordinal >> 26` and `>> 10`) and the FTS5 table `orchestration_v2_message_cjk_search`; columns `messages.cjk_bigrams`, `runs.model_anchor` (trigger-maintained), `scheduled_tasks.{gate_script,send_mode,last_run_queued}`, `task_folders.base_branch`; 13 triggers. Dropped: three node and turn-item indexes and `workflow_runs_parent`. Changed: the outbox claim index and the active-shell index.
+- **Data migrations:** 134 (recompute `search_text` of messages with links), 139 and 161 (backfills), 149 (`inline_work_output` for `t3_widget_set`), 163 (`cjk_bigrams`), 168 (`model_anchor`).
+- **A newer database is now refused.** A recorded id of 55 or higher that the build does not know fails startup (`checkMigrationHistory`). At `5c94125b` the server still started.
+- **Startup:** an existing database with a `-wal` file is checked read-only before it is opened for writing. A missing database beside a non-empty `-wal` is an error, not a new database.
+- **Driver:** a failed `COMMIT` is now rolled back; checkpoint thresholds changed (§6.1).
+- **Outbox:** four lanes with their own worker pools (§6.3).
+- **Settings "Reclaim"** no longer writes a `reclaim-requested` file (§7).
+
 ## 1. Summary
 
-- **The live store is one SQLite file, `~/.t3/userdata/statev2.sqlite`.** The live DB is at migration head 133 (`StripStoredToolOutputImageBytes`), the same as the pinned commit.
+- **The live store is one SQLite file, `~/.t3/userdata/statev2.sqlite`.** The pin's head is 173 (`RemoteResultIndex`). The live DB that was read was at 133, the old commit's head.
   - A long-used database reaches several GB and can hold much free space.
   - `auto_vacuum` is 0 (NONE), so this DB has never been compacted by `t3 doctor`.
   - Most of the space is projection data, not the event log: `orchestration_v2_projection_turn_items` is the largest table by far.
@@ -44,14 +54,15 @@ The full DDL of the live DB is in [`schema-head-133.sql`](./schema-head-133.sql)
   - `run.updated` with status running
   - each stream's newest row
   - prompt-anchor rows that kept rows point to
-- **Rust can open an existing DB at head 133, under conditions.**
+- **Rust can open an existing DB at head 173, under conditions.**
   - The SQLite build needs FTS5 with the trigram tokenizer, `remove_diacritics` and `contentless_delete`, plus JSON1. It must be SQLite ≥ 3.43, or ≥ 3.51 to also run the checkpoint worker.
   - The port must reproduce rowid semantics, the exact ISO timestamp format, the Effect-Schema JSON payload shapes, the triggers, and the exact predicates of the expression and partial indexes.
-  - Running migrations 1–132 from Rust is optional if the Rust server only accepts DBs that are already at 133.
+  - Porting the migrations is optional if the Rust server only accepts DBs already at 173, or creates them from the dumped schema.
 
 ---
 
 ## 2. Schema
+The DDL quoted below is the head-133 live database's. Where the pin differs, `schema-head-173.sql` wins.
 
 ### 2.1 Core tables (verbatim from the live DB)
 
@@ -118,7 +129,7 @@ CREATE TABLE IF NOT EXISTS "orchestration_v2_effect_outbox" (
   completed_at TEXT,
   last_error TEXT
 );
-CREATE INDEX orchestration_v2_effect_outbox_claim_idx ON orchestration_v2_effect_outbox(status, available_at, lease_expires_at, created_at);
+CREATE INDEX orchestration_v2_effect_outbox_claim_idx ON orchestration_v2_effect_outbox(status, available_at, created_at, effect_id); -- the pin's (137)
 CREATE INDEX orchestration_v2_effect_outbox_command_idx ON orchestration_v2_effect_outbox(command_id, effect_id);
 CREATE INDEX orchestration_v2_effect_outbox_thread_status_idx ON orchestration_v2_effect_outbox(thread_id, status, effect_type);
 
@@ -137,9 +148,9 @@ CREATE TABLE orchestration_v2_legacy_imports (
 
 The live `orchestration_v2_projection_metadata` has four rows: `thread-projections`, `event-log-prune-mark`, `event-log-pruned-through` and `legacy-receipts-through`. All have `schema_version` 2.
 
-**Rows in a new database.** Running the 133 migrations on an empty file leaves rows in exactly these tables:
+**Rows in a new database.** Running the migrations on an empty file leaves rows in these tables (at the pin: 173 ledger rows, and the same one metadata row):
 
-- `effect_sql_migrations`: 133 rows. `created_at` is the default `current_timestamp` (`YYYY-MM-DD HH:MM:SS`, UTC) of the moment each migration ran.
+- `effect_sql_migrations`: one row per migration (173 at the pin). `created_at` is the default `current_timestamp` (`YYYY-MM-DD HH:MM:SS`, UTC) of the moment each migration ran.
 - `orchestration_v2_projection_metadata`: one row, inserted by migration 055's `Foundation.ts`: `('thread-projections', 1, COALESCE((SELECT MAX(sequence) FROM orchestration_v2_events), 0), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`. In a new database the sequence is 0. Note `schema_version` 1, not 2; the code that raises it was not read.
 - The FTS5 shadow tables, which SQLite fills itself when the virtual table is created: two rows in `orchestration_v2_message_search_data` (ids 1 and 10) and one in `orchestration_v2_message_search_config` (`version` = 4).
 
@@ -240,9 +251,10 @@ Other files in the live `userdata/`:
   - Results with no columns (`changes`, `last_insert_rowid`) are read as BigInt and converted. A `last_insert_rowid` above 2^53 throws.
 - **Columns computed in JS at write time.** Rust must recompute these identically.
   - `messages.search_text` = `readableSearchText(text)` when that differs from `text`, otherwise NULL.
-  - `turn_items.inline_work_output` is set by a regex over the payload. It matches an `htmlRender` key, an MCP-app key, `"viewedImagePath"`, `sentMessage`, or `toolName` equal to `delegate_task` or `send_to_user`.
+  - `turn_items.inline_work_output` is set by a regex over the payload. It matches `htmlRender`, an MCP-app key, `"viewedImagePath"` or `sentMessage` anywhere (case-insensitive), or, after the first `"toolName":"`, a name ending in `delegate_task`, `send_to_user` or `t3_widget_set` (ProjectionStore.ts:2892-2906, which gives the exact expressions).
   - `threads.fork_run_ids_json` is filled when a fork is created.
-- **Turn-item ordinals** (`TurnItemPositionStore.ts`). `ordinal = runOrdinal * 1_000_000 + n`. Items with no run use 0–999,999. A `run_start` placement takes the run's first unused slot. The order of allocation is not the order of the stored events: `RunExecutionService.ts:1992` allocates the position of a held streaming assistant message or reasoning item when the provider first reports it, before its first event is written, and `moveTurnItemToEnd` (`ProviderEventIngestor.ts:813`) moves a steer that completed at the start of a prompt to the end of its run. In the answer key these two account for every stored ordinal that replaying the events in order does not give (108 of 1,712, in 14 files; `crates/talia-projection/tests/it/positions.rs`).
+- **CJK pairs** (new): `messages.cjk_bigrams = cjkSearchPairs(search_text ?? text)` for a settled message, NULL while streaming or without CJK text (`messageSearchIndex.ts`).
+- **Turn-item ordinals** (`TurnItemPositionStore.ts`). `ordinal = runOrdinal * 1_000_000 + n`. Items with no run use 0–999,999. A `run_start` placement takes the run's first unused slot. The order of allocation is not the order of the stored events: `RunExecutionService.ts:2268` allocates the position of a held streaming assistant message or reasoning item when the provider first reports it, before its first event is written, and `moveTurnItemToEnd` (`ProviderEventIngestor.ts:988`) moves a steer that completed at the start of a prompt to the end of its run. In the answer key these two account for every stored ordinal that replaying the events in order does not give (108 of 1,712, in 14 files; `crates/talia-projection/tests/it/positions.rs`).
 - **Event row fields** (`OrchestrationEventStore.ts`):
   - `stream_version` is computed as `MAX(stream_version)+1` inside the INSERT.
   - `actor_kind` is `'server'`, or `'provider'` when `rawEventId` is set.
@@ -262,16 +274,16 @@ Other files in the live `userdata/`:
 
 ### 4.1 Runner (`apps/server/src/persistence/Migrations.ts`)
 
-- Effect `Migrator`, ledger table `effect_sql_migrations`. There are 133 entries, and `FIRST_V2_MIGRATION_ID = 55`.
-- **`hasPendingMigrations`** is true when the ledger table does not exist, when `MAX(migration_id) < 133`, or when an `OrchestrationV2` row is recorded at id 53 or 54. It only reads.
+- Effect `Migrator`, ledger table `effect_sql_migrations`. There are 173 entries at the pin, and `FIRST_V2_MIGRATION_ID = 55`.
+- **`checkMigrations`** (replaces `hasPendingMigrations`) only reads. It reports the latest id and whether the preview ledger (ids 53/54) is present, and fails on an unknown id ≥ 55 or a name that differs from this build's from 55 on.
 - **`runMigrations`**, in order:
   1. Log `DATABASE_MIGRATIONS_STARTED_MESSAGE` (from `packages/shared/src/databaseMigrationLog.ts`).
   2. If anything is pending, run `reconcileV2PreviewMigration`.
-  3. Run `assertV2MigrationsCanRun`. The Migrator skips every id up to the highest recorded one regardless of name (`effect/src/sql/Migrator.ts`: `currentId <= latest.value.id` → skip). So if an id ≥ 55 is recorded under a name that differs from this build's, it fails with a BadState error.
+  3. The history check is `checkMigrations`, before step 1. It matters because the Migrator skips every id up to the highest recorded one regardless of name (`effect/src/sql/Migrator.ts`: `currentId <= latest.value.id` → skip).
   4. Run each migration whose id is above `MAX(migration_id)` **in its own transaction**, so a restart resumes after the last migration that finished. Inside that transaction the Migrator inserts the ledger row first and then runs the migration. Progress is kept in a `Ref {current,total}` (`DatabaseMigrationProgress.ts`) and logged as "Upgrading database (i of n)". **The desktop app parses these log lines.** The line is not logged when the ledger was empty, that is, for a new database.
   5. Warn if the recorded history diverges from this build's list.
-- **Nothing pending means nothing written.** With the ledger at 133 the Migrator is never called, so not even its `CREATE TABLE IF NOT EXISTS` for the ledger runs. Checked by running `runMigrations` on a database talia created: it reports no migrations and the state directory is byte-identical afterwards.
-- **Newer databases.** A DB with ids above the build's head still starts. However, `apps/server/src/cloud/servicePreflight.ts` blocks recorded ids above `BUILD_MIGRATION_HEAD`.
+- **Nothing pending means nothing written.** With the ledger at the head the Migrator is never called, so not even its `CREATE TABLE IF NOT EXISTS` for the ledger runs. Checked by running `runMigrations` on a database talia created: it reports no migrations and the state directory is byte-identical afterwards.
+- **Newer databases** are refused at startup and by `apps/server/src/cloud/servicePreflight.ts`, both through `checkMigrationHistory` (`Migrations.ts:590`).
 - **Wire field.** `databaseMigrationHead.ts` provides the head that is sent on the wire as `ExecutionEnvironmentDescriptor.databaseMigration`.
 - **Ownership.** `Sqlite.ts` `layerCliConfig` runs migrations only while holding the server-ownership lock; otherwise it fails with `ServerOwnsDatabaseError`. `layerConfig` calls `initializeV2Database(dbPath)` first.
 
@@ -281,7 +293,9 @@ Other files in the live `userdata/`:
 |---|---|
 | TypeScript data transforms (read and rewrite JSON) | 016, 024, 026, 044, 046, 055, 064, 066, 081, 085, 102, 130, 133 |
 | …of which rewrite stored **event payloads** | 011, 016, 064, 066, 133 (133 strips image bytes from stored tool output) |
-| Everything else | DDL or index changes |
+| Everything else up to 133 | DDL or index changes |
+| 134–173 with data | 134, 139, 149, 161, 163, 168 |
+| 134–173, DDL or index only | the rest |
 
 - **055 `OrchestrationV2`** consists of the sub-migrations Foundation, ApplicationEventSource, EffectCancellation, LegacyV1ImportState, ShellIndexes, RecoveryIndexes, ScheduledTasks, Subagents, ProviderSessionBindings, ThreadLaunchWorkflows and ApplicationEventSequenceIndexes. The last seven were only skimmed.
   - It copies V2 events into `orchestration_events`, writes project baseline events (ids `migration:39:project:<id>:baseline`), and copies receipts.
@@ -304,9 +318,9 @@ Preview builds recorded `OrchestrationV2` at id 53 or 54. In **one transaction**
 2. It hard-links the snapshot to `statev2.sqlite`. The link never overwrites an existing file.
 3. The temp directory is removed when the scope closes.
 
-So a missing `statev2.sqlite` does not always mean "start from an empty file": beside a V1 database, upstream's new V2 database starts as a copy of V1, and the 133 migrations then run on top of that copy. With neither file present this function does nothing, and with `statev2.sqlite` present it only cleans up. No other step of the start-up path adds rows or files to a new database (seed rows come from the migrations, see §2.1).
+So a missing `statev2.sqlite` does not always mean "start from an empty file": beside a V1 database, upstream's new V2 database starts as a copy of V1, and the migrations then run on top of that copy. With neither file present this function does nothing, and with `statev2.sqlite` present it only cleans up. No other step of the start-up path adds rows or files to a new database (seed rows come from the migrations, see §2.1). At the pin the snapshot is checked (`checkDatabaseFile`) before it is linked into place, and a missing destination with a non-empty `-wal` is refused.
 
-talia does not port migrations, so `crates/talia-store` refuses to create a database when `state.sqlite` is present and `statev2.sqlite` is not; creating an empty one there would hide the V1 history from upstream for good.
+The first attempt did not port migrations, so its `crates/talia-store` refuses to create a database when `state.sqlite` is present and `statev2.sqlite` is not; creating an empty one there would hide the V1 history from upstream for good.
 
 The V1 tables carried over this way are imported lazily, thread by thread, by `LegacyV1ThreadImporter`. Progress is tracked in `orchestration_v2_legacy_imports`, and the imported events use the id prefix `migration:v1`.
 
@@ -344,8 +358,8 @@ The V1 tables carried over this way are imported lazily, thread by thread, by `L
   - `thread.created`
   - `run.updated` with status `running` (needed by Codex usage history)
   - each stream's newest row, which keeps `stream_version` and high-water correct
-  - prompt anchors that kept rows reference
-- **Deletes** go in pages of 50, one transaction per page.
+  - prompt anchors that kept rows reference (the stream heads are now walked 500 streams at a time)
+- **Deletes** go in pages of 50, one transaction per page, newest first at the pin, so a row that borrows its prompt goes before its anchor. `t3 doctor` and the reclaim use a set-based delete in one transaction instead (`offline: true`).
 - **Deleted threads.** The same pass purges them:
   - the thread becomes a tombstone titled "Deleted thread";
   - content tables are deleted in batches of 50;
@@ -357,15 +371,16 @@ The V1 tables carried over this way are imported lazily, thread by thread, by `L
 
 ### 5.3 Resume and replay
 
-- **`planShellResume`** (`orchestration-v2/ShellStream.ts:60–95`). `SHELL_RESUME_MAX_GAP = 1_000` (line 47) and `SHELL_REPLAY_PAYLOAD_BUDGET_BYTES = 8 MiB` (line 49).
+- **`planShellResume`** (`orchestration-v2/ShellStream.ts:~70–110`). `SHELL_RESUME_MAX_GAP = 1_000` and `SHELL_REPLAY_PAYLOAD_BUDGET_BYTES = 8 MiB`.
   - A cursor equal to the head replays nothing, even if pruning has passed the head.
   - A negative gap gets a snapshot.
+  - New at the pin: a gap of at most 512 that the in-memory change log covers to the head answers with `changes`.
   - A gap of at most 1,000 is replayed if the cursor is at or above `prunedThroughSequence` and the replay's raw payload is at most 8 MiB.
   - Otherwise `shellChangesAfter(afterSequence)` returns one current row per changed project or thread.
-- **Thread replay** (`ws.ts` ~1544).
+- **Thread replay** (`ws.ts` 1668–1766).
   - If `afterSequence > highWater`, or `afterSequence < highWater && afterSequence < prunedThrough`, the client gets a snapshot, then the live stream.
-- **Shell replay** (`ws.ts` ~1915–1935). It reads with `skipUnknownEventTypes: true`, then checks `prunedThroughSequence` again: a prune that runs during the read publishes its boundary first, so the second check catches deleted rows.
-- **Strict decoding.** `skipUnknownEventTypes` is used only for client replay (`ws.ts` ~1452 and ~1924). Every other read decodes strictly.
+- **Shell replay** (`ws.ts` 2077–2095). It reads with `skipUnknownEventTypes: true`, then checks `prunedThroughSequence` again: a prune that runs during the read publishes its boundary first, so the second check catches deleted rows.
+- **Strict decoding.** `skipUnknownEventTypes` is used only for client replay (`ws.ts` 1584 and 2089). Every other read decodes strictly.
 
 ---
 
@@ -384,10 +399,10 @@ The V1 tables carried over this way are imported lazily, thread by thread, by `L
 - **Statement cache.** A statement whose bindings exceed 64 KB is not cached, because SQLite retains the bindings. A statement that errors is evicted.
 - **Transactions** use `BEGIN IMMEDIATE`; read-only transactions use `BEGIN`. Savepoints are named `SAVEPOINT effect_sql_N` and are created at the next statement, not immediately.
   - A savepoint that succeeds is never released (no `RELEASE` is sent); the outer `COMMIT` ends it. One that fails gets `ROLLBACK TO SAVEPOINT effect_sql_N`.
-  - Nothing cleans up after a `COMMIT` that fails.
-- **Checkpoint worker.** A separate read-write connection (`busy_timeout = 5000`, `checkpoint_fullfsync = ON`) runs `wal_checkpoint(PASSIVE)` at 1,000 frames or after 100 ms idle.
+  - A `COMMIT` that fails is followed by `ROLLBACK` (new at the pin). Some writes go to the worker as one atomic batch (`withAtomicBatches`).
+- **Checkpoint worker.** A separate read-write connection (`busy_timeout = 5000`, `checkpoint_fullfsync = ON`) runs `wal_checkpoint(PASSIVE)` at 4,000 frames or when 30 s have passed since the last one (at `5c94125b`: 1,000 frames or 100 ms idle).
   - It counts frames with `wal_checkpoint(NOOP)`, which needs SQLite ≥ 3.51. On older SQLite there is no worker, and only the writer's autocheckpoint runs.
-  - While the worker runs, the writer's `wal_autocheckpoint` is 10,000.
+  - While the worker runs, the writer's `wal_autocheckpoint` is 20,000.
 - **Close.** Closing the writer checkpoints and removes the WAL.
 
 ### 6.2 Connection pragmas (`apps/server/src/persistence/Sqlite.ts`), in order
@@ -396,7 +411,7 @@ The V1 tables carried over this way are imported lazily, thread by thread, by `L
 -- by the driver, before Sqlite.ts runs anything (§6.1):
 PRAGMA busy_timeout = 5000
 PRAGMA journal_mode                   -- read only
-PRAGMA wal_autocheckpoint = 10000     -- only when the checkpoint worker runs
+PRAGMA wal_autocheckpoint = 20000     -- only when the checkpoint worker runs
 -- Sqlite.ts makeLayerSetup:
 PRAGMA busy_timeout = 5000
 PRAGMA foreign_keys = ON
@@ -404,9 +419,10 @@ PRAGMA auto_vacuum = INCREMENTAL      -- only when SELECT COUNT(*) FROM sqlite_s
 PRAGMA journal_mode = WAL
 PRAGMA synchronous = NORMAL
 PRAGMA checkpoint_fullfsync = ON
-PRAGMA temp_store = MEMORY
 PRAGMA journal_size_limit = 134217728 -- 128 MiB
+PRAGMA temp_store = FILE              -- only when migrations are pending
 -- migrations run here
+PRAGMA temp_store = MEMORY
 -- if sqlite_stat1 exists: DELETE FROM sqlite_stat1; ANALYZE sqlite_schema
 ```
 
@@ -421,6 +437,7 @@ A new database made this way reports `journal_mode` wal, `auto_vacuum` 2, `page_
   UPDATE ... WHERE effect_id = (SELECT ... ORDER BY available_at, created_at, effect_id LIMIT 1) RETURNING *
   ```
 - **Per-thread lane.** A candidate waits while the same thread has an earlier pending effect (`active.rowid < candidate.rowid`) or a running effect. `thread-title.generate` has its own lane, and there are a few other exemptions.
+- **Worker lanes** (new): `control` (interrupt, request response, session detach and apply, delegated-task stop), `turns` (turn start, restart, steer, continue), `titles`, `housekeeping` (checkpoint, rollback, cleanups, purge, and any unknown type). Each has its own workers. A claim can also filter out delegated starts (`delegateFilter`). The old cap on running title generations is gone from the claim.
 - **After process loss**, `PROCESS_BOUND_EFFECT_TYPES` are cancelled and `REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS` are claimed again.
 - **Unknown effects.** An effect this build cannot decode is marked failed.
 
@@ -445,7 +462,8 @@ A new database made this way reports `journal_mode` wal, `auto_vacuum` 2, `page_
 - **`DatabaseStorage.ts`**
   - Every 1 min, when `auto_vacuum = 2`, it runs `incremental_vacuum` one page per step, up to 1,024 pages per pass.
   - It publishes a status stream.
-  - `requestReclaim` writes a `reclaim-requested` file and restarts the server. On exit, `runRequestedReclaim` runs the compaction.
+  - `requestReclaim` hands the request to the exiting server in memory (at `5c94125b`: a `reclaim-requested` file) and restarts it; `runRequestedReclaim` then compacts under the ownership lock. A crash drops the request. Failures still go to `reclaim-failed`.
+  - At the pin, `incremental_vacuum` runs in batches of 4 pages with a 2 ms pause.
 - **`DatabaseMaintenance.ts` (`t3 doctor`)**
   - **Exclusive-lock check:** `busy_timeout=0`, `locking_mode=EXCLUSIVE`, `BEGIN EXCLUSIVE`. If that fails, the DB is in use.
   - **Compaction steps:**
@@ -459,7 +477,7 @@ A new database made this way reports `journal_mode` wal, `auto_vacuum` 2, `page_
   - **Failures** are written to a `reclaim-failed` file.
   - No `integrity_check` and no backup routine were found.
 - **Hot queries and budgets** (from the ProjectionStore interface and `threadHistoryPaging.ts`).
-  - `getThreadSnapshot` loads a whole thread. Callers: `ws.ts:1498`, `http.ts:159`, Orchestrator, ThreadManagementService.
+  - `getThreadSnapshot` loads a whole thread. Callers: `ws.ts:1631`, `orchestration-v2/http.ts:154`, Orchestrator, ThreadManagementService.
   - `getThreadSnapshotWindow` and `getThreadHistoryPage` are windowed. Their budgets:
 
     | Policy | User turns | Items | Turn items | Bytes |
@@ -496,7 +514,7 @@ A new database made this way reports `journal_mode` wal, `auto_vacuum` 2, `page_
 | `logs/` | `server.trace.ndjson` rotated `.1`–`.10`, `provider/events.log`, `terminals/` |
 | `browser-artifacts/`, `themes/` | |
 | `anonymous-id`, `environment-id` | Identity files |
-| `compacted-at-v2`, `reclaim-requested`, `reclaim-failed` | Maintenance marker files |
+| `compacted-at-v2`, `reclaim-failed` | Maintenance marker files |
 | `baseDir/caches/` (incl. `worktree-checkouts`), `baseDir/worktrees/`, `baseDir/workflows/` | Outside `userdata/` |
 
 More code writes under `stateDir` than this table lists, for example `storage-cleanup-leftovers.json`, `device/`, `providers/`, `speech/`, `remote-connections/`, `provider-processes/` and `push-hooks/`. These were found by grep only and not read. The paths of `ServerDerivedPaths` are typed in `crates/talia-store/src/paths.rs`.
@@ -507,28 +525,28 @@ More code writes under `stateDir` than this table lists, for example `storage-cl
 
 ## 9. Opening an existing database from Rust
 
-This is feasible with `rusqlite` / `libsqlite3-sys` bundled, or `sqlx` with a bundled SQLite. Build SQLite ≥ 3.51 with FTS5 and JSON1. Trigram, `remove_diacritics` and `contentless_delete` are part of stock FTS5 at that version: `rusqlite` 0.43 with the `bundled` feature (SQLite 3.54.1, the version Node 26.13.1 has) creates the whole head schema, and upstream opens the result.
+This is feasible with `rusqlite` / `libsqlite3-sys` bundled, or `sqlx` with a bundled SQLite. Build SQLite ≥ 3.51 with FTS5 and JSON1. Trigram, `remove_diacritics` and `contentless_delete` are part of stock FTS5 at that version: At `5c94125b`, `rusqlite` 0.43 with the `bundled` feature (SQLite 3.54.1, the version Node 26.13.1 has) created the whole head schema and upstream opened the result; the head-173 schema has not been tried.
 
 That bundled build lacks two things Node's build has: the math functions (`SQLITE_ENABLE_MATH_FUNCTIONS`) and `percentile()`. No SQL was found in upstream's server that uses either (grep, not a full read).
 
 **Requirements:**
 
-1. **Ledger check.** Accept only a DB whose `effect_sql_migrations` has exactly ids 1–133 with the expected names. Otherwise refuse, or port the migrations.
+1. **Ledger check.** Accept only a DB whose `effect_sql_migrations` has exactly ids 1–173 with the expected names. Otherwise refuse, or port the migrations.
    - Also handle the preview ledger (rows at 53/54) and V1-only users (no `statev2.sqlite`), or refuse them explicitly. `crates/talia-store` refuses both.
    - A database that has been used may have `sqlite_stat1` in addition to the head schema, so compare the ledger, not the whole schema.
-   - To create a database instead: run the head DDL, insert the 133 ledger rows and the one metadata row (§2.1). SQLite stores `CREATE` text as written, so replaying the statements of upstream's `sqlite_schema` in rowid order gives the same schema text in the same order. Only the page layout differs (upstream's file has one free page and a higher schema cookie, left by tables and indexes the migrations dropped).
+   - To create a database instead: run `schema-head-173.sql`, insert the 173 ledger rows it lists and its one metadata row. SQLite stores `CREATE` text as written, so replaying the statements of upstream's `sqlite_schema` in rowid order gives the same schema text in the same order. Only the page layout differs (upstream's file has one free page and a higher schema cookie, left by tables and indexes the migrations dropped).
 2. **Locking and pragmas.** Hold the `server-owner.sqlite` lock. Apply the pragmas from §6.2 in that order, and keep `foreign_keys=ON`.
 3. **Rowids.** Preserve them: use upserts, never `INSERT OR REPLACE`.
 4. **Encoding.** Write the same JSON shapes and the same timestamp format.
-5. **Computed columns.** Recompute `search_text`, `inline_work_output`, `fork_run_ids_json` and turn-item ordinals exactly as the TS code does.
+5. **Computed columns.** Recompute `search_text`, `cjk_bigrams`, `inline_work_output`, `fork_run_ids_json` and turn-item ordinals exactly as the TS code does.
 6. **Triggers.** Leave the FTS index and the count tables to the triggers. Rust writes nothing to them.
 7. **Prompt anchors.** Restore prompt anchors on read, and keep anchor rows when pruning.
 8. **Index predicates.** Copy the partial and expression index predicates verbatim into queries so the planner uses them. The TS code forces `INDEXED BY` in event reads.
 9. **Decoding.** Decode every retained event and projection payload shape. Migrations 064, 066 and 133 rewrote stored events, and decoding is strict except during client replay.
 10. **Wire and logs.** Report `databaseMigrationHead` on the wire. If Rust runs migrations, emit the "Upgrading database (i of n)" log line the desktop parses.
-11. **Downgrade.** A Rust server that writes the same schema stays readable by the TS build. If Rust adds migration 134 or later, the TS preflight blocks the DB.
+11. **Downgrade.** A Rust server that writes the same schema stays readable by the TS build. If Rust adds a migration past the TS build's head, the TS server refuses the DB.
 
-The main risk is not SQLite. It is decoding every payload shape produced across 133 migrations and many event types.
+The main risk is not SQLite. It is decoding every payload shape produced across 173 migrations and many event types.
 
 ---
 
@@ -558,7 +576,7 @@ Sizes are **(inferred)** estimates.
 
 1. **Connection layer** (~1k LOC): writer actor, reader pool, pragmas, WAL checkpoint task, damaged-DB errors.
 2. **Ownership lock and on-disk paths** (~400 LOC), including atomic JSON writes and secrets.
-3. **Migration ledger check** against head 133 (small). A full migration port is large and optional.
+3. **Migration ledger check** against head 173 (small). A full migration port is large and optional.
 4. **Event store** (~1.5k LOC): append, paged reads, prompt dedupe, high-water, `prunedThroughSequence`, replay stats, `shellChangesAfter`.
 5. **Receipts, EventSink transaction and publish lane** (~1.5k LOC).
 6. **ProjectionStore.** The TS version is 12.3k lines, so this is the bulk of the work: upserts, snapshot, window, history paging and the budgets in §7.
@@ -576,11 +594,13 @@ Sizes are **(inferred)** estimates.
 - The full ProjectionStore query set (~12k lines, read only in part).
 - Whether exact JSON key order matters to any client or `json_extract` consumer.
 - Whether the port must support V1 `state.sqlite` migration and the preview ledger (ids 53/54). For now `crates/talia-store` refuses both and changes nothing.
-- Whether a Rust build may ever add migration 134+, given that the TS preflight blocks newer heads.
+- Whether a Rust build may ever add its own migrations, given that the TS server refuses newer heads.
 
 ---
 
 ## 13. Coverage
+
+This is the first read, at `5c94125b`. The correction pass dumped the pin's schema by running upstream, and read the diffs of the persistence files, the outbox, the event sink's command commit, pruning and the migrations that change data. `ProjectionStore.ts` changed heavily and was only grepped for the computed columns.
 
 All paths are relative to the upstream repo root.
 
@@ -606,7 +626,7 @@ All paths are relative to the upstream repo root.
 - The AuthPairingLinks, AuthSessions and ProviderSessionRuntime stores (headers only).
 - `workflows/WorkflowEngine.ts` and `workflows/WorkflowRuntime.ts` (layer sections).
 - LegacyV1ThreadImporter (header only).
-- Tests: names only, except the body of `apps/server/src/persistence/Migrations.test.ts` lines 110–147.
+- Tests: names only, except the body of `apps/server/src/persistence/Migrations.test.ts` lines ~111–207.
 
 **Not read:**
 

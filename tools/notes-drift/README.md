@@ -18,3 +18,11 @@ What it cannot see:
 - Bare line numbers, except in the notes listed in `DEFAULT_FILE`.
 - New behaviour in files the note never cites. The per-note list of new files only covers directories the note already cites.
 - `--remap` moves numbers by the line diff. Check a `~` number by hand, and any number in a sentence whose subject changed.
+
+## The pin's schema
+
+```sh
+scripts/heavy tools/notes-drift/schema-dump.sh   # docs/upstream/schema-head-<N>.sql
+```
+
+It runs upstream's own migrations into a temporary `HOME` under upstream's Node and dumps the result: statements, migration ledger, seeded rows. Run it again after a re-pin.
