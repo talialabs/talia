@@ -326,6 +326,11 @@ impl Instance {
         window.unwrap_or_default()
     }
 
+    /// One value of `readClaudeSettingsEnv`.
+    pub fn own_settings_env(&self, cwd: Option<&str>, name: &str) -> Option<String> {
+        own_env(&self.config_dir_in(cwd), &self.places, name)
+    }
+
     /// `resolveClaudeModeAvailability`. An unreadable settings file gives
     /// `None`, which callers treat as "no bypass".
     pub fn availability(&self, cwd: Option<&str>) -> Option<Availability> {
@@ -496,8 +501,7 @@ fn read_object(path: &Path) -> Option<Map<String, Value>> {
     }
 }
 
-/// `readClaudeSettingsEnv(…).CLAUDE_CODE_ENTRYPOINT`: user settings, then the
-/// managed ones.
+/// `readClaudeSettingsEnv(…).CLAUDE_CODE_ENTRYPOINT`.
 fn settings_entrypoint(settings: &ClaudeSettings, env: &Env, places: &Places) -> Option<String> {
     let inherited = var(env, "CLAUDE_CONFIG_DIR").map(js::trim).unwrap_or("");
     let config_dir = if !settings.home_path.is_empty() {
@@ -508,18 +512,22 @@ fn settings_entrypoint(settings: &ClaudeSettings, env: &Env, places: &Places) ->
     } else {
         places.home.join(".claude")
     };
+    own_env(&config_dir, places, "CLAUDE_CODE_ENTRYPOINT")
+        .filter(|entrypoint| !entrypoint.is_empty())
+}
+
+/// `readClaudeSettingsEnv`: user settings, then the managed ones, which win.
+fn own_env(config_dir: &Path, places: &Places, name: &str) -> Option<String> {
     [
-        config_dir.join("settings.json"),
         places.managed.join("managed-settings.json"),
+        config_dir.join("settings.json"),
     ]
     .iter()
     .filter_map(|path| read_object(path))
-    .filter_map(|settings| {
-        let value = settings.get("env")?.get("CLAUDE_CODE_ENTRYPOINT")?;
+    .find_map(|settings| {
+        let value = settings.get("env")?.get(name)?;
         value.as_str().map(str::to_owned)
     })
-    .next_back()
-    .filter(|entrypoint| !entrypoint.is_empty())
 }
 
 /// `claudeLocalSettingsDirectory`: the root of the repository, seen from a

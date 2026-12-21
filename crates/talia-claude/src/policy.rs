@@ -33,6 +33,11 @@ pub struct PolicyKey {
 }
 
 impl PolicyKey {
+    /// Whether the two would be equal but for the thread's folders.
+    pub fn differs_only_in_workspace(&self, other: &Self) -> bool {
+        self.policy == other.policy && self.environment == other.environment
+    }
+
     pub fn new(policy: &QueryPolicy, runtime: &RuntimePolicy) -> Self {
         Self {
             policy: policy.clone(),

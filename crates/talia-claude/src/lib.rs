@@ -2,14 +2,23 @@
 //! `ClaudeAdapter.ts` do on top of the `claude` CLI (`talia-claude-cli`) and
 //! the event translation (`talia-claude-events`).
 //!
-//! Only the reading of the launch arguments and of the model selection exists.
-//! There is no driver or session yet; `docs/design/as-built/talia-claude.md`
-//! lists what is missing.
+//! The server makes a [`ClaudeFactory`] from a [`Host`] and gets sessions from
+//! it. `docs/design/as-built/talia-claude.md` lists what is missing.
 
+mod adapter;
+pub mod approvals;
+mod background;
 pub mod catalog;
+mod exit;
+mod host;
 pub mod instructions;
 pub mod launch;
+mod lookup;
 pub mod policy;
 pub mod prompt;
 pub mod query_options;
+mod session;
 pub mod settings;
+
+pub use adapter::{ClaudeFactory, capabilities};
+pub use host::{Host, Spawners};

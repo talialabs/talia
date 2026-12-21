@@ -1,0 +1,954 @@
+//! Claude's subagents: each has a node and an item in the turn, and a thread of
+//! its own that shows its prompt, its work and its result.
+
+use std::collections::{HashMap, HashSet};
+
+use indexmap::IndexMap;
+use serde_json::Value;
+use talia_contracts::{
+    OrchestrationV2Actor, OrchestrationV2AppThreadForkedFrom,
+    OrchestrationV2AppThreadForkedFromNode, OrchestrationV2AppThreadLineage,
+    OrchestrationV2AppThreadLineageRelationshipToParent, OrchestrationV2ConversationMessageRole,
+    OrchestrationV2CreationSource, OrchestrationV2ExecutionNodeKind, OrchestrationV2SubagentOrigin,
+    OrchestrationV2SubagentStatus, OrchestrationV2TurnItemSubagentOrigin,
+    OrchestrationV2UserMessageInputIntent, ProviderOptionSelection, ProviderOptionSelectionValue,
+    ProviderOptionSelections, lit,
+};
+use talia_model::*;
+use talia_prims::js;
+use talia_provider::AdapterEvent;
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::frames::{self, collapse_whitespace, str_of};
+use crate::items::{Common, Status, Strong, driver, item, item_id, native_ref, non_blank};
+use crate::present::first_text;
+use crate::session::{ClaudeEvents, Process};
+use crate::tools::ToolCall;
+use crate::turn::{Frame, TurnState};
+
+const PENDING_LAUNCHES: usize = 64;
+const PENDING_FRAMES: usize = 256;
+
+/// `ActiveClaudeSubagent`.
+#[derive(Clone)]
+struct Child {
+    task: Subagent,
+    root_node: NodeId,
+    child_thread: ThreadId,
+    child_root: NodeId,
+    item: TurnItemId,
+    item_ordinal: u64,
+    turn: ProviderTurnId,
+    run_tool_use: Option<String>,
+    effort: Option<String>,
+    has_thread: bool,
+    next_ordinal: u64,
+    result_item: String,
+    result_ordinal: Option<u64>,
+    last_text: Option<String>,
+    last_message: Option<String>,
+}
+
+impl Child {
+    fn runs(&self) -> bool {
+        self.task.status == OrchestrationV2SubagentStatus::Running
+    }
+
+    fn ordinal(&mut self) -> u64 {
+        self.next_ordinal += 1;
+        self.next_ordinal
+    }
+}
+
+/// What an `Agent` call asked for, until its task starts.
+#[derive(Clone, Default)]
+pub(crate) struct Launch {
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub owner_tool_use: Option<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct Subagents {
+    by_task: IndexMap<String, Child>,
+    by_tool_use: HashMap<String, String>,
+    launches: IndexMap<String, Launch>,
+    /// Lines of subagents whose start has not come, by the call they name.
+    frames: IndexMap<String, Vec<Frame>>,
+    /// `context: fork` skills: task id to the call their lines name.
+    pub forks: HashMap<String, String>,
+    /// Their notifications, which come before their last lines.
+    pub held_forks: IndexMap<String, Frame>,
+}
+
+impl Subagents {
+    pub fn running(&self) -> impl Iterator<Item = &str> {
+        self.by_task
+            .iter()
+            .filter(|(_, child)| child.runs())
+            .map(|(task, _)| task.as_str())
+    }
+
+    pub fn is_running(&self, task: &str) -> bool {
+        self.by_task.get(task).is_some_and(Child::runs)
+    }
+
+    pub fn knows(&self, task: &str) -> bool {
+        self.by_task.contains_key(task)
+    }
+
+    pub fn task_of_tool_use(&self, tool_use_id: &str) -> Option<&str> {
+        self.by_tool_use.get(tool_use_id).map(String::as_str)
+    }
+
+    /// `resolveSubagentByToolUseId`.
+    pub fn task_of(&self, turn: &TurnState, tool_use_id: &str) -> Option<String> {
+        self.by_tool_use
+            .get(tool_use_id)
+            .or_else(|| turn.subagents_by_tool_use.get(tool_use_id))
+            .filter(|task| self.by_task.contains_key(*task))
+            .cloned()
+    }
+
+    /// Thread, root node and next ordinal of a subagent's thread.
+    pub fn child_of(&mut self, task: &str) -> Option<(ThreadId, NodeId, u64)> {
+        let child = self.by_task.get_mut(task)?;
+        let ordinal = child.ordinal();
+        Some((
+            child.child_thread.clone(),
+            child.child_root.clone(),
+            ordinal,
+        ))
+    }
+
+    pub fn title(&self, task: &str) -> Option<&str> {
+        self.by_task.get(task)?.task.title.as_deref()
+    }
+
+    pub fn last_text(&self, task: &str) -> Option<&str> {
+        self.by_task.get(task)?.last_text.as_deref()
+    }
+
+    pub fn status(&self, task: &str) -> Option<OrchestrationV2SubagentStatus> {
+        Some(self.by_task.get(task)?.task.status)
+    }
+
+    pub fn run_of(&self, task: &str) -> Option<Option<RunId>> {
+        Some(self.by_task.get(task)?.task.run_id.clone())
+    }
+
+    pub fn model(&self, task: &str) -> Option<&str> {
+        self.by_task.get(task)?.task.model.as_deref()
+    }
+
+    pub fn set_tool_use(&mut self, tool_use_id: &str, task: &str) {
+        self.by_tool_use
+            .insert(tool_use_id.to_owned(), task.to_owned());
+    }
+
+    /// `rememberPendingClaudeSubagentLaunch`.
+    pub fn remember(&mut self, tool_use_id: &str, launch: Launch) {
+        let known = self.launches.entry(tool_use_id.to_owned()).or_default();
+        known.model = launch.model.or(known.model.take());
+        known.effort = launch.effort.or(known.effort.take());
+        known.owner_tool_use = launch.owner_tool_use.or(known.owner_tool_use.take());
+        if self.launches.len() > PENDING_LAUNCHES {
+            self.launches.shift_remove_index(0);
+        }
+    }
+
+    pub fn take_launch(&mut self, tool_use_id: &str) -> Launch {
+        self.launches.shift_remove(tool_use_id).unwrap_or_default()
+    }
+
+    /// Keeps a line until its subagent starts.
+    pub fn hold(&mut self, tool_use_id: &str, frame: Frame) {
+        let frames = self.frames.entry(tool_use_id.to_owned()).or_default();
+        if frames.len() < PENDING_FRAMES {
+            frames.push(frame);
+        }
+        if self.frames.len() > PENDING_LAUNCHES {
+            self.frames.shift_remove_index(0);
+        }
+    }
+
+    /// `takeReleasableSubagentFrames`: lines that waited for this task.
+    pub fn release(&mut self, message: &talia_claude_cli::Message) -> Vec<Frame> {
+        let about_task = ["task_started", "task_progress", "task_notification"]
+            .iter()
+            .any(|subtype| frames::is_system(message, subtype));
+        let ids = str_of(&message.raw, "tool_use_id").zip(str_of(&message.raw, "task_id"));
+        let Some((tool_use, task)) = ids.filter(|(_, task)| about_task && self.knows(task)) else {
+            return Vec::new();
+        };
+        self.set_tool_use(tool_use, task);
+        self.frames.shift_remove(tool_use).unwrap_or_default()
+    }
+}
+
+/// A change of one subagent (`updateClaudeSubagentNode`'s input).
+pub(crate) struct Change<'a> {
+    pub task: &'a str,
+    pub tool_use: Option<&'a str>,
+    pub status: Status,
+    pub prompt: Option<String>,
+    pub title: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// The task of the subagent that started it.
+    pub owner: Option<String>,
+    pub progress: Option<String>,
+    pub result: Option<String>,
+    /// `task_started`: only this wakes a subagent that ended.
+    pub reopen: bool,
+    pub native_run: Option<String>,
+    pub only_if_running_in: Option<Option<RunId>>,
+}
+
+impl<'a> Change<'a> {
+    pub fn new(task: &'a str, status: Status) -> Self {
+        Self {
+            task,
+            tool_use: None,
+            status,
+            prompt: None,
+            title: None,
+            model: None,
+            effort: None,
+            owner: None,
+            progress: None,
+            result: None,
+            reopen: false,
+            native_run: None,
+            only_if_running_in: None,
+        }
+    }
+}
+
+/// `subagentThreadTitle`.
+fn thread_title(parent: &str, title: Option<&str>, prompt: &str, ordinal: usize) -> String {
+    let detail = [title.unwrap_or(""), prompt]
+        .into_iter()
+        .map(js::trim)
+        .find(|text| !text.is_empty());
+    let Some(detail) = detail else {
+        return format!("{parent} subagent {ordinal}");
+    };
+    if js::utf16_len(detail) <= 72 {
+        return detail.to_owned();
+    }
+    let (mut prefix, mut length) = (String::new(), 0);
+    for cluster in detail.graphemes(true) {
+        length += js::utf16_len(cluster);
+        if length > 69 {
+            break;
+        }
+        prefix.push_str(cluster);
+    }
+    format!("{prefix}...")
+}
+
+/// `makeSubagentChildThread`.
+fn child_thread(
+    parent: &Thread,
+    id: ThreadId,
+    node: NodeId,
+    title: &str,
+    selection: ModelSelection,
+    now: Timestamp,
+) -> Option<Thread> {
+    Some(Thread {
+        created_by: OrchestrationV2Actor::Agent,
+        creation_source: OrchestrationV2CreationSource::Provider,
+        id,
+        title: non_blank(title)?,
+        title_regeneration: Some(None),
+        title_renamed: Some(Some(false)),
+        linked_pull_request: Some(None),
+        pull_requests: Some(Some(Vec::new())),
+        issues: Some(Some(Vec::new())),
+        history_origin: Some(None),
+        provider_instance_id: selection.instance_id.clone(),
+        model_selection: selection,
+        active_provider_thread_id: None,
+        delegated_from: None,
+        handoff: None,
+        group: None,
+        lineage: OrchestrationV2AppThreadLineage {
+            parent_thread_id: Some(parent.id.clone()),
+            relationship_to_parent: Some(
+                OrchestrationV2AppThreadLineageRelationshipToParent::Subagent,
+            ),
+            root_thread_id: parent.lineage.root_thread_id.clone(),
+            side_chat: None,
+            side_chat_context_thread_id: None,
+            workflow_step: None,
+        },
+        forked_from: Some(OrchestrationV2AppThreadForkedFrom::Node(
+            OrchestrationV2AppThreadForkedFromNode {
+                r#type: lit::Node,
+                node_id: node,
+            },
+        )),
+        created_at: now,
+        updated_at: now,
+        archived_at: None,
+        settled_override: None,
+        settled_at: None,
+        snoozed_until: Some(None),
+        snoozed_at: Some(None),
+        pinned_at: Some(None),
+        pin_order_key: Some(None),
+        auto_settle_disabled_at: Some(None),
+        guest_share: Some(None),
+        last_visited_at: None,
+        deleted_at: None,
+        ..parent.clone()
+    })
+}
+
+/// A message in a subagent's thread.
+struct Said<'a> {
+    native_item: &'a str,
+    /// The thread that wrote the prompt; `None` for the subagent's own words.
+    sender: Option<ThreadId>,
+    workflow_script: Option<bool>,
+    text: &'a str,
+    ordinal: u64,
+}
+
+impl ClaudeEvents {
+    /// `claudeSubagentModelSelection`.
+    fn subagent_selection(
+        &self,
+        turn: &TurnState,
+        model: Option<&str>,
+        effort: Option<&str>,
+    ) -> ModelSelection {
+        let own = &turn.input().model_selection;
+        let model = model
+            .and_then(non_blank)
+            .unwrap_or_else(|| own.model.clone());
+        let effort =
+            effort.filter(|effort| self.config.models.offers_effort(model.as_str(), effort));
+        ModelSelection {
+            instance_id: own.instance_id.clone(),
+            options: effort
+                .and_then(non_blank)
+                .zip(non_blank("effort"))
+                .map(|(value, id)| {
+                    ProviderOptionSelections(vec![ProviderOptionSelection {
+                        id,
+                        value: ProviderOptionSelectionValue::TrimmedNonEmptyString(value),
+                    }])
+                }),
+            model,
+        }
+    }
+
+    /// `rememberClaudeSubagentLaunch`: what an `Agent` call asks for.
+    pub(crate) fn remember_launch(
+        &mut self,
+        turn: &TurnState,
+        tool_use_id: &str,
+        input: &Value,
+        owner: Option<&str>,
+    ) {
+        if turn.subagents_by_tool_use.contains_key(tool_use_id) {
+            return;
+        }
+        let model = match first_text(input, &["model"]) {
+            Some("inherit") => owner
+                .is_none()
+                .then(|| turn.input().model_selection.model.as_str().to_owned()),
+            requested => requested.map(|model| self.config.models.slug(model)),
+        };
+        let known = self.subagents.launches.get(tool_use_id);
+        let launch = Launch {
+            model: model.filter(|_| known.is_none_or(|known| known.model.is_none())),
+            effort: first_text(input, &["effort"]).map(str::to_owned),
+            owner_tool_use: owner.map(str::to_owned),
+        };
+        if launch.model.is_some() || launch.effort.is_some() || launch.owner_tool_use.is_some() {
+            self.subagents.remember(tool_use_id, launch);
+        }
+    }
+
+    fn new_child(&self, turn: &mut TurnState, change: &Change<'_>) -> Child {
+        let input = turn.input();
+        let native = format!("task:{}", change.task);
+        let node = |item: &str| derive::node_from_provider_item(&driver(), item);
+        let child_thread = derive::subagent_thread(
+            &driver(),
+            None,
+            &format!("{}:{}", input.provider_thread.id, change.task),
+            |thread| self.config.lookup.is_legacy_subagent_thread(thread),
+        );
+        let parent = change
+            .owner
+            .as_ref()
+            .and_then(|owner| self.subagents.by_task.get(owner))
+            .map_or_else(|| input.root_node_id.clone(), |owner| owner.task.id.clone());
+        let root_node = input.root_node_id.clone();
+        let task = Subagent {
+            id: node(&native),
+            thread_id: input.thread_id.clone(),
+            run_id: Some(input.run_id.clone()),
+            parent_node_id: parent,
+            origin: OrchestrationV2SubagentOrigin::ProviderNative,
+            created_by: OrchestrationV2Actor::Agent,
+            driver: driver(),
+            provider_instance_id: input.model_selection.instance_id.clone(),
+            provider_thread_id: None,
+            child_thread_id: Some(child_thread.clone()),
+            remote_child: None,
+            remote_result_run_id: None,
+            native_task_ref: Some(native_ref(change.task, Strong)),
+            prompt: String::new(),
+            title: None,
+            model: None,
+            model_selection: None,
+            executed_model: None,
+            completion_wake: None,
+            completion_delivery: None,
+            cancelled_run_id: None,
+            status: OrchestrationV2SubagentStatus::Running,
+            parked: None,
+            progress: None,
+            workflow: None,
+            result: None,
+            started_at: Some(self.now),
+            completed_at: None,
+            updated_at: self.now,
+            prompt_omitted: None,
+            result_omitted: None,
+        };
+        let item = format!("{native}:subagent");
+        Child {
+            task,
+            root_node,
+            child_thread,
+            child_root: node(&format!("{native}:thread-root")),
+            item: item_id(&item),
+            item_ordinal: turn.ordinal(&item),
+            turn: turn.id.clone(),
+            run_tool_use: change.tool_use.map(str::to_owned),
+            effort: None,
+            has_thread: false,
+            next_ordinal: 100,
+            result_item: format!("{native}:result"),
+            result_ordinal: None,
+            last_text: None,
+            last_message: None,
+        }
+    }
+
+    /// `updateClaudeSubagentNode`, without what it reads from Claude's
+    /// transcript files and without workflows.
+    pub(crate) fn update_subagent(&mut self, turn: &mut TurnState, change: Change<'_>) {
+        let now = self.now;
+        let running = change.status == Status::Running;
+        let by_tool_use = change
+            .tool_use
+            .filter(|_| change.only_if_running_in.is_none())
+            .and_then(|tool_use| turn.subagents_by_tool_use.get(tool_use));
+        let registered = &self.subagents.by_task;
+        let existing = registered
+            .get(change.task)
+            .or_else(|| registered.get(by_tool_use?))
+            .cloned();
+        if let Some(run) = &change.only_if_running_in
+            && !existing
+                .as_ref()
+                .is_some_and(|child| child.runs() && child.task.run_id == *run)
+        {
+            return;
+        }
+        let was_running = existing.as_ref().is_some_and(Child::runs);
+        let reopens = change.reopen && running && existing.is_some() && !was_running;
+        if existing.is_none() && !running
+            || existing.is_some() && !was_running && running && !reopens
+        {
+            return;
+        }
+        let is_new = existing.is_none();
+        // A subagent that is sent a message starts again under that call.
+        let resumed_by = change.tool_use.filter(|tool_use| {
+            change.reopen
+                && change.prompt.is_some()
+                && existing
+                    .as_ref()
+                    .is_some_and(|child| child.run_tool_use.as_deref() != Some(*tool_use))
+        });
+        let moves = change.reopen && running;
+        let status: OrchestrationV2SubagentStatus = change.status.into();
+        let lifecycle_changed = is_new
+            || moves
+            || existing
+                .as_ref()
+                .is_some_and(|child| child.task.status != status);
+        let open_calls_end = existing.is_some() && !running;
+        let mut child = match existing {
+            Some(child) => child,
+            None => self.new_child(turn, &change),
+        };
+        if reopens {
+            child.task.progress = None;
+            child.task.result = None;
+            child.task.started_at = Some(now);
+            child.task.completed_at = None;
+            child.result_ordinal = None;
+            if let Some(run) = &change.native_run {
+                child.result_item = format!("task:{}:result:{run}", change.task);
+            }
+        }
+        if change.reopen {
+            child.last_text = None;
+            child.last_message = None;
+        }
+        if moves {
+            child.task.run_id = Some(turn.input().run_id.clone());
+            child.turn = turn.id.clone();
+        }
+        if let Some(tool_use) = resumed_by {
+            child.run_tool_use = Some(tool_use.to_owned());
+        }
+        child.effort = child.effort.take().or(change.effort);
+        let task = &mut child.task;
+        task.status = status;
+        if let Some(prompt) = change.prompt {
+            task.prompt = prompt;
+        }
+        task.title = change.title.or(task.title.take());
+        task.model = change.model.or(task.model.take());
+        task.model_selection = Some(Some(self.subagent_selection(
+            turn,
+            task.model.as_deref(),
+            child.effort.as_deref(),
+        )));
+        if let Some(progress) = change.progress {
+            task.progress = Some(Some(progress));
+        }
+        if let Some(result) = &change.result {
+            task.result = Some(result.clone());
+        }
+        task.completed_at = if running {
+            None
+        } else {
+            task.completed_at.or(Some(now))
+        };
+        task.updated_at = now;
+
+        if open_calls_end {
+            let (ending, kept): (IndexMap<_, _>, IndexMap<_, _>) =
+                std::mem::take(&mut self.subagent_calls)
+                    .into_iter()
+                    .partition(|(_, call): &(String, ToolCall)| {
+                        call.thread_id == child.child_thread
+                    });
+            self.subagent_calls = kept;
+            let status = if change.status == Status::Cancelled {
+                Status::Interrupted
+            } else {
+                Status::Failed
+            };
+            self.end_tool_calls(turn, ending.into_values().collect(), status);
+        }
+        turn.subagent_tasks.insert(change.task.to_owned());
+        if let Some(tool_use) = change.tool_use {
+            turn.subagents_by_tool_use
+                .insert(tool_use.to_owned(), change.task.to_owned());
+            self.subagents.set_tool_use(tool_use, change.task);
+        }
+        if !child.has_thread {
+            child.has_thread = true;
+            let parent = &turn.input().app_thread;
+            let title = thread_title(
+                parent.title.as_str(),
+                child.task.title.as_deref(),
+                &child.task.prompt,
+                turn.subagent_tasks.len(),
+            );
+            let selection = child.task.model_selection.clone().flatten();
+            let thread = child_thread(
+                parent,
+                child.child_thread.clone(),
+                child.task.id.clone(),
+                &title,
+                selection.unwrap_or_else(|| turn.input().model_selection.clone()),
+                now,
+            );
+            if let Some(thread) = thread {
+                self.emit(AdapterEvent::AppThreadCreated {
+                    thread: Box::new(thread),
+                    create_only: is_new,
+                });
+            }
+        }
+        if lifecycle_changed {
+            let node = self.subagent_node(turn, &child, false);
+            self.emit(AdapterEvent::NodeUpdated(Box::new(node)));
+        }
+        // First the subagent, so that a resumed run can take over its thread.
+        self.emit(AdapterEvent::SubagentUpdated {
+            subagent: Box::new(child.task.clone()),
+            session_scoped: false,
+        });
+        if lifecycle_changed {
+            let node = self.subagent_node(turn, &child, true);
+            self.emit(AdapterEvent::NodeUpdated(Box::new(node)));
+        }
+        let prompt_item = match (is_new, resumed_by) {
+            (true, _) => Some(format!("task:{}:prompt", change.task)),
+            (false, Some(tool_use)) => Some(format!("task:{}:prompt:{tool_use}", change.task)),
+            (false, None) => None,
+        };
+        if let Some(prompt_item) = prompt_item {
+            let ordinal = if is_new { 100 } else { child.ordinal() };
+            let prompt = Said {
+                native_item: &prompt_item,
+                sender: Some(turn.input().thread_id.clone()),
+                workflow_script: is_new.then_some(false),
+                text: &child.task.prompt,
+                ordinal,
+            };
+            self.say(&child.child_thread, &child.child_root, prompt);
+        }
+        self.emit_subagent_item(turn, &child);
+
+        let shown = change.status == Status::Completed
+            && change.result.as_ref().is_some_and(|result| {
+                collapse_whitespace(child.last_text.as_deref().unwrap_or(""))
+                    == collapse_whitespace(result)
+            });
+        if let Some(result) = change
+            .result
+            .filter(|result| !running && !shown && !js::trim(result).is_empty())
+        {
+            let ordinal = child.result_ordinal.unwrap_or_else(|| child.ordinal());
+            child.result_ordinal = Some(ordinal);
+            let said = Said {
+                native_item: &child.result_item,
+                sender: None,
+                workflow_script: None,
+                text: &result,
+                ordinal,
+            };
+            self.say(&child.child_thread, &child.child_root, said);
+        }
+        self.subagents.by_task.insert(change.task.to_owned(), child);
+    }
+
+    /// The node of a subagent in the turn, or the root of its own thread.
+    fn subagent_node(&self, turn: &TurnState, child: &Child, own_thread: bool) -> Node {
+        let task = &child.task;
+        let (id, root) = if own_thread {
+            (child.child_root.clone(), child.child_root.clone())
+        } else {
+            (task.id.clone(), child.root_node.clone())
+        };
+        let of_turn = |value| if own_thread { None } else { Some(value) };
+        Node {
+            id,
+            thread_id: if own_thread {
+                child.child_thread.clone()
+            } else {
+                task.thread_id.clone()
+            },
+            run_id: task.run_id.clone().filter(|_| !own_thread),
+            parent_node_id: Some(task.parent_node_id.clone()).filter(|_| !own_thread),
+            root_node_id: root,
+            kind: if own_thread {
+                OrchestrationV2ExecutionNodeKind::RootTurn
+            } else {
+                OrchestrationV2ExecutionNodeKind::Subagent
+            },
+            status: status_of(task.status).into(),
+            counts_for_run: false,
+            provider_thread_id: Some(turn.input().provider_thread.id.clone())
+                .filter(|_| !own_thread),
+            provider_turn_id: of_turn(turn.id.clone()),
+            native_item_ref: task.native_task_ref.clone(),
+            runtime_request_id: None,
+            checkpoint_scope_id: None,
+            started_at: task.started_at,
+            completed_at: task.completed_at,
+        }
+    }
+
+    fn emit_subagent_item(&mut self, turn: &TurnState, child: &Child) {
+        let task = &child.task;
+        let common = Common {
+            id: child.item.clone(),
+            thread_id: task.thread_id.clone(),
+            run_id: task.run_id.clone(),
+            node_id: Some(task.id.clone()),
+            provider_thread_id: Some(turn.input().provider_thread.id.clone()),
+            provider_turn_id: Some(child.turn.clone()),
+            native: task.native_task_ref.clone(),
+            ordinal: child.item_ordinal,
+            status: status_of(task.status),
+            title: task.title.clone(),
+            started_at: task.started_at,
+            completed_at: task.completed_at,
+            updated_at: task.updated_at,
+            non_execution: None,
+            icon: None,
+            source: None,
+        };
+        self.emit_item(item!(Subagent, OrchestrationV2TurnItemSubagent, common, {
+            subagent_id: task.id.clone(),
+            origin: OrchestrationV2TurnItemSubagentOrigin::ProviderNative,
+            driver: task.driver.clone(),
+            provider_instance_id: task.provider_instance_id.clone(),
+            child_thread_id: task.child_thread_id.clone(),
+            remote_child: None,
+            prompt: task.prompt.clone(),
+            progress: task.progress.clone(),
+            result: task.result.clone(),
+            prompt_omitted: None,
+            result_omitted: None,
+        }));
+    }
+
+    fn in_child(
+        &self,
+        thread: &ThreadId,
+        root: &NodeId,
+        native_item: &str,
+        ordinal: u64,
+    ) -> Common {
+        Common {
+            id: item_id(native_item),
+            thread_id: thread.clone(),
+            run_id: None,
+            node_id: Some(root.clone()),
+            provider_thread_id: None,
+            provider_turn_id: None,
+            native: Some(native_ref(native_item, Strong)),
+            ordinal,
+            status: Status::Completed,
+            title: None,
+            started_at: Some(self.now),
+            completed_at: Some(self.now),
+            updated_at: self.now,
+            non_execution: None,
+            icon: None,
+            source: None,
+        }
+    }
+
+    /// `emitSubagentConversationMessage`.
+    fn say(&mut self, thread: &ThreadId, root: &NodeId, said: Said<'_>) {
+        let message_id = derive::message_from_provider_item(&driver(), said.native_item);
+        let common = self.in_child(thread, root, said.native_item, said.ordinal);
+        let is_prompt = said.sender.is_some();
+        let sender = said.sender.map(Some);
+        let workflow_script = said.workflow_script.map(Some);
+        let text = said.text.to_owned();
+        self.emit(AdapterEvent::MessageUpdated(Box::new(Message {
+            notification: None,
+            created_by: OrchestrationV2Actor::Agent,
+            creation_source: OrchestrationV2CreationSource::Provider,
+            scheduled_task_id: None,
+            follows_thread_selection: None,
+            sender_thread_id: sender.clone(),
+            linked_sender: None,
+            idle_compaction: None,
+            workflow_script,
+            id: message_id.clone(),
+            thread_id: thread.clone(),
+            run_id: None,
+            node_id: Some(root.clone()),
+            role: if is_prompt {
+                OrchestrationV2ConversationMessageRole::User
+            } else {
+                OrchestrationV2ConversationMessageRole::Assistant
+            },
+            text: text.clone(),
+            context: None,
+            attachments: Vec::new(),
+            media_sizes: None,
+            streaming: false,
+            created_at: self.now,
+            updated_at: self.now,
+            delegated_completion: None,
+        })));
+        let item = if is_prompt {
+            item!(UserMessage, OrchestrationV2TurnItemUserMessage, common, {
+                created_by: OrchestrationV2Actor::Agent,
+                creation_source: OrchestrationV2CreationSource::Provider,
+                message_id: message_id,
+                scheduled_task_id: None,
+                sender_thread_id: sender,
+                linked_sender: None,
+                idle_compaction: None,
+                workflow_script: workflow_script,
+                fresh_context: None,
+                input_intent: OrchestrationV2UserMessageInputIntent::TurnStart,
+                text: text,
+                text_omitted: None,
+                context: None,
+                attachments: Vec::new(),
+                model_switch: None,
+            })
+        } else {
+            item!(AssistantMessage, OrchestrationV2TurnItemAssistantMessage, common, {
+                phase: None,
+                delivery: None,
+                message_id: message_id,
+                text: text,
+                text_omitted: None,
+                attachments: None,
+                media_sizes: None,
+                streaming: false,
+            })
+        };
+        self.emit_item(item);
+    }
+
+    /// Thinking and text of a subagent's whole message.
+    pub(crate) fn subagent_message(
+        &mut self,
+        turn: &TurnState,
+        parent: &str,
+        message: &talia_claude_cli::Message,
+    ) {
+        let Some(task) = self.subagents.task_of(turn, parent) else {
+            return;
+        };
+        let uuid = message.uuid().unwrap_or("");
+        let thinking = frames::blocks(message)
+            .iter()
+            .filter(|block| str_of(block, "type") == Some("thinking"))
+            .filter_map(|block| str_of(block, "thinking"))
+            .filter(|text| !js::trim(text).is_empty());
+        for (index, text) in thinking.enumerate() {
+            let Some((thread, root, ordinal)) = self.subagents.child_of(&task) else {
+                return;
+            };
+            let native_item = format!("{uuid}:thinking:{index}");
+            let common = Common {
+                title: Some("Thinking".to_owned()),
+                ..self.in_child(&thread, &root, &native_item, ordinal)
+            };
+            self.emit_item(item!(Reasoning, OrchestrationV2TurnItemReasoning, common, {
+                text: text.to_owned(),
+                text_omitted: None,
+                streaming: false,
+            }));
+        }
+        let text = frames::text_of(frames::content(message));
+        if text.is_empty() {
+            return;
+        }
+        let Some(child) = self.subagents.by_task.get_mut(&task) else {
+            return;
+        };
+        let message_id = frames::api_message(message, "id")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        child.last_text = match child.last_text.take() {
+            Some(earlier) if message_id.is_some() && message_id == child.last_message => {
+                Some(format!("{earlier}\n{text}"))
+            }
+            _ => Some(text.clone()),
+        };
+        child.last_message = message_id;
+        let (thread, root, ordinal) = (
+            child.child_thread.clone(),
+            child.child_root.clone(),
+            child.ordinal(),
+        );
+        let said = Said {
+            native_item: uuid,
+            sender: None,
+            workflow_script: None,
+            text: &text,
+            ordinal,
+        };
+        self.say(&thread, &root, said);
+    }
+
+    /// Threads of subagents that run on after this turn.
+    pub(crate) fn child_threads_that_go_on(
+        &self,
+        turn: &TurnState,
+        completed: bool,
+    ) -> HashSet<ThreadId> {
+        let run = Some(&turn.input().run_id);
+        let process = self.process.as_ref();
+        self.subagents
+            .by_task
+            .iter()
+            .filter(|(task, child)| {
+                child.runs()
+                    && (completed || (process.is_some() && child.task.run_id.as_ref() != run))
+                    && !process.is_some_and(|live| live.earlier_subagents.contains(*task))
+            })
+            .map(|(_, child)| child.child_thread.clone())
+            .collect()
+    }
+
+    /// Upstream ends them in the last turn of their process. Only the last turn
+    /// of a native thread is kept here, so a later one can stand in for it.
+    fn end_subagents(&mut self, closed: &Process, tasks: &[String], interrupted: bool) {
+        if closed.last_turn.is_none() || tasks.is_empty() {
+            return;
+        }
+        let ended = self.take_ended(&closed.native_thread_id);
+        let was_ended = ended.is_some();
+        let Some(mut turn) = ended.or_else(|| self.take_active()) else {
+            return;
+        };
+        let status = if interrupted {
+            Status::Cancelled
+        } else {
+            Status::Failed
+        };
+        for task in tasks {
+            let change = Change {
+                only_if_running_in: self.subagents.run_of(task),
+                ..Change::new(task, status)
+            };
+            self.update_subagent(&mut turn, change);
+        }
+        if was_ended {
+            self.keep_ended(turn);
+        } else {
+            self.put_back(Some(turn));
+        }
+    }
+
+    /// `endSubagentsOfClosedQuery`.
+    pub(crate) fn end_subagents_of_closed(&mut self, closed: &Process, interrupted: bool) {
+        let tasks: Vec<String> = self
+            .subagents
+            .running()
+            .filter(|task| !closed.earlier_subagents.contains(*task))
+            .map(str::to_owned)
+            .collect();
+        self.end_subagents(closed, &tasks, interrupted);
+    }
+
+    /// `endSubagentsOfReplacedQuery`.
+    pub(crate) fn end_subagents_of_replaced(&mut self, closed: &Process) {
+        let tasks: Vec<String> = self
+            .subagents
+            .running()
+            .filter(|task| closed.handed_off.contains(*task))
+            .map(str::to_owned)
+            .collect();
+        self.end_subagents(closed, &tasks, closed.stopping);
+    }
+}
+
+pub(crate) fn status_of(status: OrchestrationV2SubagentStatus) -> Status {
+    match status {
+        OrchestrationV2SubagentStatus::Completed => Status::Completed,
+        OrchestrationV2SubagentStatus::Failed => Status::Failed,
+        OrchestrationV2SubagentStatus::Cancelled => Status::Cancelled,
+        OrchestrationV2SubagentStatus::Interrupted => Status::Interrupted,
+        _ => Status::Running,
+    }
+}

@@ -76,7 +76,10 @@ pub fn prompt(request: &ToolPermissionRequest) -> String {
         .or(request.title.as_deref())
         .or(request.description.as_deref())
         .or(request.decision_reason.as_deref())
-        .map_or_else(|| summary(&request.tool_name, &request.input), str::to_owned)
+        .map_or_else(
+            || summary(&request.tool_name, &request.input),
+            str::to_owned,
+        )
 }
 
 /// `util.stripVTControlCharacters`, trimmed: Claude's reasons can carry the
@@ -144,9 +147,8 @@ pub fn removal_refusal(request: &ToolPermissionRequest, active_mode: &str) -> Op
 }
 
 fn is_removal_warning(reason: &str) -> bool {
-    static WARNINGS: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"(?i-u:^Dangerous rm(?:dir)?\b|\bdangerous removal\b)").ok()
-    });
+    static WARNINGS: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i-u:^Dangerous rm(?:dir)?\b|\bdangerous removal\b)").ok());
     WARNINGS
         .as_ref()
         .is_some_and(|warnings| warnings.is_match(reason))
@@ -307,7 +309,8 @@ pub fn resume_question(payload: &Value) -> (Value, String) {
     let question = format!(
         "This session is {age} old and uses {tokens} tokens. Compact it before continuing?"
     );
-    let option = |label: &str, description: &str| json!({ "label": label, "description": description });
+    let option =
+        |label: &str, description: &str| json!({ "label": label, "description": description });
     let input = json!({ "questions": [{
         "header": "Resume session",
         "question": question,

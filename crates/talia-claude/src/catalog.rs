@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use talia_claude_events::Models;
-use talia_contracts::{ProviderOptionSelectionValue, ProviderOptionSelections};
+use talia_contracts::ProviderOptionSelectionValue;
 use talia_model::ModelSelection;
 use talia_prims::js;
 
@@ -284,33 +284,20 @@ fn api_model_id(model: Option<&Model>, slug: &str, descriptors: &[Descriptor]) -
 }
 
 fn chosen_options(selection: &ModelSelection) -> Vec<(String, OptionValue)> {
-    match &selection.options {
-        Some(ProviderOptionSelections::Array(options)) => options
-            .iter()
-            .map(|option| {
-                let value = match &option.value {
-                    ProviderOptionSelectionValue::TrimmedNonEmptyString(text) => {
-                        OptionValue::Text(text.as_str().to_owned())
-                    }
-                    ProviderOptionSelectionValue::Bool(flag) => OptionValue::Flag(*flag),
-                };
-                (option.id.as_str().to_owned(), value)
-            })
-            .collect(),
-        // The older `{id: value}` form.
-        Some(options) => match serde_json::to_value(options) {
-            Ok(Value::Object(options)) => options
-                .into_iter()
-                .filter_map(|(id, value)| match value {
-                    Value::String(text) => Some((id, OptionValue::Text(text))),
-                    Value::Bool(flag) => Some((id, OptionValue::Flag(flag))),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        },
-        None => Vec::new(),
-    }
+    selection
+        .options
+        .iter()
+        .flat_map(|options| options.iter())
+        .map(|option| {
+            let value = match &option.value {
+                ProviderOptionSelectionValue::TrimmedNonEmptyString(text) => {
+                    OptionValue::Text(text.as_str().to_owned())
+                }
+                ProviderOptionSelectionValue::Bool(flag) => OptionValue::Flag(*flag),
+            };
+            (option.id.as_str().to_owned(), value)
+        })
+        .collect()
 }
 
 /// The first value of an id counts, as `Array.prototype.find` gives it.
