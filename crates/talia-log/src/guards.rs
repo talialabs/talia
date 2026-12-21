@@ -9,8 +9,8 @@ use talia_contracts::{
 };
 use talia_kernel::Guard;
 use talia_model::*;
+use talia_store::WriteTx;
 use talia_store::rusqlite::{OptionalExtension, Params};
-use talia_store::{Query, WriteTx};
 
 use crate::error::Failure;
 

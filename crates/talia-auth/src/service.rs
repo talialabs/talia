@@ -1,0 +1,309 @@
+//! The session check other crates use, and the async side of [`Core`].
+
+use std::sync::{Arc, OnceLock};
+
+use async_trait::async_trait;
+use axum::http::request::Parts;
+use axum::response::Response;
+use rusqlite::Connection;
+use serde_json::Value;
+use talia_app::{ClientSession, HookError, RpcError};
+use talia_prims::Random;
+use talia_store::{Store, WriteTx};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio_util::sync::{CancellationToken, DropGuard};
+use url::Url;
+
+use crate::changes::Change;
+use crate::check::{Connection as Socket, SessionCheck, TicketUse};
+use crate::core::{Core, Verified};
+use crate::error::{AuthError, Result};
+use crate::{answer, request, rows, scopes};
+
+/// Makes the address a starting server prints. `talia-auth` provides it.
+#[async_trait]
+pub trait StartupPairing: Send + Sync {
+    /// `<origin>/pair#token=<code>`: whoever opens it within five minutes, once,
+    /// may do everything. Print it on the terminal and nowhere else: neither
+    /// the log nor a browser's command line may have it.
+    async fn pairing_url(&self, origin: &str) -> Result<String, HookError>;
+}
+
+#[derive(Clone)]
+pub(crate) struct Auth {
+    pub store: Store,
+    pub core: Arc<Core>,
+}
+
+impl Auth {
+    /// Runs one of [`Core`]'s functions that only read.
+    pub(crate) async fn read<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Core, &Connection) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let core = Arc::clone(&self.core);
+        self.store.read(move |conn| work(&core, conn)).await
+    }
+
+    /// Runs one of [`Core`]'s functions that write, in one transaction. It runs
+    /// to its end even if the client leaves.
+    pub(crate) async fn write<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Arc<Core>, &mut WriteTx<'_>) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let core = Arc::clone(&self.core);
+        self.store.write(move |tx| work(&core, tx)).await
+    }
+
+    async fn check_token(&self, token: &str) -> Result<Verified> {
+        let claims = self.core.signer.session(token)?;
+        self.read(move |core, conn| core.verify(conn, &claims))
+            .await
+    }
+
+    /// Who sent a request, by its cookie or its `Authorization` header.
+    pub(crate) async fn check(&self, parts: &Parts) -> Result<Verified> {
+        let credential = request::credential(parts, &self.core.cookies)
+            .filter(|credential| !credential.token.is_empty())
+            .ok_or(AuthError::Missing)?;
+        if credential.source.is_cookie() && !request::is_own_origin(parts) {
+            return Err(rejected(AuthError::Invalid("a page of another origin")));
+        }
+        let session = self
+            .check_token(&credential.token)
+            .await
+            .map_err(rejected)?;
+        // talia checks no proofs, so it accepts nothing that calls for one. To
+        // take such a token as a bearer token would undo what binding is for.
+        if session.bound {
+            return Err(rejected(AuthError::Proof("a token bound to a key")));
+        }
+        if request::has_dpop_token(parts) {
+            return Err(rejected(AuthError::Proof("a proof for an unbound token")));
+        }
+        Ok(session)
+    }
+
+    async fn check_upgrade(&self, parts: &Parts, route: TicketUse) -> Result<Verified> {
+        let query = request::query(parts);
+        let ticket = query
+            .get("wsTicket")
+            .filter(|ticket| !talia_prims::js::trim(ticket).is_empty());
+        let Some(ticket) = ticket else {
+            return self.check(parts).await;
+        };
+        let claims = self.core.signer.ticket(ticket).map_err(rejected)?;
+        self.read(move |core, conn| core.verify_ticket(conn, &claims, route))
+            .await
+            .map_err(rejected)
+    }
+
+    /// Cancels `ended` when the session is revoked or expires. `changes` was
+    /// subscribed before the session was checked, so nothing is missed between.
+    async fn watch(
+        self,
+        id: String,
+        mut changes: UnboundedReceiver<Change>,
+        ended: &CancellationToken,
+    ) {
+        loop {
+            let session = id.clone();
+            let row = match self
+                .read(move |_, conn| rows::session(conn, &session))
+                .await
+            {
+                Ok(row) => row,
+                Err(error) => {
+                    tracing::error!(%error, "could not check a session with an open socket");
+                    break;
+                }
+            };
+            let Some(row) = row.filter(|row| row.revoked_at.is_none()) else {
+                break;
+            };
+            let left = row.expires_at.millis() - self.core.now().millis();
+            let Ok(left) = u64::try_from(left) else {
+                break;
+            };
+            if left == 0 {
+                break;
+            }
+            // Either way the row decides: its expiry may have moved.
+            tokio::select! {
+                () = removed(&mut changes, &id) => {}
+                () = self.core.env.clock.sleep(std::time::Duration::from_millis(left)) => {}
+            }
+        }
+        ended.cancel();
+    }
+}
+
+async fn removed(changes: &mut UnboundedReceiver<Change>, id: &str) {
+    while let Some(change) = changes.recv().await {
+        if matches!(&change, Change::SessionRemoved(removed) if removed == id) {
+            return;
+        }
+    }
+    // The server is gone; so is whoever would revoke.
+    std::future::pending().await
+}
+
+/// Logs why a credential was refused. The reasons are fixed texts.
+fn rejected(error: AuthError) -> AuthError {
+    if error.is_credential() {
+        tracing::warn!(reason = %error, "Rejected authenticated session credential.");
+    }
+    error
+}
+
+/// An open socket, as long as it is kept.
+struct Open {
+    auth: Auth,
+    id: String,
+    _watch: DropGuard,
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let core = Arc::clone(&self.auth.core);
+        let id = std::mem::take(&mut self.id);
+        // Runs although nobody waits for it, after the work submitted before.
+        drop(self.auth.store.write(move |tx| -> Result<()> {
+            core.socket_closed(tx, &id)
+                .inspect_err(|error| tracing::error!(%error, "could not record a closed socket"))
+        }));
+    }
+}
+
+/// What the feature provides. It is empty until the start hook ran.
+pub(crate) struct Service {
+    pub auth: OnceLock<Auth>,
+    pub random: Arc<dyn Random>,
+}
+
+impl Service {
+    pub(crate) fn auth(&self) -> Result<&Auth> {
+        self.auth.get().ok_or(AuthError::Starting)
+    }
+
+    async fn upgrade(&self, parts: &Parts, route: TicketUse) -> Result<Verified> {
+        self.auth()?.check_upgrade(parts, route).await
+    }
+
+    pub(crate) async fn check(&self, parts: &Parts) -> Result<Verified, Response> {
+        let checked = match self.auth() {
+            Ok(auth) => auth.check(parts).await,
+            Err(error) => Err(error),
+        };
+        checked.map_err(|error| {
+            answer::with_dpop_challenge(
+                answer::refusal(self.random.as_ref(), &error, "internal_error"),
+                request::asks_with_dpop(parts) && error.is_credential(),
+            )
+        })
+    }
+}
+
+fn client_session(session: Verified, parts: &Parts) -> ClientSession {
+    let mut query = request::query(parts);
+    query.remove("wsTicket");
+    query.remove("dpop");
+    ClientSession {
+        session_id: session.id,
+        client_id: String::new(),
+        scopes: session
+            .scopes
+            .into_iter()
+            .map(|scope| scope.as_str().to_owned())
+            .collect(),
+        query,
+    }
+}
+
+#[async_trait]
+impl SessionCheck for Service {
+    async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
+        self.check(parts)
+            .await
+            .map(|session| client_session(session, parts))
+    }
+
+    async fn authenticate_upgrade(
+        &self,
+        parts: &Parts,
+        route: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        self.upgrade(parts, route)
+            .await
+            .map(|session| client_session(session, parts))
+            .map_err(|error| answer::refusal(self.random.as_ref(), &error, "internal_error"))
+    }
+
+    fn authorize(
+        &self,
+        session: &ClientSession,
+        method: &str,
+        payload: &Value,
+    ) -> Result<(), RpcError> {
+        scopes::authorize(session, method, payload)
+    }
+
+    async fn connected(&self, session: &ClientSession) -> Socket {
+        let ended = CancellationToken::new();
+        let Ok(auth) = self.auth() else {
+            // Nothing can have been authenticated yet.
+            ended.cancel();
+            return Socket::new(ended, ());
+        };
+        let id = session.session_id.clone();
+        let changes = auth.core.changes.subscribe();
+        let stop = CancellationToken::new();
+        let watch = {
+            let (auth, id, ended, stop) = (auth.clone(), id.clone(), ended.clone(), stop.clone());
+            async move {
+                tokio::select! {
+                    () = auth.watch(id, changes, &ended) => {}
+                    () = stop.cancelled() => {}
+                }
+            }
+        };
+        let open = Open {
+            auth: auth.clone(),
+            id: id.clone(),
+            _watch: stop.drop_guard(),
+        };
+        let recorded = auth
+            .write(move |core, tx| core.socket_opened(tx, &id))
+            .await;
+        if let Err(error) = recorded {
+            tracing::error!(%error, "could not record an open socket");
+        }
+        tokio::spawn(watch);
+        Socket::new(ended, open)
+    }
+}
+
+#[async_trait]
+impl StartupPairing for Service {
+    async fn pairing_url(&self, origin: &str) -> Result<String, HookError> {
+        let mut url = Url::parse(origin)?;
+        let code = self
+            .auth()?
+            .write(|core, tx| core.create_startup_code(tx))
+            .await?;
+        url.set_path("/pair");
+        if url.query().is_some() {
+            let kept: Vec<(String, String)> = url
+                .query_pairs()
+                .filter(|(name, _)| name != "token")
+                .map(|(name, value)| (name.into_owned(), value.into_owned()))
+                .collect();
+            url.set_query(None);
+            if !kept.is_empty() {
+                url.query_pairs_mut().extend_pairs(kept);
+            }
+        }
+        url.set_fragment(Some(&format!("token={}", code.credential)));
+        Ok(url.into())
+    }
+}
