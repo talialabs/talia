@@ -76,14 +76,6 @@ pub enum ProviderOptionSelectionValue {
     Bool(bool),
 }
 
-/// Upstream `ProviderOptionSelections`, `packages/contracts/src/model.ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ProviderOptionSelections {
-    Array(Vec<ProviderOptionSelection>),
-    Variant1(ProviderOptionSelectionsVariant1),
-}
-
 /// Written inline upstream, in `packages/contracts/src/model.ts`; the name comes from where it sits.
 pub type ProviderOptionSelectionsVariant1 = IndexMap<String, serde_json::Value>;
 
