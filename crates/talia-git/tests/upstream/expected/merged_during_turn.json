@@ -1,0 +1,45 @@
+[
+ {
+  "op": "captureCheckpoint",
+  "ok": null
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": {
+   "from": "8d635b4fe1ee1e167688d01cf93b594ea033a19a",
+   "to": "a6af8e769481670b2bd0e5afa231576028e806d2",
+   "fromCapturedAt": "1700000000",
+   "startHead": "c5c9a09f31a39205241c40ba6956246488fea372",
+   "endHead": "1c66cfee301b1071e09a0c71809453370d2bbe28",
+   "unchanged": false
+  }
+ },
+ {
+  "op": "patch",
+  "ok": "diff --git a/a.txt b/a.txt\nindex ba2906d..49f33a8 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-main\n+both\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "diff --git a/a.txt b/a.txt\nindex ba2906d..49f33a8 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-main\n+both\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "1\t1\ta.txt\u0000"
+ },
+ {
+  "op": "listAuthoredPaths",
+  "ok": [
+   "a.txt"
+  ]
+ },
+ {
+  "op": "turnFiles",
+  "ok": [
+   {
+    "path": "a.txt",
+    "additions": 1,
+    "deletions": 1
+   }
+  ]
+ }
+]

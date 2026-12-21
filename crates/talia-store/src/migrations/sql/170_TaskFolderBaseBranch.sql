@@ -1,0 +1,1 @@
+ALTER TABLE task_folders ADD COLUMN base_branch TEXT

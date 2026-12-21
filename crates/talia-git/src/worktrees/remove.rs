@@ -1,0 +1,444 @@
+//! Removing a worktree (`vcs/worktreeRemoval.ts`). Git drops a worktree's
+//! metadata even when it fails to delete the folder partway, so this makes
+//! git's checks itself, removes the folder whole or not at all, and only then
+//! lets git forget it.
+
+use std::ffi::OsString;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::core::{Exec, Ran};
+use crate::driver::{GitDriver, resolve_path, strip_newline};
+use crate::error::{Error, GitCommandError, Result};
+use crate::naming::is_creation_lock_reason;
+use crate::process::Env;
+use talia_prims::js::trim as js_trim;
+
+const REMOVE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const PRUNE_TIMEOUT: Duration = Duration::from_secs(15);
+const INDEX_LIST_MAX_BYTES: usize = 64 * 1024 * 1024;
+const STATUS_MAX_BYTES: usize = 64 * 1024;
+const OPERATION: &str = "GitVcsDriver.removeWorktree";
+
+#[derive(Clone, Debug, Default)]
+pub struct RemoveWorktree {
+    pub cwd: PathBuf,
+    pub path: PathBuf,
+    pub force: bool,
+    /// Untracked files do not refuse an unforced removal.
+    pub allow_untracked: bool,
+}
+
+/// A refusal worded as git prints it.
+fn refuse(cwd: &Path, message: impl std::fmt::Display) -> Error {
+    GitCommandError::new(
+        OPERATION,
+        "git worktree remove",
+        cwd,
+        format!("fatal: {message}"),
+    )
+    .into()
+}
+
+/// By the files themselves: two paths can differ and be one folder.
+async fn same_file(left: &Path, right: &Path) -> bool {
+    match (
+        tokio::fs::metadata(left).await,
+        tokio::fs::metadata(right).await,
+    ) {
+        (Ok(a), Ok(b)) => (a.dev(), a.ino()) == (b.dev(), b.ino()),
+        _ => false,
+    }
+}
+
+/// Moves `from` into `to`, links as links, `.git` last so that a half-moved
+/// worktree is still one.
+fn move_tree(from: &Path, to: &Path, links: &mut Vec<PathBuf>) -> io::Result<()> {
+    let permissions = std::fs::metadata(from)?.permissions();
+    let created = !to.exists();
+    std::fs::create_dir_all(to)?;
+    let mut entries = std::fs::read_dir(from)?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|entry| (entry.file_name() == ".git", entry.file_name()));
+    for entry in entries {
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            move_tree(&source, &target, links)?;
+        } else {
+            std::fs::rename(&source, &target)?;
+            if kind.is_symlink() {
+                links.push(target);
+            }
+        }
+    }
+    if created {
+        std::fs::set_permissions(to, permissions)?;
+    }
+    std::fs::remove_dir(from)
+}
+
+/// Removes a folder, or leaves it as it was.
+fn remove_folder(folder: &Path, aside: &Path) -> io::Result<()> {
+    std::fs::create_dir(aside)?;
+    let mut links = Vec::new();
+    if let Err(cause) = move_tree(folder, aside, &mut links) {
+        move_tree(aside, folder, &mut Vec::new()).map_err(|restore| {
+            io::Error::other(format!(
+                "could not put back the files moved to '{}': {cause}; {restore}",
+                aside.display()
+            ))
+        })?;
+        return Err(cause);
+    }
+    for link in links {
+        std::fs::remove_file(link)?;
+    }
+    std::fs::remove_dir_all(aside)
+}
+
+/// Removes symlinks and empty folders git left behind; `false` if files remain.
+fn remove_leftovers(target: &Path) -> io::Result<bool> {
+    let metadata = std::fs::symlink_metadata(target)?;
+    if metadata.is_symlink() {
+        std::fs::remove_file(target)?;
+        return Ok(true);
+    }
+    if !metadata.is_dir() {
+        return Ok(false);
+    }
+    let mut empty = true;
+    for entry in std::fs::read_dir(target)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() || !remove_leftovers(&entry.path())? {
+            empty = false;
+        }
+    }
+    Ok(empty && std::fs::remove_dir(target).is_ok())
+}
+
+impl GitDriver {
+    pub async fn remove_worktree(&self, request: &RemoveWorktree) -> Result<()> {
+        let cwd = request.cwd.as_path();
+        // Git also matches a short name, so resolve the path once.
+        let target = resolve_path(cwd, &request.path.to_string_lossy());
+        let (ran, argument_count) = self.remove_linked(request, &target).await?;
+        let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
+        if ran.exit_code == 0 {
+            if exists {
+                let target = target.clone();
+                let left = tokio::task::spawn_blocking(move || remove_leftovers(&target)).await;
+                if !matches!(left, Ok(Ok(true))) {
+                    tracing::warn!("kept files left after git removed the worktree");
+                }
+            }
+            return Ok(());
+        }
+        // Another thread or git outside the server may have removed it.
+        let stderr = ran.stderr.to_lowercase();
+        let missing = stderr.contains("is not a working tree")
+            || stderr.contains("cannot remove working tree");
+        if missing && !exists {
+            return self.prune_worktrees(cwd).await;
+        }
+        Err(ran
+            .failure(OPERATION, cwd, argument_count, "git worktree remove failed")
+            .into())
+    }
+
+    pub async fn prune_worktrees(&self, cwd: &Path) -> Result<()> {
+        let exec = Exec::new("GitVcsDriver.pruneWorktrees", cwd, ["worktree", "prune"])
+            .timeout(PRUNE_TIMEOUT)
+            .fallback("git worktree prune failed");
+        self.run_git(exec).await.map(|_| ())
+    }
+
+    async fn run_removal(&self, cwd: &Path, args: Vec<OsString>) -> Result<(Ran, usize)> {
+        let count = args.len();
+        let exec = Exec::new(OPERATION, cwd, args)
+            .stable()
+            .timeout(REMOVE_TIMEOUT)
+            .allow_failure()
+            .truncate();
+        Ok((self.run_git(exec).await?, count))
+    }
+
+    async fn removal_output(&self, cwd: &Path, args: &[&str], env: &Env) -> Result<String> {
+        let exec = Exec::new(OPERATION, cwd, args)
+            .env(env)
+            .max_output(INDEX_LIST_MAX_BYTES)
+            .timeout(REMOVE_TIMEOUT);
+        self.stdout(exec).await
+    }
+
+    /// The last `git worktree remove`, and the checks before it.
+    async fn remove_linked(&self, request: &RemoveWorktree, target: &Path) -> Result<(Ran, usize)> {
+        let cwd = request.cwd.as_path();
+        // Deleting through a symlink would only unlink the alias.
+        let worktree = tokio::fs::canonicalize(target)
+            .await
+            .unwrap_or_else(|_| target.to_owned());
+        let git_file = worktree.join(".git");
+        let force = request.force.then_some("--force");
+        let linked = tokio::fs::metadata(&git_file)
+            .await
+            .is_ok_and(|m| m.is_file());
+        if !linked {
+            // Git's own check honors `status.showUntrackedFiles=no` and would
+            // delete untracked files.
+            let mut args: Vec<OsString> = [
+                "-c",
+                "status.showUntrackedFiles=normal",
+                "worktree",
+                "remove",
+            ]
+            .map(Into::into)
+            .into();
+            args.extend(force.map(Into::into));
+            args.push("--".into());
+            args.push(worktree.into_os_string());
+            return self.run_removal(cwd, args).await;
+        }
+
+        let none = Env::new();
+        let not_a_worktree = || {
+            refuse(
+                cwd,
+                format_args!("'{}' is not a working tree", worktree.display()),
+            )
+        };
+        let admin = match self
+            .removal_output(&worktree, &["rev-parse", "--absolute-git-dir"], &none)
+            .await
+        {
+            Ok(out) => resolve_path(&worktree, strip_newline(&out)),
+            Err(error) if error.is_cancelled() => return Err(error),
+            Err(_) => return Err(not_a_worktree()),
+        };
+        // `safe.bareRepository=explicit` will not discover a bare repository,
+        // so the common folder comes from the worktree.
+        let out = self
+            .removal_output(&worktree, &["rev-parse", "--git-common-dir"], &none)
+            .await?;
+        let common = resolve_path(&worktree, strip_newline(&out));
+        if !same_file(cwd, &common).await {
+            let out = self
+                .removal_output(cwd, &["rev-parse", "--git-common-dir"], &none)
+                .await?;
+            if !same_file(&resolve_path(cwd, strip_newline(&out)), &common).await {
+                return Err(not_a_worktree());
+            }
+        }
+        let points_back = match tokio::fs::read_to_string(admin.join("gitdir")).await {
+            Ok(gitdir) => {
+                let back = resolve_path(&admin, js_trim(&gitdir));
+                // Folders, not `.git` files: a hard-linked copy shares that file.
+                match back.parent() {
+                    Some(parent) if back.file_name() == Some(".git".as_ref()) => {
+                        same_file(parent, &worktree).await
+                    }
+                    _ => false,
+                }
+            }
+            Err(_) => false,
+        };
+        let in_registry = match admin.parent() {
+            Some(parent) => same_file(parent, &common.join("worktrees")).await,
+            None => false,
+        };
+        if !points_back || !in_registry {
+            return Err(not_a_worktree());
+        }
+        self.refuse_locked(cwd, &worktree, &admin).await?;
+        if !request.force {
+            self.refuse_unclean(request, &worktree, &admin).await?;
+        }
+
+        let aside = {
+            let mut name = worktree.clone().into_os_string();
+            let id = self.ids.v4();
+            name.push(format!(".removing-{}", id.get(..6).unwrap_or(&id)));
+            PathBuf::from(name)
+        };
+        let folder = worktree.clone();
+        let removed = tokio::task::spawn_blocking(move || remove_folder(&folder, &aside)).await;
+        if !matches!(removed, Ok(Ok(()))) {
+            return Err(refuse(
+                cwd,
+                format_args!("failed to delete '{}'", worktree.display()),
+            ));
+        }
+        // `cwd` may have been inside the folder; the common folder survives.
+        let mut git_dir = OsString::from("--git-dir=");
+        git_dir.push(&common);
+        let mut args = vec![git_dir, "worktree".into(), "remove".into()];
+        args.extend(force.map(Into::into));
+        args.push("--".into());
+        args.push(worktree.into_os_string());
+        self.run_removal(&common, args).await
+    }
+
+    /// The server passes one `--force` at most, which never removes a locked
+    /// worktree.
+    async fn refuse_locked(&self, cwd: &Path, worktree: &Path, admin: &Path) -> Result<()> {
+        let lock = admin.join("locked");
+        match tokio::fs::metadata(&lock).await {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(_) => {
+                return Err(refuse(
+                    cwd,
+                    format_args!("cannot inspect the lock of '{}'", worktree.display()),
+                ));
+            }
+            Ok(_) => {}
+        }
+        let text = tokio::fs::read_to_string(&lock).await.unwrap_or_default();
+        let reason = js_trim(&text);
+        Err(if is_creation_lock_reason(reason) {
+            refuse(
+                cwd,
+                format_args!(
+                    "cannot remove a locked working tree ({reason}). If T3 worktree creation was interrupted, confirm this is still your lock and that Git and all hooks have stopped. Save any local work, run 'git worktree unlock -- .' from the worktree root, then retry cleanup."
+                ),
+            )
+        } else if reason.is_empty() {
+            refuse(
+                cwd,
+                "cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first",
+            )
+        } else {
+            refuse(
+                cwd,
+                format_args!(
+                    "cannot remove a locked working tree, lock reason: {reason}\nuse 'remove -f -f' to override or unlock first"
+                ),
+            )
+        })
+    }
+
+    /// Git's refusals of an unforced removal: submodules and changed files.
+    async fn refuse_unclean(
+        &self,
+        request: &RemoveWorktree,
+        worktree: &Path,
+        admin: &Path,
+    ) -> Result<()> {
+        let cwd = request.cwd.as_path();
+        // Bound, so `core.worktree` cannot point the checks elsewhere.
+        let env = Env::from([
+            ("GIT_DIR".into(), worktree.join(".git").into_os_string()),
+            ("GIT_WORK_TREE".into(), worktree.into()),
+        ]);
+        let submodules = || {
+            refuse(
+                cwd,
+                "working trees containing submodules cannot be moved or removed",
+            )
+        };
+        // An unreadable path counts as present, so a doubt refuses.
+        let present = async |path: PathBuf| tokio::fs::try_exists(path).await.unwrap_or(true);
+        if present(admin.join("modules")).await {
+            return Err(submodules());
+        }
+        let index = self
+            .removal_output(worktree, &["ls-files", "--stage", "-z"], &env)
+            .await?;
+        for entry in index.split('\0').filter(|e| e.starts_with("160000 ")) {
+            let Some((_, submodule)) = entry.split_once('\t') else {
+                continue;
+            };
+            if present(worktree.join(submodule).join(".git")).await {
+                return Err(submodules());
+            }
+        }
+        let untracked = if request.allow_untracked {
+            "--untracked-files=no"
+        } else {
+            "--untracked-files=normal"
+        };
+        let exec = Exec::new(
+            OPERATION,
+            worktree,
+            [
+                "status",
+                "--porcelain",
+                untracked,
+                "--ignore-submodules=none",
+            ],
+        )
+        .env(&env)
+        .max_output(STATUS_MAX_BYTES)
+        .truncate()
+        .timeout(REMOVE_TIMEOUT);
+        let status = self.run_git(exec).await?;
+        if !status.stdout.is_empty() || status.stdout_truncated {
+            return Err(refuse(
+                cwd,
+                format_args!(
+                    "'{}' contains modified or untracked files, use --force to delete it",
+                    worktree.display()
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Unlocks the registration carrying `reason`, and removes it if asked.
+    pub(super) async fn release_registration(
+        &self,
+        cwd: &Path,
+        reason: &str,
+        remove: bool,
+    ) -> Result<()> {
+        let Some(common) = self.common_dir(cwd).await? else {
+            return Ok(());
+        };
+        let Ok(mut entries) = tokio::fs::read_dir(common.join("worktrees")).await else {
+            return Ok(());
+        };
+        let line = |text: &str| {
+            let text = text.strip_suffix('\n').unwrap_or(text);
+            text.strip_suffix('\r').unwrap_or(text).to_owned()
+        };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let admin = entry.path();
+            let locked = tokio::fs::read_to_string(admin.join("locked"))
+                .await
+                .unwrap_or_default();
+            if line(&locked) != reason {
+                continue;
+            }
+            // `gitdir` is relative with `worktree.useRelativePaths`.
+            let Ok(gitdir) = tokio::fs::read_to_string(admin.join("gitdir")).await else {
+                continue;
+            };
+            let back = resolve_path(&admin, &line(&gitdir));
+            let Some(registered) = back.parent() else {
+                continue;
+            };
+            let exec = Exec::new(
+                "GitVcsDriver.createWorktree.unlock",
+                cwd,
+                [
+                    "worktree".as_ref(),
+                    "unlock".as_ref(),
+                    "--".as_ref(),
+                    registered.as_os_str(),
+                ],
+            );
+            self.run_git(exec).await?;
+            if remove {
+                let request = RemoveWorktree {
+                    cwd: cwd.to_owned(),
+                    path: registered.to_owned(),
+                    force: true,
+                    allow_untracked: false,
+                };
+                // Boxed: a removal can end in a prune, never back here.
+                Box::pin(self.remove_worktree(&request)).await?;
+            }
+        }
+        Ok(())
+    }
+}
