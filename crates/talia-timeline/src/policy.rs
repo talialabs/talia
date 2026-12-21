@@ -31,7 +31,7 @@ pub const OLDER_PAGE: PagePolicy = PagePolicy {
     max_turn_items: 1_000,
     max_raw_turns: 300,
     max_encoded_bytes: 2 * 1024 * 1024,
-    trim_unmatched_turn: true,
+    trim_unmatched_turn: false,
 };
 
 /// Work items a turn may keep inline.

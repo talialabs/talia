@@ -1,13 +1,16 @@
 //! One thread as a client reads it: the snapshot window, what is cut before it
 //! goes on the wire, and the history pages before the window.
 
+pub mod bounded;
 pub mod dedupe;
 mod error;
 pub mod item;
+pub mod paging;
 pub mod policy;
 pub mod projection;
 pub mod read;
 mod records;
+pub mod response;
 mod rows;
 mod text;
 mod tool_output;
@@ -19,3 +22,4 @@ pub use error::{Error, Result};
 pub use item::Item;
 pub use projection::{Projection, VisibleItem};
 pub use read::{DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window};
+pub use response::{WireOptions, bounded_snapshot, full_snapshot};

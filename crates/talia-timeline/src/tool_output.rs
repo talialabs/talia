@@ -26,7 +26,6 @@ fn pattern(source: &str) -> Option<Regex> {
     RegexBuilder::new(source)
         .case_insensitive(true)
         .unicode(false)
-        .multi_line(true)
         .build()
         .ok()
 }
@@ -59,7 +58,7 @@ static FAILURE: LazyLock<FailurePatterns> = LazyLock::new(|| FailurePatterns {
     the_term: pattern("the term '"),
     exit_code: pattern(&format!("exit(?:ed)? with exit code{SPACE}+[1-9][0-9]*")),
     exit_line: pattern(
-        r"^[ \t]*(?:(?:command|process)[ \t]+)?exit(?:ed)? with code[ \t]+[1-9][0-9]*\.?[ \t]*\r?$",
+        r"(?m)^[ \t]*(?:(?:command|process)[ \t]+)?exit(?:ed)? with code[ \t]+[1-9][0-9]*\.?[ \t]*\r?$",
     ),
     exit_colon: pattern(&format!(
         r"exit code{SPACE}*(?::|{SPACE}){SPACE}*[1-9][0-9]*\b"
@@ -102,14 +101,14 @@ fn is_thread_read(name: &str) -> bool {
     const TOOL: &str = "t3_thread_read";
     static SUFFIX: LazyLock<Option<Regex>> =
         LazyLock::new(|| pattern(&format!("{SPACE}+(?:complete|completed){SPACE}*$")));
-    static MCP: LazyLock<Option<Regex>> = LazyLock::new(|| pattern("^mcp__(.+?)__(.+)$"));
+    static MCP: LazyLock<Option<Regex>> = LazyLock::new(|| pattern("^mcp__((?u:.+?))__((?u:.+))$"));
     static NAMESPACE: LazyLock<Option<Regex>> = LazyLock::new(|| {
         pattern(&format!(
-            "^(?:t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|{SPACE}*(?u:·){SPACE}*)(.+)$"
+            "^(?:t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|{SPACE}*(?u:·){SPACE}*)((?u:.+))$"
         ))
     });
     static PREFIXED: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        pattern("^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])(.+)$")
+        pattern("^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])((?u:.+))$")
     });
     // Nothing else can resolve to it.
     if !name.to_ascii_lowercase().contains(TOOL) {
@@ -588,6 +587,24 @@ fn within_metadata_bytes(mut output: Map<String, Value>, reads_thread: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_failure_pattern_compiles() {
+        let failure = &*FAILURE;
+        for pattern in [
+            &failure.hint,
+            &failure.plain,
+            &failure.cannot_find,
+            &failure.does_not_exist,
+            &failure.unrecognized,
+            &failure.the_term,
+            &failure.exit_code,
+            &failure.exit_line,
+            &failure.exit_colon,
+        ] {
+            assert!(pattern.is_some());
+        }
+    }
 
     #[test]
     fn exit_lines_and_codes_mean_failure() {
