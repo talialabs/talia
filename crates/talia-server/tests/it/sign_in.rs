@@ -16,9 +16,9 @@ struct Answer {
     body: Value,
 }
 
-async fn http(server: &Server, line: &str, cookie: Option<&str>, body: &Value) -> Answer {
+async fn http(server: &Server, line: &str, cookie: Option<&str>, body: Option<&Value>) -> Answer {
     let host = server.origin.strip_prefix("http://").expect("an origin");
-    let body = talia_json::stringify(body);
+    let body = body.map_or_else(String::new, talia_json::stringify);
     let cookie = cookie.map_or_else(String::new, |cookie| format!("Cookie: {cookie}\r\n"));
     let request = format!(
         "{line} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{cookie}\
@@ -36,7 +36,9 @@ async fn http(server: &Server, line: &str, cookie: Option<&str>, body: &Value) -
         .await
         .expect("an answer")
         .expect("text");
-    let (head, body) = answer.split_once("\r\n\r\n").expect("a head");
+    let Some((head, body)) = answer.split_once("\r\n\r\n") else {
+        panic!("{line}: {answer:?}\n{}", server.log.text());
+    };
     let status = head
         .split(' ')
         .nth(1)
@@ -76,7 +78,7 @@ async fn auth_of_config(server: &Server, cookie: &str) -> Value {
         server,
         "POST /api/auth/websocket-ticket",
         Some(cookie),
-        &json!({}),
+        Some(\&json!({})),
     )
     .await;
     assert_eq!(ticket.status, 200, "{}", ticket.head);
@@ -92,7 +94,7 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
     let (server, token) = start(&home, "0").await;
     let credential = json!({ "credential": token });
 
-    let paired = http(&server, "POST /api/auth/browser-session", None, &credential).await;
+    let paired = http(&server, "POST /api/auth/browser-session", None, Some(&credential)).await;
     assert_eq!(paired.status, 200, "{}", paired.head);
     let cookie = paired
         .head
@@ -103,10 +105,10 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
             Some(cookie.split(';').next()?.to_owned())
         })
         .expect("a cookie");
-    let again = http(&server, "POST /api/auth/browser-session", None, &credential).await;
+    let again = http(&server, "POST /api/auth/browser-session", None, Some(&credential)).await;
     assert_eq!(again.status, 401, "the code works once");
 
-    let session = http(&server, "GET /api/auth/session", Some(&cookie), &json!({})).await;
+    let session = http(&server, "GET /api/auth/session", Some(&cookie), None).await;
     assert_eq!(session.body["authenticated"], true);
     let auth = auth_of_config(&server, &cookie).await;
     assert_eq!(auth, session.body["auth"]);
@@ -122,7 +124,7 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
 
     // On the same port, which the cookie's name contains.
     let (server, _) = start(&home, &port).await;
-    let session = http(&server, "GET /api/auth/session", Some(&cookie), &json!({})).await;
+    let session = http(&server, "GET /api/auth/session", Some(&cookie), None).await;
     assert_eq!(session.body["authenticated"], true, "after a restart");
     server.stop().await;
 }
