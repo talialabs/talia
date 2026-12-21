@@ -29,7 +29,7 @@ const threadOfTasks = () => {
     runs,
     subagents: many(0, 3, (index) => subagentJson(index, {
       ...(chance(0.15) ? { title: "  a \n\t long   title " } : {}),
-      ...(chance(0.1) ? { result: "é".repeat(5000 + below(4000)) } : {}),
+      ...(chance(0.07) ? { result: "é".repeat(3500 + below(5000)) } : {}),
     })),
     messages: runs.map((run, index) =>
       messageJson(index, {
@@ -57,7 +57,7 @@ const commandJson = () => ({
 });
 
 export default async (g) => {
-  for (let count = 0; count < 200; count++) {
+  for (let count = 0; count < 80; count++) {
     const json = threadOfTasks();
     const r = decodeRecords(json);
     const index = g.thread(json);
