@@ -16,6 +16,7 @@ use crate::guards;
 use crate::outbox;
 use crate::publish::Delivery;
 use crate::receipts::{self, Found};
+use crate::rewrite;
 use crate::{Log, Shared};
 
 fn write_error(event_count: usize) -> impl FnOnce(Failure) -> SinkError {
@@ -122,6 +123,10 @@ fn commit_command(
         return earlier_result(tx, &commit.command_id);
     }
     let mut events = commit.events;
+    if let Some(run_id) = &commit.delegated_completion_only_run {
+        rewrite::delegated_completion_only(tx, &mut events, Some(run_id))?;
+    }
+    rewrite::keep_recorded(tx, &mut events, false)?;
     place(shared, tx, &mut events, None)?;
     let mut announcement = Announcement::default();
     let stored = append_and_apply(
@@ -224,6 +229,13 @@ fn write_events(
     {
         return Ok(refused);
     }
+    if write.delegated_completion_only {
+        rewrite::delegated_completion_only(tx, &mut events, None)?;
+    }
+    if write.guard_pending_request_cancellations {
+        rewrite::drop_stale_cancellations(tx, &mut events)?;
+    }
+    rewrite::keep_recorded(tx, &mut events, write.keep_stored_context_usage)?;
     place(
         shared,
         tx,

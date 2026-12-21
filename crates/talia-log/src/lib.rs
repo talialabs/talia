@@ -9,6 +9,7 @@ mod guards;
 mod outbox;
 mod publish;
 mod receipts;
+mod rewrite;
 mod sink;
 mod subscribe;
 

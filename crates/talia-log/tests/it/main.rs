@@ -7,3 +7,4 @@ mod harness;
 mod outbox;
 mod publish;
 mod records;
+mod rewrite;
