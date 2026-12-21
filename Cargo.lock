@@ -1664,6 +1664,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-placeholders"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde_json",
+ "talia-app",
+ "talia-config",
+ "talia-contracts",
+ "talia-json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "talia-prims"
 version = "0.1.0"
 dependencies = [
