@@ -1,0 +1,173 @@
+diff --git a/apps/server/src/orchestration-v2/testkit/OrchestratorScenario.ts b/apps/server/src/orchestration-v2/testkit/OrchestratorScenario.ts
+index bd05dabb..7cb669a9 100644
+--- a/apps/server/src/orchestration-v2/testkit/OrchestratorScenario.ts
++++ b/apps/server/src/orchestration-v2/testkit/OrchestratorScenario.ts
+@@ -23,6 +23,7 @@ import * as Ref from "effect/Ref";
+ import * as Schema from "effect/Schema";
+ import * as Stream from "effect/Stream";
+ import { TestClock } from "effect/testing";
++import * as TaliaTape from "./TaliaTape.ts";
+ 
+ import * as Orchestrator from "../Orchestrator.ts";
+ import type { RecordedCommandOutput } from "./CommandOutputRecorder.ts";
+@@ -277,7 +278,7 @@ export function runOrchestratorV2Scenario(
+ > {
+   return Effect.scoped(
+     Effect.gen(function* () {
+-      const orchestrator = yield* Orchestrator.OrchestratorV2;
++      const orchestrator = TaliaTape.wrapOrchestrator(yield* Orchestrator.OrchestratorV2);
+       const storedEventGroups: Array<ReadonlyArray<OrchestrationV2StoredEvent>> = [];
+       const observedStoredEvents = yield* Ref.make<Array<OrchestrationV2StoredEvent>>([]);
+       let releaseWatch:
+@@ -621,7 +622,7 @@ export function runOrchestratorV2Scenario(
+             });
+           }
+           consumedFinishReceipts = gate.finishArmedCount();
+-          yield* TestClock.adjust(armed.value);
++          yield* TaliaTape.adjustClock(armed.value);
+           const settled = yield* Effect.raceFirst(
+             waitForRunStatus(step.threadId, step.runId, step.status).pipe(Effect.as(true)),
+             Effect.promise(() => gate.waitForFinishArmed(consumedFinishReceipts)).pipe(
+@@ -670,13 +671,13 @@ export function runOrchestratorV2Scenario(
+           }
+           case "advance_clock": {
+             if (step.awaitProviderSessionRelease === undefined) {
+-              yield* TestClock.adjust(step.duration);
++              yield* TaliaTape.adjustClock(step.duration);
+               break;
+             }
+             // The release runs on a woken fiber; a dispatch before it commits cancels it.
+             const released = yield* Deferred.make<void>();
+             releaseWatch = { threadId: step.awaitProviderSessionRelease, released };
+-            yield* TestClock.adjust(step.duration);
++            yield* TaliaTape.adjustClock(step.duration);
+             const settled = yield* Deferred.await(released).pipe(
+               Effect.timeoutOption(Duration.millis(SCENARIO_WAIT_DEADLINE_MS)),
+               Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
+diff --git a/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts b/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts
+index 3a36dbf2..ead3c26c 100644
+--- a/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts
++++ b/apps/server/src/orchestration-v2/testkit/ProviderReplayFixtures.ts
+@@ -22,6 +22,9 @@ import {
+   type OrchestratorV2ProviderReplayHarness,
+ } from "./ProviderReplayHarness.ts";
+ import { materializeReplayTranscriptRuntimeInstructions } from "./ReplayRuntimeInstructions.ts";
++import { taliaDumpReplayFixture } from "./TaliaDump.ts";
++import * as TaliaTape from "./TaliaTape.ts";
++import * as Exit from "effect/Exit";
+ 
+ // Each driver's fixtures run from its own <Provider>ReplayFixtures.integration.test.ts,
+ // so a focused run loads one adapter. A fixture for a driver missing here would
+@@ -124,11 +127,11 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+   );
+   const fixtureInput = input.buildInput();
+   const workspace = yield* checkpointWorkspace(input.fixtureName, fixtureInput.workspaceFiles);
+-  const transcript = yield* input.harness.decodeTranscript(
++  const taliaTranscript =
+     input.materializeWorkspace === undefined
+       ? replayTranscript
+-      : yield* input.materializeWorkspace(replayTranscript, workspace),
+-  );
++      : yield* input.materializeWorkspace(replayTranscript, workspace);
++  const transcript = yield* input.harness.decodeTranscript(taliaTranscript);
+   const materialized = yield* materializeFixtureInput({
+     scenario: input.fixtureName,
+     fixtureInput,
+@@ -147,12 +150,44 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+     },
+   };
+ 
++  TaliaTape.beginTape({
++    fixtureName: input.fixtureName,
++    driver: input.driver.driver,
++    workspace,
++    runContinuationWorker: input.driver.runContinuationWorker === true,
++  });
+   const result = yield* runOrchestratorV2ProviderReplayScenario(scenario, input.harness, {
+     ...(input.driver.runContinuationWorker === true ? { runContinuationWorker: true } : {}),
+     ...(input.providerInstances === undefined
+       ? {}
+       : { providerInstances: input.providerInstances }),
+-  }).pipe(provideDeterministicTestRuntime);
++  }).pipe(
++    TaliaTape.guardRun,
++    (run) =>
++      provideDeterministicTestRuntime(
++        run,
++        process.env.TALIA_TAPE_SEED === undefined
++          ? {}
++          : { randomSeed: Number(process.env.TALIA_TAPE_SEED) },
++      ),
++    Effect.onExit((exit) =>
++      Effect.sync(() => TaliaTape.endTape({ failed: !Exit.isSuccess(exit) })),
++    ),
++  );
++  const taliaDump = () =>
++    taliaDumpReplayFixture({
++      fixtureName: input.fixtureName,
++      variant: input.driver,
++      fixtureInput,
++      workspace,
++      transcript: taliaTranscript,
++      commands: materialized.commands,
++      steps: materialized.steps,
++      projectionThreadIds: materialized.projectionThreadIds,
++      result,
++    });
++  // With a tape the final state is wanted even when upstream's own assertions fail.
++  if (TaliaTape.tapeMode() !== undefined) taliaDump();
+   input.driver.assertOutput(result, transcript);
+   assertProviderNativeSubagentRootTurns(result);
+   const expectedAbsentWorkspacePaths = input.driver.expectedAbsentWorkspacePaths;
+@@ -195,6 +230,7 @@ const runFixtureProvider = Effect.fn("runOrchestratorReplayFixture")(function* <
+     );
+     assert.equal(threadStartCheckpoint.status, "ready");
+   }
++  if (TaliaTape.tapeMode() === undefined) taliaDump();
+   return result;
+ });
+ 
+diff --git a/apps/server/src/orchestration-v2/testkit/ProviderReplayHarness.ts b/apps/server/src/orchestration-v2/testkit/ProviderReplayHarness.ts
+index a0ea2e5e..30fdfe74 100644
+--- a/apps/server/src/orchestration-v2/testkit/ProviderReplayHarness.ts
++++ b/apps/server/src/orchestration-v2/testkit/ProviderReplayHarness.ts
+@@ -78,6 +78,7 @@ import {
+   type OrchestratorV2Scenario,
+   type OrchestratorV2ScenarioResult,
+ } from "./OrchestratorScenario.ts";
++import * as TaliaTape from "./TaliaTape.ts";
+ import {
+   makeProviderReplayGate,
+   type ProviderReplayGate,
+@@ -228,13 +229,13 @@ export function runOrchestratorV2ProviderReplayScenario<
+   | SqlError,
+   never
+ > {
+-  const replayGate = makeProviderReplayGate(
++  const taliaGateLabels =
+     scenario.steps?.flatMap((step) =>
+       step.type === "release_replay_gate" || step.type === "release_replay_gate_after_waiting"
+         ? [step.label]
+         : [],
+-    ) ?? [],
+-  );
++    ) ?? [];
++  const replayGate = TaliaTape.wrapGate(makeProviderReplayGate(taliaGateLabels), taliaGateLabels);
+   const layer = layerProviderReplay(scenario, harness, {
+     ...options,
+     replayGate,
+@@ -273,9 +274,11 @@ export function layerProviderReplay<Transcript extends ProviderReplayTranscript,
+   | ProviderSessionManager.ProviderSessionManagerV2,
+   Error | MigrationError | PlatformError.PlatformError | SqlError
+ > {
+-  const layerRegistry = harness.makeProviderAdapterRegistryLayer(
+-    scenario.transcript,
+-    options.replayGate === undefined ? {} : { replayGate: options.replayGate },
++  const layerRegistry = TaliaTape.wrapRegistryLayer(() =>
++    harness.makeProviderAdapterRegistryLayer(
++      scenario.transcript,
++      options.replayGate === undefined ? {} : { replayGate: options.replayGate },
++    ),
+   );
+   return layerWithRegistry(scenario, layerRegistry, options);
+ }
