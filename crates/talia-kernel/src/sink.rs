@@ -16,7 +16,11 @@ use crate::error::Cause;
 #[async_trait]
 pub trait EventSink: Send + Sync {
     /// Commits a decided command, or returns the earlier result of the same
-    /// command id (`committed: false`).
+    /// command id with its events (`committed: false`). The engine also reads a
+    /// replay this way.
+    ///
+    /// A plan without events and effects is stored too: its receipt has the
+    /// thread's last sequence (upstream's `insertIfAbsent` beside the sink).
     async fn commit_command(&self, commit: CommandCommit) -> Result<Committed, SinkError>;
 
     /// Records that a command was refused, so a retry gets the same answer.
@@ -168,11 +172,13 @@ pub enum SinkError {
     #[error("Failed to write {event_count} orchestration V2 event(s).")]
     Write {
         event_count: usize,
+        #[source]
         cause: Option<Cause>,
     },
     #[error("{}", stream_failed(thread_id.as_ref()))]
     Stream {
         thread_id: Option<ThreadId>,
+        #[source]
         cause: Option<Cause>,
     },
 }
