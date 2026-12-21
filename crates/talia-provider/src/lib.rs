@@ -11,9 +11,7 @@ pub mod failure;
 mod input;
 mod session;
 
-pub use error::{
-    AdapterError, Cause, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause,
-};
+pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
 pub use event::{
     AdapterEvent, Disposition, ModelCooldown, SelectionChange, SteerStatus, TerminalStatus,
     TurnFailure,
