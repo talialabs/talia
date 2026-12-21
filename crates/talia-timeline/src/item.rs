@@ -59,7 +59,9 @@ impl ProviderThread for Option<ProviderThreadId> {
 
 impl ProviderThread for Option<Option<ProviderThreadId>> {
     fn id_str(&self) -> Option<&str> {
-        self.as_ref().and_then(Option::as_ref).map(ProviderThreadId::as_str)
+        self.as_ref()
+            .and_then(Option::as_ref)
+            .map(ProviderThreadId::as_str)
     }
 }
 
@@ -120,7 +122,7 @@ pub fn is_user_turn(item: &TurnItem) -> bool {
 
 /// The order upstream sorts loose items into.
 pub fn by_ordinal_then_id(left: &TurnItem, right: &TurnItem) -> std::cmp::Ordering {
-    ordinal(left).cmp(&ordinal(right)).then_with(|| {
-        talia_prims::collate::locale_compare(id(left).as_str(), id(right).as_str())
-    })
+    ordinal(left)
+        .cmp(&ordinal(right))
+        .then_with(|| talia_prims::collate::locale_compare(id(left).as_str(), id(right).as_str()))
 }

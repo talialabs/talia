@@ -5,10 +5,9 @@ use std::collections::{HashMap, HashSet};
 
 use talia_contracts::{
     OrchestrationV2RunAttemptStatus as AttemptStatus, OrchestrationV2RunStatus as RunStatus,
-    OrchestrationV2TurnItemStatus as ItemStatus,
-    OrchestrationV2ThreadProjectionVisibleTurnItemsItemVisibility as Visibility,
-    OrchestrationV2UserMessageInputIntent as Intent,
     OrchestrationV2ThreadHistoryOrigin as HistoryOrigin,
+    OrchestrationV2ThreadProjectionVisibleTurnItemsItemVisibility as Visibility,
+    OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2UserMessageInputIntent as Intent,
 };
 use talia_model::{NodeId, Run, RunAttempt, RunId, Thread, ThreadId, TurnItem};
 
@@ -205,10 +204,7 @@ fn rows_through_run(
         .filter(|item| {
             visibility.shows(item)
                 && match item::run_id(item) {
-                    None => {
-                        source.thread.history_origin
-                            == Some(Some(HistoryOrigin::V1Import))
-                    }
+                    None => source.thread.history_origin == Some(Some(HistoryOrigin::V1Import)),
                     Some(run) => ordinals
                         .get(run)
                         .is_some_and(|ordinal| *ordinal <= source_ordinal),
@@ -222,10 +218,7 @@ fn rows_through_run(
 }
 
 /// The synthetic row that says where a fork came from.
-fn fork_marker(
-    thread: &Thread,
-    fork: &InheritedFork,
-) -> Result<Item, serde_json::Error> {
+fn fork_marker(thread: &Thread, fork: &InheritedFork) -> Result<Item, serde_json::Error> {
     let created_at = thread.created_at;
     let item = serde_json::from_value(serde_json::json!({
         "id": format!("turn-item:fork:{}", thread.id.as_str()),
