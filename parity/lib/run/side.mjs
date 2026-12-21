@@ -9,10 +9,13 @@ import { freePort, startServer } from "./server.mjs";
 
 export const MODEL = { instanceId: "claudeAgent", model: "claude-sonnet-4-6" };
 
+/** Upstream's words for a method it has not, and talia's for one nobody built. */
+const NO_METHOD = /^Unknown request tag| is not available on this server yet$/;
+
 /** `missing` when the server says it has no such method. */
 const unknownMethod = (exit) =>
   exit?._tag === "Failure" &&
-  exit.cause.some((reason) => reason._tag === "Die" && String(reason.defect).startsWith("Unknown request tag"));
+  exit.cause.some((reason) => reason._tag === "Die" && NO_METHOD.test(String(reason.defect)));
 
 export async function runSide({ scenario, sandbox, command, upstream }) {
   const records = [];
