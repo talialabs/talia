@@ -14,7 +14,21 @@
 //! Every call returns a [`Step`]: events to send on, then things to do.
 
 mod api;
+mod assistant;
+mod failure;
+mod finish;
+mod frames;
+mod handle;
+mod items;
+mod output;
+mod plans;
+mod present;
 mod session;
+mod subagents;
+mod text;
+mod tools;
+mod turn;
+mod usage;
 
 pub use api::{
     Action, Config, ListedTask, Lookup, Models, NoLookup, NoModels, OpenedProcess, PermissionMode,
