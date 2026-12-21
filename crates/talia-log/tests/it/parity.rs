@@ -58,8 +58,7 @@ fn kept(text: &str) -> &'static str {
 }
 
 fn events(step: &Value) -> Vec<Event> {
-    step.get("events")
-        .map_or_else(Vec::new, |events| typed(events))
+    step.get("events").map_or_else(Vec::new, typed)
 }
 
 fn effects(step: &Value) -> Vec<PendingEffect> {
@@ -261,11 +260,7 @@ async fn table(h: &Harness, name: &'static str) -> Vec<Map<String, Value>> {
     h.store
         .read(move |conn| -> Result<_, talia_store::Error> {
             let mut statement = conn.prepare(&format!("SELECT * FROM {name}"))?;
-            let columns: Vec<String> = statement
-                .column_names()
-                .into_iter()
-                .map(str::to_owned)
-                .collect();
+            let columns: Vec<String> = statement.column_names().map(str::to_owned).collect();
             let rows = statement.query_map([], |row| {
                 let mut object = Map::new();
                 for (index, column) in columns.iter().enumerate() {
