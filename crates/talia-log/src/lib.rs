@@ -23,7 +23,7 @@ use talia_store::Store;
 pub use fold::{FoldError, ReadTables, Tables};
 
 use events::Prompts;
-use outbox::{Cancellations, Lanes};
+use outbox::{Cancellations, Lanes, Settled};
 use publish::Publisher;
 
 struct Shared {
@@ -34,6 +34,7 @@ struct Shared {
     publisher: Publisher,
     lanes: Lanes,
     cancellations: Cancellations,
+    settled: Settled,
 }
 
 impl Shared {
@@ -69,6 +70,7 @@ impl Log {
             publisher: Publisher::default(),
             lanes: Lanes::default(),
             cancellations: Cancellations::default(),
+            settled: Settled::default(),
         }))
     }
 

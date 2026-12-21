@@ -1,0 +1,158 @@
+{
+  "folders": [
+    "caches",
+    "caches/pi-status-probe",
+    "caches/pull-requests",
+    "userdata",
+    "userdata/attachments",
+    "userdata/bin",
+    "userdata/logs",
+    "userdata/logs/provider",
+    "userdata/logs/terminals",
+    "userdata/provider-processes",
+    "userdata/secrets",
+    "userdata/server-owner-machines",
+    "userdata/themes",
+    "worktrees"
+  ],
+  "stateMode": "700",
+  "runtimeState": {
+    "keys": [
+      "version",
+      "pid",
+      "host",
+      "port",
+      "origin",
+      "startedAt",
+      "serverVersion",
+      "managedPolicy",
+      "ownerId"
+    ],
+    "mode": "600",
+    "origin": "http://127.0.0.1:<port>"
+  },
+  "secondInstance": {
+    "code": 78,
+    "signal": null,
+    "message": true
+  },
+  "conversation": [
+    {
+      "send": {
+        "_tag": "Ping"
+      },
+      "receive": [
+        {
+          "_tag": "Pong"
+        }
+      ]
+    },
+    {
+      "send": {
+        "_tag": "Request",
+        "id": "1",
+        "tag": "nobody.knowsThis",
+        "payload": {},
+        "headers": []
+      },
+      "receive": [
+        {
+          "_tag": "Exit",
+          "requestId": "1",
+          "exit": {
+            "_tag": "Failure",
+            "cause": [
+              {
+                "_tag": "Die",
+                "defect": "Unknown request tag: nobody.knowsThis"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "send": {
+        "_tag": "Request",
+        "id": "2",
+        "tag": "orchestration.getThreadTitles",
+        "payload": {},
+        "headers": []
+      },
+      "receive": [
+        {
+          "_tag": "Exit",
+          "requestId": "2",
+          "exit": {
+            "_tag": "Failure",
+            "cause": [
+              {
+                "_tag": "Die",
+                "defect": "Missing key\n  at [\"threadIds\"]"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "send": {
+        "_tag": "Request",
+        "id": "3",
+        "tag": "orchestration.subscribePromptSuggestion",
+        "payload": {
+          "threadId": "thread:none"
+        },
+        "headers": []
+      },
+      "receive": [
+        {
+          "_tag": "Chunk",
+          "requestId": "3",
+          "values": [
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "send": {
+        "_tag": "Interrupt",
+        "requestId": "3",
+        "interruptors": []
+      },
+      "receive": [
+        {
+          "_tag": "Exit",
+          "requestId": "3",
+          "exit": {
+            "_tag": "Failure",
+            "cause": [
+              {
+                "_tag": "Interrupt",
+                "fiberId": 1875
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "stop": {
+    "socket": {
+      "code": 1001,
+      "reason": ""
+    },
+    "exit": {
+      "code": 0,
+      "signal": null
+    },
+    "runtimeStateRemoved": true
+  },
+  "again": {
+    "exit": {
+      "code": 130,
+      "signal": null
+    }
+  }
+}
