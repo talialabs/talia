@@ -53,8 +53,10 @@ a socket that ends when its session is revoked or expires.
   `::ffff:127.0.0.1`; `[::1` counts as loopback (`functions.json`).
 - Of `x-forwarded-for` the last address counts, and only from a loopback peer.
 - Scopes come from the session's row, method and subject from the token.
-- `x-forwarded-host`: only the first value counts. `https://a` and
-  `https://a:443` do not match (`origins.json`).
+- `x-forwarded-host`: only the first value counts. A default port written in
+  `Origin` is ignored, one written in `Host` is not and fails (`origins.json`).
+- `sec-fetch-site: same-origin` is enough for a cookie, whatever `Origin` says;
+  its other values do not refuse anything (`origins.json`).
 - A settings patch can need `providers:manage` or `access:write` instead of
   `settings:write`, not only in addition to it.
 - For a payload upstream cannot decode there is no rule (`null` in
