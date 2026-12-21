@@ -2,6 +2,7 @@
 //! for `needs::<dyn X>()`, or `wants::<dyn X>()` where the server must run
 //! without it.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -9,8 +10,8 @@ use futures_util::future::BoxFuture;
 use talia_app::ClientSession;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime, StartTurn,
-    TurnMessage,
+    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
+    TurnMessage, Workspace,
 };
 use tokio::sync::OwnedMutexGuard;
 
@@ -100,6 +101,37 @@ pub trait ProjectFolders: Send + Sync {
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
 }
 
+/// The project settings of the server settings, which clients resolve a
+/// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
+#[async_trait]
+pub trait ProjectSettings: Send + Sync {
+    /// Merges a change into the project's entry
+    /// (`updateProjectSettingsOverrides`).
+    async fn update(
+        &self,
+        project_id: &ProjectId,
+        change: ProjectSettingsChange,
+    ) -> Result<(), Cause>;
+
+    /// Drops the entry of a deleted project, keeping only its worktree cleanup
+    /// policy (`deletedProjectOverridePatch`).
+    async fn clear(&self, project_id: &ProjectId) -> Result<(), Cause>;
+}
+
+/// What a project change sets. A field that is `None` stays; `Some(None)`
+/// removes the key, so the project inherits the machine's setting again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProjectSettingsChange {
+    /// `defaultProjectScripts`.
+    pub scripts: Option<Vec<ProjectScript>>,
+    /// `defaultModelSelection`.
+    pub default_model_selection: Option<Option<ModelSelection>>,
+    /// `defaultThreadEnvMode`.
+    pub default_thread_env_mode: Option<Option<ThreadEnvMode>>,
+    /// `defaultAutoPull`.
+    pub auto_pull: Option<bool>,
+}
+
 /// The thread's mode is above what the organisation allows
 /// (`RuntimePolicyAboveCeilingError`). Trying again cannot help, so
 /// [`PolicyResolver::resolve`] puts this at the top of its [`Cause`]. The
@@ -109,7 +141,7 @@ pub trait ProjectFolders: Send + Sync {
 pub struct PolicyAboveCeiling(pub String);
 
 /// Mode, folder and environment a thread's turns run with
-/// (`RuntimePolicy.ts:72-78`). `talia-sessions`.
+/// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
 #[async_trait]
 pub trait PolicyResolver: Send + Sync {
     async fn resolve(
@@ -118,6 +150,47 @@ pub trait PolicyResolver: Send + Sync {
         selection: &ModelSelection,
         include_workspace: bool,
     ) -> Result<RuntimePolicy, Cause>;
+}
+
+/// The highest mode the organisation's managed policy allows, fixed for the
+/// server's life (`ServerSettingsService.managedPolicy`). Always `wants`:
+/// without it no policy file is read and nothing is limited. `talia-settings`.
+pub trait ManagedCeiling: Send + Sync {
+    fn runtime_mode(&self) -> Option<RuntimeModeCeiling>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeModeCeiling {
+    pub organization: String,
+    pub max: RuntimeMode,
+}
+
+/// The modes a provider instance offers (`supportedRuntimeModes` of its
+/// snapshot). Always `wants`: without it every mode is passed on, as for an
+/// instance that names none, Claude's among them. `talia-providers`.
+#[async_trait]
+pub trait InstanceModes: Send + Sync {
+    /// Empty when the instance does not exist or does not say.
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode>;
+}
+
+/// The further folders a thread works in (`WorkspaceFolders.forThread`). Always
+/// `wants`: without it a turn runs in its own folder only. `talia-projects`.
+#[async_trait]
+pub trait ThreadFolders: Send + Sync {
+    async fn for_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Workspace, Cause>;
+}
+
+/// What the forge of a checkout adds to the environment of its agents
+/// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
+/// nothing is added.
+#[async_trait]
+pub trait ForgeEnvironment: Send + Sync {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -315,6 +388,11 @@ pub trait RunControls: Send + Sync {
     }
     async fn dropped_inline_handoffs(&self) -> Vec<ContextHandoff> {
         Vec::new()
+    }
+    /// Commands of earlier runs that still run in this native session, with
+    /// the run each belongs to (`loadInheritedBackgroundTurnItems`).
+    async fn inherited_background_items(&self) -> Result<Vec<(TurnItemId, RunId)>, Cause> {
+        Ok(Vec::new())
     }
     /// Unfinished nodes, items and subagents of a thread, as stored now.
     async fn unsettled_work(

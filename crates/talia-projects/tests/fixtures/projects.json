@@ -1,0 +1,2885 @@
+{
+ "tree": [
+  [
+   "mkdir",
+   "a"
+  ],
+  [
+   "mkdir",
+   "a/inside"
+  ],
+  [
+   "mkdir",
+   "b"
+  ],
+  [
+   "mkdir",
+   "c"
+  ],
+  [
+   "mkdir",
+   "d"
+  ],
+  [
+   "mkdir",
+   "moved"
+  ],
+  [
+   "mkdir",
+   "shared"
+  ],
+  [
+   "mkdir",
+   "other"
+  ],
+  [
+   "write",
+   "file.txt",
+   "not a folder\n"
+  ],
+  [
+   "symlink",
+   "shared",
+   "alias-of-shared"
+  ],
+  [
+   "symlink",
+   "a",
+   "alias-of-a"
+  ],
+  [
+   "git",
+   "",
+   [
+    "init",
+    "--quiet",
+    "--initial-branch=main",
+    "seed"
+   ]
+  ],
+  [
+   "git",
+   "seed",
+   [
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@example.test",
+    "commit",
+    "--quiet",
+    "--allow-empty",
+    "-m",
+    "one"
+   ]
+  ],
+  [
+   "git",
+   "",
+   [
+    "clone",
+    "--quiet",
+    "--bare",
+    "seed",
+    "container/.bare"
+   ]
+  ],
+  [
+   "write",
+   "container/.git",
+   "gitdir: ./.bare\n"
+  ],
+  [
+   "git",
+   "container",
+   [
+    "worktree",
+    "add",
+    "--quiet",
+    "main",
+    "main"
+   ]
+  ]
+ ],
+ "steps": [
+  {
+   "at": 1767312000000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c1",
+    "projectId": "p-a",
+    "title": "  Alpha  ",
+    "workspaceRoot": "  {root}/a/  "
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Alpha",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312001000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c1",
+    "projectId": "p-a",
+    "title": "  Alpha  ",
+    "workspaceRoot": "  {root}/a/  "
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Alpha",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312002000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c2",
+    "projectId": "p-missing",
+    "title": "Project p-missing",
+    "workspaceRoot": "{root}/nowhere"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c2",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectOperationError",
+      "message": "Project operation 'normalize-workspace' failed for p-missing.",
+      "cause": {
+       "name": "WorkspaceRootNotExistsError",
+       "message": "Workspace root does not exist: {root}/nowhere"
+      }
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312003000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c3",
+    "projectId": "p-made",
+    "title": "Project p-made",
+    "workspaceRoot": "{root}/made/deeper",
+    "createWorkspaceRootIfMissing": true
+   },
+   "result": {
+    "success": {
+     "id": "p-made",
+     "title": "Project p-made",
+     "workspaceRoot": "{root}/made/deeper",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:03.000Z",
+     "updatedAt": "2026-01-02T00:00:03.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312004000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c4",
+    "projectId": "p-file",
+    "title": "Project p-file",
+    "workspaceRoot": "{root}/file.txt"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c4",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectOperationError",
+      "message": "Project operation 'normalize-workspace' failed for p-file.",
+      "cause": {
+       "name": "WorkspaceRootNotDirectoryError",
+       "message": "Workspace root is not a directory: {root}/file.txt"
+      }
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312005000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c4b",
+    "projectId": "p-file",
+    "title": "Project p-file",
+    "workspaceRoot": "{root}/file.txt/below",
+    "createWorkspaceRootIfMissing": true
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c4b",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectOperationError",
+      "message": "Project operation 'normalize-workspace' failed for p-file.",
+      "cause": {
+       "name": "WorkspaceRootStatFailedError",
+       "message": "Failed to stat workspace root '{root}/file.txt/below' during 'validate-existing'.",
+       "cause": {
+        "name": "PlatformError",
+        "message": "BadResource: FileSystem.stat ({root}/file.txt/below)",
+        "cause": {
+         "name": "Error",
+         "message": "ENOTDIR: not a directory, stat '{root}/file.txt/below'"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312006000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c5",
+    "projectId": "p-dup",
+    "title": "Project p-dup",
+    "workspaceRoot": "{root}/a/inside/.."
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c5",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectConflictError",
+      "message": "Workspace {root}/a already belongs to project p-a."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312007000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c5",
+    "projectId": "p-dup",
+    "title": "Project p-dup",
+    "workspaceRoot": "{root}/a"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c5",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectConflictError",
+      "message": "Workspace {root}/a already belongs to project p-a."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312008000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c6",
+    "projectId": "p-a",
+    "title": "Project p-a",
+    "workspaceRoot": "{root}/b"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c6",
+     "message": "Project 'p-a' already exists and cannot be created twice.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Project 'p-a' already exists and cannot be created twice."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312009000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c7",
+    "projectId": "p-container",
+    "title": "Project p-container",
+    "workspaceRoot": "{root}/container"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c7",
+     "message": "{root}/container holds a repository's worktrees but is not a checkout itself. Add one of its worktrees as the project instead.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "{root}/container holds a repository's worktrees but is not a checkout itself. Add one of its worktrees as the project instead."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312010000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c8",
+    "projectId": "p-bad-script",
+    "title": "Project p-bad-script",
+    "workspaceRoot": "{root}/b",
+    "scripts": [
+     {
+      "id": "Not Valid",
+      "name": "Test",
+      "command": "pnpm test",
+      "icon": "test",
+      "runOnWorktreeCreate": false
+     }
+    ]
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c8",
+     "message": "Script IDs must be 1-24 lowercase letters, digits or hyphens, starting with a letter or digit (got 9 characters).",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Script IDs must be 1-24 lowercase letters, digits or hyphens, starting with a letter or digit (got 9 characters)."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312011000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c9",
+    "projectId": "p-b",
+    "title": "Project p-b",
+    "workspaceRoot": "{root}/b",
+    "defaultModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-test"
+    },
+    "scripts": [
+     {
+      "id": "test",
+      "name": "Test",
+      "command": "pnpm test",
+      "icon": "test",
+      "runOnWorktreeCreate": false,
+      "previewUrl": "http://localhost:3000"
+     }
+    ]
+   },
+   "result": {
+    "success": {
+     "id": "p-b",
+     "title": "Project p-b",
+     "workspaceRoot": "{root}/b",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [
+      {
+       "id": "test",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false,
+       "previewUrl": "http://localhost:3000"
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:11.000Z",
+     "updatedAt": "2026-01-02T00:00:11.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312012000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c10",
+    "projectId": "p-c",
+    "title": "Project p-c",
+    "workspaceRoot": "{root}/c",
+    "defaultModelSelection": null
+   },
+   "result": {
+    "success": {
+     "id": "p-c",
+     "title": "Project p-c",
+     "workspaceRoot": "{root}/c",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:12.000Z",
+     "updatedAt": "2026-01-02T00:00:12.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312013000,
+   "call": {
+    "type": "project.create",
+    "commandId": "t1",
+    "projectId": "p-t",
+    "title": "Project p-t",
+    "workspaceRoot": "{root}/d",
+    "trackedFolders": [
+     {
+      "path": "relative/path",
+      "name": "x"
+     }
+    ]
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "t1",
+     "message": "Tracked folder 'relative/path' must be an absolute path.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Tracked folder 'relative/path' must be an absolute path."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312014000,
+   "call": {
+    "type": "project.create",
+    "commandId": "t2",
+    "projectId": "p-t",
+    "title": "Project p-t",
+    "workspaceRoot": "{root}/d",
+    "trackedFolders": [
+     {
+      "path": "{root}/d",
+      "name": "own"
+     }
+    ]
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "t2",
+     "message": "The project's own folder is always part of it; track other folders.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "The project's own folder is always part of it; track other folders."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312015000,
+   "call": {
+    "type": "project.create",
+    "commandId": "t3",
+    "projectId": "p-t",
+    "title": "Project p-t",
+    "workspaceRoot": "{root}/d",
+    "trackedFolders": [
+     {
+      "path": "{root}",
+      "name": "up"
+     }
+    ]
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "t3",
+     "message": "Tracked folder '{root}' contains the project's own folder.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Tracked folder '{root}' contains the project's own folder."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312016000,
+   "call": {
+    "type": "project.create",
+    "commandId": "t4",
+    "projectId": "p-t",
+    "title": "Project p-t",
+    "workspaceRoot": "{root}/d",
+    "trackedFolders": [
+     {
+      "path": "{root}/shared",
+      "name": "one"
+     },
+     {
+      "path": "{root}/alias-of-shared",
+      "name": "two"
+     }
+    ]
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "t4",
+     "message": "Tracked folder '{root}/alias-of-shared' is listed twice.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Tracked folder '{root}/alias-of-shared' is listed twice."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312017000,
+   "call": {
+    "type": "project.create",
+    "commandId": "t5",
+    "projectId": "p-t",
+    "title": "Project p-t",
+    "workspaceRoot": "{root}/d",
+    "trackedFolders": [
+     {
+      "path": "{root}/nowhere",
+      "name": "gone"
+     }
+    ]
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "t5",
+     "message": "'{root}/nowhere' is not a folder on this machine.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "'{root}/nowhere' is not a folder on this machine."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312018000,
+   "call": {
+    "type": "project.create",
+    "commandId": "t6",
+    "projectId": "p-t",
+    "title": "Project p-t",
+    "workspaceRoot": "{root}/d",
+    "trackedFolders": [
+     {
+      "path": "{root}/shared/../shared/",
+      "name": " Shared "
+     }
+    ]
+   },
+   "result": {
+    "success": {
+     "id": "p-t",
+     "title": "Project p-t",
+     "workspaceRoot": "{root}/d",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [
+      {
+       "path": "{root}/shared",
+       "name": "Shared"
+      }
+     ],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:18.000Z",
+     "updatedAt": "2026-01-02T00:00:18.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312019000,
+   "call": {
+    "type": "project.update",
+    "commandId": "t7",
+    "projectId": "p-t",
+    "trackFolders": [
+     {
+      "path": "{root}/shared",
+      "name": "again"
+     },
+     {
+      "path": "{root}/other",
+      "name": "Other"
+     }
+    ]
+   },
+   "result": {
+    "success": {
+     "id": "p-t",
+     "title": "Project p-t",
+     "workspaceRoot": "{root}/d",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [
+      {
+       "path": "{root}/shared",
+       "name": "Shared"
+      },
+      {
+       "path": "{root}/other",
+       "name": "Other"
+      }
+     ],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:18.000Z",
+     "updatedAt": "2026-01-02T00:00:19.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312020000,
+   "call": {
+    "type": "project.update",
+    "commandId": "t8",
+    "projectId": "p-t",
+    "untrackFolders": [
+     "{root}/shared/"
+    ]
+   },
+   "result": {
+    "success": {
+     "id": "p-t",
+     "title": "Project p-t",
+     "workspaceRoot": "{root}/d",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [
+      {
+       "path": "{root}/other",
+       "name": "Other"
+      }
+     ],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:18.000Z",
+     "updatedAt": "2026-01-02T00:00:20.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312021000,
+   "call": {
+    "type": "project.update",
+    "commandId": "t9",
+    "projectId": "p-t",
+    "trackedFolders": []
+   },
+   "result": {
+    "success": {
+     "id": "p-t",
+     "title": "Project p-t",
+     "workspaceRoot": "{root}/d",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:18.000Z",
+     "updatedAt": "2026-01-02T00:00:21.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312022000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u1",
+    "projectId": "p-a",
+    "title": "Renamed"
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:22.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312023000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u2",
+    "projectId": "p-a",
+    "defaultModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-test"
+    },
+    "autoPull": true
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:23.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312024000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u3",
+    "projectId": "p-a",
+    "projectIcon": {
+     "kind": "monogram",
+     "text": "ab",
+     "color": "red"
+    }
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": {
+      "kind": "monogram",
+      "text": "ab",
+      "color": "red"
+     },
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:24.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312025000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u4",
+    "projectId": "p-a",
+    "projectIcon": {
+     "kind": "monogram",
+     "text": "abc",
+     "color": "red"
+    }
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "u4",
+     "message": "Project monograms must contain at most two characters.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Project monograms must contain at most two characters."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312026000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u4b",
+    "projectId": "p-a",
+    "projectIcon": {
+     "kind": "monogram",
+     "text": "éa",
+     "color": "red"
+    }
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": {
+      "kind": "monogram",
+      "text": "éa",
+      "color": "red"
+     },
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:26.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312027000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u5",
+    "projectId": "p-a",
+    "projectIcon": {
+     "kind": "emoji",
+     "emoji": "🚀"
+    }
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": {
+      "kind": "emoji",
+      "emoji": "🚀"
+     },
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:27.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312028000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u6",
+    "projectId": "p-a",
+    "faviconPath": "icon.svg",
+    "defaultThreadEnvMode": "worktree"
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": "icon.svg",
+     "projectIcon": {
+      "kind": "emoji",
+      "emoji": "🚀"
+     },
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": "worktree",
+     "autoPull": true,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:28.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312029000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u7",
+    "projectId": "p-a",
+    "scripts": [
+     {
+      "id": "lint",
+      "name": "Test",
+      "command": "pnpm test",
+      "icon": "test",
+      "runOnWorktreeCreate": false
+     },
+     {
+      "id": "dev-server",
+      "name": "Test",
+      "command": "pnpm test",
+      "icon": "test",
+      "runOnWorktreeCreate": false
+     }
+    ]
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": "icon.svg",
+     "projectIcon": {
+      "kind": "emoji",
+      "emoji": "🚀"
+     },
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": "worktree",
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:29.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312030000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u8",
+    "projectId": "p-a",
+    "scripts": [
+     {
+      "id": "lint",
+      "name": "Test",
+      "command": "pnpm test",
+      "icon": "test",
+      "runOnWorktreeCreate": false
+     },
+     {
+      "id": "Bad Id",
+      "name": "Test",
+      "command": "pnpm test",
+      "icon": "test",
+      "runOnWorktreeCreate": false
+     }
+    ]
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "u8",
+     "message": "Script IDs must be 1-24 lowercase letters, digits or hyphens, starting with a letter or digit (got 6 characters).",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Script IDs must be 1-24 lowercase letters, digits or hyphens, starting with a letter or digit (got 6 characters)."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312031000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u9",
+    "projectId": "p-a",
+    "defaultModelSelection": null,
+    "projectIcon": null,
+    "faviconPath": null,
+    "defaultThreadEnvMode": null
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:31.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312032000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u10",
+    "projectId": "p-a",
+    "pinned": true
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": "2026-01-02T00:00:32.000Z",
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:32.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312033000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u11",
+    "projectId": "p-a",
+    "pinned": true,
+    "archived": true
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": "2026-01-02T00:00:32.000Z",
+     "archivedAt": "2026-01-02T00:00:33.000Z",
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:33.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312034000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u12",
+    "projectId": "p-a",
+    "pinned": false,
+    "archived": true
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": "2026-01-02T00:00:33.000Z",
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:34.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312035000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u13",
+    "projectId": "p-a",
+    "archived": false
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:35.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312036000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u14",
+    "projectId": "p-a"
+   },
+   "result": {
+    "success": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:36.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312037000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u15",
+    "projectId": "p-nope",
+    "title": "x"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "u15",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectNotFoundError",
+      "message": "Project p-nope was not found."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312038000,
+   "call": {
+    "type": "project.update",
+    "commandId": "m1",
+    "projectId": "p-c",
+    "workspaceRoot": "{root}/a"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "m1",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectConflictError",
+      "message": "Workspace {root}/a already belongs to project p-a."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312039000,
+   "call": {
+    "type": "project.update",
+    "commandId": "m1",
+    "projectId": "p-c",
+    "workspaceRoot": "{root}/a"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "m1",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectConflictError",
+      "message": "Workspace {root}/a already belongs to project p-a."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312040000,
+   "call": {
+    "type": "project.update",
+    "commandId": "m2",
+    "projectId": "p-c",
+    "workspaceRoot": "{root}/nowhere"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "m2",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectOperationError",
+      "message": "Project operation 'normalize-workspace' failed for p-c.",
+      "cause": {
+       "name": "WorkspaceRootNotExistsError",
+       "message": "Workspace root does not exist: {root}/nowhere"
+      }
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312041000,
+   "call": {
+    "type": "project.update",
+    "commandId": "m3",
+    "projectId": "p-c",
+    "workspaceRoot": "{root}/container"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "m3",
+     "message": "{root}/container holds a repository's worktrees but is not a checkout itself. Add one of its worktrees as the project instead.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "{root}/container holds a repository's worktrees but is not a checkout itself. Add one of its worktrees as the project instead."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312042000,
+   "call": {
+    "type": "project.update",
+    "commandId": "m4",
+    "projectId": "p-c",
+    "workspaceRoot": "{root}/moved/"
+   },
+   "result": {
+    "success": {
+     "id": "p-c",
+     "title": "Project p-c",
+     "workspaceRoot": "{root}/moved",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:12.000Z",
+     "updatedAt": "2026-01-02T00:00:42.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312043000,
+   "call": {
+    "type": "project.update",
+    "commandId": "m4",
+    "projectId": "p-a",
+    "title": "stolen"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "m4",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectOperationError",
+      "message": "Project operation 'dispatch-project-command' failed for p-a.",
+      "cause": "Command m4 was already used by project.meta.update for p-c."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312044000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "m4",
+    "projectId": "p-c"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "m4",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectOperationError",
+      "message": "Project operation 'dispatch-project-command' failed for p-c.",
+      "cause": "Command m4 was already used by project.meta.update for p-c."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312045000,
+   "bootstrap": {
+    "commandId": "boot1",
+    "projectId": "boot-p1",
+    "title": "a",
+    "workspaceRoot": "{root}/a"
+   },
+   "result": {
+    "project": {
+     "id": "p-a",
+     "title": "Renamed",
+     "workspaceRoot": "{root}/a",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": true,
+     "scripts": [
+      {
+       "id": "lint",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      },
+      {
+       "id": "dev-server",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:00.000Z",
+     "updatedAt": "2026-01-02T00:00:36.000Z",
+     "deletedAt": null
+    },
+    "created": false
+   }
+  },
+  {
+   "at": 1767312046000,
+   "bootstrap": {
+    "commandId": "boot2",
+    "projectId": "boot-p2",
+    "title": "other",
+    "workspaceRoot": "{root}/other"
+   },
+   "result": {
+    "project": {
+     "id": "boot-p2",
+     "title": "other",
+     "workspaceRoot": "{root}/other",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:46.000Z",
+     "updatedAt": "2026-01-02T00:00:46.000Z",
+     "deletedAt": null
+    },
+    "created": true
+   }
+  },
+  {
+   "at": 1767312047000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "d1",
+    "projectId": "p-nope"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "d1",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectNotFoundError",
+      "message": "Project p-nope was not found."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312048000,
+   "threads": [
+    {
+     "id": "thread:one",
+     "projectId": "p-b",
+     "minute": 1
+    },
+    {
+     "id": "thread:two",
+     "projectId": "p-b",
+     "minute": 2
+    },
+    {
+     "id": "thread:archived",
+     "projectId": "p-b",
+     "minute": 3,
+     "archived": true
+    },
+    {
+     "id": "thread:gone",
+     "projectId": "p-b",
+     "minute": 4,
+     "deleted": true
+    },
+    {
+     "id": "thread:side",
+     "projectId": "p-b",
+     "minute": 5,
+     "sideChat": true
+    }
+   ]
+  },
+  {
+   "at": 1767312049000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "d2",
+    "projectId": "p-b"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "d2",
+     "message": "Project p-b is not empty.",
+     "cause": {
+      "name": "ProjectNotEmptyError",
+      "message": "Project p-b is not empty."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312050000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "d3",
+    "projectId": "p-b",
+    "force": true,
+    "expectedThreadIds": [
+     "thread:one"
+    ],
+    "snapshotSequence": 0
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "d3",
+     "message": "The project has new threads since removal was confirmed. Review them and try again.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "The project has new threads since removal was confirmed. Review them and try again."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312051000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "d4",
+    "projectId": "p-b",
+    "force": true,
+    "expectedThreadIds": [
+     "thread:one",
+     "thread:two"
+    ],
+    "snapshotSequence": 0
+   },
+   "result": {
+    "success": {
+     "id": "p-b",
+     "title": "Project p-b",
+     "workspaceRoot": "{root}/b",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [
+      {
+       "id": "test",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false,
+       "previewUrl": "http://localhost:3000"
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:11.000Z",
+     "updatedAt": "2026-01-02T00:00:51.000Z",
+     "deletedAt": "2026-01-02T00:00:51.000Z"
+    }
+   }
+  },
+  {
+   "at": 1767312052000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "d4",
+    "projectId": "p-b",
+    "force": true
+   },
+   "result": {
+    "success": {
+     "id": "p-b",
+     "title": "Project p-b",
+     "workspaceRoot": "{root}/b",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-test"
+     },
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [
+      {
+       "id": "test",
+       "name": "Test",
+       "command": "pnpm test",
+       "icon": "test",
+       "runOnWorktreeCreate": false,
+       "previewUrl": "http://localhost:3000"
+      }
+     ],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:11.000Z",
+     "updatedAt": "2026-01-02T00:00:51.000Z",
+     "deletedAt": "2026-01-02T00:00:51.000Z"
+    }
+   }
+  },
+  {
+   "at": 1767312053000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "d5",
+    "projectId": "p-b",
+    "force": true
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "d5",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectNotFoundError",
+      "message": "Project p-b was not found."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312054000,
+   "call": {
+    "type": "project.update",
+    "commandId": "u16",
+    "projectId": "p-b",
+    "title": "after delete"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "u16",
+     "message": "Failed to mutate project.",
+     "cause": {
+      "name": "ProjectNotFoundError",
+      "message": "Project p-b was not found."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312055000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c11",
+    "projectId": "p-b",
+    "title": "Project p-b",
+    "workspaceRoot": "{root}/b"
+   },
+   "result": {
+    "failure": {
+     "_tag": "ProjectMutationError",
+     "commandId": "c11",
+     "message": "Project 'p-b' already exists and cannot be created twice.",
+     "cause": {
+      "name": "ProjectInvalidError",
+      "message": "Project 'p-b' already exists and cannot be created twice."
+     }
+    }
+   }
+  },
+  {
+   "at": 1767312056000,
+   "call": {
+    "type": "project.create",
+    "commandId": "c12",
+    "projectId": "p-again",
+    "title": "Project p-again",
+    "workspaceRoot": "{root}/b"
+   },
+   "result": {
+    "success": {
+     "id": "p-again",
+     "title": "Project p-again",
+     "workspaceRoot": "{root}/b",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:56.000Z",
+     "updatedAt": "2026-01-02T00:00:56.000Z",
+     "deletedAt": null
+    }
+   }
+  },
+  {
+   "at": 1767312057000,
+   "call": {
+    "type": "project.delete",
+    "commandId": "d6",
+    "projectId": "p-made"
+   },
+   "result": {
+    "success": {
+     "id": "p-made",
+     "title": "Project p-made",
+     "workspaceRoot": "{root}/made/deeper",
+     "repositoryIdentity": null,
+     "faviconPath": null,
+     "projectIcon": null,
+     "defaultModelSelection": null,
+     "defaultThreadEnvMode": null,
+     "autoPull": false,
+     "scripts": [],
+     "trackedFolders": [],
+     "pinnedAt": null,
+     "archivedAt": null,
+     "createdAt": "2026-01-02T00:00:03.000Z",
+     "updatedAt": "2026-01-02T00:00:57.000Z",
+     "deletedAt": "2026-01-02T00:00:57.000Z"
+    }
+   }
+  }
+ ],
+ "rows": {
+  "projects": [
+   {
+    "project_id": "boot-p2",
+    "title": "other",
+    "workspace_root": "{root}/other",
+    "scripts_json": "[]",
+    "created_at": "2026-01-02T00:00:46.000Z",
+    "updated_at": "2026-01-02T00:00:46.000Z",
+    "deleted_at": null,
+    "default_model_selection_json": null,
+    "default_thread_env_mode": null,
+    "favicon_path": null,
+    "auto_pull": 0,
+    "project_icon_json": null,
+    "pinned_at": null,
+    "archived_at": null,
+    "has_custom_title": 0,
+    "tracked_folders_json": "[]"
+   },
+   {
+    "project_id": "p-a",
+    "title": "Renamed",
+    "workspace_root": "{root}/a",
+    "scripts_json": "[{\"id\":\"lint\",\"name\":\"Test\",\"command\":\"pnpm test\",\"icon\":\"test\",\"runOnWorktreeCreate\":false},{\"id\":\"dev-server\",\"name\":\"Test\",\"command\":\"pnpm test\",\"icon\":\"test\",\"runOnWorktreeCreate\":false}]",
+    "created_at": "2026-01-02T00:00:00.000Z",
+    "updated_at": "2026-01-02T00:00:36.000Z",
+    "deleted_at": null,
+    "default_model_selection_json": null,
+    "default_thread_env_mode": null,
+    "favicon_path": null,
+    "auto_pull": 1,
+    "project_icon_json": null,
+    "pinned_at": null,
+    "archived_at": null,
+    "has_custom_title": 1,
+    "tracked_folders_json": "[]"
+   },
+   {
+    "project_id": "p-again",
+    "title": "Project p-again",
+    "workspace_root": "{root}/b",
+    "scripts_json": "[]",
+    "created_at": "2026-01-02T00:00:56.000Z",
+    "updated_at": "2026-01-02T00:00:56.000Z",
+    "deleted_at": null,
+    "default_model_selection_json": null,
+    "default_thread_env_mode": null,
+    "favicon_path": null,
+    "auto_pull": 0,
+    "project_icon_json": null,
+    "pinned_at": null,
+    "archived_at": null,
+    "has_custom_title": 0,
+    "tracked_folders_json": "[]"
+   },
+   {
+    "project_id": "p-b",
+    "title": "Project p-b",
+    "workspace_root": "{root}/b",
+    "scripts_json": "[{\"id\":\"test\",\"name\":\"Test\",\"command\":\"pnpm test\",\"icon\":\"test\",\"runOnWorktreeCreate\":false,\"previewUrl\":\"http://localhost:3000\"}]",
+    "created_at": "2026-01-02T00:00:11.000Z",
+    "updated_at": "2026-01-02T00:00:51.000Z",
+    "deleted_at": "2026-01-02T00:00:51.000Z",
+    "default_model_selection_json": "{\"instanceId\":\"claudeAgent\",\"model\":\"claude-test\"}",
+    "default_thread_env_mode": null,
+    "favicon_path": null,
+    "auto_pull": 0,
+    "project_icon_json": null,
+    "pinned_at": null,
+    "archived_at": null,
+    "has_custom_title": 0,
+    "tracked_folders_json": "[]"
+   },
+   {
+    "project_id": "p-c",
+    "title": "Project p-c",
+    "workspace_root": "{root}/moved",
+    "scripts_json": "[]",
+    "created_at": "2026-01-02T00:00:12.000Z",
+    "updated_at": "2026-01-02T00:00:42.000Z",
+    "deleted_at": null,
+    "default_model_selection_json": null,
+    "default_thread_env_mode": null,
+    "favicon_path": null,
+    "auto_pull": 0,
+    "project_icon_json": null,
+    "pinned_at": null,
+    "archived_at": null,
+    "has_custom_title": 0,
+    "tracked_folders_json": "[]"
+   },
+   {
+    "project_id": "p-made",
+    "title": "Project p-made",
+    "workspace_root": "{root}/made/deeper",
+    "scripts_json": "[]",
+    "created_at": "2026-01-02T00:00:03.000Z",
+    "updated_at": "2026-01-02T00:00:57.000Z",
+    "deleted_at": "2026-01-02T00:00:57.000Z",
+    "default_model_selection_json": null,
+    "default_thread_env_mode": null,
+    "favicon_path": null,
+    "auto_pull": 0,
+    "project_icon_json": null,
+    "pinned_at": null,
+    "archived_at": null,
+    "has_custom_title": 0,
+    "tracked_folders_json": "[]"
+   },
+   {
+    "project_id": "p-t",
+    "title": "Project p-t",
+    "workspace_root": "{root}/d",
+    "scripts_json": "[]",
+    "created_at": "2026-01-02T00:00:18.000Z",
+    "updated_at": "2026-01-02T00:00:21.000Z",
+    "deleted_at": null,
+    "default_model_selection_json": null,
+    "default_thread_env_mode": null,
+    "favicon_path": null,
+    "auto_pull": 0,
+    "project_icon_json": null,
+    "pinned_at": null,
+    "archived_at": null,
+    "has_custom_title": 0,
+    "tracked_folders_json": "[]"
+   }
+  ],
+  "events": [
+   {
+    "sequence": 1,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 0,
+    "event_type": "project.created",
+    "occurred_at": "2026-01-02T00:00:00.000Z",
+    "command_id": "c1",
+    "causation_event_id": null,
+    "correlation_id": "c1",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"title\":\"Alpha\",\"workspaceRoot\":\"{root}/a\",\"defaultModelSelection\":null,\"faviconPath\":null,\"projectIcon\":null,\"scripts\":[],\"createdAt\":\"2026-01-02T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 2,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-made",
+    "stream_version": 0,
+    "event_type": "project.created",
+    "occurred_at": "2026-01-02T00:00:03.000Z",
+    "command_id": "c3",
+    "causation_event_id": null,
+    "correlation_id": "c3",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-made\",\"title\":\"Project p-made\",\"workspaceRoot\":\"{root}/made/deeper\",\"defaultModelSelection\":null,\"faviconPath\":null,\"projectIcon\":null,\"scripts\":[],\"createdAt\":\"2026-01-02T00:00:03.000Z\",\"updatedAt\":\"2026-01-02T00:00:03.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 3,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-b",
+    "stream_version": 0,
+    "event_type": "project.created",
+    "occurred_at": "2026-01-02T00:00:11.000Z",
+    "command_id": "c9",
+    "causation_event_id": null,
+    "correlation_id": "c9",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-b\",\"title\":\"Project p-b\",\"workspaceRoot\":\"{root}/b\",\"defaultModelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-test\"},\"faviconPath\":null,\"projectIcon\":null,\"scripts\":[{\"id\":\"test\",\"name\":\"Test\",\"command\":\"pnpm test\",\"icon\":\"test\",\"runOnWorktreeCreate\":false,\"previewUrl\":\"http://localhost:3000\"}],\"createdAt\":\"2026-01-02T00:00:11.000Z\",\"updatedAt\":\"2026-01-02T00:00:11.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 4,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-c",
+    "stream_version": 0,
+    "event_type": "project.created",
+    "occurred_at": "2026-01-02T00:00:12.000Z",
+    "command_id": "c10",
+    "causation_event_id": null,
+    "correlation_id": "c10",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-c\",\"title\":\"Project p-c\",\"workspaceRoot\":\"{root}/c\",\"defaultModelSelection\":null,\"faviconPath\":null,\"projectIcon\":null,\"scripts\":[],\"createdAt\":\"2026-01-02T00:00:12.000Z\",\"updatedAt\":\"2026-01-02T00:00:12.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 5,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-t",
+    "stream_version": 0,
+    "event_type": "project.created",
+    "occurred_at": "2026-01-02T00:00:18.000Z",
+    "command_id": "t6",
+    "causation_event_id": null,
+    "correlation_id": "t6",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-t\",\"title\":\"Project p-t\",\"workspaceRoot\":\"{root}/d\",\"defaultModelSelection\":null,\"faviconPath\":null,\"projectIcon\":null,\"scripts\":[],\"trackedFolders\":[{\"path\":\"{root}/shared\",\"name\":\"Shared\"}],\"createdAt\":\"2026-01-02T00:00:18.000Z\",\"updatedAt\":\"2026-01-02T00:00:18.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 6,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-t",
+    "stream_version": 1,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:19.000Z",
+    "command_id": "t7",
+    "causation_event_id": null,
+    "correlation_id": "t7",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-t\",\"trackedFolders\":[{\"path\":\"{root}/shared\",\"name\":\"Shared\"},{\"path\":\"{root}/other\",\"name\":\"Other\"}],\"updatedAt\":\"2026-01-02T00:00:19.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 7,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-t",
+    "stream_version": 2,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:20.000Z",
+    "command_id": "t8",
+    "causation_event_id": null,
+    "correlation_id": "t8",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-t\",\"trackedFolders\":[{\"path\":\"{root}/other\",\"name\":\"Other\"}],\"updatedAt\":\"2026-01-02T00:00:20.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 8,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-t",
+    "stream_version": 3,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:21.000Z",
+    "command_id": "t9",
+    "causation_event_id": null,
+    "correlation_id": "t9",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-t\",\"trackedFolders\":[],\"updatedAt\":\"2026-01-02T00:00:21.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 9,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 1,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:22.000Z",
+    "command_id": "u1",
+    "causation_event_id": null,
+    "correlation_id": "u1",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"title\":\"Renamed\",\"updatedAt\":\"2026-01-02T00:00:22.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 10,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 2,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:23.000Z",
+    "command_id": "u2",
+    "causation_event_id": null,
+    "correlation_id": "u2",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"defaultModelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-test\"},\"autoPull\":true,\"updatedAt\":\"2026-01-02T00:00:23.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 11,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 3,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:24.000Z",
+    "command_id": "u3",
+    "causation_event_id": null,
+    "correlation_id": "u3",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"projectIcon\":{\"kind\":\"monogram\",\"text\":\"ab\",\"color\":\"red\"},\"updatedAt\":\"2026-01-02T00:00:24.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 12,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 4,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:26.000Z",
+    "command_id": "u4b",
+    "causation_event_id": null,
+    "correlation_id": "u4b",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"projectIcon\":{\"kind\":\"monogram\",\"text\":\"éa\",\"color\":\"red\"},\"updatedAt\":\"2026-01-02T00:00:26.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 13,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 5,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:27.000Z",
+    "command_id": "u5",
+    "causation_event_id": null,
+    "correlation_id": "u5",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"projectIcon\":{\"kind\":\"emoji\",\"emoji\":\"🚀\"},\"updatedAt\":\"2026-01-02T00:00:27.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 14,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 6,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:28.000Z",
+    "command_id": "u6",
+    "causation_event_id": null,
+    "correlation_id": "u6",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"defaultThreadEnvMode\":\"worktree\",\"faviconPath\":\"icon.svg\",\"updatedAt\":\"2026-01-02T00:00:28.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 15,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 7,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:29.000Z",
+    "command_id": "u7",
+    "causation_event_id": null,
+    "correlation_id": "u7",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"scripts\":[{\"id\":\"lint\",\"name\":\"Test\",\"command\":\"pnpm test\",\"icon\":\"test\",\"runOnWorktreeCreate\":false},{\"id\":\"dev-server\",\"name\":\"Test\",\"command\":\"pnpm test\",\"icon\":\"test\",\"runOnWorktreeCreate\":false}],\"updatedAt\":\"2026-01-02T00:00:29.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 16,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 8,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:31.000Z",
+    "command_id": "u9",
+    "causation_event_id": null,
+    "correlation_id": "u9",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"defaultModelSelection\":null,\"defaultThreadEnvMode\":null,\"faviconPath\":null,\"projectIcon\":null,\"updatedAt\":\"2026-01-02T00:00:31.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 17,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 9,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:32.000Z",
+    "command_id": "u10",
+    "causation_event_id": null,
+    "correlation_id": "u10",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"pinnedAt\":\"2026-01-02T00:00:32.000Z\",\"updatedAt\":\"2026-01-02T00:00:32.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 18,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 10,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:33.000Z",
+    "command_id": "u11",
+    "causation_event_id": null,
+    "correlation_id": "u11",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"pinnedAt\":\"2026-01-02T00:00:32.000Z\",\"archivedAt\":\"2026-01-02T00:00:33.000Z\",\"updatedAt\":\"2026-01-02T00:00:33.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 19,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 11,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:34.000Z",
+    "command_id": "u12",
+    "causation_event_id": null,
+    "correlation_id": "u12",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"pinnedAt\":null,\"archivedAt\":\"2026-01-02T00:00:33.000Z\",\"updatedAt\":\"2026-01-02T00:00:34.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 20,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 12,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:35.000Z",
+    "command_id": "u13",
+    "causation_event_id": null,
+    "correlation_id": "u13",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"archivedAt\":null,\"updatedAt\":\"2026-01-02T00:00:35.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 21,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-a",
+    "stream_version": 13,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:36.000Z",
+    "command_id": "u14",
+    "causation_event_id": null,
+    "correlation_id": "u14",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-a\",\"updatedAt\":\"2026-01-02T00:00:36.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 22,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-c",
+    "stream_version": 1,
+    "event_type": "project.meta-updated",
+    "occurred_at": "2026-01-02T00:00:42.000Z",
+    "command_id": "m4",
+    "causation_event_id": null,
+    "correlation_id": "m4",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-c\",\"workspaceRoot\":\"{root}/moved\",\"trackedFolders\":[],\"updatedAt\":\"2026-01-02T00:00:42.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 23,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "boot-p2",
+    "stream_version": 0,
+    "event_type": "project.created",
+    "occurred_at": "2026-01-02T00:00:46.000Z",
+    "command_id": "boot2",
+    "causation_event_id": null,
+    "correlation_id": "boot2",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"boot-p2\",\"title\":\"other\",\"workspaceRoot\":\"{root}/other\",\"defaultModelSelection\":null,\"faviconPath\":null,\"projectIcon\":null,\"scripts\":[],\"createdAt\":\"2026-01-02T00:00:46.000Z\",\"updatedAt\":\"2026-01-02T00:00:46.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 33,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-b",
+    "stream_version": 1,
+    "event_type": "project.deleted",
+    "occurred_at": "2026-01-02T00:00:51.000Z",
+    "command_id": "d4",
+    "causation_event_id": null,
+    "correlation_id": "d4",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-b\",\"deletedAt\":\"2026-01-02T00:00:51.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 34,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-again",
+    "stream_version": 0,
+    "event_type": "project.created",
+    "occurred_at": "2026-01-02T00:00:56.000Z",
+    "command_id": "c12",
+    "causation_event_id": null,
+    "correlation_id": "c12",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-again\",\"title\":\"Project p-again\",\"workspaceRoot\":\"{root}/b\",\"defaultModelSelection\":null,\"faviconPath\":null,\"projectIcon\":null,\"scripts\":[],\"createdAt\":\"2026-01-02T00:00:56.000Z\",\"updatedAt\":\"2026-01-02T00:00:56.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 35,
+    "event_id": "event:{uuid}",
+    "aggregate_kind": "project",
+    "stream_id": "p-made",
+    "stream_version": 1,
+    "event_type": "project.deleted",
+    "occurred_at": "2026-01-02T00:00:57.000Z",
+    "command_id": "d6",
+    "causation_event_id": null,
+    "correlation_id": "d6",
+    "actor_kind": "client",
+    "payload_json": "{\"projectId\":\"p-made\",\"deletedAt\":\"2026-01-02T00:00:57.000Z\"}",
+    "metadata_json": "{}",
+    "application_event_version": 2
+   }
+  ],
+  "receipts": [
+   {
+    "command_id": "boot2",
+    "aggregate_kind": "project",
+    "aggregate_id": "boot-p2",
+    "accepted_at": "2026-01-02T00:00:46.000Z",
+    "result_sequence": 23,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c1",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:00.000Z",
+    "result_sequence": 1,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c10",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-c",
+    "accepted_at": "2026-01-02T00:00:12.000Z",
+    "result_sequence": 4,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c11",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-b",
+    "accepted_at": "2026-01-02T00:00:55.000Z",
+    "result_sequence": 33,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectCommandInvariantError\",\"commandType\":\"project.create\",\"detail\":\"Project 'p-b' already exists and cannot be created twice.\"}",
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c12",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-again",
+    "accepted_at": "2026-01-02T00:00:56.000Z",
+    "result_sequence": 34,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c3",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-made",
+    "accepted_at": "2026-01-02T00:00:03.000Z",
+    "result_sequence": 2,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c5",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-dup",
+    "accepted_at": "2026-01-02T00:00:06.000Z",
+    "result_sequence": 2,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectWorkspaceConflictError\",\"workspaceRoot\":\"{root}/a\",\"conflictingProjectId\":\"p-a\"}",
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c6",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:08.000Z",
+    "result_sequence": 2,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectCommandInvariantError\",\"commandType\":\"project.create\",\"detail\":\"Project 'p-a' already exists and cannot be created twice.\"}",
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c8",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-bad-script",
+    "accepted_at": "2026-01-02T00:00:10.000Z",
+    "result_sequence": 2,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectCommandInvariantError\",\"commandType\":\"project.create\",\"detail\":\"Script IDs must be 1-24 lowercase letters, digits or hyphens, starting with a letter or digit (got 9 characters).\"}",
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "c9",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-b",
+    "accepted_at": "2026-01-02T00:00:11.000Z",
+    "result_sequence": 3,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "d4",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-b",
+    "accepted_at": "2026-01-02T00:00:51.000Z",
+    "result_sequence": 33,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.delete"
+   },
+   {
+    "command_id": "d4:delete-thread:thread:archived",
+    "aggregate_kind": "thread",
+    "aggregate_id": "thread:archived",
+    "accepted_at": "2026-01-02T00:00:51.000Z",
+    "result_sequence": 30,
+    "status": "accepted",
+    "error": null,
+    "command_type": "thread.delete"
+   },
+   {
+    "command_id": "d4:delete-thread:thread:one",
+    "aggregate_kind": "thread",
+    "aggregate_id": "thread:one",
+    "accepted_at": "2026-01-02T00:00:51.000Z",
+    "result_sequence": 32,
+    "status": "accepted",
+    "error": null,
+    "command_type": "thread.delete"
+   },
+   {
+    "command_id": "d4:delete-thread:thread:side",
+    "aggregate_kind": "thread",
+    "aggregate_id": "thread:side",
+    "accepted_at": "2026-01-02T00:00:51.000Z",
+    "result_sequence": 29,
+    "status": "accepted",
+    "error": null,
+    "command_type": "thread.delete"
+   },
+   {
+    "command_id": "d4:delete-thread:thread:two",
+    "aggregate_kind": "thread",
+    "aggregate_id": "thread:two",
+    "accepted_at": "2026-01-02T00:00:51.000Z",
+    "result_sequence": 31,
+    "status": "accepted",
+    "error": null,
+    "command_type": "thread.delete"
+   },
+   {
+    "command_id": "d5",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-b",
+    "accepted_at": "2026-01-02T00:00:53.000Z",
+    "result_sequence": 33,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectCommandMissingProjectError\",\"commandType\":\"project.delete\",\"projectId\":\"p-b\"}",
+    "command_type": "project.delete"
+   },
+   {
+    "command_id": "d6",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-made",
+    "accepted_at": "2026-01-02T00:00:57.000Z",
+    "result_sequence": 35,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.delete"
+   },
+   {
+    "command_id": "m1",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-c",
+    "accepted_at": "2026-01-02T00:00:38.000Z",
+    "result_sequence": 21,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectWorkspaceConflictError\",\"workspaceRoot\":\"{root}/a\",\"conflictingProjectId\":\"p-a\"}",
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "m4",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-c",
+    "accepted_at": "2026-01-02T00:00:42.000Z",
+    "result_sequence": 22,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "t6",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-t",
+    "accepted_at": "2026-01-02T00:00:18.000Z",
+    "result_sequence": 5,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.create"
+   },
+   {
+    "command_id": "t7",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-t",
+    "accepted_at": "2026-01-02T00:00:19.000Z",
+    "result_sequence": 6,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "t8",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-t",
+    "accepted_at": "2026-01-02T00:00:20.000Z",
+    "result_sequence": 7,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "t9",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-t",
+    "accepted_at": "2026-01-02T00:00:21.000Z",
+    "result_sequence": 8,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u1",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:22.000Z",
+    "result_sequence": 9,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u10",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:32.000Z",
+    "result_sequence": 17,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u11",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:33.000Z",
+    "result_sequence": 18,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u12",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:34.000Z",
+    "result_sequence": 19,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u13",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:35.000Z",
+    "result_sequence": 20,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u14",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:36.000Z",
+    "result_sequence": 21,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u2",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:23.000Z",
+    "result_sequence": 10,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u3",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:24.000Z",
+    "result_sequence": 11,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u4",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:25.000Z",
+    "result_sequence": 11,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectCommandInvariantError\",\"commandType\":\"project.meta.update\",\"detail\":\"Project monograms must contain at most two characters.\"}",
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u4b",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:26.000Z",
+    "result_sequence": 12,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u5",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:27.000Z",
+    "result_sequence": 13,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u6",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:28.000Z",
+    "result_sequence": 14,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u7",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:29.000Z",
+    "result_sequence": 15,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u8",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:30.000Z",
+    "result_sequence": 15,
+    "status": "rejected",
+    "error": "{\"_tag\":\"ProjectCommandInvariantError\",\"commandType\":\"project.meta.update\",\"detail\":\"Script IDs must be 1-24 lowercase letters, digits or hyphens, starting with a letter or digit (got 6 characters).\"}",
+    "command_type": "project.meta.update"
+   },
+   {
+    "command_id": "u9",
+    "aggregate_kind": "project",
+    "aggregate_id": "p-a",
+    "accepted_at": "2026-01-02T00:00:31.000Z",
+    "result_sequence": 16,
+    "status": "accepted",
+    "error": null,
+    "command_type": "project.meta.update"
+   }
+  ]
+ },
+ "overrides": {
+  "p-a": {
+   "defaultAutoPull": true,
+   "defaultProjectScripts": [
+    {
+     "id": "lint",
+     "name": "Test",
+     "command": "pnpm test",
+     "icon": "test",
+     "runOnWorktreeCreate": false
+    },
+    {
+     "id": "dev-server",
+     "name": "Test",
+     "command": "pnpm test",
+     "icon": "test",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  }
+ }
+}
