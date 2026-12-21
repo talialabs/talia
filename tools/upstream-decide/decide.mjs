@@ -160,6 +160,8 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
             .pipe(
               Effect.map((session) => ({
                 ...session,
+                // The stub cannot compact; here it is a turn like any other.
+                compactThread: session.compactThread ?? session.startTurn,
                 providerSession: { ...session.providerSession, capabilities },
               })),
             ),
@@ -426,7 +428,11 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     providers: Object.fromEntries(
       Object.entries(testCase.providers ?? { claudeAgent: {} }).map(([key, config], i) => [
         key,
-        { ...config, driver: adapters[i].driver },
+        {
+          ...config,
+          driver: adapters[i].driver,
+          capabilities: capabilitiesOf(adapters[i].driver, config.capabilities),
+        },
       ]),
     ),
     command: testCase.command,

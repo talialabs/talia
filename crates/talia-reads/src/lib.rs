@@ -1,0 +1,107 @@
+//! The reads that decisions and turns make ([`Reads`]): the records of one
+//! thread, single records and facts, and what startup recovery looks at.
+//! They answer as upstream's `ProjectionStore.ts` does on the same database.
+//!
+//! Every read is one snapshot of the database.
+
+mod command_runs;
+mod control;
+mod error;
+mod order;
+mod query;
+mod records;
+mod support;
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_app::{Feature, Need, Registry};
+use talia_kernel::{ReadError, Reads, RecordFilter};
+use talia_model::*;
+use talia_store::Store;
+use talia_store::rusqlite::Connection;
+
+use crate::error::Failure;
+
+/// [`Reads`] over the server's database.
+pub struct SqlReads {
+    store: Need<Store>,
+}
+
+/// Provides [`Reads`]; needs the [`Store`].
+pub struct ReadsFeature;
+
+impl Feature for ReadsFeature {
+    fn name(&self) -> &'static str {
+        "reads"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let store = app.needs::<Store>();
+        app.provides::<dyn Reads>(Arc::new(SqlReads { store }));
+    }
+}
+
+impl SqlReads {
+    pub fn new(store: Store) -> Self {
+        Self {
+            store: Need::ready(Arc::new(store)),
+        }
+    }
+
+    async fn read<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Connection) -> Result<T, Failure> + Send + 'static,
+    ) -> Result<T, ReadError> {
+        Ok(self.store.get().read(work).await?)
+    }
+}
+
+#[async_trait]
+impl Reads for SqlReads {
+    async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| records::thread(conn, &thread_id))
+            .await
+    }
+
+    async fn thread_records(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        let thread_id = thread_id.clone();
+        let fields = fields.to_vec();
+        self.read(move |conn| records::thread_records(conn, &thread_id, &fields, &filter))
+            .await
+    }
+
+    async fn turn_item(
+        &self,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
+    ) -> Result<Option<TurnItem>, ReadError> {
+        let (thread_id, item_id) = (thread_id.clone(), item_id.clone());
+        self.read(move |conn| control::turn_item(conn, &thread_id, &item_id))
+            .await
+    }
+
+    async fn next_turn_item_ordinal(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::next_turn_item_ordinal(conn, &thread_id))
+            .await
+    }
+
+    async fn app_owned_children(&self, thread_id: &ThreadId) -> Result<Vec<ThreadId>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::app_owned_children(conn, &thread_id))
+            .await
+    }
+
+    async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))
+            .await
+    }
+}

@@ -1,0 +1,170 @@
+//! The small reads of single records and facts
+//! (`ProjectionStore.ts:8586-9602`).
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+use talia_contracts::{
+    OrchestrationV2NotificationSource as NotificationSource,
+    OrchestrationV2TurnItemNotification as NotificationItem,
+};
+use talia_kernel::{ReadError, cause};
+use talia_model::*;
+use talia_store::rusqlite::Connection;
+
+use crate::error::Failure;
+use crate::query::Sql;
+
+/// `JAVASCRIPT_TRIM_WHITESPACE` (`deferredCommandMessage.ts:2`): what SQLite's
+/// `trim` has to be told to take off to match JavaScript's.
+pub(crate) const TRIM_WHITESPACE: &str = " \t\n\r\u{b}\u{c}\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
+
+pub(crate) fn turn_item(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    item_id: &TurnItemId,
+) -> Result<Option<TurnItem>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT payload_json FROM orchestration_v2_projection_turn_items WHERE turn_item_id =",
+    );
+    sql.bind(item_id.as_str())
+        .push("AND thread_id =")
+        .bind(thread_id.as_str());
+    let Some(mut item) = sql.payloads::<TurnItem>(conn)?.into_iter().next() else {
+        return Ok(None);
+    };
+    if let TurnItem::Notification(notification) = &mut item {
+        let has_detail = notification
+            .detail
+            .iter()
+            .flatten()
+            .any(|detail| !talia_prims::js::trim(detail).is_empty());
+        if !has_detail
+            && let Some(run_id) = notification.run_id.clone()
+            && let Some(prefix) = truncated_command_prefix(notification)
+            && let Some(command) = command_starting_with(conn, notification, &run_id, &prefix)?
+        {
+            notification.detail = Some(Some(command));
+        }
+    }
+    Ok(Some(item))
+}
+
+/// The one command of the run that a notice cut short names. The legacy notice
+/// has no command id; a unique prefix within the same run is enough.
+fn command_starting_with(
+    conn: &Connection,
+    notification: &NotificationItem,
+    run_id: &RunId,
+    prefix: &str,
+) -> Result<Option<String>, Failure> {
+    let mut sql = Sql::new("SELECT DISTINCT trim(json_extract(payload_json, '$.input'),");
+    sql.bind(TRIM_WHITESPACE)
+        .push(") AS command FROM orchestration_v2_projection_turn_items WHERE thread_id =")
+        .bind(notification.thread_id.as_str())
+        .push("AND run_id =")
+        .bind(run_id.as_str())
+        .push("AND ordinal <")
+        .integer(notification.ordinal)
+        .push("AND type = 'command_execution' AND provider_thread_id IS")
+        .bind_optional(
+            notification
+                .provider_thread_id
+                .as_ref()
+                .map(ProviderThreadId::as_str),
+        )
+        .push("AND substr(ltrim(json_extract(payload_json, '$.input'),")
+        .bind(TRIM_WHITESPACE)
+        .push("), 1, length(")
+        .bind(prefix)
+        .push(")) =")
+        .bind(prefix)
+        .push("LIMIT 2");
+    let mut commands = sql.column::<String>(conn)?;
+    Ok((commands.len() == 1).then(|| commands.swap_remove(0)))
+}
+
+fn pattern(source: &str) -> Regex {
+    Regex::new(source).expect("the patterns in this file are valid")
+}
+
+/// `commandNotificationLabel` and `truncatedCommandNotificationPrefix`
+/// (`packages/shared/src/toolActivity.ts:8-28`).
+fn truncated_command_prefix(notification: &NotificationItem) -> Option<String> {
+    static LABEL: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            "^Command \"([^\n\r\u{2028}\u{2029}]+)\" (?:finished|failed|was stopped|updated)(?: \\(exit -?[0-9]+\\))?$",
+        )
+    });
+    static SEVERAL: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r#""(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?[0-9]+\))?(?: and command "|, command(?: "|(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?[0-9]+\))? and command "))"#,
+        )
+    });
+    // Upstream decodes the older `background_command` to `command`.
+    if !matches!(
+        notification.source,
+        NotificationSource::Command(_) | NotificationSource::BackgroundCommand(_)
+    ) {
+        return None;
+    }
+    let command = LABEL
+        .captures(notification.summary.as_str())?
+        .get(1)?
+        .as_str();
+    if SEVERAL.is_match(command) {
+        return None;
+    }
+    let cut = command.strip_suffix('…')?;
+    (!cut.is_empty()).then(|| cut.to_owned())
+}
+
+pub(crate) fn next_turn_item_ordinal(
+    conn: &Connection,
+    thread_id: &ThreadId,
+) -> Result<u64, Failure> {
+    let mut sql = Sql::new(
+        "SELECT COALESCE(MAX(ordinal), 0) + 1 FROM orchestration_v2_projection_turn_items
+        WHERE thread_id =",
+    );
+    sql.bind(thread_id.as_str());
+    let next = sql.column::<i64>(conn)?.first().copied();
+    Ok(next.and_then(|next| u64::try_from(next).ok()).unwrap_or(1))
+}
+
+pub(crate) fn app_owned_children(
+    conn: &Connection,
+    thread_id: &ThreadId,
+) -> Result<Vec<ThreadId>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT child_thread_id FROM orchestration_v2_projection_subagents WHERE thread_id =",
+    );
+    sql.bind(thread_id.as_str()).push(
+        "AND origin = 'app_owned' AND child_thread_id IS NOT NULL
+        ORDER BY COALESCE(started_at, ''), subagent_id ASC",
+    );
+    let mut seen = std::collections::HashSet::new();
+    sql.column::<String>(conn)?
+        .into_iter()
+        .filter(|id| seen.insert(id.clone()))
+        .map(|id| {
+            ThreadId::new(id).map_err(|error| {
+                Failure::Read(ReadError::Failed {
+                    cause: cause(error),
+                })
+            })
+        })
+        .collect()
+}
+
+/// `hasUnsettledCheckpointCapture` (`EffectOutbox.ts:605-624`).
+pub(crate) fn has_unsettled_capture(
+    conn: &Connection,
+    thread_id: &ThreadId,
+) -> Result<bool, Failure> {
+    let mut sql = Sql::new("SELECT 1 FROM orchestration_v2_effect_outbox WHERE thread_id =");
+    sql.bind(thread_id.as_str()).push(
+        "AND status IN ('pending', 'running') AND effect_type = 'checkpoint.capture' LIMIT 1",
+    );
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}

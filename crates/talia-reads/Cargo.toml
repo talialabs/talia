@@ -1,0 +1,31 @@
+[package]
+name = "talia-reads"
+version = "0.0.0"
+description = "The reads decisions and turns make: records of a thread by filter, control reads, recovery reads"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-contracts = { path = "../talia-contracts" }
+talia-store = { path = "../talia-store" }
+thiserror.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

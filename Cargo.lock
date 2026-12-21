@@ -1343,6 +1343,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cmd-message"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "talia-cmd-thread"
 version = "0.0.0"
 dependencies = [
@@ -1528,6 +1546,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-reads"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "talia-rpc"
 version = "0.1.0"
 dependencies = [
@@ -1626,6 +1666,30 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-turn-start"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "unicode-segmentation",
  "url",
 ]
 
