@@ -1,0 +1,34 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/elsewhere/repo/elsewhere-<hash>",
+   "refName": "elsewhere"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/home/trees/repo/at-home-<hash>",
+   "refName": "at-home"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): The worktree location \"rel/trees\" must be an absolute folder on this machine, not a drive root. Change it in Settings → Worktrees."
+  }
+ },
+ {
+  "op": "createWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): The worktree location \"/\" must be an absolute folder on this machine, not a drive root. Change it in Settings → Worktrees."
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\nworktree $ROOT/elsewhere/repo/elsewhere-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/elsewhere\n\nworktree $ROOT/home/trees/repo/at-home-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/at-home\n\n== refs\nrefs/heads/at-home 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/elsewhere 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\n== worktree $ROOT/elsewhere/repo/elsewhere-<hash>\nrefs/heads/elsewhere\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== worktree $ROOT/home/trees/repo/at-home-<hash>\nrefs/heads/at-home\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== folders\n"
+ }
+]

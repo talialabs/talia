@@ -1,0 +1,112 @@
+use std::sync::{Mutex, PoisonError};
+
+use async_trait::async_trait;
+use talia_model::*;
+use talia_provider::*;
+use tokio::sync::mpsc;
+
+/// What a [`FakeSession`] was asked to do.
+#[derive(Clone, Debug)]
+pub enum Call {
+    EnsureThread(Box<EnsureThread>),
+    ResumeThread(Box<ResumeThread>),
+    StartTurn(Box<StartTurn>),
+    SteerTurn(Box<SteerTurn>),
+    InterruptTurn(Box<InterruptTurn>),
+    Respond(Box<RequestResponse>),
+    Close,
+}
+
+/// A session that records its calls. The test plays the agent: it sends the
+/// events through the sender [`FakeSession::new`] returns.
+pub struct FakeSession {
+    session: ProviderSession,
+    thread: ProviderThread,
+    calls: Mutex<Vec<Call>>,
+}
+
+impl FakeSession {
+    /// `thread` is what `ensure_thread` and `resume_thread` answer.
+    pub fn new(
+        session: ProviderSession,
+        thread: ProviderThread,
+    ) -> (
+        Self,
+        mpsc::Sender<Result<AdapterEvent, AdapterError>>,
+        AdapterEvents,
+    ) {
+        let (send, receive) = mpsc::channel(64);
+        let calls = Mutex::default();
+        let session = Self {
+            session,
+            thread,
+            calls,
+        };
+        (session, send, receive)
+    }
+
+    pub fn calls(&self) -> Vec<Call> {
+        let calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
+        calls.clone()
+    }
+
+    fn record(&self, call: Call) {
+        let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
+        calls.push(call);
+    }
+}
+
+#[async_trait]
+impl SessionRuntime for FakeSession {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.session.provider_instance_id
+    }
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.session.driver
+    }
+    fn provider_session(&self) -> &ProviderSession {
+        &self.session
+    }
+    async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
+        self.record(Call::EnsureThread(Box::new(input)));
+        Ok(self.thread.clone())
+    }
+    async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError> {
+        self.record(Call::ResumeThread(Box::new(input)));
+        Ok(self.thread.clone())
+    }
+    async fn start_turn(&self, input: StartTurn) -> Result<(), AdapterError> {
+        self.record(Call::StartTurn(Box::new(input)));
+        Ok(())
+    }
+    async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
+        self.record(Call::SteerTurn(Box::new(input)));
+        Ok(())
+    }
+    async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
+        self.record(Call::InterruptTurn(Box::new(input)));
+        Ok(())
+    }
+    async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError> {
+        self.record(Call::Respond(Box::new(input)));
+        Ok(())
+    }
+    async fn read_thread_snapshot(
+        &self,
+        _thread: &ProviderThread,
+    ) -> Result<ThreadSnapshot, AdapterError> {
+        Err(self.unsupported("read thread snapshot"))
+    }
+    async fn rollback_thread(
+        &self,
+        _input: RollbackThread,
+    ) -> Result<ThreadSnapshot, AdapterError> {
+        Err(self.unsupported("rollback"))
+    }
+    async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        Err(self.unsupported("fork"))
+    }
+    async fn close(&self) {
+        self.record(Call::Close);
+    }
+}

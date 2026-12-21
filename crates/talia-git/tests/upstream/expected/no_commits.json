@@ -1,0 +1,83 @@
+[
+ {
+  "op": "resolveCleanHead",
+  "ok": null
+ },
+ {
+  "op": "diffCheckpoints",
+  "error": {
+   "tag": "VcsProcessExitError",
+   "message": "VCS process failed in GitVcsDriver.checkpoints.diffCheckpoints: git diff ($ROOT/repo) exited with 1 - Checkpoint ref is unavailable for diff operation."
+  }
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": null
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": {
+   "from": "d6f125075d23122fc2ad9785d194c75e764a7de5",
+   "to": "fc37e7a93765fa16f7055cbe76fdfd67d3e6da44",
+   "fromCapturedAt": "1700000000",
+   "startHead": "",
+   "endHead": "",
+   "unchanged": false
+  }
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n== refs\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 d6f125075d23122fc2ad9785d194c75e764a7de5\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 fc37e7a93765fa16f7055cbe76fdfd67d3e6da44\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree c429d952276f43f9ea8ba6dcb838c4dbeff6cd16\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n100644 blob 397b4a7624e35fa60563a9c03b1213d93f7b6546\t.gitignore\n100644 blob 9c59e24b8393179a5d712de4f990178df5734d99\ta.txt\n100644 blob 6a69f92020f5df77af6e8813ff1232493383b708\tf.log\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree 6406c5c2e83092087643bc8bd1bd5d908d0e6202\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n100644 blob 397b4a7624e35fa60563a9c03b1213d93f7b6546\t.gitignore\n100644 blob 66a52ee7a1d803dc57859c3e95ac9dcdc87c0164\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tb.txt\n100644 blob 6a69f92020f5df77af6e8813ff1232493383b708\tf.log\n== status\n1 A. N... 000000 100644 100644 0000000000000000000000000000000000000000 6a69f92020f5df77af6e8813ff1232493383b708 f.log\n? .gitignore\n? a.txt\n? b.txt\n! x.log\n== index\nH 100644 6a69f92020f5df77af6e8813ff1232493383b708 0\tf.log\n== files\n318d9a16533732a6  ./.gitignore\ndbea9325179efe46  ./a.txt\n0263829989b6fd95  ./b.txt\n092fcfbbcfca3b5b  ./f.log\n9b75290f6a6359a2  ./x.log\n== leftovers\n== fsck\nnotice: HEAD points to an unborn branch (main)\n"
+ },
+ {
+  "op": "patch",
+  "ok": "diff --git a/a.txt b/a.txt\nindex 9c59e24..66a52ee 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n first\n+second\ndiff --git a/b.txt b/b.txt\nnew file mode 100644\nindex 0000000..6178079\n--- /dev/null\n+++ b/b.txt\n@@ -0,0 +1 @@\n+b\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "diff --git a/a.txt b/a.txt\nindex 9c59e24..66a52ee 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n first\n+second\ndiff --git a/b.txt b/b.txt\nnew file mode 100644\nindex 0000000..6178079\n--- /dev/null\n+++ b/b.txt\n@@ -0,0 +1 @@\n+b\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "1\t0\ta.txt\u00001\t0\tb.txt\u0000"
+ },
+ {
+  "op": "listAuthoredPaths",
+  "ok": null
+ },
+ {
+  "op": "turnFiles",
+  "ok": [
+   {
+    "path": "a.txt",
+    "additions": 1,
+    "deletions": 0
+   },
+   {
+    "path": "b.txt",
+    "additions": 1,
+    "deletions": 0
+   }
+  ]
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": true
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n== refs\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 d6f125075d23122fc2ad9785d194c75e764a7de5\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 fc37e7a93765fa16f7055cbe76fdfd67d3e6da44\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree c429d952276f43f9ea8ba6dcb838c4dbeff6cd16\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n100644 blob 397b4a7624e35fa60563a9c03b1213d93f7b6546\t.gitignore\n100644 blob 9c59e24b8393179a5d712de4f990178df5734d99\ta.txt\n100644 blob 6a69f92020f5df77af6e8813ff1232493383b708\tf.log\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree 6406c5c2e83092087643bc8bd1bd5d908d0e6202\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n100644 blob 397b4a7624e35fa60563a9c03b1213d93f7b6546\t.gitignore\n100644 blob 66a52ee7a1d803dc57859c3e95ac9dcdc87c0164\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tb.txt\n100644 blob 6a69f92020f5df77af6e8813ff1232493383b708\tf.log\n== status\n? .gitignore\n? a.txt\n! f.log\n! x.log\n== index\n== files\n318d9a16533732a6  ./.gitignore\nb640e840b19d3786  ./a.txt\n092fcfbbcfca3b5b  ./f.log\n9b75290f6a6359a2  ./x.log\n== leftovers\n== fsck\nnotice: HEAD points to an unborn branch (main)\n"
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": true
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n== refs\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 d6f125075d23122fc2ad9785d194c75e764a7de5\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 fc37e7a93765fa16f7055cbe76fdfd67d3e6da44\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree c429d952276f43f9ea8ba6dcb838c4dbeff6cd16\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n100644 blob 397b4a7624e35fa60563a9c03b1213d93f7b6546\t.gitignore\n100644 blob 9c59e24b8393179a5d712de4f990178df5734d99\ta.txt\n100644 blob 6a69f92020f5df77af6e8813ff1232493383b708\tf.log\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree 6406c5c2e83092087643bc8bd1bd5d908d0e6202\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n100644 blob 397b4a7624e35fa60563a9c03b1213d93f7b6546\t.gitignore\n100644 blob 66a52ee7a1d803dc57859c3e95ac9dcdc87c0164\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tb.txt\n100644 blob 6a69f92020f5df77af6e8813ff1232493383b708\tf.log\n== status\n? .gitignore\n? a.txt\n? b.txt\n! f.log\n! x.log\n== index\n== files\n318d9a16533732a6  ./.gitignore\ndbea9325179efe46  ./a.txt\n0263829989b6fd95  ./b.txt\n092fcfbbcfca3b5b  ./f.log\n9b75290f6a6359a2  ./x.log\n== leftovers\n== fsck\nnotice: HEAD points to an unborn branch (main)\n"
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": false
+ }
+]

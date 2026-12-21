@@ -1,0 +1,49 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/feature-ünïcode-a-ver-<hash>",
+   "refName": "feature/ünïcode-a-very-long-branch-name-€€€€"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/a-b-c-d-e-f-g-h-i-j-k-l-<hash>",
+   "refName": "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/custom/here",
+   "refName": "relative"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/reused-<hash>",
+   "refName": "reused"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "deleteLocalBranch",
+  "ok": null
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/reused-<hash>-2",
+   "refName": "reused"
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\nworktree $ROOT/custom/here\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/relative\n\nworktree $ROOT/t3/worktrees/repo/a-b-c-d-e-f-g-h-i-j-k-l-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p\n\nworktree $ROOT/t3/worktrees/repo/feature-ünïcode-a-ver-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/feature/ünïcode-a-very-long-branch-name-€€€€\n\nworktree $ROOT/t3/worktrees/repo/reused-<hash>-2\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/reused\n\n== refs\nrefs/heads/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/feature/ünïcode-a-very-long-branch-name-€€€€ 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/relative 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/reused 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\n== worktree $ROOT/custom/here\nrefs/heads/relative\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== worktree $ROOT/t3/worktrees/repo/a-b-c-d-e-f-g-h-i-j-k-l-<hash>\nrefs/heads/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== worktree $ROOT/t3/worktrees/repo/feature-ünïcode-a-ver-<hash>\nrefs/heads/feature/ünïcode-a-very-long-branch-name-€€€€\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== worktree $ROOT/t3/worktrees/repo/reused-<hash>-2\nrefs/heads/reused\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== folders\n../t3/worktrees/repo\n../t3/worktrees/repo/a-b-c-d-e-f-g-h-i-j-k-l-<hash>\n../t3/worktrees/repo/feature-ünïcode-a-ver-<hash>\n../t3/worktrees/repo/reused-<hash>\n../t3/worktrees/repo/reused-<hash>-2\n"
+ }
+]
