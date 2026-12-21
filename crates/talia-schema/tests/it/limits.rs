@@ -40,5 +40,8 @@ fn recursion_does_not_overflow() {
         assert_eq!(decode(levels), Ok(()), "{levels} levels");
     }
     let message = decode(600).expect_err("too deep");
-    assert!(message.starts_with("Maximum schema depth exceeded"), "{message}");
+    assert!(
+        message.starts_with("Maximum schema depth exceeded"),
+        "{message}"
+    );
 }
