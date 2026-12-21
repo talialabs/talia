@@ -10,6 +10,7 @@ mod error;
 mod order;
 mod query;
 mod records;
+mod recovery;
 mod support;
 mod turn_start;
 
@@ -17,7 +18,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry};
-use talia_kernel::{ReadError, Reads, RecordFilter, TurnStartContext};
+use talia_kernel::{ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
 use talia_model::*;
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
@@ -122,6 +123,56 @@ impl Reads for SqlReads {
     async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))
+            .await
+    }
+
+    async fn has_provider_thread(
+        &self,
+        _thread_id: &ThreadId,
+        provider_thread_id: &ProviderThreadId,
+    ) -> Result<bool, ReadError> {
+        let provider_thread_id = provider_thread_id.clone();
+        self.read(move |conn| control::has_provider_thread(conn, &provider_thread_id))
+            .await
+    }
+
+    async fn live_nested_threads(
+        &self,
+        thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::live_nested_threads(conn, &thread_id))
+            .await
+    }
+
+    async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_to_recover).await
+    }
+
+    async fn recovery_records(&self, thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| recovery::recovery_records(conn, &thread_id))
+            .await
+    }
+
+    async fn command_effects(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<Vec<StoredEffect>, ReadError> {
+        let command_id = command_id.clone();
+        self.read(move |conn| control::command_effects(conn, &command_id))
+            .await
+    }
+
+    async fn stored_effect(&self, effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
+        let effect_id = effect_id.to_owned();
+        self.read(move |conn| control::stored_effect(conn, &effect_id))
+            .await
+    }
+
+    async fn effect_created_at(&self, effect_id: &str) -> Result<Timestamp, ReadError> {
+        let effect_id = effect_id.to_owned();
+        self.read(move |conn| control::effect_created_at(conn, &effect_id))
             .await
     }
 
