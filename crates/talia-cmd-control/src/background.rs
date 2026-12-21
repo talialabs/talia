@@ -57,12 +57,9 @@ pub(crate) fn has_pending_work(latest: &Run, records: &ThreadRecords) -> bool {
     let tasks = (records.provider_threads.iter())
         .filter(|thread| active.is_none_or(|id| thread.id == *id))
         .any(|thread| {
-            let tasks = value(&thread.pending_background_tasks);
-            tasks.is_some_and(|tasks| {
-                tasks.iter().any(|task| {
-                    let task = serde_json::to_value(task).unwrap_or_default();
-                    task["taskId"].as_str().is_some_and(|id| !id.is_empty())
-                })
+            thread.pending_background_tasks.iter().any(|task| {
+                let task = serde_json::to_value(task).unwrap_or_default();
+                task["taskId"].as_str().is_some_and(|id| !id.is_empty())
             })
         });
     tasks
@@ -109,7 +106,7 @@ pub(crate) async fn settle_background_work(
         }
     }
     for thread in &records.provider_threads {
-        if value(&thread.pending_background_tasks).is_none_or(Vec::is_empty) {
+        if thread.pending_background_tasks.is_empty() {
             continue;
         }
         if Some(&thread.id) == stopped {
@@ -133,7 +130,7 @@ pub(crate) async fn settle_background_work(
         {
             settled.status = ProviderThreadStatus::Idle;
         }
-        settled.pending_background_tasks = Some(Some(Vec::new()));
+        settled.pending_background_tasks = Vec::new();
         settled.updated_at = now;
         scope.emit(cx, EventBody::ProviderThreadUpdated(Box::new(settled)));
     }
