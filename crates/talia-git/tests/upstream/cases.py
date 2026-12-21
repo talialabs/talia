@@ -514,6 +514,277 @@ NAMES = [
 ]
 case("branch_names", [], [op("naming", names=NAMES)])
 
+# The git panel. `origin/HEAD` is set by hand, as only newer git makes it on fetch.
+ORIGIN = [
+    "git init -q --bare ../origin.git",
+    "git init -q", *BASE,
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+]
+PUSHED_ELSEWHERE = (
+    "git clone -q ../origin.git ../other && (cd ../other && echo up > up.txt && "
+    "git add -A && git commit -qm upstream && git push -q)"
+)
+DIRTY = [
+    "echo staged > staged.txt && git add staged.txt",
+    "echo more >> dir/b.txt && git add dir/b.txt && echo again >> dir/b.txt",
+    "git mv long.txt 'moved long.txt' && echo tail >> 'moved long.txt'",
+    "printf 'a\\000b' > nul.bin && git add nul.bin",
+    "printf 'x\\n' >> a.txt",
+    "echo u > 'new file.txt' && mkdir u && echo 1 > u/1 && echo 2 > u/2",
+    "echo k > Zeta.txt && echo e > émoji.txt && echo l > x.log",
+    "touch -d '2001-01-01' same.txt",
+]
+
+
+def local(**options):
+    return op("statusDetailsLocal", options=options)
+
+
+def remote(**options):
+    return op("statusDetailsRemote", options=options)
+
+
+BOTH = [local(), remote(), op("statusDetails")]
+QUIET = {"refreshUpstream": False}
+
+case("status_tracked", [
+    *ORIGIN, PUSHED_ELSEWHERE, "echo local >> a.txt && git commit -qam local", *DIRTY,
+], [
+    remote(**QUIET),
+    local(),
+    op("statusDetails"),
+    remote(),
+    local(includeDivergence=False),
+    local(includeNumstat=False),
+    SNAPSHOT,
+])
+case("status_new_branch", [
+    *ORIGIN,
+    "git checkout -q -b feature",
+    "echo one > one.txt && git add -A && git commit -qm one",
+    "echo two > two.txt && git add -A && git commit -qm two",
+    "git branch stacked && git checkout -q stacked",
+    "echo three > three.txt && git add -A && git commit -qm three",
+], [
+    *BOTH,
+    remote(includeAheadOfDefault=False),
+    sh("git config branch.stacked.t3-merge-base feature"),
+    *BOTH,
+    sh("git config branch.stacked.gh-merge-base main", "git config --unset branch.stacked.t3-merge-base"),
+    remote(),
+    sh("git config branch.stacked.t3-merge-base-ref refs/heads/feature"),
+    remote(),
+    sh("git config branch.stacked.t3-merge-base-ref refs/remotes/origin/main"),
+    remote(),
+])
+case("status_gone_upstream", [
+    *ORIGIN,
+    "git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f",
+    "git push -q -u origin feature",
+    "git push -q origin --delete feature",
+], BOTH)
+case("status_local_upstream", [
+    "git init -q", *BASE,
+    "git checkout -q -b feature && git branch -q --set-upstream-to=main",
+    "echo f > f.txt && git add -A && git commit -qm f",
+], BOTH)
+case("status_no_remote", ["git init -q", *BASE], [
+    *BOTH,
+    sh("git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f"),
+    *BOTH,
+    sh("git checkout -q --detach"),
+    *BOTH,
+])
+case("status_first_remote", [
+    "git init -q --bare ../fork.git",
+    "git init -q", *BASE,
+    "git remote add fork ../fork.git",
+    "git push -q fork main:trunk",
+    "git remote set-head fork trunk",
+    "git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f",
+], BOTH)
+case("status_remote_head", [
+    *ORIGIN,
+    "git push -q origin main:next",
+    "git -C ../origin.git symbolic-ref HEAD refs/heads/next",
+], [remote(), remote(), local()])
+case("status_unborn", ["git init -q", "echo a > a.txt && git add a.txt", "echo b > b.txt"], BOTH)
+case("status_unborn_tracking", [
+    "git init -q --bare ../origin.git",
+    "git init -q ../seed && (cd ../seed && echo s > s.txt && git add -A && git commit -qm seed && git push -q ../origin.git main)",
+    "git init -q",
+    "git remote add origin ../origin.git",
+    "git fetch -q origin",
+    "git remote set-head origin main",
+    "git config branch.main.remote origin && git config branch.main.merge refs/heads/main",
+], BOTH)
+case("status_marker_branch", ["git init -q", *BASE, "git checkout -q -b '(detached)'"], BOTH)
+case("status_untracked_hidden", [
+    "git init -q", *BASE, "git config status.showUntrackedFiles no", *CHANGE,
+], [local()])
+case("status_conflict", ["git init -q", *MERGE[1:]], [local()])
+case("status_subdirectory", ["git init -q", *BASE, *CHANGE], [
+    local(), sh("echo z > z.txt"), local(),
+], cwd="repo/dir")
+case("status_index_locked", ["git init -q", *BASE, "touch .git/index.lock"], [local(), remote()])
+case("status_no_repository", [], [*BOTH, sh("true")])
+case("status_missing_folder", [], BOTH, cwd="nowhere")
+
+
+
+# The branch picker. Commit dates order the list.
+def dated(seconds, message):
+    return f"git add -A && GIT_COMMITTER_DATE='{seconds} +0000' git commit -qm {message}"
+
+
+def refs(cwd=None, **input):
+    step = op("listRefs", **input)
+    if cwd:
+        step["cwd"] = cwd
+    return step
+
+
+SNAPSHOT_REFS = op("refSnapshot")
+
+case("list_refs", [
+    *ORIGIN,
+    "git branch old && git branch Zed && git branch \u00e9clair",
+    f"git checkout -qb feature/Login && echo l > l.txt && {dated(1700000200, 'login')}",
+    "git push -q origin feature/Login",
+    f"git checkout -qb zeta main && echo z > z.txt && {dated(1700000100, 'zeta')}",
+    "git push -qu origin zeta",
+    "git checkout -q main",
+    "git push -q origin main:only-remote",
+    "git tag feature/Login",
+    "git update-ref refs/t3/orchestration-v2/checkpoints/scope/ordinal/1 HEAD",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git worktree add -q ../wt-side -b side",
+    "git worktree add -q ../wt-rebase -b rebasing",
+    "git -C ../wt-rebase rebase -q -x false HEAD~1 >/dev/null 2>&1 || true",
+    "git worktree add -q ../wt-bisect -b bisecting",
+    "git -C ../wt-bisect bisect start >/dev/null && git -C ../wt-bisect checkout -q --detach",
+    "git worktree add -q ../wt-gone -b gone && rm -rf ../wt-gone",
+], [
+    refs(),
+    refs(refKind="local"),
+    refs(refKind="remote"),
+    refs(includeMatchingRemoteRefs=True),
+    refs(includeMatchingRemoteRefs=True, refKind="remote"),
+    refs(query="LOGIN"),
+    refs(query="\u00c9CL"),
+    refs(query="o", limit=3),
+    refs(query="o", limit=3, cursor=3),
+    refs(limit=2, cursor=4),
+    refs(cursor=100),
+    refs(cwd="wt-side"),
+    refs(cwd="wt-rebase"),
+    refs(cwd="wt-bisect"),
+    refs(cwd="repo/dir", limit=1),
+    SNAPSHOT_REFS,
+    sh("git branch later"),
+    refs(query="later"),
+    refs(query="later", refresh=True),
+    sh("git checkout -q -b made-outside"),
+    refs(refKind="local"),
+    sh("git branch later2"),
+    refs(query="later2"),
+    refs(query="later2", refresh=True),
+    refs(refresh=True, refKind="local"),
+    SNAPSHOT_REFS,
+    refs(refKind="local"),
+    sh("git checkout -q --detach"),
+    refs(refKind="local"),
+    sh("git checkout -q --orphan unborn"),
+    refs(limit=3),
+])
+case("list_refs_first_remote", [
+    "git init -q --bare ../fork.git",
+    "git init -q", *BASE,
+    "git remote add fork ../fork.git",
+    "git push -q fork main:trunk main:main",
+    "git remote set-head fork trunk",
+    "git branch trunk",
+], [refs()])
+case("list_refs_origin_without_head", [
+    "git init -q --bare ../origin.git",
+    "git init -q", *BASE,
+    "git remote add origin ../origin.git",
+    "git push -q origin main main:topic",
+    "git checkout -qb other",
+], [refs(), refs(refKind="remote")])
+case("list_refs_unborn", ["git init -q"], [refs(), SNAPSHOT_REFS])
+case("list_refs_bare", [
+    "git init -q", *BASE, "git branch topic",
+    "git clone -q --bare . ../bare.git",
+], [refs(cwd="bare.git"), {**SNAPSHOT_REFS, "cwd": "bare.git"}])
+case("list_refs_no_repository", [], [refs(), SNAPSHOT_REFS])
+case("list_refs_missing_folder", [], [refs()], cwd="nowhere")
+
+# Switching and creating branches.
+def switch(name):
+    return op("switchRef", refName=name)
+
+
+def make(name, **input):
+    return op("createRef", refName=name, **input)
+
+
+BRANCHES = [
+    *ORIGIN,
+    "git push -q origin main:remote-only main:nested/name main:both main:taken main:mine-elsewhere",
+    "git checkout -qb changed && echo changed > a.txt && git commit -qam changed && git checkout -q main",
+    "git branch both && git branch --no-track taken",
+    "git branch -q --track mine origin/mine-elsewhere",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git tag v1 HEAD~1",
+]
+
+case("switch_ref", BRANCHES, [
+    refs(refKind="local"),
+    switch("origin/remote-only"),
+    refs(refKind="local"),
+    WT,
+    switch("main"),
+    switch("origin/remote-only"),
+    switch("origin/nested/name"),
+    switch("origin/mine-elsewhere"),
+    switch("origin/both"),
+    switch("origin/taken"),
+    switch("team/fork/main"),
+    switch("team/fork/remote-only"),
+    switch("team/fork/nested/name"),
+    switch("nope"),
+    switch("v1"),
+    switch("-"),
+    switch("HEAD~1"),
+    switch("main"),
+    switch("-x"),
+    sh("echo dirty >> a.txt"),
+    switch("changed"),
+    sh("git checkout -q -- a.txt"),
+    switch("changed"),
+    WT,
+])
+case("create_ref", BRANCHES, [
+    refs(refKind="local"),
+    make("new/one"),
+    refs(refKind="local"),
+    make("new/one"),
+    make("new"),
+    make("two", switchRef=True),
+    make("-bad"),
+    make("bad..name"),
+    sh("git config branch.autoSetupMerge always"),
+    make("from-two"),
+    sh("echo dirty >> a.txt && git checkout -q changed 2>/dev/null; true"),
+    make("switched-dirty", switchRef=True),
+    op("listLocalBranchNames"),
+    WT,
+])
+
 data = {
     "gitconfig": [
         "[user]", "name = Test", "email = test@example.com",

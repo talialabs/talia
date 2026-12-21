@@ -1,0 +1,28 @@
+[package]
+name = "talia-rules"
+version = "0.0.0"
+description = "Pure helpers that several orchestration handlers share"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+indexmap.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
+unicode-segmentation.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

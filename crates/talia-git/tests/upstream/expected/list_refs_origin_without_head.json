@@ -1,0 +1,56 @@
+[
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "other",
+     "current": true,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "origin/topic",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 3
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "origin/topic",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "origin"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 1
+  }
+ }
+]

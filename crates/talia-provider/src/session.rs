@@ -159,4 +159,24 @@ pub trait AdapterCatalog: Send + Sync {
     /// `None` when no such instance is configured.
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
     async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// What a provider switch asks about an instance (`getMetadata`). `None`
+    /// when no such instance is configured. The default is upstream's for a
+    /// registry without instance settings.
+    async fn metadata(&self, instance: &ProviderInstanceId) -> Option<InstanceMetadata> {
+        let adapter = self.get(instance).await?;
+        Some(InstanceMetadata {
+            driver: adapter.driver().clone(),
+            continuation_key: format!("{}:instance:{instance}", adapter.driver()),
+            enabled: true,
+        })
+    }
+}
+
+/// How one configured instance relates to the others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstanceMetadata {
+    pub driver: ProviderDriverKind,
+    /// Instances with the same key can continue each other's native threads.
+    pub continuation_key: String,
+    pub enabled: bool,
 }

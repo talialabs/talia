@@ -1,0 +1,69 @@
+# upstream-decide
+
+Runs one command through upstream's own orchestrator, on a database you prepare, and writes down
+what the decision read and what it produced. The tests of the `talia-cmd-*` crates load the result.
+
+    tools/upstream-decide/run.sh <cases.mjs|cases.json> <out-dir> [--only <name>]...
+
+It writes `<out-dir>/<name>.json` per case, about a second each. Ids and the clock are the same in
+every run, so the files can be committed and a second run shows no difference. Exit code 1 means a
+case could not be run (a preparation step failed); a refused command is a result. `example.mjs` has
+four cases to copy from.
+
+## A case
+
+A case file's default export (or the JSON) is a list of these. It is plain data.
+
+| Key | |
+|---|---|
+| `name` | also the file name |
+| `prepare` | steps before the command, below |
+| `command` | the command to decide, as the client sends it. Commands only the server sends (`run.output.submit`, …) are passed on undecoded: write what the schema would decode to |
+| `limit` | runs it under a `DispatchModeLimit` |
+| `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn` |
+| `settings`, `managedPolicy` | server settings over the defaults of the harness; a managed policy document |
+| `tables` | names of tables to add to `before` |
+| `reads` | `false` leaves the reads out |
+
+The steps. After each one, the orchestrator's own reactions (a queued run that starts) have finished.
+
+| Step | |
+|---|---|
+| `{ project: id }` | a project's row, in the folder the threads use |
+| `{ dispatch: command }` | must succeed, unless `mayFail: true` is beside it; `limit` as above |
+| `{ advance: ms }` | the clock starts at 1970-01-01T00:00:00Z and moves only here |
+| `{ work: true }` | runs the due effects with upstream's worker: starts the turn, captures checkpoints. Without it a dispatched run stays `starting`. The agent is upstream's stub and accepts every call |
+| `{ emit: [name, threadId, ...args] }` | the agent of the thread's latest turn reports something. The names are those of `testkit/story/ProviderEvents.ts`: `turnRunning`, `assistantMessage`, `turnCompleted`, `turnFailed`, … |
+| `{ events: [event, …] }` | domain events as they are on the wire, stored directly; `id` and `occurredAt` may be left out. For states that are hard to reach |
+| `{ sql: text }` | for what nothing else reaches |
+
+A finished run: `dispatch` a message, `work`, `emit` `turnRunning`, `emit` `turnCompleted`, `work`.
+
+## The output
+
+| Key | |
+|---|---|
+| `now` | the clock during the decision |
+| `providers` | the case's, with every agent's driver and full capabilities |
+| `before.threads` | every thread's records (`getThreadProjection` without `visibleTurnItems` and `updatedAt`), as `ThreadRecords` has them |
+| `reads` | the projection store calls of the decision in order, with arguments and result: which fields and which filter, and the rows the filter left. Reads through other services (receipts, projects) are not here |
+| `result` | `{ ok }`, or `{ error }` with `tag`, `message`, `cause` and the other fields |
+| `plan` | **what the handler decided**: the input of `EventSink.commitCommand`. Compare a Rust `Plan` with this. `null` when nothing was committed |
+| `events`, `effects`, `receipt` | the rows this command stored, as SQLite has them. Turn items were placed by then, so their `ordinal` differs from the plan's |
+| `cancelled` | effect rows of earlier commands that this one cancelled |
+| `later` | rows written by reactions to the command |
+
+`/workspace` stands for the folder of threads without a worktree, which has a random name.
+
+## Comparing in Rust
+
+Event ids and the ids of new provider sessions are random in upstream. Give the handler an `Env`
+whose `UuidSource` hands out the ones in the answer (the end of each event's `id`, in order), or
+replace them on both sides. `now` is the clock.
+
+## How it works
+
+`decide.mjs` builds the layers of upstream's story tests (`testkit/ProviderReplayHarness.ts`): the
+real stores on an in-memory database, no effect worker. Reads are logged by wrapping the projection
+store, the plan by wrapping `commitCommand`. Random bytes come from a fixed stream that starts again
+for each case. Nothing is written into the checkout, and no server is started.
