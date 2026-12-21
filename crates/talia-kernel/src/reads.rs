@@ -110,14 +110,6 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("threads_to_recover"))
     }
 
-    /// The records of a thread that recovery decides about
-    /// (`getRuntimeRecoveryProjection`, `ProjectionStore.ts:8182-8535`). Until
-    /// it is built, `talia-recovery` narrows a complete read itself, which finds
-    /// the same records except sessions the thread has detached from.
-    async fn recovery_records(&self, _thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
-        Err(ReadError::NotBuilt("recovery_records"))
-    }
-
     /// The effects a command asked for, settled ones too, oldest first
     /// (`EffectOutbox.listByCommandId`).
     async fn command_effects(
