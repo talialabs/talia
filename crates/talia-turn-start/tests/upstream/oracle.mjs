@@ -27,12 +27,12 @@ const IdAllocator = await import(`${root}/packages/provider-core/src/server/IdAl
 const { ProviderWorkspaceMissingError } = await server("provider/Errors");
 
 const Start = await v2("ProviderTurnStartService");
+const Handoffs = await v2("ContextHandoffService");
 const Sessions = await v2("ProviderSessionManager");
 const RuntimePolicy = await v2("RuntimePolicy");
 const services = {
   launches: (await v2("DelegateLaunches")).DelegateLaunches,
   eventSink: (await v2("EventSink")).EventSinkV2,
-  contextHandoffs: (await v2("ContextHandoffService")).ContextHandoffServiceV2,
   idAllocator: IdAllocator.IdAllocatorV2,
   config: (await server("config")).ServerConfig,
   settings: (await server("serverSettings")).ServerSettingsService,
@@ -141,6 +141,15 @@ function failure(name, { driver, providerThreadId, runId, threadId, sessionId })
         threadId,
         providerThreadId,
         runId,
+        cause: detail,
+      });
+    case "refused":
+      return new Adapter.ProviderAdapterTurnStartError({
+        driver,
+        threadId,
+        providerThreadId,
+        runId,
+        refusedBeforePrompt: true,
         cause: detail,
       });
     case "session-lost":
@@ -258,7 +267,7 @@ export async function run(scenario) {
   const turn = (input) => ({
     providerThread: asThread(input.providerThread),
     text: input.message.text,
-    attachments: input.message.attachments.length,
+    attachments: input.message.attachments.map((attachment) => attachment.id),
     inlineContextLength: input.inlineContextLength ?? null,
     resume: input.resume ?? false,
     restartContinuationOf: input.restartContinuationOfRunId ?? null,
@@ -273,12 +282,63 @@ export async function run(scenario) {
     events += 1;
     return C.EventId.make(`event:v7-${events}`);
   });
+  // The parts are the ones of IdAllocator.ts; the uuid counts as the Rust one.
+  const allocateHandoff = (prefix, make, parts) =>
+    Effect.sync(() => {
+      events += 1;
+      return make(`${prefix}:${[...parts, `v4-${events}`].map(encodeURIComponent).join(":")}`);
+    });
+  const allocateIds = {
+    event: () => allocate,
+    contextHandoff: (input) =>
+      allocateHandoff("context-handoff", C.ContextHandoffId.make, [
+        "thread",
+        input.threadId,
+        "from-provider-instance",
+        input.fromProviderInstanceId,
+        "to-provider-instance",
+        input.toProviderInstanceId,
+      ]),
+    contextTransfer: (input) =>
+      allocateHandoff("context-transfer", C.ContextTransferId.make, [
+        "type",
+        input.type,
+        "source-thread",
+        input.sourceThreadId,
+        "target-thread",
+        input.targetThreadId,
+      ]),
+  };
+  const historyTypes = [
+    "user_message",
+    "assistant_message",
+    "command_execution",
+    "dynamic_tool",
+    "web_search",
+    "error",
+    "run_interrupt_result",
+    "file_change",
+    "proposed_plan",
+  ];
+  const historyOf = (runIds) =>
+    records.turnItems
+      .filter(
+        (item) =>
+          historyTypes.includes(item.type) && (runIds === undefined || runIds.includes(item.runId)),
+      )
+      .toSorted((a, b) => a.ordinal - b.ordinal || (a.id < b.id ? -1 : 1));
   const has = (wanted, value) => wanted === undefined || wanted.includes(value);
   const layers = {
     launches: {
       finish: () => Effect.void,
     },
     eventSink: {
+      write: (input) =>
+        Effect.sync(() => {
+          writes.push({ expected: null, events: input.events.map(asEvent), committed: true });
+          for (const event of input.events) upsert(records[LIST_OF_EVENT[event.type]], event.payload);
+          return [];
+        }),
       writeIfRunCurrent: (input) =>
         Effect.sync(() => {
           const current = theRun();
@@ -293,8 +353,7 @@ export async function run(scenario) {
           return { committed, storedEvents: [] };
         }),
     },
-    contextHandoffs: {},
-    idAllocator: { derive: IdAllocator.derive, allocate: { event: () => allocate } },
+    idAllocator: { derive: IdAllocator.derive, allocate: allocateIds },
     config: { baseDir: "/nonexistent", worktreesDir: "/nonexistent/worktrees" },
     settings: {},
     gitWorkflow: { repositoryRoot: () => Effect.succeed(null) },
@@ -320,10 +379,9 @@ export async function run(scenario) {
       getTurnItem: ({ itemId }) =>
         Effect.sync(() => records.turnItems.find((item) => item.id === itemId) ?? null),
       getInheritedBackgroundTurnItems: () => Effect.succeed([]),
-      getTurnStartHistory: (_, runIds) =>
-        Effect.sync(() =>
-          records.turnItems.filter((item) => runIds === undefined || runIds.includes(item.runId)),
-        ),
+      getTurnStartHistory: (_, runIds) => Effect.sync(() => historyOf(runIds)),
+      sumTurnStartHistory: (_, cost) =>
+        Effect.sync(() => historyOf().reduce((sum, item) => sum + cost(item), 0)),
       getThreadRecords: (_, fields, filter = {}) =>
         Effect.sync(() => {
           const picked = Object.fromEntries(fields.map((field) => [field, [...records[field]]]));
@@ -432,6 +490,10 @@ export async function run(scenario) {
                 ? input.session.compactThread(turnInput)
                 : input.session.startTurn(turnInput),
           );
+          if (scenario.dropsPrompt)
+            rootRun.dropped = (yield* input.loadDroppedInlineHandoffs()).map((handoff) =>
+              encode(C.OrchestrationV2ContextHandoff, handoff),
+            );
           if (sent._tag === "Success") return;
           const recovered = yield* Effect.result(
             input.recoverLostNativeSession(turnInput, sent.failure),
@@ -457,7 +519,12 @@ export async function run(scenario) {
               cwd: "/work/project",
             }),
     },
-    positions: {},
+    positions: {
+      allocate: ({ runOrdinal, placement }) =>
+        placement === "run_start"
+          ? Effect.succeed(runOrdinal * 1_000_000)
+          : Effect.die(new Error("only the first place of a run is asked for")),
+    },
     compactions: { ready: () => Effect.succeed(undefined) },
     taskFolders: { find: () => Effect.succeed(null) },
     worktreeRestore: {
@@ -471,6 +538,7 @@ export async function run(scenario) {
     ),
   );
   const layer = Start.layer.pipe(
+    Layer.provide(Handoffs.layer),
     Layer.provide(fakes),
     Layer.provide(NodeServices.layer),
     Layer.provideMerge(TestClock.layer()),

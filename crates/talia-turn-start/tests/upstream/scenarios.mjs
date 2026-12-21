@@ -212,6 +212,62 @@ const answered = (ordinal, patch = {}) => ({
   turnItems: [userItem(ordinal)],
 });
 
+/** An item of a run other than its message. */
+const itemOf = (ordinal, name, place, patch) => {
+  const { createdBy, creationSource, messageId: _, inputIntent, text, attachments, ...item } =
+    userItem(ordinal);
+  return { ...item, id: `turn-item:${name}:${ordinal}`, ordinal: ordinal * 10 + place, ...patch };
+};
+const said = (ordinal, place, text, name = "answer") =>
+  itemOf(ordinal, name, place, {
+    type: "assistant_message",
+    messageId: `message:${name}:${ordinal}`,
+    text,
+    streaming: false,
+  });
+const image = (id) => ({
+  type: "image",
+  id,
+  name: `${id}.png`,
+  mimeType: "image/png",
+  sizeBytes: 10,
+});
+
+/** One item of every kind that history knows, and some that it leaves out. */
+const work = (ordinal) => [
+  itemOf(ordinal, "thought", 1, { type: "reasoning", text: "Hm", streaming: false }),
+  itemOf(ordinal, "command", 2, {
+    type: "command_execution",
+    input: "pnpm test",
+    output: `${"start ".repeat(100)}${"é🙂".repeat(600)} end`,
+    exitCode: 1,
+  }),
+  itemOf(ordinal, "quiet", 3, { type: "command_execution", input: "true" }),
+  itemOf(ordinal, "tool", 4, { type: "dynamic_tool", toolName: "look", input: { a: 1 } }),
+  itemOf(ordinal, "search", 5, {
+    type: "web_search",
+    title: "A search",
+    patterns: ["one", "two", "one"],
+    results: [{ url: "https://example.com/a" }, { title: "none" }, { url: "https://example.com/b" }],
+  }),
+  itemOf(ordinal, "search-title", 6, { type: "web_search", title: "Only a title" }),
+  itemOf(ordinal, "file", 7, { type: "file_change", fileName: "a.txt" }),
+  itemOf(ordinal, "files", 8, {
+    type: "file_change",
+    fileName: "a.txt",
+    changes: [
+      { operation: "edit", path: "b.txt" },
+      { operation: "add", path: "c.txt" },
+    ],
+  }),
+  itemOf(ordinal, "plan", 9, {
+    type: "proposed_plan",
+    planId: "plan:1",
+    markdown: "# Plan\n\n\"quoted\" /deploy now",
+    streaming: false,
+  }),
+];
+
 export function scenarios(capabilities) {
   const providerSession = {
     id: session,
@@ -259,7 +315,7 @@ export function scenarios(capabilities) {
     turn(2, patch),
     items(userItem(1), userItem(2)),
   ];
-  const work = [
+  const cancelled = [
     { kind: "shell", id: "work-1", label: "pnpm test" },
     { kind: "subagent", label: "Look for the bug" },
   ];
@@ -292,6 +348,68 @@ export function scenarios(capabilities) {
     turn(2),
     items(userItem(2)),
   ];
+  // A run that ended before the agent got its message.
+  const missed = (ordinal, { status = "failed", item = {}, message = {}, error = true } = {}) => ({
+    ...turn(ordinal, { run: { status, startedAt: null }, attempt: { startedAt: null, status }, message }),
+    turnItems: [
+      userItem(ordinal, { ...("text" in message ? { text: message.text } : {}), ...item }),
+      ...(error
+        ? [
+            itemOf(ordinal, "error", 1, {
+              type: "error",
+              status: "failed",
+              title: "Provider session failed to open",
+              failure: { class: "unknown", message: "Please sign in.", code: null, retryable: null },
+            }),
+          ]
+        : []),
+    ],
+  });
+  const last = (ordinal, patch) => [turn(ordinal, patch), items(userItem(ordinal))];
+  const handoff = (ordinal, patch = {}) => ({
+    contextHandoffs: [
+      {
+        id: `context-handoff:${ordinal}`,
+        transferId: null,
+        threadId: thread,
+        targetRunId: runId(ordinal),
+        fromProviderThreadIds: [main],
+        toProviderThreadId: main,
+        coveredRunOrdinals: { from: 1, to: 1 },
+        strategy: "delta_since_target_last_seen",
+        status: "ready",
+        summaryMessageId: null,
+        summaryText: "Earlier: /deploy it.",
+        createdByProviderInstanceId: null,
+        createdAt: at(ordinal),
+        updatedAt: at(ordinal),
+        ...patch,
+      },
+    ],
+  });
+  const told = (nativeThreadId, status, itemIds, omittedItemIds) => ({
+    delivery: { nativeThreadId, status, runId: runId(2), itemIds, omittedItemIds },
+  });
+  const talk = (count, words = 200) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...answered(index + 1),
+      turnItems: [
+        userItem(index + 1, { text: `Request ${index + 1} ${"please ".repeat(words)}` }),
+        ...work(index + 1),
+        said(index + 1, 10, `Answer ${index + 1} ${"fine \"ok\"\n".repeat(words)}`),
+      ],
+    }));
+  // An answered turn with pictures.
+  const seen = (count) => [
+    {
+      ...answered(1),
+      turnItems: [
+        userItem(1, { attachments: Array.from({ length: count }, (_, index) => image(`seen-${index}`)) }),
+        ...work(1),
+      ],
+    },
+  ];
+  const usage = (usedTokens, maxTokens) => ({ contextUsage: { usedTokens, maxTokens } });
   const gaveUp = { attemptId: attemptId(1), rootNodeId: nodeId(1) };
 
   return [
@@ -405,10 +523,10 @@ export function scenarios(capabilities) {
       2,
       cut(
         { run: { restartContinuationOfRunId: runId(1) }, message: { text: "Go on." } },
-        { restartCancelledBackgroundWork: work },
+        { restartCancelledBackgroundWork: cancelled },
       ),
     ),
-    scenario("cancelled-work", 2, cut({}, { restartCancelledBackgroundWork: work })),
+    scenario("cancelled-work", 2, cut({}, { restartCancelledBackgroundWork: cancelled })),
     scenario("stopped-tasks", 2, [
       ...cut({}, {
         delegatedCompletion: { disposition: "stopped", nextGeneration: 2, delivery: null },
@@ -424,7 +542,7 @@ export function scenarios(capabilities) {
     })),
     scenario("manual-resume-with-context", 2, cut(
       { run: { manualContinuationOfRunId: runId(1) }, message: { text: "" } },
-      { restartCancelledBackgroundWork: work },
+      { restartCancelledBackgroundWork: cancelled },
     )),
     scenario("scheduled-answer", 3, [
       threads(loaded(), { ...loaded(), id: "provider-thread:side" }),
@@ -499,6 +617,183 @@ export function scenarios(capabilities) {
     scenario("moved-then-lost", 2, rewound(), {
       agent: { resume: "resume", start: ["session-lost"] },
     }),
+
+    // Messages the agent never got go along with the next one.
+    scenario("missed", 2, [threads(providerThread()), missed(1), ...last(2)], {
+      hasConversation: true,
+    }),
+    scenario("missed-dropped-again", 2, [threads(providerThread()), missed(1), ...last(2)], {
+      dropsPrompt: true,
+    }),
+    scenario("missed-live", 3, [threads(loaded()), answered(1), missed(2), ...last(3)], { live: true }),
+    scenario("missed-several", 4, [
+      threads(loaded()),
+      answered(1),
+      missed(2, { message: { text: "/review it", createdBy: "agent" }, item: { createdBy: "agent", creationSource: "mcp" } }),
+      missed(3, { status: "interrupted", error: false, message: { text: "/compact" } }),
+      ...last(4),
+    ]),
+    scenario("missed-cancelled", 3, [
+      threads(loaded()),
+      answered(1),
+      missed(2, { status: "cancelled", error: false }),
+      { providerTurns: [providerTurn(2, { status: "cancelled", promptDropped: true })] },
+      ...last(3),
+    ]),
+    scenario("missed-images", 4, [
+      threads(loaded()),
+      missed(1, { item: { attachments: [image("before")] } }),
+      answered(2),
+      missed(3, { item: { attachments: [image("one"), image("two"), image("one")] } }),
+      turn(4, { message: { attachments: [image("two"), image("own")] } }),
+      items(userItem(4)),
+    ]),
+    scenario("missed-then-command", 2, [
+      threads(providerThread()),
+      missed(1, { item: { attachments: [image("one")] } }),
+      ...last(2, { message: { text: "/review it" } }),
+    ]),
+    scenario("missed-then-compact", 3, [
+      threads(loaded()),
+      answered(1),
+      missed(2),
+      ...last(3, { message: { text: "/compact" } }),
+    ], { agent: { compacts: true }, hasConversation: true }),
+    scenario("missed-with-notes", 3, [
+      threads(loaded()),
+      turn(1, {
+        run: { status: "interrupted", restartCancelledBackgroundWork: cancelled },
+        attempt: { nativeThreadId: "native-1" },
+      }),
+      { providerTurns: [providerTurn(1, { status: "interrupted" })] },
+      items(userItem(1)),
+      missed(2),
+      ...last(3),
+    ]),
+    scenario("missed-told-already", 3, [
+      threads(loaded()),
+      missed(1),
+      answered(2),
+      handoff(2, told("native-1", "inline", ["turn-item:user:1"], ["turn-item:error:1"])),
+      ...last(3),
+    ]),
+    scenario("missed-start-fails", 2, [threads(providerThread()), missed(1), ...last(2)], {
+      agent: { start: ["turn-start"] },
+    }),
+    scenario("missed-start-refused", 2, [threads(providerThread()), missed(1), ...last(2)], {
+      agent: { start: ["refused"] },
+    }),
+    scenario("missed-lost-on-start", 3, [threads(loaded()), answered(1), missed(2), ...last(3)], {
+      agent: { start: ["session-lost"] },
+      dropsPrompt: true,
+    }),
+    // The second start failed as well: without a word on what the agent has,
+    // and after a refusal.
+    scenario("missed-uncertain", 3, [
+      threads(loaded()),
+      missed(1),
+      missed(2),
+      handoff(2, told("native-1", "pending", ["turn-item:user:1"], [])),
+      ...last(3),
+    ]),
+    scenario("missed-refused-before", 3, [
+      threads(loaded()),
+      missed(1),
+      missed(2),
+      handoff(2),
+      ...last(3),
+    ]),
+    scenario("missed-taken-back", 3, [
+      threads(loaded()),
+      missed(1),
+      turn(2, { run: { status: "rolled_back" } }),
+      handoff(2),
+      ...last(3),
+    ]),
+
+    // The agent lost its session: a new one is told the conversation.
+    scenario("lost", 3, [threads(loaded()), ...talk(2, 3), ...last(3)], {
+      agent: { resume: "resume" },
+      willRetry: true,
+    }),
+    scenario("lost-then-dropped", 2, [threads(loaded()), ...talk(1, 3), ...last(2)], {
+      agent: { resume: "resume" },
+      dropsPrompt: true,
+    }),
+    scenario("lost-command", 2, [
+      threads(loaded()),
+      answered(1),
+      ...last(2, { message: { text: "/review it" } }),
+    ], { agent: { resume: "resume" } }),
+    scenario("lost-long", 9, [threads(loaded()), ...talk(8), ...last(9)], {
+      agent: { resume: "resume" },
+    }),
+    scenario("lost-long-small-window", 7, [
+      threads(loaded(usage(30_000, 40_000))),
+      ...talk(6),
+      ...last(7),
+    ], { agent: { resume: "resume" } }),
+    scenario("lost-tiny-window", 3, [
+      threads(loaded(usage(1_000, 2_000))),
+      ...talk(2),
+      ...last(3),
+    ], { agent: { resume: "resume" } }),
+    scenario("lost-after-clear", 4, [
+      threads(loaded()),
+      answered(1),
+      answered(2, { run: { status: "completed", freshContext: true } }),
+      answered(3, { run: { status: "completed", usageLimitContinuationOfRunId: runId(2) } }),
+      ...last(4),
+    ], { agent: { resume: "resume" } }),
+    scenario("lost-import", 2, [
+      threads(loaded()),
+      answered(1),
+      items(userItem(1, { id: "turn-item:imported", runId: null, nodeId: null, ordinal: 1 })),
+      ...last(2),
+    ], { appThread: { historyOrigin: "v1_import" }, agent: { resume: "resume" } }),
+    scenario("lost-conversation-on-start", 3, [threads(loaded()), ...talk(2, 3), ...last(3)], {
+      agent: { start: ["session-lost"] },
+      dropsPrompt: true,
+    }),
+    scenario("lost-conversation-on-start-refused", 2, [threads(loaded()), answered(1), ...last(2)], {
+      agent: { start: ["session-lost", "refused"] },
+    }),
+
+    // No room for the missed messages in the native session.
+    scenario("missed-no-room", 3, [
+      threads(loaded(usage(99_000, 100_000))),
+      answered(1),
+      missed(2),
+      ...last(3),
+    ]),
+    scenario("missed-no-room-anywhere", 3, [
+      threads(loaded(usage(1_000, 1_100))),
+      answered(1),
+      missed(2),
+      ...last(3),
+    ]),
+    // Nothing was measured, so the stored items are counted; pictures weigh most.
+    scenario("missed-estimated-room", 3, [threads(loaded()), ...seen(9), missed(2), ...last(3)]),
+    scenario("missed-estimated-no-room", 3, [threads(loaded()), ...seen(12), missed(2), ...last(3)]),
+    scenario("missed-estimated-unnamed", 3, [
+      threads(loaded()),
+      ...seen(12).map((records) => ({
+        ...records,
+        attempts: records.attempts.map(({ nativeThreadId: _, ...attempt }) => attempt),
+      })),
+      missed(2),
+      ...last(3),
+    ]),
+    scenario("missed-estimated-told", 3, [
+      threads(loaded()),
+      ...seen(12).map((records) => ({
+        ...records,
+        attempts: records.attempts.map(({ nativeThreadId: _, ...attempt }) => attempt),
+      })),
+      missed(2),
+      handoff(1, told("native-1", "inline", ["turn-item:user:1"], [])),
+      ...last(3),
+    ]),
 
     // The effect gave up on the run.
     scenario("give-up", 1, first(), { fail: gaveUp }),

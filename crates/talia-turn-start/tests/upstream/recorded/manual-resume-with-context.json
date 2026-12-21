@@ -400,7 +400,7 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "Note: the T3 server restarted, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:\n- shell: pnpm test\n- subagent: Look for the bug\n\nUser message:\nContinue where you left off.",
-    "attachments": 0,
+    "attachments": [],
     "inlineContextLength": 283,
     "resume": false,
     "restartContinuationOf": null
