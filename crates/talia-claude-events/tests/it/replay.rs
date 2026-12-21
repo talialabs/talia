@@ -288,8 +288,8 @@ fn number_plans(value: &mut Value, seen: &mut Vec<String>) {
     }
 }
 
-/// Upstream's adapter leaves these out, and whoever reads the record puts them
-/// in; talia's types always have them.
+/// Upstream leaves these out while it has nothing to say; `talia-contracts`
+/// cannot yet, and writes the default. Goes away when it can.
 fn is_default(key: &str, value: &Value) -> bool {
     match key {
         "contextUsage" | "goal" => value.is_null(),
