@@ -1,0 +1,56 @@
+[
+ {
+  "op": "detectRepository",
+  "ok": null
+ },
+ {
+  "op": "captureCheckpoint",
+  "error": {
+   "tag": "VcsProcessExitError",
+   "message": "VCS process failed in GitVcsDriver.checkpoints.resolveGitCommonDir: git ($ROOT/repo) exited with 128 - Process exited with a non-zero status."
+  }
+ },
+ {
+  "op": "resolveCleanHead",
+  "error": {
+   "tag": "VcsProcessExitError",
+   "message": "VCS process failed in GitVcsDriver.checkpoints.resolveCleanHead: git ($ROOT/repo) exited with 128 - Process exited with a non-zero status."
+  }
+ },
+ {
+  "op": "listWorkspaceFiles",
+  "error": {
+   "tag": "VcsProcessExitError",
+   "message": "VCS process failed in GitVcsDriver.listWorkspaceFiles: git ls-files ($ROOT/repo) exited with 128 - fatal: not a git repository (or any of the parent directories): .git"
+  }
+ },
+ {
+  "op": "listRemotes",
+  "error": {
+   "tag": "VcsProcessExitError",
+   "message": "VCS process failed in GitVcsDriver.listRemotes: git remote -v ($ROOT/repo) exited with 128 - fatal: not a git repository (or any of the parent directories): .git"
+  }
+ },
+ {
+  "op": "hasCheckpointRef",
+  "error": {
+   "tag": "VcsProcessExitError",
+   "message": "VCS process failed in GitVcsDriver.checkpoints.resolveCheckpointCommit: git rev-parse ($ROOT/repo) exited with 128 - fatal: not a git repository (or any of the parent directories): .git"
+  }
+ },
+ {
+  "op": "initRepository",
+  "ok": null
+ },
+ {
+  "op": "detectRepository",
+  "ok": {
+   "rootPath": "$ROOT/repo",
+   "metadataPath": ".git"
+  }
+ },
+ {
+  "op": "detectRepository",
+  "ok": null
+ }
+]

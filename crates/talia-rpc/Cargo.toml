@@ -1,0 +1,32 @@
+[package]
+name = "talia-rpc"
+version = "0.1.0"
+description = "The server side of Effect RPC over WebSocket, as upstream's clients speak it"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+ring.workspace = true
+serde_json.workspace = true
+talia-json = { path = "../talia-json" }
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+tokio-tungstenite.workspace = true
