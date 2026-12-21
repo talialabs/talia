@@ -150,3 +150,27 @@ pub(crate) fn count_graphemes(text: &str) -> usize {
         .collect();
     normalized.graphemes(true).count()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_as_upstream_does() {
+        let cases: Vec<(String, usize)> =
+            serde_json::from_str(include_str!("../tests/fixtures/monogram.json"))
+                .expect("the fixtures are pairs");
+        let wrong: Vec<_> = cases
+            .iter()
+            .filter(|(text, count)| count_graphemes(text) != *count)
+            .map(|(text, count)| (text.escape_unicode().to_string(), *count))
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "{} of {}: {:?}",
+            wrong.len(),
+            cases.len(),
+            &wrong[..wrong.len().min(12)]
+        );
+    }
+}
