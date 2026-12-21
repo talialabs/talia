@@ -560,6 +560,7 @@
    "kind": "subscribe",
    "at": 1767323045678,
    "sessionId": "nobody",
+   "watcher": 0,
    "uuids": [],
    "bytes": [],
    "events": [

@@ -1,0 +1,363 @@
+//! A session of the driver over a scripted CLI.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use talia_claude::settings::Places;
+use talia_claude::{ClaudeFactory, Host, Spawners};
+use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
+use talia_claude_cli::transport::Connection;
+use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
+use talia_kernel::DriverFactory;
+use talia_model::*;
+use talia_prims::{ManualClock, SeededRandom, Uuids};
+use talia_provider::*;
+
+use crate::encode;
+
+pub fn read<T: DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{error}: {value}"))
+}
+
+/// Gives each process its script once its session id is known, which every line
+/// of it carries.
+#[derive(Clone, Default)]
+pub struct Scripts {
+    pub played: ScriptedSpawner,
+    waiting: Arc<Mutex<std::collections::VecDeque<Script>>>,
+}
+
+impl Scripts {
+    pub fn push(&self, script: Script) {
+        self.waiting.lock().unwrap().push_back(script);
+    }
+}
+
+pub fn session_id(command: &Command) -> String {
+    let id = command.args.iter().find_map(|arg| {
+        arg.strip_prefix("--session-id=")
+            .or_else(|| arg.strip_prefix("--resume="))
+    });
+    id.unwrap().to_owned()
+}
+
+impl Spawner for Scripts {
+    fn spawn(
+        &self,
+        command: &Command,
+        stderr: Option<Arc<dyn StderrHandler>>,
+    ) -> Result<Connection, Error> {
+        let mut script = self.waiting.lock().unwrap().pop_front().unwrap();
+        let session = session_id(command);
+        for step in &mut script.steps {
+            if let Step::Send(line) = step
+                && line["type"] != "control_request"
+            {
+                line["session_id"] = json!(session);
+            }
+        }
+        self.played.push(script);
+        self.played.spawn(command, stderr)
+    }
+}
+
+/// What a test wants of its session; the defaults are the web app's.
+pub struct Setup {
+    pub config: Value,
+    pub environment: BTreeMap<String, String>,
+    pub selection: Value,
+    pub policy: Value,
+    pub title: String,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            config: json!({}),
+            environment: BTreeMap::new(),
+            selection: json!({"model": "claude-sonnet-4-6"}),
+            policy: json!({"runtimeMode": "full-access", "interactionMode": "default"}),
+            title: "A thread".to_owned(),
+        }
+    }
+}
+
+pub struct Session {
+    pub dir: PathBuf,
+    pub scripts: Scripts,
+    pub runtime: Arc<dyn SessionRuntime>,
+    pub thread: ProviderThread,
+    pub events: Vec<Value>,
+    incoming: AdapterEvents,
+    setup: Setup,
+    turns: i64,
+}
+
+fn selection(part: &Value) -> ModelSelection {
+    let mut whole = part.clone();
+    whole["instanceId"] = json!("claudeAgent");
+    read(whole)
+}
+
+fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
+    let field = |key: &str| part.get(key).unwrap_or(&base[key]).clone();
+    let workspace = field("workspace");
+    RuntimePolicy {
+        runtime_mode: read(field("runtimeMode")),
+        interaction_mode: read(field("interactionMode")),
+        cwd: Some(dir.join("work").display().to_string()),
+        approval_policy: None,
+        sandbox_policy: None,
+        max_runtime_mode: None,
+        workspace: workspace.as_object().map(|workspace| Workspace {
+            folders: workspace["folders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|folder| WorkspaceFolder {
+                    name: read(folder["name"].clone()),
+                    path: read(folder["path"].clone()),
+                    is_git_repository: folder["isGitRepository"] == true,
+                })
+                .collect(),
+            extra_roots: read(workspace["extraRoots"].clone()),
+        }),
+        environment: BTreeMap::new(),
+    }
+}
+
+/// Fails instead of hanging when an answer never comes.
+pub async fn soon<T>(what: &str, future: impl Future<Output = T>) -> T {
+    match tokio::time::timeout(Duration::from_secs(20), future).await {
+        Ok(value) => value,
+        Err(_) => panic!("{what} did not happen"),
+    }
+}
+
+impl Session {
+    pub async fn open(dir: &Path, setup: Setup, scripts: Scripts) -> Self {
+        Self::with(dir, setup, scripts, None).await
+    }
+
+    /// With `spawners` in place of the scripts.
+    pub async fn with(
+        dir: &Path,
+        setup: Setup,
+        scripts: Scripts,
+        spawners: Option<Spawners>,
+    ) -> Self {
+        for name in ["home", "work", "attachments"] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+        }
+        let clock = ManualClock::at(1_790_000_000_000);
+        let random = Arc::new(SeededRandom::from_text("claude session"));
+        let mut process_env = talia_claude_cli::Env::new();
+        process_env.insert("HOME".into(), dir.join("home").into());
+        for (name, value) in &setup.environment {
+            process_env.insert(name.into(), value.into());
+        }
+        let host = Host {
+            env: talia_kernel::Env {
+                clock: Arc::new(clock.clone()),
+                uuids: Arc::new(Uuids::new(random.clone(), Arc::new(clock.clone()))),
+            },
+            random,
+            ids: Arc::new(SequentialIds::default()),
+            process_env,
+            places: Places {
+                home: dir.join("home"),
+                managed: dir.join("managed"),
+            },
+            attachments_dir: dir.join("attachments"),
+            spawners: spawners.unwrap_or_else(|| {
+                let scripts = scripts.clone();
+                Arc::new(move |_| Arc::new(scripts.clone()))
+            }),
+        };
+        let mut config = setup.config.clone();
+        if config.get("binaryPath").is_none() {
+            config["binaryPath"] = json!("/bin/claude");
+        }
+        let adapter = ClaudeFactory::new(host)
+            .adapter(&read(json!("claudeAgent")), &json!({"config": config}))
+            .unwrap();
+        Self::on(dir, setup, scripts, adapter).await
+    }
+
+    async fn on(
+        dir: &Path,
+        setup: Setup,
+        scripts: Scripts,
+        adapter: Arc<dyn ProviderAdapter>,
+    ) -> Self {
+        let input = OpenSession {
+            thread_id: read(json!("thread-1")),
+            provider_session_id: read(json!("session-1")),
+            model_selection: selection(&setup.selection),
+            runtime_policy: policy(dir, &setup.policy, &json!({})),
+            allow_prompt_suggestions: false,
+            background_compaction: false,
+            resume_from: None,
+            initial_native_thread_id: None,
+            item_identity_v2: false,
+        };
+        let opened = adapter.open_session(input.clone()).await.unwrap();
+        let thread = opened.runtime.ensure_thread(EnsureThread {
+            thread_id: input.thread_id,
+            title: Some(setup.title.clone()),
+            model_selection: input.model_selection,
+            runtime_policy: input.runtime_policy,
+            provider_session_id: Some(input.provider_session_id),
+            existing: None,
+            force_new: false,
+        });
+        let thread = soon("the thread", thread).await.unwrap();
+        Self {
+            dir: dir.to_owned(),
+            scripts,
+            runtime: opened.runtime,
+            thread,
+            events: Vec::new(),
+            incoming: opened.events,
+            setup,
+            turns: 0,
+        }
+    }
+
+    /// The next turn: `text` and the parts that differ from the setup.
+    pub fn turn(&mut self, options: &Value) -> StartTurn {
+        self.turns += 1;
+        let ordinal = self.turns;
+        let part = |key: &str| options.get(key).cloned().unwrap_or(Value::Null);
+        let selection = match options.get("selection") {
+            Some(other) => selection(other),
+            None => selection(&self.setup.selection),
+        };
+        let policy = policy(&self.dir, &self.setup.policy, &part("policy"));
+        let app_thread: Thread = read(json!({
+            "id": "thread-1", "createdBy": "user", "creationSource": "web",
+            "projectId": "project-1", "title": self.setup.title,
+            "providerInstanceId": "claudeAgent", "modelSelection": selection,
+            "runtimeMode": policy.runtime_mode, "interactionMode": policy.interaction_mode,
+            "branch": null, "worktreePath": policy.cwd,
+            "activeProviderThreadId": self.thread.id,
+            "lineage": {
+                "parentThreadId": null, "relationshipToParent": null, "rootThreadId": "thread-1",
+            },
+            "forkedFrom": null, "createdAt": self.thread.created_at,
+            "updatedAt": self.thread.created_at, "archivedAt": null, "settledOverride": null,
+            "settledAt": null, "lastVisitedAt": null, "deletedAt": null,
+        }));
+        let id = |kind: &str| json!(format!("{kind}-{ordinal}"));
+        StartTurn {
+            thread_id: app_thread.id.clone(),
+            app_thread,
+            run_id: read(id("run")),
+            run_ordinal: ordinal,
+            native_thread_has_turns: None,
+            provider_turn_ordinal: ordinal,
+            restart_continuation_of: None,
+            resume: options["resume"] == true,
+            attempt_id: read(id("attempt")),
+            root_node_id: read(id("node")),
+            provider_thread: self.thread.clone(),
+            message: TurnMessage {
+                message_id: read(id("message")),
+                text: read(options["text"].clone()),
+                attachments: options
+                    .get("attachments")
+                    .map_or(Vec::new(), |it| read(it.clone())),
+                created_by: "user".into(),
+                creation_source: "web".into(),
+                scheduled_task_id: None,
+                sender_thread_id: None,
+                carried_steers: Vec::new(),
+            },
+            inline_context_length: None,
+            model_selection: selection,
+            runtime_policy: policy,
+            app_context: options["appContext"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|note| AppContext {
+                    key: read(note["key"].clone()),
+                    text: read(note["text"].clone()),
+                    updated_at: None,
+                })
+                .collect(),
+            agent_feedback: None,
+        }
+    }
+
+    pub async fn start(&mut self, options: &Value) {
+        let turn = self.turn(options);
+        soon("the start of a turn", self.runtime.start_turn(turn))
+            .await
+            .unwrap();
+    }
+
+    /// Reads events until `wanted` is one of them, and returns it.
+    pub async fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let event = soon("an event", self.incoming.recv()).await;
+            let event = event.expect("the stream goes on").unwrap();
+            if let AdapterEvent::ThreadUpdated { thread, .. } = &event {
+                self.thread = (**thread).clone();
+            }
+            let event = encode::event(&event);
+            self.events.push(event.clone());
+            if wanted(&event) {
+                return event;
+            }
+        }
+    }
+
+    pub async fn terminal(&mut self) -> Value {
+        self.until(|event| event["type"] == "turn.terminal").await
+    }
+
+    /// What is left in the stream of a closed session.
+    pub async fn rest(&mut self) {
+        while let Some(event) = soon("the end of the events", self.incoming.recv()).await {
+            self.events.push(encode::event(&event.unwrap()));
+        }
+    }
+}
+
+/// An event in few words, as `turns.mjs` writes it.
+fn summary(event: &Value) -> String {
+    let fields = event.as_object().unwrap();
+    // The records have a status of their own; upstream has them last.
+    let part = fields.values().find(|value| value["status"].is_string());
+    let part = part.unwrap_or(&Value::Null);
+    let status = if event["type"] == "turn.terminal" {
+        &event["status"]
+    } else {
+        &part["status"]
+    };
+    let words = [
+        &event["type"],
+        &part["type"],
+        status,
+        &event["providerSession"]["startupPhase"],
+    ];
+    let words: Vec<&str> = words.into_iter().filter_map(Value::as_str).collect();
+    words.join(" ")
+}
+
+pub fn summaries(events: &[Value]) -> Vec<String> {
+    let all: Vec<String> = events.iter().map(summary).collect();
+    let replaced = |at: usize| {
+        let next = all.get(at + 1);
+        all[at].ends_with(" launch") && next.is_some_and(|next| next.ends_with(" resume"))
+    };
+    (0..all.len())
+        .filter(|at| !replaced(*at))
+        .map(|at| all[at].clone())
+        .collect()
+}

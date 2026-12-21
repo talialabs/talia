@@ -1,0 +1,35 @@
+//! What the server itself offers the features: its options, the database, time
+//! and chance, and the names of all methods.
+
+use std::sync::Arc;
+
+use talia_app::{Feature, MethodKind, Registry, ServerOptions};
+use talia_contracts::METHODS;
+use talia_kernel::Env;
+use talia_store::Store;
+
+pub struct Core {
+    pub options: Arc<ServerOptions>,
+    pub store: Store,
+    pub env: Env,
+}
+
+impl Feature for Core {
+    fn name(&self) -> &'static str {
+        "server"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides(Arc::clone(&self.options));
+        app.provides(Arc::new(self.store.clone()));
+        app.provides(Arc::new(self.env.clone()));
+        app.known_methods(METHODS.iter().map(|method| {
+            let kind = if method.stream {
+                MethodKind::Stream
+            } else {
+                MethodKind::Unary
+            };
+            (method.method.to_owned(), kind)
+        }));
+    }
+}

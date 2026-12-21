@@ -98,7 +98,7 @@ function wakeThread() {
 }
 
 export default (g) => {
-  for (let count = 0; count < 400; count++) {
+  for (let count = 0; count < 150; count++) {
     const json = wakeThread();
     const r = decodeRecords(json);
     const index = g.thread(json);

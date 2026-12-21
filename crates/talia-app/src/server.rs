@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use serde_json::{Map, Value};
 
+use crate::lifecycle::HookError;
 use crate::rpc::ClientSession;
 
 /// How this server was started (part of upstream's `ServerConfig`,
@@ -41,3 +43,26 @@ pub trait ConfigPart: Send + Sync {
 /// Filled with `app.slot::<ConfigParts>().0.push(..)`.
 #[derive(Clone, Default)]
 pub struct ConfigParts(pub Vec<Arc<dyn ConfigPart>>);
+
+/// Who this server is: `ExecutionEnvironmentDescriptor`, the answer of
+/// `/.well-known/t3/environment`, which the config and lifecycle streams
+/// repeat. Provided by `talia-web`.
+#[async_trait]
+pub trait Environment: Send + Sync {
+    /// The descriptor as it is now: renaming the environment changes it.
+    async fn descriptor(&self) -> Result<Value, HookError>;
+}
+
+/// The capabilities a feature advertises in the descriptor once it is built,
+/// for example `commandOutputStreaming`:
+/// `app.slot::<EnvironmentCapabilities>().0.insert(..)`.
+#[derive(Clone, Debug, Default)]
+pub struct EnvironmentCapabilities(pub Map<String, Value>);
+
+/// What the lifecycle `welcome` event says besides the folder:
+/// `bootstrapProjectId` and the like (`serverRuntimeStartup.ts:302-386`).
+/// Provided by whoever makes the first project.
+#[async_trait]
+pub trait WelcomeTargets: Send + Sync {
+    async fn targets(&self) -> Map<String, Value>;
+}
