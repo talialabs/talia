@@ -26,7 +26,14 @@ fn assert_same(objects: &[Value], expected: &Value, actual: &Value, context: &st
         for (name, rows) in want.as_object().unwrap() {
             assert_eq!(&got[name], rows, "{context}: {part} {name}");
         }
-        let names = |value: &Value| value.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+        let names = |value: &Value| {
+            value
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         assert_eq!(names(got), names(want), "{context}: {part}");
     }
 }

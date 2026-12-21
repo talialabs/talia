@@ -32,7 +32,10 @@ async fn refuses_a_newer_database_without_writing() {
 
     let message = message_after(&directory).await;
     assert!(
-        message.contains(&format!("does not support database migration {}_Later", HEAD + 1)),
+        message.contains(&format!(
+            "does not support database migration {}_Later",
+            HEAD + 1
+        )),
         "{message}"
     );
     assert_eq!(fs::read(&database).unwrap(), before);
@@ -128,7 +131,11 @@ async fn refuses_data_that_only_an_older_migration_could_upgrade() {
         // Nothing moved.
         let store = open_at(&directory, at).await.unwrap();
         assert_eq!(
-            number(&store, "SELECT MAX(migration_id) FROM effect_sql_migrations").await,
+            number(
+                &store,
+                "SELECT MAX(migration_id) FROM effect_sql_migrations"
+            )
+            .await,
             i64::from(at)
         );
     }

@@ -48,7 +48,10 @@ async fn writes_in_the_order_of_the_calls_and_publishes_in_commit_order() {
     }
     assert_eq!(store.read(all).await.unwrap(), (0..50).collect::<Vec<_>>());
     drop(publish);
-    assert_eq!(published.iter().collect::<Vec<_>>(), (0..50).collect::<Vec<_>>());
+    assert_eq!(
+        published.iter().collect::<Vec<_>>(),
+        (0..50).collect::<Vec<_>>()
+    );
 }
 
 #[tokio::test]
@@ -152,7 +155,8 @@ async fn readers_see_whole_transactions_while_the_writer_writes() {
     let (began, begins) = mpsc::channel();
     let (release, released) = mpsc::channel::<()>();
     let held = store.read(move |conn| -> Result<(i64, i64), Error> {
-        let balance = || conn.query_row("SELECT balance FROM account WHERE id = 2", [], |r| r.get(0));
+        let balance =
+            || conn.query_row("SELECT balance FROM account WHERE id = 2", [], |r| r.get(0));
         let first = balance()?;
         began.send(()).unwrap();
         released.recv().unwrap();

@@ -32,14 +32,7 @@ fn take(conn: &Connection) -> Value {
     let schema = rows(
         conn,
         "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY rowid",
-        |row| {
-            json!([
-                text(row, 0),
-                text(row, 1),
-                text(row, 2),
-                text(row, 3)
-            ])
-        },
+        |row| json!([text(row, 0), text(row, 1), text(row, 2), text(row, 3)]),
     );
 
     let mut names: Vec<String> = schema

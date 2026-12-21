@@ -39,11 +39,7 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// One transaction: an event and its receipt, as a small command writes.
-fn append(
-    store: &Store,
-    name: &str,
-    n: u32,
-) -> impl Future<Output = Result<(), Error>> + use<> {
+fn append(store: &Store, name: &str, n: u32) -> impl Future<Output = Result<(), Error>> + use<> {
     let id = format!("{name}-{n}");
     store.write(move |tx| {
         let payload = r#"{"threadId":"bench","text":"a short message of ordinary length"}"#;

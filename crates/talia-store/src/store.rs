@@ -93,18 +93,22 @@ impl WriteTx<'_> {
         work: impl FnOnce(&mut Self) -> Result<T, E>,
     ) -> Result<T, E> {
         let name = format!("talia_{}", self.savepoints);
-        let run = |sql: String| self.conn.execute_batch(&sql).map_err(Error::from);
-        run(format!("SAVEPOINT {name}"))?;
+        let savepoint = format!("SAVEPOINT {name}");
+        self.conn.execute_batch(&savepoint).map_err(Error::from)?;
         self.savepoints += 1;
         let hooks = self.hooks.len();
         let result = work(self);
         self.savepoints -= 1;
-        let run = |sql: String| self.conn.execute_batch(&sql).map_err(Error::from);
-        match &result {
-            Ok(_) => run(format!("RELEASE {name}"))?,
-            Err(_) => {
-                self.hooks.truncate(hooks);
-                run(format!("ROLLBACK TO {name}; RELEASE {name}"))?;
+        if result.is_ok() {
+            let release = format!("RELEASE {name}");
+            self.conn.execute_batch(&release).map_err(Error::from)?;
+        } else {
+            self.hooks.truncate(hooks);
+            let undo = format!("ROLLBACK TO {name}; RELEASE {name}");
+            // SQLite may have rolled the whole transaction back by itself;
+            // the closure's own error says why.
+            if let Err(error) = self.conn.execute_batch(&undo) {
+                tracing::warn!(%error, "could not roll back to a savepoint");
             }
         }
         result
