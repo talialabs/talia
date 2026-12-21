@@ -1332,6 +1332,7 @@ version = "0.1.0"
 dependencies = [
  "indexmap",
  "regex",
+ "serde",
  "serde_json",
  "talia-claude-cli",
  "talia-contracts",
@@ -1340,6 +1341,8 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "thiserror",
+ "unicode-segmentation",
+ "url",
 ]
 
 [[package]]
