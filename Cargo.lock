@@ -1420,6 +1420,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cmd-thread"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "icu_normalizer",
+ "icu_properties",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "tokio",
+]
+
+[[package]]
 name = "talia-contracts"
 version = "0.0.0"
 dependencies = [
@@ -1573,6 +1592,29 @@ dependencies = [
  "tokio",
  "unicode-segmentation",
  "url",
+]
+
+[[package]]
+name = "talia-reads"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
