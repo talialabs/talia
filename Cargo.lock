@@ -1621,29 +1621,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "talia-reads"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "talia-app",
- "talia-contracts",
- "talia-json",
- "talia-kernel",
- "talia-model",
- "talia-prims",
- "talia-rules",
- "talia-store",
- "tempfile",
- "thiserror",
- "tokio",
-]
-
-[[package]]
 name = "talia-providers"
 version = "0.0.0"
 dependencies = [
@@ -1666,6 +1643,29 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "talia-reads"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

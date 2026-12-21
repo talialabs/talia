@@ -39,11 +39,13 @@ impl SettingsReader for Reader {
     }
 }
 
+type Taken = (Need<ConfigParts>, Need<dyn AdapterCatalog>);
+
 /// Stands in for the server: gives the services the providers need and keeps
 /// the ones they give.
 struct Server {
     options: ServerOptions,
-    taken: Mutex<Option<(Need<ConfigParts>, Need<dyn AdapterCatalog>)>>,
+    taken: Mutex<Option<Taken>>,
 }
 
 impl Feature for Server {
