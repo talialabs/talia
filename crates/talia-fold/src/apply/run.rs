@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use talia_model::{Event, Node, Run, RunAttempt};
+use talia_model::{Event, Node, Run, RunAttempt, RunBackgroundWorkCancelled, RunOutputSubmitted};
 use talia_store::rusqlite::params;
 use talia_store::{Query, WriteTx};
 
@@ -160,6 +160,44 @@ pub(super) fn write_node(tx: &WriteTx<'_>, node: &Node) -> Result<(), Cause> {
             node.started_at.map(|at| at.to_string()),
             node.completed_at.map(|at| at.to_string()),
             payload(node)?,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Only this field changes, so a lifecycle write made meanwhile stays.
+pub(super) fn write_cancelled_work(
+    tx: &WriteTx<'_>,
+    event: &Event,
+    cancelled: &RunBackgroundWorkCancelled,
+) -> Result<(), Cause> {
+    tx.run(
+        "UPDATE orchestration_v2_projection_runs
+         SET payload_json = json_set(payload_json, '$.restartCancelledBackgroundWork', json(?1))
+         WHERE run_id = ?2 AND thread_id = ?3",
+        params![
+            payload(&cancelled.restart_cancelled_background_work)?,
+            text(cancelled.run_id.as_str()),
+            text(event.thread_id.as_str()),
+        ],
+    )?;
+    Ok(())
+}
+
+/// Only this field changes, so a lifecycle write made meanwhile stays.
+pub(super) fn write_output(
+    tx: &WriteTx<'_>,
+    event: &Event,
+    submitted: &RunOutputSubmitted,
+) -> Result<(), Cause> {
+    tx.run(
+        "UPDATE orchestration_v2_projection_runs
+         SET payload_json = json_set(payload_json, '$.output', json(?1))
+         WHERE run_id = ?2 AND thread_id = ?3",
+        params![
+            payload(&submitted.output)?,
+            text(submitted.run_id.as_str()),
+            text(event.thread_id.as_str()),
         ],
     )?;
     Ok(())

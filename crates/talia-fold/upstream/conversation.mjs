@@ -16,22 +16,13 @@ import {
   providerTurn,
   request,
   run,
+  scenario,
   scope,
   session,
   thread,
   toolItem,
   userItem,
 } from "./builders.mjs";
-
-/** One scenario: a list of writes, each one transaction of the sink. */
-const scenario = (name, build) => {
-  const writes = [];
-  build({
-    event: eventsOf(),
-    write: (events, options = {}) => writes.push({ ...options, events }),
-  });
-  return { name, writes };
-};
 
 const nativeRef = (nativeId, driver = DRIVER) => ({ driver, nativeId, strength: "strong" });
 

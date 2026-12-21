@@ -23,6 +23,7 @@ import {
   run,
   sinkLayer,
 } from "./lib.mjs";
+import { restScenarios } from "./rest.mjs";
 
 const decodeEvent = Schema.decodeUnknownSync(contracts.OrchestrationV2DomainEventJson);
 const encodeEvent = Schema.encodeSync(contracts.OrchestrationV2DomainEventJson);
@@ -126,7 +127,7 @@ const output = NodePath.join(here, "../tests/fixtures");
 const directory = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "talia-fold-"));
 try {
   NodeFs.mkdirSync(output, { recursive: true });
-  for (const scenario of conversationScenarios(capabilities)) {
+  for (const scenario of [...conversationScenarios(capabilities), ...restScenarios()]) {
     const fixture = await record(scenario, directory);
     NodeFs.writeFileSync(
       NodePath.join(output, `${scenario.name}.json`),

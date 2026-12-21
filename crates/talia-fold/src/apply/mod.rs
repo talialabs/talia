@@ -8,6 +8,7 @@ mod content;
 mod provider;
 mod run;
 mod thread;
+mod work;
 
 use std::borrow::Cow;
 
@@ -20,7 +21,7 @@ use talia_store::rusqlite::{OptionalExtension, params};
 use talia_store::{Json, Query, WriteTx};
 
 use crate::error::{Cause, FoldError};
-use crate::rules;
+use crate::{pull_request, rules};
 
 /// What upstream's projection metadata names this fold.
 const SCHEMA_VERSION: i64 = 2;
@@ -97,17 +98,29 @@ fn write(tx: &WriteTx<'_>, event: &Event) -> Result<(), Cause> {
         E::MessageUpdated(message) => content::write_message(tx, message)?,
         E::TurnItemUpdated(item) => content::write_turn_item(tx, item)?,
         E::CheckpointScopeCreated(scope) => content::write_checkpoint_scope(tx, scope)?,
-        E::ThreadPullRequestLinkUpdated(_)
-        | E::ThreadVisitRecorded(_)
-        | E::RunBackgroundWorkCancelled(_)
-        | E::RunOutputSubmitted(_)
-        | E::SubagentUpdated(_)
-        | E::PlanUpdated(_)
-        | E::CheckpointCaptured(_)
-        | E::CheckpointRollbackRequested(_)
-        | E::ContextHandoffUpdated(_)
-        | E::ContextTransferCreated(_)
-        | E::ContextTransferUpdated(_) => return Err(Cause::NotBuilt),
+        E::ThreadPullRequestLinkUpdated(link) => {
+            let mut record = thread::read(tx, &event.thread_id)?;
+            pull_request::apply_link(&mut record, link);
+            thread::write(tx, event, &record)?;
+        }
+        E::ThreadVisitRecorded(visit) => {
+            let mut record = thread::read(tx, &event.thread_id)?;
+            rules::visit(&mut record, visit);
+            thread::write(tx, event, &record)?;
+        }
+        E::RunBackgroundWorkCancelled(cancelled) => {
+            run::write_cancelled_work(tx, event, cancelled)?;
+        }
+        E::RunOutputSubmitted(submitted) => run::write_output(tx, event, submitted)?,
+        E::SubagentUpdated(subagent) => work::write_subagent(tx, subagent)?,
+        E::PlanUpdated(plan) => work::write_plan(tx, plan)?,
+        E::CheckpointCaptured(checkpoint) => work::write_checkpoint(tx, checkpoint)?,
+        // A request writes no row; it only moves the thread.
+        E::CheckpointRollbackRequested(_) => {}
+        E::ContextHandoffUpdated(handoff) => work::write_handoff(tx, handoff)?,
+        E::ContextTransferCreated(transfer) | E::ContextTransferUpdated(transfer) => {
+            work::write_transfer(tx, transfer)?;
+        }
     }
     if rules::moves_thread(event) {
         touch(tx, &event.thread_id, event.occurred_at)?;
