@@ -14,7 +14,8 @@
 //!   request id. `{"send_raw": "..."}` writes the text as it is.
 //! - `{"stderr": "..."}`, `{"wait": "gate"}`, `{"sleep_ms": 5}`,
 //!   `{"spawn_sleeper": "pid-file"}`.
-//! - `{"exit": 1}`, `{"crash": 9}` (dies by that signal), `"expect_eof"`.
+//! - `{"exit": 1}`, `{"crash": 9}` (dies by that signal; the binary cannot die of
+//!   SIGSEGV or SIGBUS, which Rust's runtime catches), `"expect_eof"`.
 //!
 //! After the last step it reads until stdin closes and exits with 0. If stdin
 //! closes while a step still expects something, it says so on stderr and exits
