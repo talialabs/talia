@@ -24,6 +24,7 @@ pub(crate) fn decode(name: &'static str, input: &Value) -> Result<Value, Failed>
     Ok(named(name)?.decode(input)?)
 }
 
+#[expect(dead_code, reason = "for the update methods")]
 pub(crate) fn encode(name: &'static str, value: &Value) -> Result<Value, Failed> {
     Ok(named(name)?.encode(value)?)
 }

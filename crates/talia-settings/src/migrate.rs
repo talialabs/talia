@@ -103,6 +103,7 @@ pub(crate) fn derive_legacy_project_overrides(settings: &mut Value) {
 }
 
 /// `normalizeServerSettings`: through the schema once, then the repairs.
+#[expect(dead_code, reason = "for the update methods")]
 pub(crate) fn normalize(settings: &Value) -> Result<Value, Failed> {
     let wire = schema::encode("ServerSettings", settings)?;
     let mut settings = schema::decode("ServerSettings", &wire)?;

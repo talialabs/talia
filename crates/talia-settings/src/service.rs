@@ -44,6 +44,7 @@ pub(crate) struct Loaded {
     /// As the file holds them after migration: secrets redacted or inline.
     pub settings: Value,
     /// The file was rejected; it stays on disk for the user to repair.
+    #[expect(dead_code, reason = "for the update methods")]
     pub failure: Option<FileFailure>,
 }
 
@@ -123,6 +124,7 @@ pub(crate) fn typed(settings: &Value) -> Result<ServerSettings, SettingsError> {
 #[derive(Clone)]
 pub(crate) struct Snapshot {
     /// Secrets filled in, the text generator resolved.
+    #[expect(dead_code, reason = "for the client form")]
     pub value: Value,
     pub typed: Arc<ServerSettings>,
 }

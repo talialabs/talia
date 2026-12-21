@@ -66,7 +66,9 @@ pub(crate) struct SecretSlot {
     pub value: String,
     pub redacted: bool,
     pub sensitive: bool,
+    #[expect(dead_code, reason = "names the variable in write errors")]
     pub provider_instance_id: Option<String>,
+    #[expect(dead_code, reason = "names the variable in write errors")]
     pub environment_variable: Option<String>,
 }
 
