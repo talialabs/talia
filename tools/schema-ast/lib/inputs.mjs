@@ -50,7 +50,11 @@ export const predicateInputs = {
   reservedMcpServerName: ({ names }) => [...names, ...names.map((name) => name.toUpperCase()), "other", ""],
   citationRange: [...["a", " ", ""].map((text) => ({ start: 0, end: 1, text })), { start: 1, end: 1, text: "a" }, { start: 2, end: 1, text: "a" }],
   noHoles: [[], [1], [undefined], [1, undefined], [null]],
-  accessibilityTreeLimits: [{ format: "flat-text" }, { format: "tree", root: { children: [{ children: [] }] } }, { format: "tree", root: {} }],
+  // The node limit needs a recording too large to keep.
+  accessibilityTreeLimits: ({ chars }) => [
+    { format: "flat-text" }, { format: "tree", root: { children: [{ children: [] }] } },
+    { format: "tree", root: { name: "x".repeat(chars), children: [] } },
+  ],
   uniqueSpellings: [
     [], [{ term: "a", aliases: ["b"] }], [{ term: "a", aliases: ["A"] }], [{ term: "a", aliases: [" a "] }],
     [{ term: "\u00e9", aliases: ["e\u0301"] }], [{ term: "\u00df", aliases: ["SS"] }], [{ term: "ss", aliases: ["SS"] }],
