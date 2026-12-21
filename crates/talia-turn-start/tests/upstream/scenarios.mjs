@@ -1,0 +1,510 @@
+// The threads and agents of the recorded scenarios, as upstream stores them
+// (encoded). record.mjs runs each one.
+
+const at = (second) => `2026-01-02T03:04:${String(second).padStart(2, "0")}.000Z`;
+export const now = at(30);
+const driver = "claudeAgent";
+const instance = "claude-1";
+const thread = "thread:1";
+const session = "provider-session:claude-1";
+const main = "provider-thread:main";
+const model = { instanceId: instance, model: "claude-test" };
+const ref = (nativeId) => ({ driver, nativeId, strength: "strong" });
+
+export const runId = (ordinal) => `run:thread%3A1:${ordinal}`;
+const attemptId = (ordinal, attempt = 1) => `run-attempt:${ordinal}:${attempt}`;
+const nodeId = (ordinal) => `node:root:${ordinal}`;
+const messageId = (ordinal) => `message:${ordinal}`;
+
+const appThread = (patch = {}) => ({
+  createdBy: "user",
+  creationSource: "web",
+  id: thread,
+  projectId: "project:1",
+  title: "A thread",
+  providerInstanceId: instance,
+  modelSelection: model,
+  runtimeMode: "full-access",
+  interactionMode: "default",
+  branch: null,
+  worktreePath: null,
+  activeProviderThreadId: main,
+  lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: thread },
+  forkedFrom: null,
+  createdAt: at(0),
+  updatedAt: at(0),
+  archivedAt: null,
+  settledOverride: null,
+  settledAt: null,
+  lastVisitedAt: null,
+  deletedAt: null,
+  ...patch,
+});
+
+/** A run with its attempt, node, message and scope. */
+export const turn = (ordinal, { run = {}, attempt = {}, message = {}, node = {} } = {}) => {
+  const starting = run.status === undefined;
+  const over = starting ? null : at(ordinal);
+  return {
+    runs: [
+      {
+        id: runId(ordinal),
+        threadId: thread,
+        ordinal,
+        providerInstanceId: instance,
+        modelSelection: model,
+        providerThreadId: main,
+        userMessageId: messageId(ordinal),
+        rootNodeId: nodeId(ordinal),
+        activeAttemptId: attemptId(ordinal),
+        status: "starting",
+        requestedAt: at(ordinal),
+        startedAt: over,
+        completedAt: over,
+        checkpointId: null,
+        contextHandoffId: null,
+        ...run,
+      },
+    ],
+    attempts: [
+      {
+        id: attemptId(ordinal),
+        runId: runId(ordinal),
+        attemptOrdinal: 1,
+        rootNodeId: nodeId(ordinal),
+        providerInstanceId: instance,
+        providerThreadId: main,
+        providerTurnId: null,
+        reason: "initial",
+        status: starting ? "pending" : "completed",
+        startedAt: over,
+        completedAt: over,
+        ...attempt,
+      },
+    ],
+    nodes: [
+      {
+        id: nodeId(ordinal),
+        threadId: thread,
+        runId: runId(ordinal),
+        parentNodeId: null,
+        rootNodeId: nodeId(ordinal),
+        kind: "root_turn",
+        status: starting ? "pending" : "completed",
+        countsForRun: true,
+        providerThreadId: main,
+        providerTurnId: null,
+        nativeItemRef: null,
+        runtimeRequestId: null,
+        checkpointScopeId: `checkpoint-scope:${ordinal}`,
+        startedAt: over,
+        completedAt: over,
+        ...node,
+      },
+    ],
+    messages: [
+      {
+        createdBy: "user",
+        creationSource: "web",
+        id: messageId(ordinal),
+        threadId: thread,
+        runId: runId(ordinal),
+        nodeId: nodeId(ordinal),
+        role: "user",
+        text: `Request ${ordinal}`,
+        attachments: [],
+        streaming: false,
+        createdAt: at(ordinal),
+        updatedAt: at(ordinal),
+        ...message,
+      },
+    ],
+    checkpointScopes: [
+      {
+        id: `checkpoint-scope:${ordinal}`,
+        threadId: thread,
+        runId: runId(ordinal),
+        nodeId: nodeId(ordinal),
+        parentScopeId: null,
+        providerThreadId: main,
+        kind: "root_run",
+        ordinalWithinParent: 0,
+        advancesAppRunCount: true,
+        cwd: "/work/project",
+        createdAt: at(ordinal),
+      },
+    ],
+  };
+};
+
+const userItem = (ordinal, patch = {}) => ({
+  id: `turn-item:user:${ordinal}`,
+  threadId: thread,
+  runId: runId(ordinal),
+  nodeId: nodeId(ordinal),
+  providerThreadId: main,
+  providerTurnId: null,
+  nativeItemRef: null,
+  parentItemId: null,
+  ordinal: ordinal * 10,
+  status: "completed",
+  title: null,
+  startedAt: at(ordinal),
+  completedAt: at(ordinal),
+  updatedAt: at(ordinal),
+  type: "user_message",
+  createdBy: "user",
+  creationSource: "web",
+  messageId: messageId(ordinal),
+  inputIntent: "turn_start",
+  text: `Request ${ordinal}`,
+  attachments: [],
+  ...patch,
+});
+
+const providerThread = (patch = {}) => ({
+  id: main,
+  driver,
+  providerInstanceId: instance,
+  providerSessionId: session,
+  appThreadId: thread,
+  ownerNodeId: null,
+  nativeThreadRef: null,
+  nativeConversationHeadRef: null,
+  status: "not_loaded",
+  firstRunOrdinal: null,
+  lastRunOrdinal: null,
+  handoffIds: [],
+  forkedFrom: null,
+  createdAt: at(0),
+  updatedAt: at(0),
+  ...patch,
+});
+
+/** A provider thread that the agent has: it answered in native session native-1. */
+const loaded = (patch = {}) =>
+  providerThread({
+    nativeThreadRef: ref("native-1"),
+    status: "idle",
+    firstRunOrdinal: 1,
+    lastRunOrdinal: 1,
+    ...patch,
+  });
+
+const providerTurn = (ordinal, patch = {}) => ({
+  id: `provider-turn:claudeAgent:native-turn-${ordinal}`,
+  providerThreadId: main,
+  nodeId: nodeId(ordinal),
+  runAttemptId: attemptId(ordinal),
+  nativeTurnRef: ref(`native-turn-${ordinal}`),
+  nativeThreadRef: ref("native-1"),
+  ordinal,
+  status: "completed",
+  startedAt: at(ordinal),
+  completedAt: at(ordinal),
+  ...patch,
+});
+
+/** An earlier run that the agent answered in native session native-1. */
+const answered = (ordinal, patch = {}) => ({
+  ...turn(ordinal, { run: { status: "completed" }, attempt: { nativeThreadId: "native-1" }, ...patch }),
+  providerTurns: [providerTurn(ordinal)],
+  turnItems: [userItem(ordinal)],
+});
+
+export function scenarios(capabilities) {
+  const providerSession = {
+    id: session,
+    driver,
+    providerInstanceId: instance,
+    status: "ready",
+    cwd: "/work/project",
+    model: "claude-test",
+    capabilities,
+    createdAt: at(0),
+    updatedAt: at(0),
+    lastError: null,
+  };
+  const scenario = (name, ordinal, parts, options = {}) => {
+    const { appThread: threadPatch, ...rest } = options;
+    const records = { thread: appThread(threadPatch), providerSessions: [providerSession] };
+    for (const part of parts)
+      for (const [list, rows] of Object.entries(part))
+        records[list] = [...(records[list] ?? []), ...rows];
+    return { name, now, runId: runId(ordinal), records, ...rest };
+  };
+  const threads = (...rows) => ({ providerThreads: rows });
+  const items = (...rows) => ({ turnItems: rows });
+  const first = (patch) => [threads(providerThread()), turn(1, patch), items(userItem(1))];
+
+  const second = (patch, threadPatch, turns = [providerTurn(1)]) => [
+    threads(loaded(threadPatch)),
+    { ...answered(1), providerTurns: turns },
+    turn(2, patch),
+    items(userItem(2)),
+  ];
+  // The first run is over, but its turn never ended.
+  const abandoned = () => [
+    threads(loaded()),
+    turn(1, { run: { status: "interrupted" }, attempt: { nativeThreadId: "native-1" } }),
+    { providerTurns: [providerTurn(1, { status: "running", completedAt: null })] },
+    turn(2),
+    items(userItem(1), userItem(2)),
+  ];
+  // The first turn was cut off.
+  const cut = (patch, run = {}) => [
+    threads(loaded()),
+    turn(1, { run: { status: "interrupted", ...run }, attempt: { nativeThreadId: "native-1" } }),
+    { providerTurns: [providerTurn(1, { status: "interrupted" })] },
+    turn(2, patch),
+    items(userItem(1), userItem(2)),
+  ];
+  const work = [
+    { kind: "shell", id: "work-1", label: "pnpm test" },
+    { kind: "subagent", label: "Look for the bug" },
+  ];
+  const stoppedTask = {
+    id: "node:task:1",
+    threadId: thread,
+    runId: runId(1),
+    parentNodeId: nodeId(1),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver,
+    providerInstanceId: instance,
+    providerThreadId: null,
+    childThreadId: "thread:task",
+    nativeTaskRef: null,
+    prompt: "Find\n the   bug",
+    title: null,
+    model: null,
+    status: "interrupted",
+    result: null,
+    startedAt: at(1),
+    completedAt: at(3),
+    updatedAt: at(3),
+    completionDelivery: { state: "disposed", observedByRunId: null },
+  };
+  // The only earlier run was taken back.
+  const rewound = (threadPatch) => [
+    threads(loaded(threadPatch)),
+    answered(1, { run: { status: "rolled_back" }, attempt: { nativeThreadId: "native-1" } }),
+    turn(2),
+    items(userItem(2)),
+  ];
+  const gaveUp = { attemptId: attemptId(1), rootNodeId: nodeId(1) };
+
+  return [
+    scenario("new-thread", 1, first()),
+    scenario("new-thread-agent-message", 1, [
+      threads(providerThread()),
+      turn(1, {
+        message: { createdBy: "agent", creationSource: "mcp", senderThreadId: "thread:\"2\"" },
+      }),
+      items(userItem(1)),
+    ]),
+    scenario("new-thread-scheduled", 1, first({
+      message: { creationSource: "server", scheduledTaskId: "scheduled-task:1" },
+    })),
+    scenario("new-thread-output-schema", 1, first({
+      run: { outputSchema: { type: "object", properties: { b: { type: "number" }, a: {} } } },
+    })),
+    scenario("new-thread-routable-subagents", 1, first(), {
+      routableSubagents: [
+        { childThreadId: "thread:child", providerThreadId: null },
+        { childThreadId: null, providerThreadId: "provider-thread:child" },
+      ],
+    }),
+    scenario("stopped-while-opening", 1, first(), { stoppedWhileOpening: true }),
+    scenario("not-starting", 1, first({ run: { status: "cancelled", startedAt: null } })),
+    scenario("deleted-thread", 1, first(), { appThread: { deletedAt: at(9) } }),
+    scenario("too-long", 1, first({ message: { text: "x".repeat(120_001) } })),
+    scenario("empty-compact", 1, first({ message: { text: " /Compact " } })),
+
+    // A thread that the agent has answered in before.
+    scenario("second-turn", 2, second(), { live: true, hasConversation: true }),
+    scenario(
+      "second-turn-usage",
+      2,
+      second({}, { contextUsage: { usedTokens: 10, maxTokens: 1000, toolUses: 2 } }, [
+        { ...providerTurn(1), tokenUsage: { usedTokens: 500, maxTokens: 2000, updatedAt: at(2) } },
+      ]),
+      { live: true },
+    ),
+    scenario(
+      "second-turn-other-model",
+      2,
+      second(
+        { run: { modelSelection: { ...model, model: "claude-other" } } },
+        { contextUsage: { usedTokens: 10, maxTokens: 1000, compactsAutomatically: true } },
+      ),
+      { live: true },
+    ),
+    scenario("compact", 2, second({ message: { text: "/compact" } }), {
+      hasConversation: true,
+      agent: { compacts: true },
+    }),
+    scenario("steered-baseline", 3, [
+      threads(loaded()),
+      turn(1, { run: { status: "completed", checkpointId: "checkpoint:1" }, attempt: { nativeThreadId: "native-1" } }),
+      { providerTurns: [providerTurn(1)] },
+      turn(2, { run: { status: "cancelled", startedAt: null }, attempt: { startedAt: null } }),
+      turn(3),
+      items(
+        userItem(1),
+        userItem(2, {
+          id: "turn-item:message:message%3A2",
+          runId: runId(1),
+          inputIntent: "promoted_queued_to_steer",
+        }),
+        userItem(3),
+      ),
+      {
+        checkpoints: [
+          {
+            id: "checkpoint:1",
+            threadId: thread,
+            scopeId: "checkpoint-scope:1",
+            runId: runId(1),
+            nodeId: nodeId(1),
+            parentCheckpointId: null,
+            ordinalWithinScope: 1,
+            appRunOrdinal: 1,
+            ref: "refs/checkpoints/1",
+            status: "ready",
+            files: [],
+            capturedAt: at(1),
+          },
+        ],
+      },
+    ]),
+    scenario("abandoned-turn", 2, abandoned(), { live: true }),
+    scenario("abandoned-turn-not-live", 2, abandoned()),
+    scenario("abandoned-turn-stuck", 2, abandoned(), {
+      live: true,
+      agent: { interrupt: "interrupt" },
+    }),
+    scenario("abandoned-turn-stuck-retry", 2, abandoned(), {
+      live: true,
+      agent: { interrupt: "interrupt" },
+      willRetry: true,
+      fails: true,
+    }),
+
+    // After a restart of the server.
+    scenario("resume", 2, second()),
+    scenario("resume-identity-v2", 2, second({}, { nativeMetadata: { itemIdentityVersion: 2 } })),
+    scenario("resume-import", 1, [threads(loaded()), turn(1), items(userItem(1))], {
+      appThread: { historyOrigin: "v1_import" },
+    }),
+    scenario("cut-by-server", 2, cut({}, { status: "failed" })),
+    scenario("cut-by-server-command", 2, cut({ message: { text: "/review it" } }, { status: "failed" })),
+    scenario("restart-continuation", 2, cut({ run: { restartContinuationOfRunId: runId(1) } })),
+    scenario(
+      "restart-continuation-note",
+      2,
+      cut(
+        { run: { restartContinuationOfRunId: runId(1) }, message: { text: "Go on." } },
+        { restartCancelledBackgroundWork: work },
+      ),
+    ),
+    scenario("cancelled-work", 2, cut({}, { restartCancelledBackgroundWork: work })),
+    scenario("stopped-tasks", 2, [
+      ...cut({}, {
+        delegatedCompletion: { disposition: "stopped", nextGeneration: 2, delivery: null },
+      }),
+      { subagents: [stoppedTask] },
+    ]),
+    scenario("manual-resume", 2, cut({ run: { manualContinuationOfRunId: runId(1) }, message: { text: "" } }), {
+      agent: { resumesTurns: true },
+    }),
+    scenario("manual-resume-unsupported", 2, cut({
+      run: { manualContinuationOfRunId: runId(1) },
+      message: { text: "" },
+    })),
+    scenario("manual-resume-with-context", 2, cut(
+      { run: { manualContinuationOfRunId: runId(1) }, message: { text: "" } },
+      { restartCancelledBackgroundWork: work },
+    )),
+    scenario("scheduled-answer", 3, [
+      threads(loaded(), { ...loaded(), id: "provider-thread:side" }),
+      answered(1),
+      turn(2, {
+        run: { status: "completed", freshContext: true, providerThreadId: "provider-thread:side" },
+        attempt: { providerThreadId: "provider-thread:side" },
+        message: { scheduledTaskId: "scheduled-task:1" },
+      }),
+      turn(3),
+      items(
+        userItem(2, { scheduledTaskId: "scheduled-task:1", providerThreadId: "provider-thread:side" }),
+        {
+          ...userItem(2),
+          id: "turn-item:answer:2",
+          ordinal: 21,
+          providerThreadId: "provider-thread:side",
+          type: "assistant_message",
+          messageId: "message:answer:2",
+          text: "Shall I run /deploy now?",
+          streaming: false,
+        },
+        userItem(3),
+      ),
+    ]),
+
+    // Starts that fail.
+    scenario("open-fails", 1, first(), { agent: { open: "open" } }),
+    scenario("open-fails-retry", 1, first(), {
+      agent: { open: "open" },
+      willRetry: true,
+      fails: true,
+    }),
+    scenario("open-needs-sign-in", 1, first(), { agent: { open: "sign-in" }, willRetry: true }),
+    scenario("workspace-missing", 1, first(), {
+      agent: { open: "workspace-missing" },
+      willRetry: true,
+    }),
+    scenario("above-ceiling", 1, first(), { aboveCeiling: true, willRetry: true }),
+    scenario("ensure-fails", 1, first(), { agent: { ensure: "ensure" } }),
+    scenario("ensure-fails-retry", 1, first(), {
+      agent: { ensure: "ensure" },
+      willRetry: true,
+      fails: true,
+    }),
+    scenario("in-use", 2, second(), { agent: { resume: "in-use" } }),
+    scenario("in-use-retry", 2, second(), {
+      agent: { resume: "in-use" },
+      willRetry: true,
+      fails: true,
+    }),
+
+    // The agent lost its session, and nothing of the conversation is kept.
+    scenario("resume-fails", 2, rewound(), { agent: { resume: "resume" }, willRetry: true }),
+    scenario("resume-fails-live", 2, rewound({ status: "error" }), {
+      agent: { resume: "resume" },
+      live: true,
+    }),
+    scenario("resume-fails-broken", 2, rewound({ status: "error" }), { agent: { resume: "resume" } }),
+    scenario("resume-fails-then-ensure", 2, rewound(), {
+      agent: { resume: "resume", ensure: "ensure" },
+    }),
+    scenario("resume-fails-same-session", 2, rewound(), {
+      agent: { resume: "resume", sameNativeId: "native-1" },
+      willRetry: true,
+    }),
+    scenario("lost-on-start", 1, first(), { agent: { start: ["session-lost"] } }),
+    scenario("lost-on-start-twice", 1, first(), {
+      agent: { start: ["session-lost", "session-lost"] },
+    }),
+    scenario("start-refused", 1, first(), { agent: { start: ["turn-start"] } }),
+    scenario("moved-then-lost", 2, rewound(), {
+      agent: { resume: "resume", start: ["session-lost"] },
+    }),
+
+    // The effect gave up on the run.
+    scenario("give-up", 1, first(), { fail: gaveUp }),
+    scenario("give-up-message", 1, first(), {
+      fail: { ...gaveUp, message: "No luck: api_key=abc123 https://user:pw@example.com/a?b=c." },
+    }),
+    scenario("give-up-stale", 1, first(), { fail: { ...gaveUp, attemptId: attemptId(1, 2) } }),
+  ];
+}

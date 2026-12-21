@@ -4,6 +4,47 @@ use talia_model::*;
 
 pub type Cause = Arc<dyn std::error::Error + Send + Sync>;
 
+/// An error an adapter puts into a cause chain when its message is written for
+/// the user. Upstream recognises these by a list of tags
+/// (`curatedCauseMessages`, `failure.ts:114-250`); any other text in a chain
+/// may hold the agent's output and is not shown on purpose.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct KnownFailure(pub String);
+
+/// The agent could not load its stored session while a turn was starting, and
+/// nothing was prompted, so the turn can move to a new session
+/// (`nativeSessionLoadFailed`, `ProviderTurnStartService.ts:311-335`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the agent could not load its session")]
+pub struct NativeSessionLoadFailed;
+
+/// The agent never answered and may have acted on the request, so sending it
+/// again could run it twice (`outcomeUnknown`, same file, 303-309).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the agent did not answer")]
+pub struct OutcomeUnknown;
+
+/// The first error of type `T` in a cause chain, the error itself included.
+pub fn find_cause<'a, T: std::error::Error + 'static>(
+    error: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a T> {
+    let mut next = Some(error);
+    for _ in 0..16 {
+        // `source()` of an error that holds a `Cause` returns the `Arc`, which
+        // is an error itself.
+        let current = match next?.downcast_ref::<Cause>() {
+            Some(shared) => &**shared as &(dyn std::error::Error + 'static),
+            None => next?,
+        };
+        if let Some(found) = current.downcast_ref::<T>() {
+            return Some(found);
+        }
+        next = current.source();
+    }
+    None
+}
+
 /// `ProviderAdapterError`. The messages are upstream's: some are stored in the
 /// thread and shown to the user.
 #[derive(Clone, Debug, thiserror::Error)]
@@ -159,4 +200,29 @@ pub enum AdapterError {
     },
     #[error("No running {driver} session owns this thread.")]
     SessionStopped { driver: ProviderDriverKind },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_an_error_behind_shared_causes() {
+        let driver = ProviderDriverKind::try_from("claudeAgent").unwrap();
+        let thread = ProviderThreadId::try_from("provider-thread:1").unwrap();
+        let inner = AdapterError::RollbackThread {
+            driver: driver.clone(),
+            thread: thread.clone(),
+            checkpoint: None,
+            cause: Some(Arc::new(KnownFailure("no such session".into()))),
+        };
+        let outer = AdapterError::ForkThread {
+            driver,
+            thread,
+            cause: Some(Arc::new(inner)),
+        };
+        let found = find_cause::<KnownFailure>(&outer).unwrap();
+        assert_eq!(found.0, "no such session");
+        assert_eq!(find_cause::<OutcomeUnknown>(&outer), None);
+    }
 }
