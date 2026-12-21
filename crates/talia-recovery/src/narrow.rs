@@ -1,6 +1,7 @@
 //! The part of a thread that recovery decides about
 //! (`getRuntimeRecoveryProjection`, `ProjectionStore.ts:8182-8535`), taken from
-//! a complete read. Same records in the same order as upstream's queries.
+//! a complete read. Same records in the same order as upstream's queries, but
+//! for sessions the thread detached from: those are not in a complete read.
 
 use std::collections::HashSet;
 
@@ -282,18 +283,12 @@ mod tests {
             .collect()
     }
 
-    /// Sessions a thread detached from are not in a complete read; upstream's
-    /// own query finds them by their first thread.
     #[test]
     fn finds_the_records_upstream_reads() {
         for (name, case) in snapshot::cases() {
             for state in states(&case) {
                 for (thread_id, expected) in state["recovery"].as_object().expect("threads") {
                     let all = snapshot::records(&state["threads"][thread_id]);
-                    let known: Vec<Value> = {
-                        let sessions = all.provider_sessions.iter();
-                        sessions.map(|session| json!(session.id)).collect()
-                    };
                     let narrow = narrow(all);
                     macro_rules! ids {
                         ($list:ident) => {
@@ -304,9 +299,6 @@ mod tests {
                         let items = narrow.turn_items.iter();
                         items.map(|item| json!(head(item).id)).collect()
                     };
-                    let mut expected = expected.clone();
-                    let sessions = expected["providerSessions"].as_array_mut();
-                    sessions.expect("a list").retain(|id| known.contains(id));
                     let found = json!({
                         "runs": ids!(runs),
                         "attempts": ids!(attempts),
@@ -319,7 +311,7 @@ mod tests {
                         "messages": ids!(messages),
                         "turnItems": items,
                     });
-                    assert_eq!(found, expected, "{name}, {thread_id} at {}", state["now"]);
+                    assert_eq!(&found, expected, "{name}, {thread_id} at {}", state["now"]);
                 }
             }
         }

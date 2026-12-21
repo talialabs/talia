@@ -43,9 +43,6 @@ pub struct World {
     pub env: Env,
     to_recover: Vec<ThreadId>,
     settings: Arc<ServerSettings>,
-    /// The ids upstream's recovery reads, to answer `recovery_records` with.
-    selection: Option<Value>,
-    detached: Vec<ProviderSession>,
     pub state: Mutex<State>,
 }
 
@@ -109,8 +106,6 @@ impl World {
             clock,
             to_recover: state.threads.keys().cloned().collect(),
             settings: Arc::new(read(&case["settings"])),
-            selection: None,
-            detached: Vec::new(),
             state: Mutex::new(state),
         }
     }
@@ -124,13 +119,6 @@ impl World {
         );
         world.to_recover = read(&snapshot["toRecover"]);
         world
-    }
-
-    /// Answers `recovery_records` instead of leaving it unbuilt.
-    pub fn with_selection(mut self, snapshot: &Value) -> Self {
-        self.selection = Some(snapshot["recovery"].clone());
-        self.detached = read(&snapshot["detached"]);
-        self
     }
 
     pub fn recovery(self: &Arc<Self>) -> Recovery {
@@ -150,33 +138,6 @@ impl World {
     pub fn take_writes(&self) -> Vec<Written> {
         std::mem::take(&mut self.state().writes)
     }
-}
-
-/// The records of upstream's own selection, in its order.
-fn select(all: &ThreadRecords, ids: &Value) -> ThreadRecords {
-    let mut selected = ThreadRecords::of(all.thread.clone());
-    macro_rules! select {
-        ($($list:ident = $name:literal),* $(,)?) => { $(
-            for id in ids[$name].as_array().expect("ids") {
-                let mut records = all.$list.iter();
-                let found = records.find(|r| serde_json::to_value(r).expect("JSON")["id"] == *id);
-                selected.$list.extend(found.cloned());
-            }
-        )* };
-    }
-    select!(
-        runs = "runs",
-        attempts = "attempts",
-        nodes = "nodes",
-        subagents = "subagents",
-        provider_sessions = "providerSessions",
-        provider_threads = "providerThreads",
-        provider_turns = "providerTurns",
-        runtime_requests = "runtimeRequests",
-        messages = "messages",
-        turn_items = "turnItems",
-    );
-    selected
 }
 
 fn json(value: &impl serde::Serialize) -> Value {
@@ -356,18 +317,6 @@ impl Reads for World {
 
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Ok(self.to_recover.clone())
-    }
-
-    async fn recovery_records(&self, thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
-        match &self.selection {
-            None => Err(ReadError::NotBuilt("recovery_records")),
-            Some(ids) => {
-                let state = self.state();
-                let mut all = state.threads[thread_id].clone();
-                all.provider_sessions.extend(self.detached.iter().cloned());
-                Ok(select(&all, &ids[thread_id.as_str()]))
-            }
-        }
     }
 
     async fn command_effects(

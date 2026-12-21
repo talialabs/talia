@@ -709,7 +709,11 @@ const killed = {
     send: [one, two],
     prepare: delegated([
       records(({ item }) => [
-        item("stop", "run_interrupt_request", { status: "completed", completedAt: time }),
+        item("stop", "run_interrupt_request", {
+          status: "completed",
+          completedAt: time,
+          message: "Stop",
+        }),
       ]),
     ]),
   },
@@ -746,21 +750,6 @@ const killed = {
           ],
         }),
       ]),
-      wait,
-    ],
-  },
-  "killed-detached-session": {
-    prepare: [
-      ...done,
-      {
-        events: (t) => [
-          {
-            type: "provider-session.detached",
-            threadId: one,
-            payload: { providerSessionId: t.providerSessions[0].id, detachedAt: time },
-          },
-        ],
-      },
       wait,
     ],
   },

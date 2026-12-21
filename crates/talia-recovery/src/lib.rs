@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Phase, Registry};
 use talia_kernel::{
-    CancelEffects, Cause, CommandCommit, EffectRequest, Env, EventSink, Outbox, ReadError, Reads,
+    CancelEffects, Cause, CommandCommit, EffectRequest, Env, EventSink, Outbox, Reads,
     RecordFilter, Sessions, SettingsReader, StoredEffect, Write, cause,
 };
 use talia_model::*;
@@ -275,14 +275,12 @@ impl Recovery {
     }
 
     async fn load(&self, thread_id: &ThreadId) -> Result<ThreadRecords, RecoveryError> {
-        let read = match self.reads.recovery_records(thread_id).await {
-            Err(ReadError::NotBuilt(_)) => {
-                let all = RecordFilter::default();
-                let all = self.reads.thread_records(thread_id, &narrow::FIELDS, all);
-                all.await.map(narrow::narrow)
-            }
-            read => read,
-        };
+        let all = RecordFilter::default();
+        let read = self
+            .reads
+            .thread_records(thread_id, &narrow::FIELDS, all)
+            .await;
+        let read = read.map(narrow::narrow);
         read.map_err(|error| Operation::ReadProjections.failed(thread_id, error))
     }
 
@@ -317,11 +315,10 @@ fn continues(settings: &ServerSettings, project_id: &ProjectId) -> bool {
         .unwrap_or(settings.continue_threads_after_server_update)
 }
 
-/// Must stand before the engine's feature in the server's list: stop hooks run
-/// in reverse order, and the workers have to stop before their work is ended.
-pub struct RecoveryFeature {
-    pub env: Env,
-}
+/// Needs a place in the server's list after the sessions and before whatever
+/// runs turns, the engine included: stop hooks run in reverse, so the workers
+/// have stopped by then and the sessions have not.
+pub struct RecoveryFeature;
 
 impl Feature for RecoveryFeature {
     fn name(&self) -> &'static str {
@@ -329,7 +326,7 @@ impl Feature for RecoveryFeature {
     }
 
     fn register(&self, app: &mut Registry) {
-        let env = self.env.clone();
+        let env = app.needs::<Env>();
         let reads = app.needs::<dyn Reads>();
         let sink = app.needs::<dyn EventSink>();
         let outbox = app.needs::<dyn Outbox>();
@@ -337,7 +334,7 @@ impl Feature for RecoveryFeature {
         let sessions = app.wants::<dyn Sessions>();
         let recovery = move || {
             Recovery::new(
-                env.clone(),
+                env.get().as_ref().clone(),
                 Arc::clone(reads.get()),
                 Arc::clone(sink.get()),
                 Arc::clone(outbox.get()),
