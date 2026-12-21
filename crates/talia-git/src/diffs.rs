@@ -3,8 +3,7 @@
 
 use std::collections::HashSet;
 
-use icu_collator::CollatorBorrowed;
-use icu_collator::options::CollatorOptions;
+use talia_prims::collate::locale_compare;
 
 /// Ends a patch cut off at its output limit.
 const TRUNCATED_MARKER: &str = crate::vcs::OUTPUT_TRUNCATED_MARKER;
@@ -124,10 +123,7 @@ pub fn parse_numstat(numstat: &str) -> Vec<DiffFile> {
             previous_path,
         });
     }
-    match CollatorBorrowed::try_new(Default::default(), CollatorOptions::default()) {
-        Ok(collator) => files.sort_by(|a, b| collator.compare(&a.path, &b.path)),
-        Err(_) => files.sort_by(|a, b| a.path.cmp(&b.path)),
-    }
+    files.sort_by(|a, b| locale_compare(&a.path, &b.path));
     files
 }
 

@@ -9,7 +9,7 @@ use crate::core::{Exec, Lines, failure_detail};
 use crate::driver::{GitDriver, resolve_path, split_nul};
 use crate::error::{Error, Result};
 use crate::project_file::{SubmoduleMode, parse_project_file};
-use crate::text::js_trim;
+use talia_prims::js::trim as js_trim;
 
 /// A declared path that stays strictly inside the repository.
 fn inside_repository(declared: &str) -> Option<String> {

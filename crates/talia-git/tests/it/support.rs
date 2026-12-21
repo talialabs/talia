@@ -2,14 +2,19 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use talia_git::{Env, GitDriver, GitSettings, IdSource};
+use talia_git::{Env, GitDriver, GitSettings};
+use talia_prims::UuidSource;
 
 #[derive(Debug, Default)]
 pub struct Counter(AtomicU64);
 
-impl IdSource for Counter {
-    fn next_id(&self) -> String {
+impl UuidSource for Counter {
+    fn v4(&self) -> String {
         format!("test-{}", self.0.fetch_add(1, Ordering::Relaxed))
+    }
+
+    fn v7(&self) -> String {
+        self.v4()
     }
 }
 

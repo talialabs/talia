@@ -14,7 +14,7 @@ use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
 use crate::naming::is_creation_lock_reason;
 use crate::process::Env;
-use crate::text::js_trim;
+use talia_prims::js::trim as js_trim;
 
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const PRUNE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -257,7 +257,7 @@ impl GitDriver {
 
         let aside = {
             let mut name = worktree.clone().into_os_string();
-            let id = self.ids.next_id();
+            let id = self.ids.v4();
             name.push(format!(".removing-{}", id.get(..6).unwrap_or(&id)));
             PathBuf::from(name)
         };

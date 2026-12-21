@@ -23,7 +23,8 @@ use crate::core::{Exec, Lines};
 use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, GitFailureReason, Result};
 use crate::project_file::{SubmoduleMode, parse_project_file};
-use crate::text::{ascii_trim, js_trim};
+use crate::text::ascii_trim;
+use talia_prims::js::trim as js_trim;
 
 pub use remote::{BaseCommit, RemoteBranch};
 pub use remove::RemoveWorktree;
@@ -524,7 +525,7 @@ impl GitDriver {
                 .allow_failure();
                 let help = self.run_git(exec).await?;
                 (help.stdout.contains("--reason") || help.stderr.contains("--reason"))
-                    .then(|| format!("t3-create-{}", self.ids.next_id()))
+                    .then(|| format!("t3-create-{}", self.ids.v4()))
             }
             None => None,
         };

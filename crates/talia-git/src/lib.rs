@@ -21,7 +21,7 @@ pub use checkpoints::{
 pub use diffs::{
     DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,
 };
-pub use driver::{GitDriver, IdSource, RandomIds, Remote, Repository, WorkspaceFiles};
+pub use driver::{GitDriver, Remote, Repository, WorkspaceFiles};
 pub use error::{
     Error, ExitError, FailureKind, GitCommandError, GitFailureReason, Invocation, Result,
 };

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 use serde_json::{Map, Value};
 
-use crate::text::js_trim;
+use talia_prims::js::trim as js_trim;
 
 const PATH_MAX_LENGTH: usize = 512;
 const COMMAND_MAX_LENGTH: usize = 4096;

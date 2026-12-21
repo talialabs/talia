@@ -4,6 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use talia_prims::UuidSource;
 use tokio::sync::{OnceCell, Semaphore};
 use tokio_util::sync::CancellationToken;
 
@@ -13,21 +14,6 @@ use crate::vcs::{GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const CHECK_IGNORE_MAX_STDIN_BYTES: usize = 256 * 1024;
-
-/// Names for scratch files. Random in the server, fixed in tests.
-pub trait IdSource: Send + Sync + std::fmt::Debug {
-    fn next_id(&self) -> String;
-}
-
-/// UUIDs, as upstream names its scratch files.
-#[derive(Debug, Default)]
-pub struct RandomIds;
-
-impl IdSource for RandomIds {
-    fn next_id(&self) -> String {
-        uuid::Uuid::new_v4().to_string()
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repository {
@@ -51,10 +37,11 @@ pub struct Remote {
 }
 
 /// Upstream's `VcsDriver` for git. Clones share the concurrency limit.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct GitDriver {
     pub(crate) vcs: VcsProcess,
-    pub(crate) ids: Arc<dyn IdSource>,
+    /// Names the scratch files and creation locks.
+    pub(crate) ids: Arc<dyn UuidSource>,
     pub(crate) remerge: Arc<OnceCell<bool>>,
     /// The limit of the worktree and panel commands, apart from the driver's.
     pub(crate) permits: Arc<Semaphore>,
@@ -62,8 +49,16 @@ pub struct GitDriver {
     pub(crate) creation_locks: KeyedLocks,
 }
 
+impl std::fmt::Debug for GitDriver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitDriver")
+            .field("settings", &self.vcs.settings)
+            .finish_non_exhaustive()
+    }
+}
+
 impl GitDriver {
-    pub fn new(settings: GitSettings, ids: Arc<dyn IdSource>) -> Self {
+    pub fn new(settings: GitSettings, ids: Arc<dyn UuidSource>) -> Self {
         Self {
             vcs: VcsProcess::new(settings),
             ids,

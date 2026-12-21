@@ -6,7 +6,7 @@ or RPC. Upstream pin: `scripts/upstream-pin.sh`.
 ## What exists
 
 `GitDriver::new(GitSettings { env, ceiling, program }, ids)`. The environment
-and the ids are injected. `with_cancel(token)` stops a handle's commands, each
+and the ids (a `talia_prims::UuidSource`) are injected. `with_cancel(token)` stops a handle's commands, each
 with its whole process group.
 
 | Part | Upstream | Entry points |

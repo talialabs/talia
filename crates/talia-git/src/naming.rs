@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
 
-use crate::text::{is_js_space, js_trim};
+use talia_prims::js::{is_js_whitespace as is_js_space, trim as js_trim};
 
 const WORKTREE_BRANCH_PREFIX: &str = "t3";
 const FALLBACK_FRAGMENT: &str = "update";

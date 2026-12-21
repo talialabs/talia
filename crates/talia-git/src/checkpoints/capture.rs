@@ -64,7 +64,7 @@ impl GitDriver {
         );
         let (config, workspace_ignored) = (config?, workspace_ignored?);
 
-        let id = self.ids.next_id();
+        let id = self.ids.v4();
         let index = repo.common_dir.join(format!("t3-checkpoint-index-{id}"));
         let shared = repo.common_dir.join("objects");
         let private = shared.join(format!("tmp_objdir-t3-checkpoint-{id}"));

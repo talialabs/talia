@@ -11,8 +11,9 @@ use crate::core::Exec;
 use crate::driver::GitDriver;
 use crate::error::{Error, Result};
 use crate::process::Env;
-use crate::text::{ascii_trim, js_trim};
+use crate::text::ascii_trim;
 use crate::vcs::git_config_entries;
+use talia_prims::js::trim as js_trim;
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
