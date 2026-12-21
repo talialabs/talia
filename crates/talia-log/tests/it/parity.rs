@@ -1,9 +1,8 @@
 //! The scenario of `upstream/scenario.mjs`, run through this sink and outbox,
 //! against what upstream's did (`upstream/record.mjs`).
 //!
-//! Before each step the read-table rows upstream held are put into the
-//! database, so that only the sink and the outbox are compared. Turn items get
-//! their positions from the real fold.
+//! The read tables are written by the real fold, and compared too: the eight
+//! the sink reads to decide.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -13,10 +12,9 @@ use talia_kernel::{
     CancelEffects, CommandCommit, EffectRequest, EventSink, Guard, Lane, Outbox, PendingEffect,
     ReceiptStatus, RejectedCommand, Write,
 };
-use talia_log::{FoldError, ReadTables, Tables};
+use talia_log::Tables;
 use talia_model::*;
 use talia_store::rusqlite::types::Value as Sql;
-use talia_store::{Query, WriteTx, rusqlite};
 
 use crate::harness::{Harness, at, id};
 use crate::records::typed;
@@ -24,7 +22,7 @@ use crate::records::typed;
 const FIXTURE: &str = include_str!("../fixtures/sink.json");
 
 /// The tables a commit writes, with the columns that tell their rows apart.
-const WRITTEN: [(&str, &[&str]); 4] = [
+const COMPARED: [(&str, &[&str]); 12] = [
     ("orchestration_events", &["sequence"]),
     ("orchestration_command_receipts", &["command_id"]),
     ("orchestration_v2_effect_outbox", &["effect_id"]),
@@ -32,29 +30,24 @@ const WRITTEN: [(&str, &[&str]); 4] = [
         "orchestration_v2_turn_item_positions",
         &["thread_id", "turn_item_id"],
     ),
+    ("orchestration_v2_projection_threads", &["thread_id"]),
+    ("orchestration_v2_projection_runs", &["run_id"]),
+    ("orchestration_v2_projection_nodes", &["node_id"]),
+    (
+        "orchestration_v2_projection_provider_threads",
+        &["provider_thread_id"],
+    ),
+    ("orchestration_v2_projection_turn_items", &["turn_item_id"]),
+    ("orchestration_v2_projection_subagents", &["subagent_id"]),
+    (
+        "orchestration_v2_projection_runtime_requests",
+        &["runtime_request_id"],
+    ),
+    (
+        "orchestration_v2_projection_context_transfers",
+        &["context_transfer_id"],
+    ),
 ];
-
-struct PlaceOnly;
-
-impl ReadTables for PlaceOnly {
-    fn place(
-        &self,
-        tx: &WriteTx<'_>,
-        events: &mut [Event],
-        move_to_end: Option<&TurnItemId>,
-    ) -> Result<(), FoldError> {
-        Tables.place(tx, events, move_to_end)
-    }
-
-    fn apply(
-        &self,
-        _tx: &WriteTx<'_>,
-        _events: &[StoredEvent],
-        _now: Timestamp,
-    ) -> Result<(), FoldError> {
-        Ok(())
-    }
-}
 
 fn text<'a>(step: &'a Value, key: &str) -> &'a str {
     step[key].as_str().unwrap()
@@ -293,40 +286,10 @@ async fn table(h: &Harness, name: &'static str) -> Vec<Map<String, Value>> {
         .unwrap()
 }
 
-/// Puts upstream's read-table rows into the database.
-async fn put(h: &Harness, changed: &Value) {
-    let changed = changed.clone();
-    h.store
-        .write(move |tx| -> Result<(), talia_store::Error> {
-            for (name, rows) in changed.as_object().unwrap() {
-                for row in rows.as_array().unwrap() {
-                    let row = row.as_object().unwrap();
-                    let columns: Vec<&str> = row.keys().map(String::as_str).collect();
-                    let marks = vec!["?"; columns.len()].join(", ");
-                    let values = row.values().map(|value| match value {
-                        Value::Null => Sql::Null,
-                        Value::String(text) => Sql::Text(text.clone()),
-                        other => Sql::Integer(other.as_i64().unwrap()),
-                    });
-                    tx.run(
-                        &format!(
-                            "INSERT OR REPLACE INTO {name} ({}) VALUES ({marks})",
-                            columns.join(", ")
-                        ),
-                        rusqlite::params_from_iter(values),
-                    )?;
-                }
-            }
-            Ok(())
-        })
-        .await
-        .unwrap();
-}
-
 #[tokio::test]
 async fn the_scenario_leaves_the_rows_upstream_leaves() {
     let steps: Vec<Value> = serde_json::from_str(FIXTURE).unwrap();
-    let h = Harness::with_tables(Arc::new(PlaceOnly)).await;
+    let h = Harness::with_tables(Arc::new(Tables)).await;
     let mut expected: BTreeMap<&str, BTreeMap<String, Value>> = BTreeMap::new();
     for (index, entry) in steps.iter().enumerate() {
         let step = &entry["step"];
@@ -337,9 +300,12 @@ async fn the_scenario_leaves_the_rows_upstream_leaves() {
 
         assert_eq!(run(&h, step).await, entry["result"], "{what}");
 
-        for (name, key) in WRITTEN {
+        for (name, key) in COMPARED {
             let rows = expected.entry(name).or_default();
-            let changed = entry["written"].get(name).and_then(Value::as_array);
+            let changed = entry["written"]
+                .get(name)
+                .or_else(|| entry["changed"].get(name))
+                .and_then(Value::as_array);
             for row in changed.into_iter().flatten() {
                 rows.insert(row_key(row.as_object().unwrap(), key), row.clone());
             }
@@ -380,7 +346,6 @@ async fn the_scenario_leaves_the_rows_upstream_leaves() {
                 );
             }
         }
-        put(&h, &entry["changed"]).await;
     }
     assert!(steps.len() > 50);
 }

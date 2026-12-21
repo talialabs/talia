@@ -20,6 +20,13 @@ pub enum Action {
     /// Close the CLI of this process. Its exit still has to be reported with
     /// [`crate::ClaudeEvents::process_exited`].
     CloseProcess(ProcessId),
+    /// Claude was silent for too long: interrupt and close the CLI, as for a
+    /// stop of the user. If it does not exit in ten seconds, kill it and report
+    /// its exit; the turn then ends with the failure it had.
+    StopTurn {
+        process: ProcessId,
+        turn: ProviderTurnId,
+    },
     /// Ask the CLI to stop one background task (`query.stopTask`).
     StopTask { process: ProcessId, task_id: String },
     /// The first `init` of a process: the session exists on disk from here on.
@@ -30,8 +37,9 @@ pub enum Action {
     /// The CLI moved to another session id. Keys the process side holds by
     /// native thread id move with it.
     NativeThreadMoved { from: String, to: String },
-    /// `connected` or not, for the MCP servers named in an `init`.
-    McpConnected { thread: ThreadId, server: String },
+    /// An `init` lists this MCP server as connected: an earlier report of its
+    /// failure is over.
+    McpConnected { process: ProcessId, server: String },
     /// `init` listed servers that were not ready, and the turn has a result:
     /// ask the CLI for their state now (`mcpServerStatus`).
     CheckMcpStartup {
@@ -46,8 +54,10 @@ pub enum Action {
         turn: ProviderTurnId,
         completed: bool,
     },
-    /// Claude took this steer (or its turn ended first, `accepted: false`).
-    SteerSettled { prompt_uuid: String, accepted: bool },
+    /// Claude dropped this steer unread, and it is sent again as the next turn.
+    /// Its attachments no longer count; if notes went with it, offer what was
+    /// offered before it once more ([`crate::ClaudeEvents::app_context_offered`]).
+    SteerDropped { prompt_uuid: String },
     /// The conversation was compacted: notes sent earlier are gone from it.
     Compacted { native_thread_id: String },
 }
@@ -81,6 +91,8 @@ pub struct Turn {
     /// Whether the turn's policy asked for `bypassPermissions` and the process
     /// runs with less. A notice says so once per thread.
     pub bypass_downgraded: bool,
+    /// Whether the turn's policy asks for the permission mode `auto`.
+    pub wants_auto_mode: bool,
 }
 
 /// A message sent into the running turn.
@@ -103,12 +115,14 @@ pub struct ProcessExit {
 /// A failed run of the CLI, in the parts the turn's failure is worded from.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProcessFailure {
-    /// Text safe to show: upstream's `knownProviderFailureMessage` of the cause.
+    /// How it exited (the SDK's `telemetryMessage`), without a full stop:
+    /// `Claude Code process exited with code 1`.
+    pub status: Option<String>,
+    /// Upstream's `knownProviderFailureMessage` of the cause, used without a
+    /// `status`.
     pub known_message: Option<String>,
+    /// The SDK's `errorClass`.
     pub code: Option<String>,
-    /// The error's own message, which upstream only searches.
-    pub detail: String,
-    pub stderr: String,
 }
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -184,6 +198,11 @@ pub trait Lookup: Send + Sync {
     /// (`resolveClaudeModeAvailability(…).autoDisabledBy`).
     fn auto_mode_disabled_by(&self, _cwd: Option<&str>) -> Option<String> {
         None
+    }
+    /// Whether a subagent's thread is stored under its old, long id, which it
+    /// keeps (`registerLegacySubagentThreads`).
+    fn is_legacy_subagent_thread(&self, _thread: &ThreadId) -> bool {
+        false
     }
     /// Claude's task list files of this session (`readClaudeTaskList`).
     fn task_list(&self, _cwd: Option<&str>, _native_thread_id: &str) -> Option<Vec<ListedTask>> {

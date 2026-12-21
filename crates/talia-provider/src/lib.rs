@@ -7,6 +7,7 @@
 
 mod error;
 mod event;
+pub mod failure;
 mod input;
 mod session;
 

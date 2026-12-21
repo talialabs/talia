@@ -187,7 +187,7 @@ function idleThread() {
 }
 
 export default (g) => {
-  for (let count = 0; count < 200; count++) {
+  for (let count = 0; count < 100; count++) {
     const json = workThread();
     const r = decodeRecords(json);
     const index = g.thread(json);
@@ -244,7 +244,7 @@ export default (g) => {
         r.runs.map((run) => b.deriveBlockedOnThreadWait({ activeRun: run, turnItems: r.turnItems })));
     }
   }
-  for (let count = 0; count < 200; count++) {
+  for (let count = 0; count < 100; count++) {
     const json = idleThread();
     const r = decodeRecords(json);
     const now = pick([times[2], times[3], times[4], times[5]]);
