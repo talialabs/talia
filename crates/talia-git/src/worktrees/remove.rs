@@ -120,6 +120,12 @@ fn remove_leftovers(target: &Path) -> io::Result<bool> {
 
 impl GitDriver {
     pub async fn remove_worktree(&self, request: &RemoveWorktree) -> Result<()> {
+        let done = self.remove_worktree_inner(request).await;
+        self.invalidate_refs(request.cwd.as_path()).await;
+        done
+    }
+
+    async fn remove_worktree_inner(&self, request: &RemoveWorktree) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Git also matches a short name, so resolve the path once.
         let target = resolve_path(cwd, &request.path.to_string_lossy());
@@ -148,6 +154,12 @@ impl GitDriver {
     }
 
     pub async fn prune_worktrees(&self, cwd: &Path) -> Result<()> {
+        let done = self.prune_worktrees_inner(cwd).await;
+        self.invalidate_refs(cwd).await;
+        done
+    }
+
+    async fn prune_worktrees_inner(&self, cwd: &Path) -> Result<()> {
         let exec = Exec::new("GitVcsDriver.pruneWorktrees", cwd, ["worktree", "prune"])
             .timeout(PRUNE_TIMEOUT)
             .fallback("git worktree prune failed");

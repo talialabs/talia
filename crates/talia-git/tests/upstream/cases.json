@@ -3158,6 +3158,1216 @@
      }
     }
    ]
+  },
+  {
+   "name": "status_tracked",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git clone -q ../origin.git ../other && (cd ../other && echo up > up.txt && git add -A && git commit -qm upstream && git push -q)",
+    "echo local >> a.txt && git commit -qam local",
+    "echo staged > staged.txt && git add staged.txt",
+    "echo more >> dir/b.txt && git add dir/b.txt && echo again >> dir/b.txt",
+    "git mv long.txt 'moved long.txt' && echo tail >> 'moved long.txt'",
+    "printf 'a\\000b' > nul.bin && git add nul.bin",
+    "printf 'x\\n' >> a.txt",
+    "echo u > 'new file.txt' && mkdir u && echo 1 > u/1 && echo 2 > u/2",
+    "echo k > Zeta.txt && echo e > émoji.txt && echo l > x.log",
+    "touch -d '2001-01-01' same.txt"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {
+       "refreshUpstream": false
+      }
+     }
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeDivergence": false
+      }
+     }
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeNumstat": false
+      }
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_new_branch",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git checkout -q -b feature",
+    "echo one > one.txt && git add -A && git commit -qm one",
+    "echo two > two.txt && git add -A && git commit -qm two",
+    "git branch stacked && git checkout -q stacked",
+    "echo three > three.txt && git add -A && git commit -qm three"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {
+       "includeAheadOfDefault": false
+      }
+     }
+    },
+    {
+     "sh": [
+      "git config branch.stacked.t3-merge-base feature"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config branch.stacked.gh-merge-base main",
+      "git config --unset branch.stacked.t3-merge-base"
+     ]
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "sh": [
+      "git config branch.stacked.t3-merge-base-ref refs/heads/feature"
+     ]
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "sh": [
+      "git config branch.stacked.t3-merge-base-ref refs/remotes/origin/main"
+     ]
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_gone_upstream",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f",
+    "git push -q -u origin feature",
+    "git push -q origin --delete feature"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_local_upstream",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -q -b feature && git branch -q --set-upstream-to=main",
+    "echo f > f.txt && git add -A && git commit -qm f"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_no_remote",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git checkout -q --detach"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_first_remote",
+   "setup": [
+    "git init -q --bare ../fork.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git remote add fork ../fork.git",
+    "git push -q fork main:trunk",
+    "git remote set-head fork trunk",
+    "git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_remote_head",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git push -q origin main:next",
+    "git -C ../origin.git symbolic-ref HEAD refs/heads/next"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_unborn",
+   "setup": [
+    "git init -q",
+    "echo a > a.txt && git add a.txt",
+    "echo b > b.txt"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_unborn_tracking",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q ../seed && (cd ../seed && echo s > s.txt && git add -A && git commit -qm seed && git push -q ../origin.git main)",
+    "git init -q",
+    "git remote add origin ../origin.git",
+    "git fetch -q origin",
+    "git remote set-head origin main",
+    "git config branch.main.remote origin && git config branch.main.merge refs/heads/main"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_marker_branch",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -q -b '(detached)'"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_untracked_hidden",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git config status.showUntrackedFiles no",
+    "printf 'one\\nTWO\\nthree\\nfour\\n' > a.txt",
+    "rm dir/b.txt",
+    "printf 'new\\n' > new.txt",
+    "printf 'noise\\n' > debug.log"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_conflict",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -qb side",
+    "echo side > a.txt",
+    "git commit -qam side",
+    "git checkout -q main",
+    "echo main > a.txt",
+    "git commit -qam main",
+    "git merge -q side >/dev/null || true"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_subdirectory",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "printf 'one\\nTWO\\nthree\\nfour\\n' > a.txt",
+    "rm dir/b.txt",
+    "printf 'new\\n' > new.txt",
+    "printf 'noise\\n' > debug.log"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "sh": [
+      "echo z > z.txt"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    }
+   ],
+   "cwd": "repo/dir"
+  },
+  {
+   "name": "status_index_locked",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "touch .git/index.lock"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_no_repository",
+   "setup": [],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    },
+    {
+     "sh": [
+      "true"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "status_missing_folder",
+   "setup": [],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetailsRemote",
+     "input": {
+      "options": {}
+     }
+    },
+    {
+     "op": "statusDetails",
+     "input": {}
+    }
+   ],
+   "cwd": "nowhere"
+  },
+  {
+   "name": "list_refs",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git branch old && git branch Zed && git branch éclair",
+    "git checkout -qb feature/Login && echo l > l.txt && git add -A && GIT_COMMITTER_DATE='1700000200 +0000' git commit -qm login",
+    "git push -q origin feature/Login",
+    "git checkout -qb zeta main && echo z > z.txt && git add -A && GIT_COMMITTER_DATE='1700000100 +0000' git commit -qm zeta",
+    "git push -qu origin zeta",
+    "git checkout -q main",
+    "git push -q origin main:only-remote",
+    "git tag feature/Login",
+    "git update-ref refs/t3/orchestration-v2/checkpoints/scope/ordinal/1 HEAD",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git worktree add -q ../wt-side -b side",
+    "git worktree add -q ../wt-rebase -b rebasing",
+    "git -C ../wt-rebase rebase -q -x false HEAD~1 >/dev/null 2>&1 || true",
+    "git worktree add -q ../wt-bisect -b bisecting",
+    "git -C ../wt-bisect bisect start >/dev/null && git -C ../wt-bisect checkout -q --detach",
+    "git worktree add -q ../wt-gone -b gone && rm -rf ../wt-gone"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "remote"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "includeMatchingRemoteRefs": true
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "includeMatchingRemoteRefs": true,
+      "refKind": "remote"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "LOGIN"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "ÉCL"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "o",
+      "limit": 3
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "o",
+      "limit": 3,
+      "cursor": 3
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "limit": 2,
+      "cursor": 4
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "cursor": 100
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "wt-side"
+    },
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "wt-rebase"
+    },
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "wt-bisect"
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "limit": 1
+     },
+     "cwd": "repo/dir"
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git branch later"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later",
+      "refresh": true
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q -b made-outside"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "sh": [
+      "git branch later2"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later2"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later2",
+      "refresh": true
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refresh": true,
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q --detach"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q --orphan unborn"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "limit": 3
+     }
+    }
+   ]
+  },
+  {
+   "name": "list_refs_first_remote",
+   "setup": [
+    "git init -q --bare ../fork.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git remote add fork ../fork.git",
+    "git push -q fork main:trunk main:main",
+    "git remote set-head fork trunk",
+    "git branch trunk"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "list_refs_origin_without_head",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git remote add origin ../origin.git",
+    "git push -q origin main main:topic",
+    "git checkout -qb other"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "remote"
+     }
+    }
+   ]
+  },
+  {
+   "name": "list_refs_unborn",
+   "setup": [
+    "git init -q"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "list_refs_bare",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch topic",
+    "git clone -q --bare . ../bare.git"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "bare.git"
+    },
+    {
+     "op": "refSnapshot",
+     "input": {},
+     "cwd": "bare.git"
+    }
+   ]
+  },
+  {
+   "name": "list_refs_no_repository",
+   "setup": [],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "list_refs_missing_folder",
+   "setup": [],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    }
+   ],
+   "cwd": "nowhere"
+  },
+  {
+   "name": "switch_ref",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git push -q origin main:remote-only main:nested/name main:both main:taken main:mine-elsewhere",
+    "git checkout -qb changed && echo changed > a.txt && git commit -qam changed && git checkout -q main",
+    "git branch both && git branch --no-track taken",
+    "git branch -q --track mine origin/mine-elsewhere",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git tag v1 HEAD~1"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/remote-only"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/remote-only"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/nested/name"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/mine-elsewhere"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/both"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "origin/taken"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "team/fork/main"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "team/fork/remote-only"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "team/fork/nested/name"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "nope"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "v1"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "-"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "HEAD~1"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "-x"
+     }
+    },
+    {
+     "sh": [
+      "echo dirty >> a.txt"
+     ]
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "changed"
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q -- a.txt"
+     ]
+    },
+    {
+     "op": "switchRef",
+     "input": {
+      "refName": "changed"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "create_ref",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git push -q origin main:remote-only main:nested/name main:both main:taken main:mine-elsewhere",
+    "git checkout -qb changed && echo changed > a.txt && git commit -qam changed && git checkout -q main",
+    "git branch both && git branch --no-track taken",
+    "git branch -q --track mine origin/mine-elsewhere",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git tag v1 HEAD~1"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "new/one"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "new/one"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "new"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "two",
+      "switchRef": true
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "-bad"
+     }
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "bad..name"
+     }
+    },
+    {
+     "sh": [
+      "git config branch.autoSetupMerge always"
+     ]
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "from-two"
+     }
+    },
+    {
+     "sh": [
+      "echo dirty >> a.txt && git checkout -q changed 2>/dev/null; true"
+     ]
+    },
+    {
+     "op": "createRef",
+     "input": {
+      "refName": "switched-dirty",
+      "switchRef": true
+     }
+    },
+    {
+     "op": "listLocalBranchNames",
+     "input": {}
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
   }
  ]
 }

@@ -1,0 +1,193 @@
+{
+ "name": "deleted-thread",
+ "now": "2026-01-02T03:04:30.000Z",
+ "runId": "run:thread%3A1:1",
+ "records": {
+  "thread": {
+   "createdBy": "user",
+   "creationSource": "web",
+   "id": "thread:1",
+   "projectId": "project:1",
+   "title": "A thread",
+   "providerInstanceId": "claude-1",
+   "modelSelection": {
+    "instanceId": "claude-1",
+    "model": "claude-test"
+   },
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "branch": null,
+   "worktreePath": null,
+   "activeProviderThreadId": "provider-thread:main",
+   "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thread:1"
+   },
+   "forkedFrom": null,
+   "createdAt": "2026-01-02T03:04:00.000Z",
+   "updatedAt": "2026-01-02T03:04:00.000Z",
+   "archivedAt": null,
+   "settledOverride": null,
+   "settledAt": null,
+   "lastVisitedAt": null,
+   "deletedAt": "2026-01-02T03:04:09.000Z"
+  },
+  "runs": [
+   {
+    "id": "run:thread%3A1:1",
+    "threadId": "thread:1",
+    "ordinal": 1,
+    "providerInstanceId": "claude-1",
+    "modelSelection": {
+     "instanceId": "claude-1",
+     "model": "claude-test"
+    },
+    "providerThreadId": "provider-thread:main",
+    "userMessageId": "message:1",
+    "rootNodeId": "node:root:1",
+    "activeAttemptId": "run-attempt:1:1",
+    "status": "starting",
+    "requestedAt": "2026-01-02T03:04:01.000Z",
+    "startedAt": null,
+    "completedAt": null,
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  ],
+  "attempts": [
+   {
+    "id": "run-attempt:1:1",
+    "runId": "run:thread%3A1:1",
+    "attemptOrdinal": 1,
+    "rootNodeId": "node:root:1",
+    "providerInstanceId": "claude-1",
+    "providerThreadId": "provider-thread:main",
+    "providerTurnId": null,
+    "reason": "initial",
+    "status": "pending",
+    "startedAt": null,
+    "completedAt": null
+   }
+  ],
+  "nodes": [
+   {
+    "id": "node:root:1",
+    "threadId": "thread:1",
+    "runId": "run:thread%3A1:1",
+    "parentNodeId": null,
+    "rootNodeId": "node:root:1",
+    "kind": "root_turn",
+    "status": "pending",
+    "countsForRun": true,
+    "providerThreadId": "provider-thread:main",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "runtimeRequestId": null,
+    "checkpointScopeId": "checkpoint-scope:1",
+    "startedAt": null,
+    "completedAt": null
+   }
+  ],
+  "providerSessions": [
+   {
+    "id": "provider-session:claude-1",
+    "driver": "claudeAgent",
+    "providerInstanceId": "claude-1",
+    "status": "ready",
+    "cwd": "/work/project",
+    "model": "claude-test",
+    "capabilities": "$capabilities",
+    "extensionStatuses": [],
+    "createdAt": "2026-01-02T03:04:00.000Z",
+    "updatedAt": "2026-01-02T03:04:00.000Z",
+    "lastError": null
+   }
+  ],
+  "providerThreads": [
+   {
+    "id": "provider-thread:main",
+    "driver": "claudeAgent",
+    "providerInstanceId": "claude-1",
+    "providerSessionId": "provider-session:claude-1",
+    "appThreadId": "thread:1",
+    "ownerNodeId": null,
+    "nativeThreadRef": null,
+    "nativeConversationHeadRef": null,
+    "status": "not_loaded",
+    "firstRunOrdinal": null,
+    "lastRunOrdinal": null,
+    "handoffIds": [],
+    "forkedFrom": null,
+    "pendingBackgroundTasks": [],
+    "contextUsage": null,
+    "nativeMetadata": null,
+    "goal": null,
+    "createdAt": "2026-01-02T03:04:00.000Z",
+    "updatedAt": "2026-01-02T03:04:00.000Z"
+   }
+  ],
+  "messages": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "message:1",
+    "threadId": "thread:1",
+    "runId": "run:thread%3A1:1",
+    "nodeId": "node:root:1",
+    "role": "user",
+    "text": "Request 1",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "2026-01-02T03:04:01.000Z",
+    "updatedAt": "2026-01-02T03:04:01.000Z"
+   }
+  ],
+  "turnItems": [
+   {
+    "id": "turn-item:user:1",
+    "threadId": "thread:1",
+    "runId": "run:thread%3A1:1",
+    "nodeId": "node:root:1",
+    "providerThreadId": "provider-thread:main",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 10,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-01-02T03:04:01.000Z",
+    "completedAt": "2026-01-02T03:04:01.000Z",
+    "updatedAt": "2026-01-02T03:04:01.000Z",
+    "createdBy": "user",
+    "creationSource": "web",
+    "type": "user_message",
+    "messageId": "message:1",
+    "inputIntent": "turn_start",
+    "text": "Request 1",
+    "attachments": []
+   }
+  ],
+  "checkpointScopes": [
+   {
+    "id": "checkpoint-scope:1",
+    "threadId": "thread:1",
+    "runId": "run:thread%3A1:1",
+    "nodeId": "node:root:1",
+    "parentScopeId": null,
+    "providerThreadId": "provider-thread:main",
+    "kind": "root_run",
+    "ordinalWithinParent": 0,
+    "advancesAppRunCount": true,
+    "cwd": "/work/project",
+    "createdAt": "2026-01-02T03:04:01.000Z"
+   }
+  ]
+ },
+ "upstream": {
+  "calls": [],
+  "writes": [],
+  "rootRun": null,
+  "failed": false
+ }
+}
