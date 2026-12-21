@@ -2,14 +2,15 @@
 //! for `needs::<dyn X>()`, or `wants::<dyn X>()` where the server must run
 //! without it.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime, StartTurn,
-    TurnMessage,
+    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
+    TurnMessage, Workspace,
 };
 
 use crate::decide::Decide;
@@ -66,8 +67,16 @@ pub trait ProjectFolders: Send + Sync {
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
 }
 
+/// The thread's mode is above what the organisation allows
+/// (`RuntimePolicyAboveCeilingError`). Trying again cannot help, so
+/// [`PolicyResolver::resolve`] puts this at the top of its [`Cause`]. The
+/// message is shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct PolicyAboveCeiling(pub String);
+
 /// Mode, folder and environment a thread's turns run with
-/// (`RuntimePolicy.ts:72-78`). `talia-sessions`.
+/// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
 #[async_trait]
 pub trait PolicyResolver: Send + Sync {
     async fn resolve(
@@ -76,6 +85,47 @@ pub trait PolicyResolver: Send + Sync {
         selection: &ModelSelection,
         include_workspace: bool,
     ) -> Result<RuntimePolicy, Cause>;
+}
+
+/// The highest mode the organisation's managed policy allows, fixed for the
+/// server's life (`ServerSettingsService.managedPolicy`). Always `wants`:
+/// without it no policy file is read and nothing is limited. `talia-settings`.
+pub trait ManagedCeiling: Send + Sync {
+    fn runtime_mode(&self) -> Option<RuntimeModeCeiling>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeModeCeiling {
+    pub organization: String,
+    pub max: RuntimeMode,
+}
+
+/// The modes a provider instance offers (`supportedRuntimeModes` of its
+/// snapshot). Always `wants`: without it every mode is passed on, as for an
+/// instance that names none, Claude's among them. `talia-providers`.
+#[async_trait]
+pub trait InstanceModes: Send + Sync {
+    /// Empty when the instance does not exist or does not say.
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode>;
+}
+
+/// The further folders a thread works in (`WorkspaceFolders.forThread`). Always
+/// `wants`: without it a turn runs in its own folder only. `talia-projects`.
+#[async_trait]
+pub trait ThreadFolders: Send + Sync {
+    async fn for_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Workspace, Cause>;
+}
+
+/// What the forge of a checkout adds to the environment of its agents
+/// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
+/// nothing is added.
+#[async_trait]
+pub trait ForgeEnvironment: Send + Sync {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
 }
 
 /// The queue of a thread. `talia-cmd-queue`.

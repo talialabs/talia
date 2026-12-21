@@ -1,0 +1,542 @@
+[
+ {
+  "name": "plain",
+  "projectRoot": "/project-root",
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "plan mode",
+  "projectRoot": "/project-root",
+  "interactionMode": "plan",
+  "runtimeMode": "approval-required",
+  "upstream": {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "interactionMode": "plan",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "worktree",
+  "projectRoot": "/project-root",
+  "worktreePath": "/worktrees/one",
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/worktrees/one"
+   }
+  }
+ },
+ {
+  "name": "worktree of a deleted project",
+  "worktreePath": "/worktrees/one",
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/worktrees/one"
+   }
+  }
+ },
+ {
+  "name": "project not found",
+  "upstream": {
+   "error": "Failed to resolve runtime policy for provider instance claude-1 in project project:1.",
+   "aboveCeiling": false
+  }
+ },
+ {
+  "name": "project not readable",
+  "projectError": true,
+  "upstream": {
+   "error": "Failed to resolve runtime policy for provider instance claude-1 in project project:1.",
+   "aboveCeiling": false
+  }
+ },
+ {
+  "name": "tracked folders",
+  "projectRoot": "/project-root",
+  "workspace": {
+   "folders": [
+    {
+     "name": "api",
+     "path": "/project-root/api",
+     "isGitRepository": true
+    },
+    {
+     "name": "docs",
+     "path": "/elsewhere/docs",
+     "isGitRepository": false
+    }
+   ],
+   "extraRoots": [
+    "/elsewhere/docs"
+   ]
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "workspace": {
+     "folders": [
+      {
+       "name": "api",
+       "path": "/project-root/api",
+       "isGitRepository": true
+      },
+      {
+       "name": "docs",
+       "path": "/elsewhere/docs",
+       "isGitRepository": false
+      }
+     ],
+     "extraRoots": [
+      "/elsewhere/docs"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "tracked folders, not wanted",
+  "projectRoot": "/project-root",
+  "workspace": {
+   "folders": [
+    {
+     "name": "api",
+     "path": "/project-root/api",
+     "isGitRepository": true
+    },
+    {
+     "name": "docs",
+     "path": "/elsewhere/docs",
+     "isGitRepository": false
+    }
+   ],
+   "extraRoots": [
+    "/elsewhere/docs"
+   ]
+  },
+  "forge": {
+   "GH_TOKEN": "work-token",
+   "GH_HOST": "example.test"
+  },
+  "bare": true,
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "no tracked folders",
+  "projectRoot": "/project-root",
+  "workspace": {
+   "folders": [],
+   "extraRoots": [
+    "/x"
+   ]
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "tracked folders not readable",
+  "projectRoot": "/project-root",
+  "workspaceError": true,
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "forge",
+  "projectRoot": "/project-root",
+  "forge": {
+   "GH_TOKEN": "work-token",
+   "GH_HOST": "example.test"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "environment": {
+     "GH_TOKEN": "work-token",
+     "GH_HOST": "example.test"
+    }
+   }
+  }
+ },
+ {
+  "name": "forge, own GH_TOKEN",
+  "projectRoot": "/project-root",
+  "forge": {
+   "GH_TOKEN": "work-token",
+   "GH_HOST": "example.test"
+  },
+  "instanceEnvironment": [
+   "PATH",
+   "GH_TOKEN"
+  ],
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "forge, own GITHUB_TOKEN",
+  "projectRoot": "/project-root",
+  "forge": {
+   "GH_TOKEN": "work-token",
+   "GH_HOST": "example.test"
+  },
+  "instanceEnvironment": [
+   "GITHUB_TOKEN"
+  ],
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "forge, other variable",
+  "projectRoot": "/project-root",
+  "forge": {
+   "GH_TOKEN": "work-token",
+   "GH_HOST": "example.test"
+  },
+  "instanceEnvironment": [
+   "GH_TOKEN_2"
+  ],
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "environment": {
+     "GH_TOKEN": "work-token",
+     "GH_HOST": "example.test"
+    }
+   }
+  }
+ },
+ {
+  "name": "mode offered",
+  "projectRoot": "/project-root",
+  "supported": [
+   "approval-required",
+   "full-access"
+  ],
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "mode not offered",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto-accept-edits",
+  "supported": [
+   "approval-required",
+   "auto",
+   "full-access"
+  ],
+  "upstream": {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "no modes named",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto",
+  "supported": [],
+  "upstream": {
+   "policy": {
+    "runtimeMode": "auto",
+    "interactionMode": "default",
+    "cwd": "/project-root"
+   }
+  }
+ },
+ {
+  "name": "approval-required under approval-required",
+  "projectRoot": "/project-root",
+  "runtimeMode": "approval-required",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "approval-required"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "approval-required"
+   }
+  }
+ },
+ {
+  "name": "approval-required under auto-accept-edits",
+  "projectRoot": "/project-root",
+  "runtimeMode": "approval-required",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto-accept-edits"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "auto-accept-edits"
+   }
+  }
+ },
+ {
+  "name": "approval-required under auto",
+  "projectRoot": "/project-root",
+  "runtimeMode": "approval-required",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "auto"
+   }
+  }
+ },
+ {
+  "name": "approval-required under full-access",
+  "projectRoot": "/project-root",
+  "runtimeMode": "approval-required",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "full-access"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "full-access"
+   }
+  }
+ },
+ {
+  "name": "auto-accept-edits under approval-required",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto-accept-edits",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "approval-required"
+  },
+  "upstream": {
+   "error": "Example Corp limits threads to Supervised. Switch this thread's mode to continue.",
+   "aboveCeiling": true
+  }
+ },
+ {
+  "name": "auto-accept-edits under auto-accept-edits",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto-accept-edits",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto-accept-edits"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "auto-accept-edits"
+   }
+  }
+ },
+ {
+  "name": "auto-accept-edits under auto",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto-accept-edits",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "auto"
+   }
+  }
+ },
+ {
+  "name": "auto-accept-edits under full-access",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto-accept-edits",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "full-access"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "full-access"
+   }
+  }
+ },
+ {
+  "name": "auto under approval-required",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "approval-required"
+  },
+  "upstream": {
+   "error": "Example Corp limits threads to Supervised. Switch this thread's mode to continue.",
+   "aboveCeiling": true
+  }
+ },
+ {
+  "name": "auto under auto-accept-edits",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto-accept-edits"
+  },
+  "upstream": {
+   "error": "Example Corp limits threads to Auto-accept edits. Switch this thread's mode to continue.",
+   "aboveCeiling": true
+  }
+ },
+ {
+  "name": "auto under auto",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "auto",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "auto"
+   }
+  }
+ },
+ {
+  "name": "auto under full-access",
+  "projectRoot": "/project-root",
+  "runtimeMode": "auto",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "full-access"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "auto",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "full-access"
+   }
+  }
+ },
+ {
+  "name": "full-access under approval-required",
+  "projectRoot": "/project-root",
+  "runtimeMode": "full-access",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "approval-required"
+  },
+  "upstream": {
+   "error": "Example Corp limits threads to Supervised. Switch this thread's mode to continue.",
+   "aboveCeiling": true
+  }
+ },
+ {
+  "name": "full-access under auto-accept-edits",
+  "projectRoot": "/project-root",
+  "runtimeMode": "full-access",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto-accept-edits"
+  },
+  "upstream": {
+   "error": "Example Corp limits threads to Auto-accept edits. Switch this thread's mode to continue.",
+   "aboveCeiling": true
+  }
+ },
+ {
+  "name": "full-access under auto",
+  "projectRoot": "/project-root",
+  "runtimeMode": "full-access",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "auto"
+  },
+  "upstream": {
+   "error": "Example Corp limits threads to Auto. Switch this thread's mode to continue.",
+   "aboveCeiling": true
+  }
+ },
+ {
+  "name": "full-access under full-access",
+  "projectRoot": "/project-root",
+  "runtimeMode": "full-access",
+  "ceiling": {
+   "organization": "Example Corp",
+   "max": "full-access"
+  },
+  "upstream": {
+   "policy": {
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "cwd": "/project-root",
+    "maxRuntimeMode": "full-access"
+   }
+  }
+ }
+]
