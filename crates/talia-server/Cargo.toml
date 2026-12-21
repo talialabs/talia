@@ -35,6 +35,7 @@ talia-engine = { path = "../talia-engine" }
 talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-launch = { path = "../talia-launch" }
 talia-log = { path = "../talia-log" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }

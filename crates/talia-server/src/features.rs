@@ -22,6 +22,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_cmd_message::CmdMessage),
         Box::new(talia_cmd_control::CmdControl),
         Box::new(talia_cmd_queue::CmdQueue),
+        Box::new(talia_launch::LaunchFeature),
         Box::new(talia_shell::ShellFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
