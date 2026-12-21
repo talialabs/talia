@@ -1,14 +1,19 @@
 //! What acts on a live session after a command decided it: the policy a turn
-//! runs with, and the outbox effects that stop a turn and answer a question.
+//! runs with, and the outbox effects that stop a turn, add a message to it, answer
+//! a question, and change the model or title.
 //! The sessions themselves are `talia-sessions`'.
 //!
 //! - `policy`: `RuntimePolicy.ts`.
 //! - `control`: the turn an effect is about, and stopping it.
+//! - `steer`: a message for a turn that runs.
+//! - `apply`: a new model or title for a live session.
 //! - `effects`: the effects, with the commands that follow them.
 
+mod apply;
 mod control;
 mod effects;
 mod policy;
+mod steer;
 
 use std::sync::Arc;
 
@@ -30,6 +35,7 @@ pub struct Services {
     pub sink: Need<dyn EventSink>,
     pub sessions: Need<dyn Sessions>,
     pub dispatcher: Need<dyn Dispatcher>,
+    pub settings: Need<dyn SettingsReader>,
 }
 
 /// Provides [`PolicyResolver`] and handles the effects of [`Effects::TYPES`].
@@ -56,6 +62,7 @@ impl Feature for SessionEffects {
             sink: app.needs::<dyn EventSink>(),
             sessions: app.needs::<dyn Sessions>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
+            settings: app.needs::<dyn SettingsReader>(),
         };
         for (kind, handler) in effects::handlers(services) {
             app.effect(kind, handler);

@@ -135,6 +135,8 @@ pub(crate) struct Release {
     /// Release only this process, not a replacement under the same id.
     pub only: Option<u64>,
     pub unless_busy: Option<OwnTurns>,
+    /// Not when a thread attached since the caller looked.
+    pub unless_attached: bool,
 }
 
 impl Release {
@@ -147,6 +149,7 @@ impl Release {
             error: None,
             only: None,
             unless_busy: None,
+            unless_attached: false,
         }
     }
 
@@ -483,6 +486,9 @@ impl Inner {
                 // Replaced while waiting.
                 continue;
             }
+            if release.unless_attached && !entry.attached.is_empty() {
+                return None;
+            }
             if let Some(own) = &release.unless_busy {
                 let others = |turn: &TurnKey| !own.includes(turn);
                 if entry.busy.iter().any(others) || entry.holds.values().any(others) {
@@ -706,13 +712,14 @@ impl SessionManager {
             }
             entry.loaded.remove(thread_id);
             entry.last_detached = Some(thread_id.clone());
-            (entry.attached.is_empty() && !entry.live.shared).then(|| Arc::clone(&entry.live))
+            entry.attached.is_empty().then(|| Arc::clone(&entry.live))
         };
-        // A shared session stays for other threads. Upstream then unloads the
-        // thread and starts the idle timer; both are left to the idle release.
+        // Upstream keeps an unused shared process until its idle timer ends it.
+        // Nobody can reach it by then, so it ends here.
         if let Some(live) = left {
             let mut release = Release::new(ReleaseReason::ManualShutdown, detail).only(&live);
             release.detached = Some(thread_id.clone());
+            release.unless_attached = true;
             inner.release(id, release).await?;
         }
         Ok(())
