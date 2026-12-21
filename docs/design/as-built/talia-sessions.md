@@ -45,13 +45,17 @@ failing store.
   failed write does upstream.
 - Idle release (T26). A session lives until something releases it. `hold_for_turn` and the busy turns are
   counted already.
-- Unloading one thread of a shared session. Detaching the last thread of a shared session leaves the
-  process running.
+- Unloading one thread of a shared session, which upstream does when the thread is detached or idle.
 - MCP credentials, agent scopes, the port check for agent servers.
 - Live command output and suggested prompts: these events are dropped.
 - Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
   show. `talia-provider` is getting that list; then this function should go.
+
+## Different from upstream
+
+- Detaching the last thread of a shared session ends its process at once. Upstream unloads the thread and
+  leaves the process to its idle timer. What is stored is the same.
 
 ## What surprised me
 
