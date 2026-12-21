@@ -139,8 +139,12 @@ const program = Effect.gen(function* () {
   );
   yield* Effect.sleep("500 millis");
   const held = yield* client["test.stats"]({});
-  check(held.produced > 5 && held.produced < 60 && held.live === 1, "the stream waits", held);
-  report.slowReaderHeld = held;
+  // This client acks every chunk, so with `ackWindow=4` each of its acks
+  // stands for four and it lets the server further ahead.
+  check(held.produced > 5 && held.produced < 150 && held.live === 1, "the stream waits", held);
+  // With more than one chunk to an ack, how far ahead it gets also depends on
+  // which of the next ack and the next chunk comes first, on either server.
+  report.slowReaderHeld = query.includes("ackWindow") ? held.live : held;
   resume.openUnsafe();
   yield* Fiber.join(slow);
   report.slowReader = { taken, stats: yield* statsWhen(client, (stats) => stats.live === 0) };
@@ -158,7 +162,8 @@ const program = Effect.gen(function* () {
   );
   const interrupted = yield* statsWhen(client, (stats) => stats.live === 0);
   check(interrupted.live === 0 && interrupted.produced < 100, "interrupt stops it", interrupted);
-  report.afterTake = interrupted;
+  // How many were pulled before the Interrupt arrived is a race on either side.
+  report.afterTake = interrupted.live;
   const waiting = yield* client["test.never"]({}).pipe(Effect.forkChild);
   yield* Effect.sleep("50 millis");
   yield* Fiber.interrupt(waiting);
@@ -190,7 +195,7 @@ const program = Effect.gen(function* () {
     Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.succeed("still pending") }),
   );
   report.afterReconnect = yield* durable["test.echo"]({ value: 2 }).pipe(
-    Effect.retry(Schedule.spaced("50 millis").pipe(Schedule.both(Schedule.recurs(100)))),
+    Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 }),
     outcome,
   );
   check("success" in report.afterReconnect, "reconnected", report.afterReconnect);

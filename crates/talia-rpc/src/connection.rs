@@ -375,6 +375,10 @@ impl Connection {
     fn request(&mut self, request: Request) {
         let shared = Arc::clone(&self.shared);
         let mut state = shared.lock();
+        // A handle may have closed the connection since `receive` looked.
+        if state.out.is_none() {
+            return;
+        }
         // Upstream's output window is opened before the server has looked at
         // the request.
         let kind = request.tag.as_deref().ok().and_then(window::kind_of);
@@ -461,10 +465,10 @@ impl Connection {
             .is_pending()
         {
             let task = tokio::spawn(future).abort_handle();
-            if let Some(running) = self.shared.lock().running.get_mut(&id)
-                && running.generation == generation
-            {
-                running.task = Some(task);
+            match self.shared.lock().running.get_mut(&id) {
+                Some(running) if running.generation == generation => running.task = Some(task),
+                // It is over already, or a handle closed the connection.
+                _ => task.abort(),
             }
         }
     }

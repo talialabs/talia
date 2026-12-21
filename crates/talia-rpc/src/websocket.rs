@@ -273,9 +273,7 @@ impl<R: AsyncRead + Unpin> Reader<R> {
             return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
         }
         if mask != [0; 4] {
-            for (index, byte) in payload.iter_mut().enumerate() {
-                *byte ^= mask[index & 3];
-            }
+            unmask(&mut payload, mask);
         }
         Ok(payload)
     }
@@ -326,6 +324,19 @@ impl<R: AsyncRead + Unpin> Reader<R> {
         let mut buffer = [0; 4096];
         while matches!(self.io.read(&mut buffer).await, Ok(1..)) {}
     }
+}
+
+/// Four bytes at a time, which the compiler turns into wide instructions.
+fn unmask(payload: &mut [u8], mask: [u8; 4]) {
+    let (quads, rest) = payload.as_chunks_mut::<4>();
+    for quad in quads {
+        quad.iter_mut()
+            .zip(mask)
+            .for_each(|(byte, key)| *byte ^= key);
+    }
+    rest.iter_mut()
+        .zip(mask)
+        .for_each(|(byte, key)| *byte ^= key);
 }
 
 fn close(payload: &[u8]) -> Result<Message, ReadError> {
