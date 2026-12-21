@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The checks a builder runs before reporting: fmt, clippy and the tests of the
 # crates its branch changed, not the whole workspace. The coordinator runs the
-# whole workspace once per merge batch (scripts/merge-branches.sh --check).
+# whole workspace once per merge batch.
 #
 #   scripts/check-changed.sh [--base <rev>] [--dependents] [--list] [-- <nextest args>]
 #
 # --base        what the branch is compared with. Default: the merge base with
-#               $TALIA_BASE, or with rust-server, or with origin/main.
+#               $TALIA_BASE, or with rewrite, or with origin/main.
 # --dependents  also test the workspace crates that depend on a changed crate.
 #               Use it when you changed a type or function other crates call.
 # --list        print the crates that would be checked, and stop.
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$base" ]; then
-  for candidate in "${TALIA_BASE:-}" rust-server origin/main; do
+  for candidate in "${TALIA_BASE:-}" rewrite origin/main; do
     [ -n "$candidate" ] || continue
     if base=$(git merge-base HEAD "$candidate" 2>/dev/null); then break; fi
     base=""
@@ -100,5 +100,5 @@ fi
 
 set -x
 if [ "$packages" = "WORKSPACE" ]; then cargo fmt --all --check; else cargo fmt "${scope[@]}" --check; fi
-offload cargo clippy "${scope[@]}" --all-targets -- -D warnings
-offload cargo nextest run "${scope[@]}" --no-tests=pass "$@"
+"$root/scripts/heavy" cargo clippy "${scope[@]}" --all-targets -- -D warnings
+"$root/scripts/heavy" cargo nextest run "${scope[@]}" --no-tests=pass "$@"
