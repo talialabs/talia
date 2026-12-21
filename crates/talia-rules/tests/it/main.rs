@@ -2,6 +2,7 @@
 //! them; the groups here are the files of `tests/upstream/cases/`.
 
 mod background;
+mod commands;
 mod context;
 mod mailbox;
 mod messages;

@@ -12,6 +12,7 @@ use talia_store::WriteTx;
 
 use crate::error::Failure;
 use crate::events::{self, Range};
+use crate::fold;
 use crate::guards;
 use crate::outbox;
 use crate::publish::Delivery;
@@ -322,6 +323,22 @@ impl EventSink for Log {
                 thread_id: None,
                 cause: Some(cause(error)),
             })
+    }
+
+    async fn reserve_turn_item(
+        &self,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
+        run_id: Option<&RunId>,
+    ) -> Result<(), SinkError> {
+        let (thread_id, item_id) = (thread_id.clone(), item_id.clone());
+        let run_id = run_id.cloned();
+        self.store()
+            .write(move |tx| {
+                fold::reserve(tx, &thread_id, &item_id, run_id.as_ref()).map_err(Failure::Fold)
+            })
+            .await
+            .map_err(write_error(0))
     }
 
     async fn latest_sequence(&self, thread_id: Option<&ThreadId>) -> Result<i64, SinkError> {

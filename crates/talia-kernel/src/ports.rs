@@ -2,15 +2,17 @@
 //! for `needs::<dyn X>()`, or `wants::<dyn X>()` where the server must run
 //! without it.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use talia_app::ClientSession;
+use futures_util::stream::BoxStream;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime, StartTurn,
-    TurnMessage,
+    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
+    TurnMessage, Workspace,
 };
 use tokio::sync::OwnedMutexGuard;
 
@@ -91,6 +93,10 @@ pub trait CommandIntake: Send + Sync {
 /// The server settings as they are now. `talia-settings`.
 pub trait SettingsReader: Send + Sync {
     fn current(&self) -> Arc<ServerSettings>;
+    /// Tells each time the settings may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// Project folders. `talia-projects`.
@@ -108,8 +114,39 @@ pub trait ProjectFolders: Send + Sync {
 #[error("{0}")]
 pub struct PolicyAboveCeiling(pub String);
 
+/// The project settings of the server settings, which clients resolve a
+/// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
+#[async_trait]
+pub trait ProjectSettings: Send + Sync {
+    /// Merges a change into the project's entry
+    /// (`updateProjectSettingsOverrides`).
+    async fn update(
+        &self,
+        project_id: &ProjectId,
+        change: ProjectSettingsChange,
+    ) -> Result<(), Cause>;
+
+    /// Drops the entry of a deleted project, keeping only its worktree cleanup
+    /// policy (`deletedProjectOverridePatch`).
+    async fn clear(&self, project_id: &ProjectId) -> Result<(), Cause>;
+}
+
+/// What a project change sets. A field that is `None` stays; `Some(None)`
+/// removes the key, so the project inherits the machine's setting again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProjectSettingsChange {
+    /// `defaultProjectScripts`.
+    pub scripts: Option<Vec<ProjectScript>>,
+    /// `defaultModelSelection`.
+    pub default_model_selection: Option<Option<ModelSelection>>,
+    /// `defaultThreadEnvMode`.
+    pub default_thread_env_mode: Option<Option<ThreadEnvMode>>,
+    /// `defaultAutoPull`.
+    pub auto_pull: Option<bool>,
+}
+
 /// Mode, folder and environment a thread's turns run with
-/// (`RuntimePolicy.ts:72-78`). `talia-sessions`.
+/// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
 #[async_trait]
 pub trait PolicyResolver: Send + Sync {
     async fn resolve(
@@ -118,6 +155,47 @@ pub trait PolicyResolver: Send + Sync {
         selection: &ModelSelection,
         include_workspace: bool,
     ) -> Result<RuntimePolicy, Cause>;
+}
+
+/// The highest mode the organisation's managed policy allows, fixed for the
+/// server's life (`ServerSettingsService.managedPolicy`). Always `wants`:
+/// without it no policy file is read and nothing is limited. `talia-settings`.
+pub trait ManagedCeiling: Send + Sync {
+    fn runtime_mode(&self) -> Option<RuntimeModeCeiling>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeModeCeiling {
+    pub organization: String,
+    pub max: RuntimeMode,
+}
+
+/// The modes a provider instance offers (`supportedRuntimeModes` of its
+/// snapshot). Always `wants`: without it every mode is passed on, as for an
+/// instance that names none, Claude's among them. `talia-providers`.
+#[async_trait]
+pub trait InstanceModes: Send + Sync {
+    /// Empty when the instance does not exist or does not say.
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode>;
+}
+
+/// The further folders a thread works in (`WorkspaceFolders.forThread`). Always
+/// `wants`: without it a turn runs in its own folder only. `talia-projects`.
+#[async_trait]
+pub trait ThreadFolders: Send + Sync {
+    async fn for_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Workspace, Cause>;
+}
+
+/// What the forge of a checkout adds to the environment of its agents
+/// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
+/// nothing is added.
+#[async_trait]
+pub trait ForgeEnvironment: Send + Sync {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -138,12 +216,6 @@ pub trait QueueControl: Send + Sync {
     /// started.
     async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError>;
 
-    /// The queued run that starts once a rewind of this thread is done
-    /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
-    fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
-        None
-    }
-
     /// The same with upstream's options. The engine calls it around commands
     /// that move the queue.
     async fn start_next_with(
@@ -158,6 +230,12 @@ pub trait QueueControl: Send + Sync {
     /// of its own (`requeueUnreadSteers` without run ids).
     async fn requeue_all_unread_steers(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
         Ok(())
+    }
+
+    /// The queued run that starts once a rewind of this thread is done
+    /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
+    fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
+        None
     }
 }
 
@@ -316,6 +394,11 @@ pub trait RunControls: Send + Sync {
     async fn dropped_inline_handoffs(&self) -> Vec<ContextHandoff> {
         Vec::new()
     }
+    /// Commands of earlier runs that still run in this native session, with
+    /// the run each belongs to (`loadInheritedBackgroundTurnItems`).
+    async fn inherited_background_items(&self) -> Result<Vec<(TurnItemId, RunId)>, Cause> {
+        Ok(Vec::new())
+    }
     /// Unfinished nodes, items and subagents of a thread, as stored now.
     async fn unsettled_work(
         &self,
@@ -357,7 +440,6 @@ pub trait Sessions: Send + Sync {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError>;
-
     /// [`Sessions::detach`] for a thread that another session is about to take
     /// over (`handoffProviderThread`): fails unless this one has let go of the
     /// native thread, because two agents must not write to it.
@@ -374,7 +456,6 @@ pub trait Sessions: Send + Sync {
             cause: None,
         })
     }
-
     /// The session must load this native thread again before its next turn, not
     /// assume that it still has it (`forgetLoadedProviderThread`). Does nothing
     /// when the session has loaded another one for the thread since.

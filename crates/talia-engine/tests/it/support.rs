@@ -234,10 +234,21 @@ impl Server {
     }
 
     pub async fn shut_down(&self) {
-        for (_, hook) in &self.app.stop {
-            hook().await.expect("stops");
+        let hooks = async {
+            for (_, hook) in &self.app.stop {
+                hook().await.expect("stops");
+            }
+        };
+        // Fails instead of hanging when something does not end.
+        let patience = async {
+            for _ in 0..100_000 {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::select! {
+            () = hooks => self.stop.cancel(),
+            () = patience => panic!("the server does not stop"),
         }
-        self.stop.cancel();
     }
 }
 

@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use talia_model::*;
 
+use crate::effect::EffectRequest;
 use crate::error::Cause;
 
 /// The reads that decisions and turns make (`ProjectionStoreV2Shape`,
@@ -39,9 +40,25 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("app_owned_children"))
     }
 
+    /// Whether a record of this provider thread is stored for any thread, also
+    /// a deleted one. `thread_id` is the reader, named in errors.
+    async fn has_provider_thread(
+        &self,
+        _thread_id: &ThreadId,
+        _provider_thread_id: &ProviderThreadId,
+    ) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("has_provider_thread"))
+    }
+
     /// Whether a checkpoint of this thread still has to be captured.
     async fn has_unsettled_capture(&self, _thread_id: &ThreadId) -> Result<bool, ReadError> {
         Err(ReadError::NotBuilt("has_unsettled_capture"))
+    }
+
+    /// When this effect was stored. A stop of a subagent must not end one that
+    /// started later.
+    async fn effect_created_at(&self, _effect_id: &str) -> Result<Timestamp, ReadError> {
+        Err(ReadError::NotBuilt("effect_created_at"))
     }
 
     /// What starting a run needs, in one read (`getTurnStartContext`,
@@ -72,10 +89,69 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("command_has_unsettled_effects"))
     }
 
+    /// Subagent threads and side chats of this thread's family that are not
+    /// deleted, each with its parent, ordered by thread id
+    /// (`listLiveNestedThreads`, by lineage).
+    async fn live_nested_threads(
+        &self,
+        _thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        Err(ReadError::NotBuilt("live_nested_threads"))
+    }
+
     /// Threads with a run that is not over, for startup recovery.
+    /// Threads that startup recovery has to look at, oldest first
+    /// (`getRecoveryThreadIds("runtime")`, `ProjectionStore.ts:7347-7436`): not
+    /// only those with a run that is not over, but also with a pending request,
+    /// a session that is not stopped, an active provider thread, open
+    /// background work or native subagents, or unsettled effects. Without
+    /// deleted threads.
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("threads_to_recover"))
     }
+
+    /// The records of a thread that recovery decides about
+    /// (`getRuntimeRecoveryProjection`, `ProjectionStore.ts:8182-8535`). Until
+    /// it is built, `talia-recovery` narrows a complete read itself, which finds
+    /// the same records except sessions the thread has detached from.
+    async fn recovery_records(&self, _thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        Err(ReadError::NotBuilt("recovery_records"))
+    }
+
+    /// The effects a command asked for, settled ones too, oldest first
+    /// (`EffectOutbox.listByCommandId`).
+    async fn command_effects(
+        &self,
+        _command_id: &CommandId,
+    ) -> Result<Vec<StoredEffect>, ReadError> {
+        Err(ReadError::NotBuilt("command_effects"))
+    }
+
+    /// One stored effect (`EffectOutbox.get`).
+    async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
+        Err(ReadError::NotBuilt("stored_effect"))
+    }
+}
+
+/// An effect as it is in the outbox.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredEffect {
+    pub id: String,
+    pub thread_id: ThreadId,
+    pub request: EffectRequest,
+    pub status: EffectStatus,
+    /// How often a worker claimed it.
+    pub attempts: u32,
+    pub created_at: Timestamp,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectStatus {
+    Pending,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
 }
 
 /// The records of [`Reads::turn_start`]: the thread and its runs in ordinal
@@ -103,10 +179,7 @@ pub enum ReadError {
     #[error("Orchestration thread {0} was not found.")]
     NotFound(ThreadId),
     #[error("Failed to read orchestration records.")]
-    Failed {
-        #[source]
-        cause: Cause,
-    },
+    Failed { cause: Cause },
     #[error("the read {0} is not built yet")]
     NotBuilt(&'static str),
 }
