@@ -10,10 +10,16 @@
   tools and the settings keys the server acts on.
 - A runner that plays a scenario against upstream and a target side by side,
   each in its own sandbox, and compares the wire and what is left behind.
-- Ten priority 1 scenarios and a fake `claude`.
+- Eleven priority 1 scenarios and a fake `claude`.
+- `parity/smoke <binary>`: the first path a talia server has to carry.
 
 ## What is missing
 
+- A full green run of the priority 1 set three times in a row. Each of three
+  earlier rounds had one scenario fail on a race, each a different one; those
+  were fixed, and the full set has not been repeated since.
+- A run against a talia server: there is no `talia-server` yet. `parity/smoke`
+  assumes it will take upstream's arguments.
 - Scenarios for priority 2 and 3.
 - Priority 1 rows no scenario exercises: `command:project.meta.update` (the
   server sends it to itself), `event:provider-session.detached` and
