@@ -1,0 +1,46 @@
+[package]
+name = "talia-server"
+version = "0.0.0"
+description = "The server binary: options, state folder, the list of features, HTTP and /ws"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "talia"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+rustix = { workspace = true, features = ["system"] }
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+talia-app = { path = "../talia-app" }
+talia-auth = { path = "../talia-auth" }
+talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-rpc = { path = "../talia-rpc" }
+talia-store = { path = "../talia-store" }
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+url.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true
+rustix = { workspace = true, features = ["process"] }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+tokio-tungstenite.workspace = true
