@@ -54,6 +54,40 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("has_unsettled_capture"))
     }
 
+    /// When this effect was stored. A stop of a subagent must not end one that
+    /// started later.
+    async fn effect_created_at(&self, _effect_id: &str) -> Result<Timestamp, ReadError> {
+        Err(ReadError::NotBuilt("effect_created_at"))
+    }
+
+    /// What starting a run needs, in one read (`getTurnStartContext`,
+    /// `ProjectionStore.ts:7651-7943`).
+    async fn turn_start(
+        &self,
+        _thread_id: &ThreadId,
+        _run_id: &RunId,
+    ) -> Result<TurnStartContext, ReadError> {
+        Err(ReadError::NotBuilt("turn_start"))
+    }
+
+    /// How many messages the thread has, of any role (`getMessageCount`).
+    async fn message_count(&self, _thread_id: &ThreadId) -> Result<u64, ReadError> {
+        Err(ReadError::NotBuilt("message_count"))
+    }
+
+    /// Whether this effect is stored as pending or running.
+    async fn effect_is_unsettled(&self, _effect_id: &str) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("effect_is_unsettled"))
+    }
+
+    /// Whether an effect this command asked for is pending or running.
+    async fn command_has_unsettled_effects(
+        &self,
+        _command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("command_has_unsettled_effects"))
+    }
+
     /// Subagent threads and side chats of this thread's family that are not
     /// deleted, each with its parent, ordered by thread id
     /// (`listLiveNestedThreads`, by lineage).
@@ -68,6 +102,26 @@ pub trait Reads: Send + Sync {
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("threads_to_recover"))
     }
+}
+
+/// The records of [`Reads::turn_start`]: the thread and its runs in ordinal
+/// order, the run's own node, message, scope and items, the attempts, provider
+/// threads, sessions and turns, and the context handoffs and transfers.
+#[derive(Clone, Debug)]
+pub struct TurnStartContext {
+    pub records: ThreadRecords,
+    /// `records` lacks older completed runs with their attempts and turns.
+    pub omitted_completed_runs: bool,
+    /// The thread holds something a compaction could summarise.
+    pub has_conversation: bool,
+    /// Agent-started subagents that can still report to this thread.
+    pub routable_subagents: Vec<RoutableSubagent>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoutableSubagent {
+    pub child_thread_id: Option<ThreadId>,
+    pub provider_thread_id: Option<ProviderThreadId>,
 }
 
 #[derive(Clone, Debug, thiserror::Error)]

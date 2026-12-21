@@ -1,0 +1,850 @@
+// What Claude says, for the comparison with upstream. A step is one of
+//   { turn: text }                      start a turn
+//   { message: frame, process? }        one line of the CLI; "$prompt:N" is the
+//                                       uuid of the N-th prompt
+//   { advance: ms }                     time passes
+//   { interrupt: true }                 the user stops the turn
+//   { steer: text, requeuedIfUnread? }  a message into the running turn
+//   { permission: {toolName, toolInput, toolUseID} }  Claude asks canUseTool
+//   { exit: null | text }               stdout ends, or the run fails
+export interface Scenario {
+  readonly name: string;
+  readonly session?: string | undefined;
+  readonly modelSelection?: Record<string, unknown>;
+  readonly runtimePolicy?: Record<string, unknown>;
+  readonly steps: ReadonlyArray<unknown>;
+}
+
+const SESSION = "11111111-1111-4111-8111-111111111111";
+const MODEL = "claude-sonnet-4-6";
+const USAGE = {
+  input_tokens: 120,
+  cache_creation_input_tokens: 30,
+  cache_read_input_tokens: 1000,
+  output_tokens: 45,
+};
+
+let uuids = 0;
+const frame = (value: Record<string, unknown>) => {
+  uuids += 1;
+  return {
+    message: {
+      uuid: `f0000000-0000-4000-8000-${String(uuids).padStart(12, "0")}`,
+      session_id: SESSION,
+      ...value,
+    },
+  };
+};
+const system = (subtype: string, value: Record<string, unknown> = {}) =>
+  frame({ type: "system", subtype, ...value });
+const init = (value: Record<string, unknown> = {}) =>
+  system("init", {
+    cwd: "/workspace",
+    model: MODEL,
+    tools: ["Bash", "Read", "Edit", "Write", "TodoWrite"],
+    mcp_servers: [],
+    permissionMode: "bypassPermissions",
+    apiKeySource: "none",
+    claude_code_version: "2.1.200",
+    output_style: "default",
+    slash_commands: [],
+    agents: [],
+    skills: [],
+    plugins: [],
+    ...value,
+  });
+const lifecycle = (state: string, prompt = 0) =>
+  frame({ type: "command_lifecycle", command_uuid: `$prompt:${prompt}`, state });
+const started = (prompt = 0) => [lifecycle("queued", prompt), lifecycle("started", prompt)];
+const stream = (event: Record<string, unknown>, parent: string | null = null) =>
+  frame({ type: "stream_event", event, parent_tool_use_id: parent });
+const messageStart = (id: string, usage: Record<string, unknown> = { ...USAGE, output_tokens: 1 }) =>
+  stream({
+    type: "message_start",
+    message: { id, type: "message", role: "assistant", model: MODEL, content: [], usage },
+  });
+const blockStart = (index: number, content_block: Record<string, unknown>) =>
+  stream({ type: "content_block_start", index, content_block });
+const delta = (index: number, value: Record<string, unknown>) =>
+  stream({ type: "content_block_delta", index, delta: value });
+const blockStop = (index: number) => stream({ type: "content_block_stop", index });
+const messageDelta = (stop_reason: string) =>
+  stream({ type: "message_delta", delta: { stop_reason, stop_sequence: null }, usage: USAGE });
+const messageStop = () => stream({ type: "message_stop" });
+const text = (index: number, value: string) => delta(index, { type: "text_delta", text: value });
+const thinking = (index: number, value: string) =>
+  delta(index, { type: "thinking_delta", thinking: value });
+const input = (index: number, value: string) =>
+  delta(index, { type: "input_json_delta", partial_json: value });
+const assistant = (
+  id: string,
+  content: ReadonlyArray<Record<string, unknown>>,
+  value: Record<string, unknown> = {},
+) =>
+  frame({
+    type: "assistant",
+    message: {
+      id,
+      type: "message",
+      role: "assistant",
+      model: MODEL,
+      content,
+      stop_reason: null,
+      stop_sequence: null,
+      usage: USAGE,
+    },
+    parent_tool_use_id: null,
+    ...value,
+  });
+const says = (id: string, value: string, more: Record<string, unknown> = {}) =>
+  assistant(id, [{ type: "text", text: value }], more);
+const uses = (id: string, tool: string, name: string, value: unknown, more = {}) =>
+  assistant(id, [{ type: "tool_use", id: tool, name, input: value }], more);
+const toolResult = (
+  tool: string,
+  content: unknown,
+  more: Record<string, unknown> = {},
+  error?: boolean,
+) =>
+  frame({
+    type: "user",
+    message: {
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: tool,
+          content,
+          ...(error === undefined ? {} : { is_error: error }),
+        },
+      ],
+    },
+    parent_tool_use_id: null,
+    ...more,
+  });
+const result = (value: Record<string, unknown> = {}) =>
+  frame({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    duration_ms: 1200,
+    duration_api_ms: 1000,
+    num_turns: 1,
+    result: "Done.",
+    stop_reason: "end_turn",
+    total_cost_usd: 0.0123,
+    usage: USAGE,
+    modelUsage: {
+      [MODEL]: {
+        inputTokens: 120,
+        outputTokens: 45,
+        cacheReadInputTokens: 1000,
+        cacheCreationInputTokens: 30,
+        webSearchRequests: 0,
+        costUSD: 0.0123,
+        contextWindow: 200000,
+        maxOutputTokens: 32000,
+      },
+    },
+    permission_denials: [],
+    terminal_reason: "completed",
+    ...value,
+  });
+const synthetic = (value: string) =>
+  assistant("msg_synthetic", [{ type: "text", text: value }], {
+    message: {
+      id: "msg_synthetic",
+      type: "message",
+      role: "assistant",
+      model: "<synthetic>",
+      content: [{ type: "text", text: value }],
+      stop_reason: "stop_sequence",
+      stop_sequence: "",
+      usage: { input_tokens: 0, output_tokens: 0 },
+    },
+  });
+const inSession = (session: string, step: { message: Record<string, unknown> }) => ({
+  message: { ...step.message, session_id: session },
+});
+const wait = (advance: number) => ({ advance });
+const begin = (prompt = "Do it") => [{ turn: prompt }, wait(5), ...started(), init()];
+const retry = (attempt: number, value: Record<string, unknown> = {}) =>
+  system("api_retry", {
+    attempt,
+    max_retries: 10,
+    retry_delay_ms: 500 * attempt,
+    error_status: 529,
+    error: "overloaded",
+    ...value,
+  });
+const limit = (value: Record<string, unknown>) =>
+  frame({ type: "rate_limit_event", rate_limit_info: value });
+
+const TAPES = [
+  "simple",
+  "multi_turn",
+  "multi_turn_restart",
+  "claude_auto_mode",
+  "claude_idle_resume",
+  "claude_result_is_error",
+  "claude_auto_mode_unavailable",
+  "claude_background_subagent_after_root",
+  "claude_background_subagent_lifecycle",
+  "claude_background_task_interrupt",
+  "claude_compact_after_peer_turn",
+  "claude_compact_after_peer_turn_no_echo",
+  "claude_subagent_resume_after_restart",
+  "claude_local_bash_task",
+  "claude_mcp_tool_presentation",
+  "claude_nested_subagent_model",
+  "command_output_streaming",
+  "message_steering",
+  "subagent",
+  "tool_call_denied_write",
+  "tool_call_read_only",
+  "tool_call_read_only_on_request",
+  "tool_call_workspace_never",
+  "turn_interrupt",
+  "turn_interrupt_mid_tool",
+  "turn_interrupt_restart",
+  "usage_limit",
+  "web_search",
+];
+
+export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scenario> => [
+  ...TAPES.map(tape),
+  {
+    name: "text_streaming",
+    steps: [
+      ...begin("Say hello"),
+      system("status", { status: "requesting" }),
+      messageStart("msg_1"),
+      blockStart(0, { type: "text", text: "" }),
+      text(0, "Hel"),
+      wait(20),
+      text(0, "lo, "),
+      wait(20),
+      text(0, "wor"),
+      wait(30),
+      text(0, "ld."),
+      wait(100),
+      text(0, " More"),
+      wait(10),
+      says("msg_1", "Hello, world. More"),
+      blockStop(0),
+      messageDelta("end_turn"),
+      messageStop(),
+      wait(40),
+      result({ result: "Hello, world. More" }),
+      lifecycle("completed"),
+    ],
+  },
+  {
+    name: "reasoning_streaming",
+    steps: [
+      ...begin("Think"),
+      messageStart("msg_1"),
+      blockStart(0, { type: "thinking", thinking: "", signature: "" }),
+      thinking(0, "First "),
+      wait(60),
+      thinking(0, "thought"),
+      wait(10),
+      delta(0, { type: "signature_delta", signature: "abc" }),
+      assistant("msg_1", [{ type: "thinking", thinking: "First thought", signature: "abc" }]),
+      blockStop(0),
+      blockStart(1, { type: "thinking", thinking: "" }),
+      thinking(1, "Second"),
+      wait(70),
+      assistant("msg_1", [{ type: "thinking", thinking: "Second", signature: "d" }]),
+      blockStop(1),
+      blockStart(2, { type: "text", text: "" }),
+      text(2, "Answer"),
+      wait(55),
+      says("msg_1", "Answer"),
+      blockStop(2),
+      messageDelta("end_turn"),
+      messageStop(),
+      result({ result: "Answer" }),
+      { turn: "Again" },
+      ...started(1),
+      init(),
+      assistant("msg_2", [{ type: "redacted_thinking", data: "x" }]),
+      assistant("msg_2", [{ type: "thinking", thinking: "", signature: "d" }]),
+      says("msg_2", "Second answer"),
+      wait(5),
+      result({ result: "Second answer", total_cost_usd: 0.05 }),
+    ],
+  },
+  {
+    name: "tools_streaming",
+    steps: [
+      ...begin("Use tools"),
+      messageStart("msg_1"),
+      blockStart(0, { type: "text", text: "" }),
+      text(0, "Looking."),
+      wait(60),
+      says("msg_1", "Looking."),
+      blockStop(0),
+      blockStart(1, { type: "tool_use", id: "toolu_1", name: "Bash", input: {} }),
+      input(1, '{"command": "ls'),
+      wait(60),
+      input(1, ' -la", "description": "List'),
+      wait(60),
+      input(1, ' files"}'),
+      uses("msg_1", "toolu_1", "Bash", { command: "ls -la", description: "List files" }),
+      blockStop(1),
+      messageDelta("tool_use"),
+      messageStop(),
+      wait(300),
+      toolResult("toolu_1", "total 0\nfile.txt", {
+        tool_use_result: { stdout: "total 0\nfile.txt", stderr: "", interrupted: false, isImage: false },
+      }),
+      messageStart("msg_2"),
+      blockStart(0, { type: "tool_use", id: "toolu_2", name: "Write", input: {} }),
+      input(0, '{"file_path": "/workspace/new.txt", "content": "one\\ntwo\\n'),
+      wait(60),
+      input(0, 'three\\n"}'),
+      uses("msg_2", "toolu_2", "Write", {
+        file_path: "/workspace/new.txt",
+        content: "one\ntwo\nthree\n",
+      }),
+      blockStop(0),
+      toolResult("toolu_2", "File created successfully at: /workspace/new.txt", {
+        tool_use_result: {
+          type: "create",
+          filePath: "/workspace/new.txt",
+          content: "one\ntwo\nthree\n",
+          structuredPatch: [],
+          originalFile: null,
+        },
+      }),
+      uses("msg_3", "toolu_3", "Edit", {
+        file_path: "/workspace/new.txt",
+        old_string: "two",
+        new_string: "2",
+      }),
+      toolResult("toolu_3", "The file /workspace/new.txt has been updated.", {
+        tool_use_result: {
+          filePath: "/workspace/new.txt",
+          oldString: "two",
+          newString: "2",
+          originalFile: "one\ntwo\nthree\n",
+          structuredPatch: [
+            { oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [" one", "-two", "+2", " three"] },
+          ],
+          userModified: false,
+          replaceAll: false,
+        },
+      }),
+      uses("msg_4", "toolu_4", "Edit", {
+        file_path: "/workspace/none.txt",
+        old_string: "a",
+        new_string: "b",
+      }),
+      toolResult("toolu_4", "<tool_use_error>File does not exist.</tool_use_error>", {
+        tool_use_result: "Error: File does not exist.",
+      }, true),
+      says("msg_5", "Done."),
+      result(),
+    ],
+  },
+  {
+    name: "tools_kinds",
+    steps: [
+      ...begin("Use many tools"),
+      assistant("msg_1", [
+        { type: "tool_use", id: "toolu_r", name: "Read", input: { file_path: "/workspace/a.ts", offset: 3, limit: 9 } },
+      ]),
+      assistant("msg_1", [
+        { type: "tool_use", id: "toolu_g", name: "Grep", input: { pattern: "foo", path: "/workspace/src" } },
+      ]),
+      assistant("msg_1", [
+        { type: "tool_use", id: "toolu_l", name: "Glob", input: { pattern: "**/*.rs" } },
+      ]),
+      wait(30),
+      toolResult("toolu_g", "src/a.ts:1:foo", { tool_use_result: { mode: "content", numFiles: 1, filenames: ["src/a.ts"], content: "src/a.ts:1:foo", numLines: 1 } }),
+      toolResult("toolu_r", "1\tconst a = 1;", { tool_use_result: { type: "text", file: { filePath: "/workspace/a.ts", content: "const a = 1;", numLines: 1, startLine: 3, totalLines: 3 } } }),
+      toolResult("toolu_l", "No files found", { tool_use_result: { filenames: [], durationMs: 3, numFiles: 0, truncated: false } }),
+      uses("msg_2", "toolu_f", "WebFetch", { url: "https://example.com/a", prompt: "Summarise" }),
+      toolResult("toolu_f", "An example.", { tool_use_result: { bytes: 10, code: 200, codeText: "OK", result: "An example.", durationMs: 5, url: "https://example.com/a" } }),
+      uses("msg_2", "toolu_w", "WebSearch", { query: "rust" }),
+      toolResult("toolu_w", 'Web search results for query: "rust"\n\nLinks: [{"title":"Rust","url":"https://rust-lang.org"}]', {
+        tool_use_result: { query: "rust", results: [{ tool_use_id: "x", content: [{ title: "Rust", url: "https://rust-lang.org" }] }, "Rust is a language."], durationSeconds: 1 },
+      }),
+      uses("msg_3", "toolu_m", "mcp__docs__find_page", { title: "Start" }),
+      toolResult("toolu_m", [{ type: "text", text: "Found" }], { tool_use_result: [{ type: "text", text: "Found" }] }),
+      uses("msg_3", "toolu_b", "Bash", { command: "exit 3" }),
+      toolResult("toolu_b", "Exit code 3\nno", { tool_use_result: "Error: Exit code 3\nno" }, true),
+      uses("msg_3", "toolu_n", "NotebookEdit", { notebook_path: "/workspace/n.ipynb", new_source: "x = 1", cell_id: "c1", edit_mode: "replace" }),
+      toolResult("toolu_n", "Updated cell c1", {}),
+      uses("msg_3", "toolu_s", "Skill", { skill: "deploy", args: "now" }),
+      toolResult("toolu_s", "Launching skill: deploy", { tool_use_result: { success: true, commandName: "deploy" } }),
+      uses("msg_3", "toolu_u", "SomethingNew", { a: 1, b: ["x"] }),
+      toolResult("toolu_u", [{ type: "text", text: "one" }, { type: "text", text: "two" }]),
+      uses("msg_3", "toolu_d", "Bash", { command: "rm -rf /" }),
+      toolResult("toolu_d", "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", { tool_use_result: "User rejected tool use" }, true),
+      uses("msg_4", "toolu_open", "Bash", { command: "sleep 1" }),
+      says("msg_5", "All done."),
+      result(),
+    ],
+  },
+  {
+    name: "plans",
+    steps: [
+      ...begin("Plan it"),
+      uses("msg_1", "toolu_1", "TodoWrite", {
+        todos: [
+          { content: "First", status: "in_progress", activeForm: "Doing first" },
+          { content: "Second", status: "pending", activeForm: "Doing second" },
+        ],
+      }),
+      wait(10),
+      toolResult("toolu_1", "Todos have been modified successfully.", {
+        tool_use_result: { oldTodos: [], newTodos: [] },
+      }),
+      uses("msg_2", "toolu_2", "TodoWrite", {
+        todos: [
+          { content: "First", status: "completed", activeForm: "Doing first" },
+          { content: "Second", status: "in_progress", activeForm: "Doing second" },
+        ],
+      }),
+      toolResult("toolu_2", "Todos have been modified successfully.", {
+        tool_use_result: { oldTodos: [], newTodos: [] },
+      }),
+      says("msg_3", "Done."),
+      result(),
+    ],
+  },
+  {
+    name: "task_list",
+    steps: [
+      ...begin("Track it"),
+      uses("msg_1", "toolu_1", "TaskCreate", { subject: "First", description: "Do the first", activeForm: "Doing first" }),
+      toolResult("toolu_1", "Task #1 created successfully: First", { tool_use_result: { task: { id: "1", subject: "First" } } }),
+      uses("msg_1", "toolu_2", "TaskCreate", { subject: "Second", description: "Do the second" }),
+      toolResult("toolu_2", "Task #2 created successfully: Second", { tool_use_result: { task: { id: "2", subject: "Second" } } }),
+      wait(10),
+      uses("msg_2", "toolu_3", "TaskUpdate", { taskId: "1", status: "in_progress" }),
+      toolResult("toolu_3", "Updated task #1 status", { tool_use_result: { success: true, taskId: "1", updatedFields: ["status"], statusChange: { from: "pending", to: "in_progress" } } }),
+      uses("msg_3", "toolu_4", "TaskUpdate", { taskId: "1", status: "completed" }),
+      toolResult("toolu_4", "Updated task #1 status", { tool_use_result: { success: true, taskId: "1", updatedFields: ["status"], statusChange: { from: "in_progress", to: "completed" } } }),
+      uses("msg_3", "toolu_5", "TaskList", {}),
+      toolResult("toolu_5", "#1 [completed] First\n#2 [pending] Second", { tool_use_result: { tasks: [{ id: "1", subject: "First", status: "completed", blockedBy: [] }, { id: "2", subject: "Second", status: "pending", blockedBy: [] }] } }),
+      uses("msg_3", "toolu_6", "TaskUpdate", { taskId: "2", status: "deleted" }),
+      toolResult("toolu_6", "Updated task #2 deleted", { tool_use_result: { success: true, taskId: "2", updatedFields: ["deleted"], statusChange: { from: "pending", to: "deleted" } } }),
+      result(),
+    ],
+  },
+  {
+    name: "proposed_plan",
+    runtimePolicy: { interactionMode: "plan" },
+    steps: [
+      { turn: "Propose" },
+      ...started(),
+      init({ permissionMode: "plan" }),
+      says("msg_1", "Here is my plan."),
+      uses("msg_1", "toolu_1", "ExitPlanMode", { plan: "# Plan\n\n1. Do it\n", planFilePath: "/workspace/plan.md" }),
+      { permission: { toolName: "ExitPlanMode", toolInput: { plan: "# Plan\n\n1. Do it\n" }, toolUseID: "toolu_1" } },
+      wait(10),
+      toolResult("toolu_1", "The plan was shown.", {}, true),
+      says("msg_2", "Waiting for you."),
+      result(),
+    ],
+  },
+  {
+    name: "abandoned_attempts",
+    steps: [
+      ...begin("Try"),
+      messageStart("msg_1"),
+      blockStart(0, { type: "thinking", thinking: "" }),
+      thinking(0, "Half a"),
+      wait(60),
+      blockStop(0),
+      blockStart(1, { type: "text", text: "" }),
+      text(1, "Half an answ"),
+      wait(60),
+      retry(1),
+      wait(500),
+      retry(2, { error_status: null, error: "unknown" }),
+      wait(1000),
+      messageStart("msg_2"),
+      blockStart(0, { type: "text", text: "" }),
+      text(0, "The whole answer"),
+      wait(60),
+      says("msg_2", "The whole answer"),
+      blockStop(0),
+      messageDelta("end_turn"),
+      messageStop(),
+      result({ result: "The whole answer" }),
+    ],
+  },
+  {
+    name: "abandoned_tool",
+    steps: [
+      ...begin("Try a tool"),
+      messageStart("msg_1"),
+      blockStart(0, { type: "tool_use", id: "toolu_1", name: "Bash", input: {} }),
+      input(0, '{"command": "echo'),
+      wait(60),
+      messageStart("msg_2"),
+      blockStart(0, { type: "tool_use", id: "toolu_2", name: "Bash", input: {} }),
+      input(0, '{"command": "echo 2"}'),
+      uses("msg_2", "toolu_2", "Bash", { command: "echo 2" }),
+      blockStop(0),
+      messageStop(),
+      toolResult("toolu_2", "2", { tool_use_result: { stdout: "2", stderr: "", interrupted: false } }),
+      says("msg_3", "Echoed."),
+      result(),
+    ],
+  },
+  {
+    name: "api_error_result",
+    steps: [
+      ...begin("Fail"),
+      retry(1),
+      wait(500),
+      says("msg_1", "API Error: 529 Overloaded", { error: "server_error", isApiErrorMessage: true }),
+      result({ is_error: true, result: "API Error: 529 Overloaded", api_error_status: 529, terminal_reason: "api_error" }),
+      { turn: "Again" },
+      ...started(1),
+      init(),
+      says("msg_2", "Works."),
+      result({ result: "Works." }),
+    ],
+  },
+  {
+    name: "signed_out",
+    steps: [
+      ...begin("Hi"),
+      says("msg_1", "Not logged in · Please run /login", { error: "authentication_failed" }),
+      result({ is_error: true, result: "Not logged in · Please run /login" }),
+    ],
+  },
+  {
+    name: "execution_errors",
+    steps: [
+      ...begin("Hi"),
+      result({ subtype: "error_during_execution", is_error: true, result: undefined, errors: ["Something broke", "badly"], terminal_reason: undefined }),
+      { turn: "Two" },
+      ...started(1),
+      init(),
+      says("msg_1", "On it."),
+      result({ subtype: "error_max_turns", is_error: true, result: undefined, errors: [], num_turns: 9, terminal_reason: "max_turns" }),
+    ],
+  },
+  {
+    name: "prompt_too_long",
+    steps: [
+      ...begin("Hi"),
+      says("msg_1", "Prompt is too long", { error: "invalid_request" }),
+      result({ is_error: true, result: "Prompt is too long", terminal_reason: "prompt_too_long" }),
+    ],
+  },
+  {
+    name: "limits",
+    steps: [
+      ...begin("Hi"),
+      limit({ status: "allowed", resetsAt: 1767330000, rateLimitType: "five_hour", overageStatus: "allowed", isUsingOverage: false }),
+      limit({ status: "allowed_warning", resetsAt: 1767330000, rateLimitType: "seven_day", utilization: 0.9 }),
+      limit({ status: "rejected", resetsAt: 1767330000, rateLimitType: "five_hour", overageStatus: "rejected", overageDisabledReason: "org_level_disabled" }),
+      says("msg_1", "You've hit your limit · resets 5am (UTC)", { error: "rate_limit" }),
+      result({ is_error: true, result: "You've hit your limit · resets 5am (UTC)", api_error_status: 429 }),
+    ],
+  },
+  {
+    name: "compaction",
+    steps: [
+      ...begin("Go on"),
+      system("status", { status: "compacting" }),
+      wait(500),
+      system("status", { status: null, compact_result: "success" }),
+      init(),
+      system("compact_boundary", { compact_metadata: { trigger: "auto", pre_tokens: 150000, post_tokens: 20000, duration_ms: 400 } }),
+      frame({
+        type: "user",
+        message: { role: "user", content: "This session is being continued from a previous conversation. Summary: things." },
+        parent_tool_use_id: null,
+        isSynthetic: true,
+        isReplay: false,
+      }),
+      says("msg_1", "Going on."),
+      result({ result: "Going on." }),
+    ],
+  },
+  {
+    name: "compaction_failed",
+    steps: [
+      ...begin("/compact"),
+      system("status", { status: "compacting" }),
+      wait(100),
+      system("status", { status: null, compact_result: "failed", compact_error: "Not enough messages to compact." }),
+      result({ result: "", num_turns: 0 }),
+    ],
+  },
+  {
+    name: "process_failed",
+    steps: [
+      ...begin("Hi"),
+      uses("msg_1", "toolu_1", "Bash", { command: "sleep 100" }),
+      wait(10),
+      { exit: "Claude Code process exited with code 1" },
+      { turn: "Again" },
+      ...started(1),
+      init(),
+      says("msg_2", "Back."),
+      result(),
+    ],
+  },
+  {
+    name: "process_ended",
+    steps: [
+      ...begin("Hi"),
+      messageStart("msg_1"),
+      blockStart(0, { type: "text", text: "" }),
+      text(0, "Half"),
+      { exit: null },
+    ],
+  },
+  {
+    name: "interrupted_text",
+    steps: [
+      ...begin("Hi"),
+      messageStart("msg_1"),
+      blockStart(0, { type: "text", text: "" }),
+      text(0, "Half a sen"),
+      wait(60),
+      text(0, "tence"),
+      { interrupt: true },
+      wait(100),
+      { turn: "Again" },
+      wait(10),
+      ...started(1),
+      init(),
+      says("msg_2", "Hello again."),
+      result(),
+    ],
+  },
+  {
+    name: "steers",
+    steps: [
+      ...begin("Hi"),
+      uses("msg_1", "toolu_1", "Bash", { command: "ls" }),
+      { steer: "Also this" },
+      lifecycle("queued", 1),
+      wait(10),
+      toolResult("toolu_1", "a", { tool_use_result: { stdout: "a", stderr: "", interrupted: false } }),
+      lifecycle("started", 1),
+      says("msg_2", "Both done.", { user_message_uuids: ["$prompt:1"] }),
+      lifecycle("completed", 1),
+      result(),
+    ],
+  },
+  {
+    name: "silence",
+    steps: [
+      ...begin("Hi"),
+      says("msg_1", "Working."),
+      uses("msg_1", "toolu_1", "Bash", { command: "ls" }),
+      toolResult("toolu_1", "a", { tool_use_result: { stdout: "a", stderr: "", interrupted: false } }),
+      wait(5 * 60_000),
+      wait(6 * 60_000),
+    ],
+  },
+  {
+    name: "subagents",
+    steps: [
+      ...begin("Delegate"),
+      uses("msg_1", "toolu_a", "Agent", { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" }),
+      system("task_started", { task_id: "a1", tool_use_id: "toolu_a", description: "Look around", task_type: "local_agent", subagent_type: "Explore", prompt: "Look at the files" }),
+      frame({ type: "user", message: { role: "user", content: [{ type: "text", text: "Look at the files" }] }, parent_tool_use_id: "toolu_a", subagent_type: "Explore", task_description: "Look around" }),
+      wait(10),
+      uses("msg_s1", "toolu_s1", "Read", { file_path: "/workspace/a.ts" }, { parent_tool_use_id: "toolu_a" }),
+      system("task_progress", { task_id: "a1", tool_use_id: "toolu_a", description: "Reading a.ts", usage: { total_tokens: 500, tool_uses: 1, duration_ms: 20 }, last_tool_name: "Read" }),
+      toolResult("toolu_s1", "1\ta", { parent_tool_use_id: "toolu_a" }),
+      says("msg_s2", "There is one file.", { parent_tool_use_id: "toolu_a" }),
+      system("task_notification", { task_id: "a1", tool_use_id: "toolu_a", status: "completed", output_file: "", summary: "Look around", usage: { total_tokens: 900, tool_uses: 1, duration_ms: 40 } }),
+      wait(10),
+      toolResult("toolu_a", [{ type: "text", text: "There is one file." }], {
+        tool_use_result: { status: "completed", prompt: "Look at the files", agentId: "a1", agentType: "Explore", content: [{ type: "text", text: "There is one file." }], totalDurationMs: 40, totalTokens: 900, totalToolUseCount: 1, usage: USAGE },
+      }),
+      says("msg_2", "One file."),
+      result(),
+    ],
+  },
+  {
+    name: "goals",
+    steps: [
+      ...begin("/goal ship it"),
+      synthetic("Goal set: ship it"),
+      says("msg_1", "Working on it."),
+      frame({
+        type: "user",
+        message: { role: "user", content: "Stop hook feedback:\n[ship it]: tests still fail" },
+        parent_tool_use_id: null,
+        isSynthetic: true,
+      }),
+      wait(10),
+      says("msg_2", "Shipped."),
+      result({ result: "Shipped." }),
+      { turn: "/goal clear" },
+      ...started(1),
+      init(),
+      synthetic("Goal cleared: ship it"),
+      result({ result: "Goal cleared: ship it", num_turns: 0 }),
+    ],
+  },
+  {
+    name: "notices",
+    steps: [
+      ...begin("Hi"),
+      system("informational", { level: "info", content: "Quiet." }),
+      system("informational", { level: "warning", content: "Careful with that." }),
+      system("model_refusal_fallback", {
+        trigger: "refusal",
+        direction: "fallback",
+        original_model: MODEL,
+        fallback_model: "claude-haiku-4-5-20251001",
+        request_id: null,
+        content: "Switched to another model.",
+      }),
+      says("msg_1", "Hello."),
+      system("informational", { level: "notice", content: "Stop says: fine" }),
+      system("informational", { level: "warning", content: "Stopped by a hook.", prevent_continuation: true }),
+      system("notification", { key: "k", text: "Something", priority: "low" }),
+      system("local_command_output", { content: "Command output" }),
+      result({ result: "Hello." }),
+    ],
+  },
+  {
+    name: "only_a_result",
+    steps: [
+      ...begin("/cost"),
+      result({ result: "Total cost: $0", num_turns: 0 }),
+      { turn: "/context" },
+      ...started(1),
+      synthetic("## Context Usage\n\n**Tokens:** 20k / 200k (10%)"),
+      result({ result: "## Context Usage", num_turns: 0 }),
+    ],
+  },
+  {
+    name: "other_session",
+    steps: [
+      ...begin("Hi"),
+      says("msg_1", "Hello."),
+      result({ result: "Hello." }),
+      { turn: "/clear" },
+      ...started(1),
+      inSession("22222222-2222-4222-8222-222222222222", init()),
+      inSession("22222222-2222-4222-8222-222222222222", result({ result: "", num_turns: 0 })),
+      wait(10),
+      { turn: "New start" },
+      ...started(2),
+      inSession("22222222-2222-4222-8222-222222222222", init()),
+      inSession("22222222-2222-4222-8222-222222222222", says("msg_2", "Fresh.")),
+      inSession("22222222-2222-4222-8222-222222222222", result({ result: "Fresh." })),
+    ],
+  },
+  {
+    name: "before_the_echo",
+    steps: [
+      ...begin("Hi"),
+      says("msg_1", "Hello."),
+      result({ result: "Hello." }),
+      lifecycle("completed"),
+      { turn: "Next" },
+      lifecycle("queued", 1),
+      init(),
+      says("msg_x", "Something else first."),
+      result({ result: "Something else first." }),
+      lifecycle("started", 1),
+      init(),
+      says("msg_2", "Now you."),
+      result({ result: "Now you.", total_cost_usd: 0.04 }),
+    ],
+  },
+  {
+    name: "steer_unread",
+    steps: [
+      ...begin("Hi"),
+      says("msg_1", "Working."),
+      { steer: "Also this", requeuedIfUnread: true },
+      lifecycle("queued", 1),
+      { interrupt: true },
+      wait(20),
+    ],
+  },
+  {
+    name: "steer_new_segment",
+    steps: [
+      ...begin("Hi"),
+      says("msg_1", "Working."),
+      { steer: "Also this" },
+      lifecycle("queued", 1),
+      result({ result: "Working." }),
+      lifecycle("completed", 0),
+      wait(20),
+      lifecycle("started", 1),
+      init(),
+      says("msg_2", "Also done."),
+      result({ result: "Also done.", total_cost_usd: 0.02 }),
+      lifecycle("completed", 1),
+    ],
+  },
+  {
+    name: "patches",
+    steps: [
+      ...begin("Edit"),
+      uses("msg_1", "toolu_1", "MultiEdit", {
+        file_path: "/workspace/a.txt",
+        edits: [
+          { old_string: "a", new_string: "b" },
+          { old_string: "c", new_string: "d" },
+        ],
+      }),
+      toolResult("toolu_1", "Applied 2 edits"),
+      uses("msg_2", "toolu_2", "Write", { file_path: "/workspace/a b.txt", content: "new\n" }),
+      toolResult("toolu_2", "The file has been updated.", {
+        tool_use_result: {
+          type: "update",
+          filePath: "/workspace/a b.txt",
+          content: "new\n",
+          structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-old", "+new"] }],
+          originalFile: "old\n",
+        },
+      }),
+      uses("msg_3", "toolu_3", "Edit", { file_path: "/workspace/c.txt", old_string: "x\ny", new_string: "z", replace_all: true }),
+      result(),
+    ],
+  },
+  {
+    name: "background_command",
+    steps: [
+      ...begin("Run it"),
+      uses("msg_1", "toolu_1", "Bash", { command: "sleep 100", run_in_background: true, description: "Sleep" }),
+      system("task_started", { task_id: "b1", tool_use_id: "toolu_1", description: "Sleep", task_type: "local_bash" }),
+      toolResult("toolu_1", "Command running in background with ID: b1", {
+        tool_use_result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "b1" },
+      }),
+      says("msg_2", "Started."),
+      result(),
+    ],
+  },
+  {
+    name: "images_and_long_output",
+    steps: [
+      ...begin("Look"),
+      uses("msg_1", "toolu_1", "Read", { file_path: "/workspace/a.png" }),
+      toolResult("toolu_1", [
+        { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } },
+      ]),
+      uses("msg_1", "toolu_2", "Bash", { command: "yes | head" }),
+      toolResult("toolu_2", "y\n".repeat(20000)),
+      uses("msg_1", "toolu_3", "mcp__shots__take", {}),
+      toolResult("toolu_3", [
+        { type: "text", text: "Here" },
+        { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } },
+      ]),
+      result(),
+    ],
+  },
+];

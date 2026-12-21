@@ -18,6 +18,7 @@ pub mod datetime;
 pub mod forward;
 #[rustfmt::skip]
 pub mod generated;
+pub mod legacy;
 mod literal;
 pub mod number;
 pub mod option;
@@ -29,6 +30,7 @@ pub use datetime::DateTimeUtc;
 pub use forward::{LenientVec, UnknownUnionMember};
 pub use generated::methods::{METHODS, RpcMethod};
 pub use generated::*;
+pub use legacy::ProviderOptionSelections;
 pub use number::Number;
 pub use option::EffectOption;
 pub use strings::{

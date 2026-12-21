@@ -8,6 +8,7 @@ use super::prelude::*;
 
 /// Upstream `OrchestrationProjectShell`, `packages/contracts/src/orchestrationProject.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct OrchestrationProjectShell {
     pub id: ProjectId,
     pub title: TrimmedNonEmptyString,
@@ -38,4 +39,16 @@ pub struct OrchestrationProjectShell {
     pub created_at: String,
     #[serde(rename = "updatedAt")]
     pub updated_at: String,
+}
+impl Serialize for OrchestrationProjectShell {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+impl<'de> Deserialize<'de> for OrchestrationProjectShell {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        crate::legacy::project_icon(&mut value);
+        Self::deserialize(value).map_err(serde::de::Error::custom)
+    }
 }

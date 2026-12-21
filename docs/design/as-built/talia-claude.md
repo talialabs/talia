@@ -1,0 +1,73 @@
+# talia-claude
+
+The Claude `DriverFactory` and session (T10b), on top of `talia-claude-cli` (the
+process and its protocol) and `talia-claude-events` (lines in, events out).
+
+## What exists
+
+- `ClaudeFactory::new(Host)`: `Host` is what the server gives (time, ids, its
+  environment, the places of settings files, the attachments directory, how to
+  spawn). `Host::new` runs real CLIs.
+- `session/`: one adapter session. `mod.rs` holds the state behind one lock and
+  does the `Action`s of the event translation; `open.rs` starts a turn and
+  decides which CLI gets it (`openQuery`: keep, change live, or replace);
+  `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI.
+- What goes into a CLI: `settings` (instance, environment, Claude's settings
+  files), `launch` (the user's arguments), `catalog` (models), `policy`
+  (permission mode), `instructions` (system prompt), `prompt` (attachments, app
+  context, commands), `query_options` (all of it together).
+- **Compared with upstream** (`tests/it/turns.rs`): `tests/oracle/turns.mjs` runs
+  upstream's adapter with its real query runner and the real SDK against a fake
+  `claude`, and records the arguments, the environment, every line written to
+  the CLI and the order of the events. The cases (`scenarios.mjs`): text turns, a
+  tool call in `full-access`, a second turn on the same process, the runtime
+  modes, plan mode, model options, launch arguments, workspace folders,
+  attachments, app context, and changes of model, effort, thinking and mode
+  between turns. One more turn runs over a real process.
+- `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
+  export upstream's private functions in memory (`exposing`).
+
+## Written, not tested
+
+- Interrupt; the end and death of the process during a turn; resume after a
+  restart (`Transcripts::state`, then `--resume`).
+- `permissions.rs`: permission requests, questions, plan approval, the dialog
+  before a costly resume.
+- Closing a session while a turn runs.
+
+## What is missing
+
+- A resume turn (`StartTurn.resume`): the trimmed history and
+  `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`/`CLAUDE_CODE_RESUME_REASON`
+  (`for_resume_turn` returns the options unchanged).
+- Answered with a plain error: steer, compaction, rollback, fork, snapshots.
+  Elicitations are cancelled.
+- Not there at all: MCP servers for the CLI, agent feedback and the hook for
+  subagents, idle and background compaction, skill discovery, Chrome, turns that
+  a background task starts, the text taken out of attachments, the downloaded
+  model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
+  for a CLI program that was updated, usage limits.
+
+## Where talia differs on purpose
+
+- A CLI that cannot be started is an error of `start_turn`, not a failed turn.
+- The cause in that error has the sentence upstream shows the user; upstream
+  picks it by the error's tag (`knownProviderFailureMessage`). Whoever shows the
+  error must take the text of the cause.
+- A CLI is only replaced once the old one of the same thread is gone, or ten
+  seconds have passed.
+
+## What surprised us
+
+- Launch arguments are split by rules of their own, not a shell's: outside
+  quotes a backslash escapes only quotes and whitespace. Only
+  `--append-system-prompt` takes a next word that starts with `--`.
+- Ultracode is both an effort (in the manifest and old selections) and a switch
+  (in the adapter). A custom model gets the switch when it joins the catalog.
+- A custom model named like an alias (`opus`) takes it from the shipped model,
+  and going to or from it needs a new process.
+- Removing an effort needs a new process, setting one does not.
+- While a CLI is replaced, upstream shows `launch` before `resume` only if the old
+  one is gone early enough. The comparison leaves that event out.
+- The settings files are read by upstream (for the entrypoint and what is
+  forbidden) and again by the CLI itself; nothing of them is on the command line.

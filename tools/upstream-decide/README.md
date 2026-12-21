@@ -44,6 +44,7 @@ A finished run: `dispatch` a message, `work`, `emit` `turnRunning`, `emit` `turn
 | Key | |
 |---|---|
 | `now` | the clock during the decision |
+| `providers` | the case's, with every agent's driver and full capabilities |
 | `before.threads` | every thread's records (`getThreadProjection` without `visibleTurnItems` and `updatedAt`), as `ThreadRecords` has them |
 | `reads` | the projection store calls of the decision in order, with arguments and result: which fields and which filter, and the rows the filter left. Reads through other services (receipts, projects) are not here |
 | `result` | `{ ok }`, or `{ error }` with `tag`, `message`, `cause` and the other fields |

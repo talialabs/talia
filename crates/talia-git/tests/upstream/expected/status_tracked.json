@@ -1,0 +1,328 @@
+[
+ {
+  "op": "statusDetailsRemote",
+  "ok": {
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "defaultBranch": "main",
+   "isDefaultBranch": true,
+   "branch": "main",
+   "upstreamRef": "origin/main",
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "headSha": "6981bbbad87358e5c6da4c5fc6f62a7483e73560",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "dir/b.txt",
+      "insertions": 2,
+      "deletions": 0
+     },
+     {
+      "path": "émoji.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "long.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "moved long.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "new file.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "nul.bin",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "staged.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "u/",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "Zeta.txt",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 5,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetails",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "headSha": "6981bbbad87358e5c6da4c5fc6f62a7483e73560",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "dir/b.txt",
+      "insertions": 2,
+      "deletions": 0
+     },
+     {
+      "path": "émoji.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "long.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "moved long.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "new file.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "nul.bin",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "staged.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "u/",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "Zeta.txt",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 5,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 1,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsRemote",
+  "ok": {
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "defaultBranch": "main",
+   "isDefaultBranch": true,
+   "branch": "main",
+   "upstreamRef": "origin/main",
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 1,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "headSha": "6981bbbad87358e5c6da4c5fc6f62a7483e73560",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "dir/b.txt",
+      "insertions": 2,
+      "deletions": 0
+     },
+     {
+      "path": "émoji.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "long.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "moved long.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "new file.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "nul.bin",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "staged.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "u/",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "Zeta.txt",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 5,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "headSha": "6981bbbad87358e5c6da4c5fc6f62a7483e73560",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "dir/b.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "émoji.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "long.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "moved long.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "new file.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "nul.bin",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "staged.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "u/",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "Zeta.txt",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 1,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n6981bbbad87358e5c6da4c5fc6f62a7483e73560\n== refs\nrefs/heads/main 6981bbbad87358e5c6da4c5fc6f62a7483e73560\nrefs/remotes/origin/HEAD 7a3d405ff0533fdbbcf8f5155f4493bba39a8f98\nrefs/remotes/origin/main 7a3d405ff0533fdbbcf8f5155f4493bba39a8f98\n== status\n1 .M N... 100644 100644 100644 fcc3976d16314710f17dcda9fe9962f5161e538c fcc3976d16314710f17dcda9fe9962f5161e538c a.txt\n1 MM N... 100644 100644 100644 61780798228d17af2d34fce4cfbdf35556832472 71838d1defd92a89201e95a87fd5374bac035dcb dir/b.txt\n2 RM N... 100644 100644 100644 96cc558853a03c5d901661af837fceb7a81f58f6 96cc558853a03c5d901661af837fceb7a81f58f6 R100 moved long.txt\tlong.txt\n1 A. N... 000000 100644 100644 0000000000000000000000000000000000000000 20b5be91886d0b6f26dc98a225c0dac05fe2c86e nul.bin\n1 A. N... 000000 100644 100644 0000000000000000000000000000000000000000 19d9cc8584ac2c7dcf57d2680375e80f099dc481 staged.txt\n? Zeta.txt\n? new file.txt\n? u/1\n? u/2\n? \"\\303\\251moji.txt\"\n! x.log\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 fcc3976d16314710f17dcda9fe9962f5161e538c 0\ta.txt\nH 100644 71838d1defd92a89201e95a87fd5374bac035dcb 0\tdir/b.txt\nH 100644 96cc558853a03c5d901661af837fceb7a81f58f6 0\tmoved long.txt\nH 100644 20b5be91886d0b6f26dc98a225c0dac05fe2c86e 0\tnul.bin\nH 100644 1275430f1765c63e539cb0452565563bd6aef6a6 0\tsame.txt\nH 100644 19d9cc8584ac2c7dcf57d2680375e80f099dc481 0\tstaged.txt\n== files\n32b19f3f92910718  ./.gitignore\n19732980d68fbd00  ./Zeta.txt\n191219d4d6603667  ./a.txt\nd4e3ef2c75e483a1  ./dir/b.txt\n78d8fd2d2437bd7c  ./moved long.txt\nea46748e171abd2d  ./new file.txt\n59b271ae1bbcb1d3  ./nul.bin\na6328afc76e9db71  ./same.txt\n9ac007af3de930ba  ./staged.txt\n4355a46b19d348dc  ./u/1\n53c234e5e8472b6a  ./u/2\n6d7ebc44c5bc2620  ./x.log\na2bbdb2de53523b8  ./émoji.txt\n== leftovers\n== fsck\n"
+ }
+]
