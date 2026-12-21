@@ -12,9 +12,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [schemaArg, coreArg, rpcArg] = process.argv.slice(2);
-if (schemaArg === undefined || coreArg === undefined || rpcArg === undefined) {
-  console.error("usage: generate.mjs <schema-dir> <core-out-dir> <rpc-out-dir>");
+const [schemaArg, coreArg, rpcArg, registryArg] = process.argv.slice(2);
+if (schemaArg === undefined || coreArg === undefined || rpcArg === undefined || registryArg === undefined) {
+  console.error("usage: generate.mjs <schema-dir> <core-out-dir> <rpc-out-dir> <registry-file>");
   process.exit(2);
 }
 const schemaDir = path.resolve(schemaArg);
@@ -56,8 +56,8 @@ const coreDefs = reachable([
 ]);
 for (const name of roots.core) if (!(name in defs)) throw new Error(`generate: core root ${name} is not exported`);
 const crates = {
-  core: { out: path.resolve(coreArg), root: "crate", modules: new Map(), defaults: [] },
-  rpc: { out: path.resolve(rpcArg), root: "talia_contracts", modules: new Map(), defaults: [] },
+  core: { out: path.resolve(coreArg), root: "crate", modules: new Map(), defaults: [], known: [], fromNull: [] },
+  rpc: { out: path.resolve(rpcArg), root: "talia_contracts", modules: new Map(), defaults: [], known: [], fromNull: [] },
 };
 /** The crate being written: set for each definition before its code is made. */
 let current = crates.core;
@@ -123,7 +123,7 @@ const resolve = (schema) => {
 };
 
 // --- Hand-written types the generated code refers to --------------------------------
-const HAND_WRITTEN = new Set(["TrimmedString", "TrimmedNonEmptyString", "GitRefName", "NonBlankString", "CliArgsString"]);
+const HAND_WRITTEN = new Set(["TrimmedString", "TrimmedNonEmptyString", "GitRefName", "NonBlankString", "CliArgsString", "ProviderOptionSelections"]);
 function stringType(keywords) {
   const trim = keywords?.trim;
   const nonBlank = keywords?.nonBlank === true;
@@ -135,6 +135,42 @@ function stringType(keywords) {
   report.fallbacks.push(`string with trim=${trim} nonBlank=${nonBlank} has no hand-written type; used String`);
   return "String";
 }
+
+// --- Where upstream's codec does more than the schema says ----------------------
+/**
+ * Definitions whose decoder rewrites old data first; the value names a function
+ * of `talia-contracts/src/legacy.rs`. `drop` lists union members that decoding
+ * never yields after the rewrite, and `encode` asks for a hand-written write.
+ */
+const LEGACY = {
+  ModelSelection: { read: "model_selection" },
+  Project: { read: "project_icon" },
+  OrchestrationProjectShell: { read: "project_icon" },
+  ChatFileAttachment: { read: "file_attachment", write: "file" },
+  OrchestrationV2NotificationSource: {
+    read: "notification_source",
+    drop: ["OrchestrationV2NotificationSourceSubagent", "OrchestrationV2NotificationSourceCommand", "OrchestrationV2NotificationSourceVariant8"],
+  },
+  OrchestrationV2PendingBackgroundTask: { read: "pending_background_task", drop: ["OrchestrationV2PendingBackgroundTaskVariant4"] },
+};
+/** Keys upstream's encoder writes although its decoder does not require them. */
+const ALWAYS_WRITTEN = { "DeviceServiceState.easHosts": [], "DeviceServiceState.simlockHosts": [] };
+for (const [name, rule] of Object.entries(LEGACY)) {
+  if (!(name in defs)) throw new Error(`generate: LEGACY names ${name}, which is not exported`);
+  if (rule.drop === undefined) continue;
+  const members = defs[name].anyOf.filter((member) => !rule.drop.includes(refName(member)));
+  if (members.length + rule.drop.length !== defs[name].anyOf.length) throw new Error(`generate: ${name} no longer has the members LEGACY drops`);
+  defs[name] = { ...defs[name], anyOf: members };
+  for (const dropped of rule.drop) delete defs[dropped];
+}
+for (const [where, value] of Object.entries(ALWAYS_WRITTEN)) {
+  const [name, property] = where.split(".");
+  const schema = defs[name]?.properties?.[property];
+  if (schema === undefined) throw new Error(`generate: ALWAYS_WRITTEN names ${where}, which is not exported`);
+  Object.assign(schema, { default: value, "x-talia-null-as-default": true });
+}
+const legacyPath = (rule) => `crate::legacy::${rule.read}`;
+for (const name of Object.keys(LEGACY)) if (!coreDefs.has(name)) coreDefs.add(name);
 
 // --- Literals -----------------------------------------------------------------
 const literalNames = new Map();
@@ -369,9 +405,11 @@ function structFields(name, def) {
         attributes.push("default");
       } else {
         const fn = `${snake(name)}__${ident}`;
-        current.defaults.push({ fn, type: boxRecursive(type, schema, name), json: JSON.stringify(value), acceptNull: schema["x-talia-undefined-or"] === true && !nullable, where });
+        // Where upstream reads null as it reads an absent key, so does the field.
+        const acceptNull = schema["x-talia-null-as-default"] === true;
+        current.defaults.push({ fn, type: boxRecursive(type, schema, name), json: JSON.stringify(value), acceptNull, where });
         attributes.push(`default = "defaults::${fn}"`);
-        if (schema["x-talia-undefined-or"] === true && !nullable) attributes.push(`deserialize_with = "defaults::${fn}_or_null"`);
+        if (acceptNull) attributes.push(`deserialize_with = "defaults::${fn}_or_null"`);
       }
       notes.push(`Absent on the wire decodes to \`${JSON.stringify(value)}\`.`);
     } else if (nullOnWire) {
@@ -386,14 +424,68 @@ function structFields(name, def) {
       type = `Option<${type}>`;
       attributes.push("default", `skip_serializing_if = "Option::is_none"`);
     }
+    if ("x-talia-null-reads" in schema) {
+      // Upstream reads null here as a value, for instance `[]` for bad tags.
+      const value = schema["x-talia-null-reads"];
+      const fn = `${snake(name)}__${ident}__from_null`;
+      current.fromNull.push({ fn, type: boxRecursive(type, schema, name), json: JSON.stringify(value), where });
+      const at = attributes.findIndex((attribute) => attribute.startsWith("with = "));
+      if (at >= 0) attributes.splice(at, 1);
+      else throw new Error(`generate: ${where} reads null as a value but is not an optional key`);
+      attributes.push(`deserialize_with = "defaults::${fn}"`, `serialize_with = "${current.root}::serde_util::double_option::serialize"`);
+      notes.push(`Null on the wire reads as \`${JSON.stringify(value)}\`.`);
+    }
+    const dropped = schema["x-talia-drops-unknown"];
+    if (dropped !== undefined) {
+      if (!required.has(property) || !type.startsWith("Vec<")) throw new Error(`generate: ${where} drops unknown members but is not a required array`);
+      const fn = `${snake(name)}__${ident}__known`;
+      const tags = [...new Set(leafObjects(elementAt(schema.items, dropped.path)).flatMap((object) => tagValues(object, dropped.tag)))];
+      current.known.push({ fn, type: boxRecursive(type, schema, name), path: [...dropped.path, dropped.tag], tags, where });
+      attributes.push(`deserialize_with = "defaults::${fn}"`);
+      notes.push(`Elements with a \`${dropped.tag}\` this build does not know are left out.`);
+    }
     fields.push({ ident: fieldIdent(ident), type: boxRecursive(type, schema, name), attributes, notes });
   }
   return fields;
 }
 
+/** The hand-written halves around a derived struct that rewrites what it reads. */
+function legacyImpls(rust, rule) {
+  const write = rule.write === "file"
+    ? [
+        "        // A file over the old cap travels with its real size beside the cap.",
+        "        if self.size_bytes > crate::legacy::MAX_WIRE_FILE_BYTES {",
+        "            let mut wire = self.clone();",
+        "            wire.full_size_bytes = Some(wire.size_bytes);",
+        "            wire.size_bytes = crate::legacy::MAX_WIRE_FILE_BYTES;",
+        "            return Self::serialize(&wire, serializer);",
+        "        }",
+        "        Self::serialize(self, serializer)",
+      ]
+    : ["        Self::serialize(self, serializer)"];
+  return [
+    `impl Serialize for ${rust} {`,
+    "    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {",
+    ...write,
+    "    }",
+    "}",
+    `impl<'de> Deserialize<'de> for ${rust} {`,
+    "    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {",
+    "        let mut value = serde_json::Value::deserialize(deserializer)?;",
+    `        ${legacyPath(rule)}(&mut value);`,
+    "        Self::deserialize(value).map_err(serde::de::Error::custom)",
+    "    }",
+    "}",
+  ];
+}
+
+const elementAt = (items, path) => path.reduce((schema, key) => resolve(schema).properties[key], items);
+
 function emitStruct(name, def) {
   const rust = rustName(name);
-  const lines = [typeDoc(name, def), DERIVE, `pub struct ${rust} {`];
+  const rule = LEGACY[name];
+  const derive = rule === undefined ? DERIVE : `${DERIVE}\n#[serde(remote = "Self")]`;
+  const lines = [typeDoc(name, def), derive, `pub struct ${rust} {`];
   for (const field of structFields(name, def)) {
     for (const note of field.notes) lines.push(`    ${docLine(note)}`);
     if (field.attributes.length > 0) lines.push(`    #[serde(${field.attributes.join(", ")})]`);
@@ -405,6 +497,7 @@ function emitStruct(name, def) {
     lines.push(`    pub additional: IndexMap<${mapKeyType(def)}, ${typeOf(def.additionalProperties, `${name}{}`)}>,`);
   }
   lines.push("}");
+  if (rule !== undefined) lines.push(...legacyImpls(rust, rule));
   emit(def["x-talia-source"], lines.join("\n"));
 }
 
@@ -632,7 +725,9 @@ function emitUnion(name, def) {
   const nullVariant = variants.find((entry) => entry.unit);
   lines.push(`impl<'de> Deserialize<'de> for ${rust} {`);
   lines.push(`    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {`);
-  lines.push(`        let value = serde_json::Value::deserialize(deserializer)?;`);
+  const legacy = LEGACY[name];
+  if (legacy === undefined) lines.push(`        let value = serde_json::Value::deserialize(deserializer)?;`);
+  else lines.push(`        let mut value = serde_json::Value::deserialize(deserializer)?;`, `        ${legacyPath(legacy)}(&mut value);`);
   if (nullVariant !== undefined) lines.push(`        if value.is_null() {`, `            return Ok(Self::${nullVariant.variant});`, `        }`);
   lines.push(`        match ${current.root}::serde_util::tag_of(&value, ${rustString(tag)}) {`);
   for (const [value, entries] of byTag) {
@@ -789,6 +884,26 @@ function writeCrate(crate, isCore) {
     }
     defaultLines.push("");
   }
+  for (const { fn, type, json, where } of crate.fromNull) {
+    const inner = type.replace(/^Option<Option<(.*)>>$/, "$1");
+    defaultLines.push(
+      docLine(`\`${where}\`, where null is a value.`),
+      `pub(crate) fn ${fn}<'de, D: Deserializer<'de>>(deserializer: D) -> Result<${type}, D::Error> {`,
+      `    let value = Option::<${inner}>::deserialize(deserializer)?;`,
+      `    Ok(Some(Some(value.unwrap_or_else(|| ${crate.root}::serde_util::decoding_default(${rustString(where)}, ${rawString(json)})))))`,
+      "}",
+      "",
+    );
+  }
+  for (const { fn, type, path: tagPath, tags, where } of crate.known) {
+    defaultLines.push(
+      docLine(`\`${where}\`, without the elements whose tag is unknown.`),
+      `pub(crate) fn ${fn}<'de, D: Deserializer<'de>>(deserializer: D) -> Result<${type}, D::Error> {`,
+      `    ${crate.root}::forward::known_elements(deserializer, &[${tagPath.map(rustString).join(", ")}], &[${tags.map(rustString).join(", ")}])`,
+      "}",
+      "",
+    );
+  }
   defaultLines.push(`/// Evaluates every default, so that a test can prove they all decode.`);
   defaultLines.push(`#[cfg(test)]`, `pub(crate) fn evaluate_all() -> usize {`);
   for (const { fn } of crate.defaults) defaultLines.push(`    let _ = ${fn}();`);
@@ -827,6 +942,8 @@ function writeCrate(crate, isCore) {
     "    #[allow(unused_imports)]",
     `    pub use ${root}::option::EffectOption;`,
     "    #[allow(unused_imports)]",
+    `    pub use ${root}::ProviderOptionSelections;`,
+    "    #[allow(unused_imports)]",
     `    pub use ${root}::strings::{CliArgsString, GitRefName, NonBlankString, TrimmedNonEmptyString, TrimmedString};`,
     "}",
     "",
@@ -853,6 +970,35 @@ function writeCrate(crate, isCore) {
   fs.writeFileSync(path.join(outDir, "mod.rs"), modLines.join("\n"));
   return moduleNames.length;
 }
+// --- The test registry -------------------------------------------------------
+// The tests compare by name, so they need the type behind each name. It is a
+// test file so that the libraries do not compile serde for every type.
+current = crates.rpc;
+const arms = [];
+for (const name of roots.core) arms.push([name, rustName(name)]);
+for (const method of rpc) {
+  for (const part of ["payload", "success", "error"]) arms.push([`${method.method}#${part}`, `<${method.name}Rpc as Rpc>::${capitalise(part)}`]);
+}
+fs.writeFileSync(
+  path.resolve(registryArg),
+  [
+    HEADER,
+    "//! The type behind each name in `tests/fixtures/samples.jsonl`.",
+    "",
+    "use talia_contracts_rpc::*;",
+    "",
+    "use crate::samples::{Outcome, run};",
+    "",
+    "#[rustfmt::skip]",
+    "pub fn round_trip(target: &str, input: &str) -> Option<Outcome> {",
+    "    Some(match target {",
+    ...arms.map(([name, type]) => `        ${rustString(name)} => run::<${type}>(input),`),
+    "        _ => return None,",
+    "    })",
+    "}",
+    "",
+  ].join("\n"),
+);
 const coreModules = writeCrate(crates.core, true);
 const rpcModules = writeCrate(crates.rpc, false);
 

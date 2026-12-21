@@ -1,4 +1,4 @@
-# 768 of the 2033 schemas that packages/contracts exports are not in contracts.schema.json:
+# 752 of the 2033 schemas that packages/contracts exports are not in contracts.schema.json:
 # no WebSocket RPC and no root in tools/contracts-export/roots.json reaches them. Add a root to export one.
 
 ## acpRegistry.ts
@@ -9,7 +9,7 @@ AcpRegistryProbeResult
 AgentSessionImportSource
 
 ## agentTools.ts
-McpServerVariable
+McpServerOAuth
 McpServers
 
 ## applicationEvent.ts
@@ -25,9 +25,6 @@ OrchestrationClientOrigin
 
 ## assets.ts
 AgentAttachmentCreateUploadUrlInput
-
-## assistantCitations.ts
-AssistantCitation
 
 ## auth.ts
 AuthAccessTokenResult
@@ -95,24 +92,11 @@ AgentChatFileAttachment
 TurnCountRange
 
 ## composerContext.ts
-ComposerContextId
 ComposerContextKind
 ComposerContextRecord
 ComposerContextReferenceId
-ElementContextDetails
-ElementContextRecord
-EnvironmentContextRecord
-FileContextRecord
 ImageContextRecord
 KnownComposerContextRecord
-MentionContextRecord
-PreviewAnnotationContextRecord
-ResponseContextRecord
-ReviewCommentContextRecord
-SkillContextRecord
-TerminalContextRecord
-ThreadContextRecord
-UnknownContextRecord
 
 ## composerContextClipboard.ts
 ComposerContextClipboardFragment
@@ -529,13 +513,13 @@ ProviderSendTurnInput
 
 ## providerInstance.ts
 ProviderInstanceConfigMap
+ProviderInstanceEnvironment
 
 ## providerPolicy.ts
 ProviderApprovalPolicy
 ProviderSandboxMode
 
 ## providerRuntime.ts
-ThreadTokenUsageSnapshot
 ToolLifecycleItemType
 UserInputQuestion
 
@@ -554,7 +538,6 @@ PullRequestDetailView
 PullRequestDiffInput
 PullRequestDiffResult
 PullRequestOmittedFileStat
-PullRequestReferenceCandidate
 
 ## readAloud.ts
 CloudSpeechSynthesisProvider
@@ -785,7 +768,6 @@ ProjectSettingsOverrides
 PromptFontSize
 QuitConfirmationMode
 ScreenReaderAnnouncements
-SecretProviderConfig
 ServerSettingsPatch
 SideThreadOpenTarget
 SidebarProjectGroupingMode

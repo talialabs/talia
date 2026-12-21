@@ -97,24 +97,11 @@ impl BackgroundActivityProfileSelection {
 }
 
 /// Upstream `BackgroundActivitySettings`, `packages/contracts/src/settings.ts`.
-pub type BackgroundActivitySettings = Option<BackgroundActivitySettingsValue>;
+pub type BackgroundActivitySettings = Option<serde_json::Value>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackgroundActivitySettingsValue {
-    #[serde(rename = "schemaVersion", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub schema_version: Option<Option<lit::N1>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub profile: Option<Option<BackgroundActivityProfileSelection>>,
-    #[serde(rename = "baseProfile", default, skip_serializing_if = "Option::is_none")]
-    pub base_profile: Option<BackgroundActivityProfile>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub overrides: Option<Option<BackgroundActivitySettingsValueOverrides>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackgroundActivitySettingsValueOverrides {
+pub struct BackgroundActivitySettingsOverrides {
     #[serde(rename = "automaticGitFetchInterval", default, skip_serializing_if = "Option::is_none")]
     pub automatic_git_fetch_interval: Option<Number>,
     #[serde(rename = "providerHealthRefreshInterval", default, skip_serializing_if = "Option::is_none")]
@@ -680,8 +667,27 @@ pub struct CodexMcpToolApproval {
     pub project_id: ProjectId,
     #[serde(rename = "instanceId")]
     pub instance_id: ProviderInstanceId,
-    pub server: ServerSettingsFullWireCodexMcpToolApprovalsItemServer,
+    pub server: CodexMcpToolApprovalServer,
     pub tool: TrimmedNonEmptyString,
+}
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum CodexMcpToolApprovalServer {
+    #[serde(rename = "t3-code")]
+    T3Code,
+    #[serde(rename = "t3-code-direct")]
+    T3CodeDirect,
+}
+impl CodexMcpToolApprovalServer {
+    /// The value as upstream writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::T3Code => "t3-code",
+            Self::T3CodeDirect => "t3-code-direct",
+        }
+    }
 }
 
 /// Upstream `DefaultAppearancePreference`, `packages/contracts/src/settings.ts`.
@@ -784,6 +790,15 @@ impl ResponseStreamingMode {
     }
 }
 
+/// Upstream `SecretProviderConfig`, `packages/contracts/src/settings.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretProviderConfig {
+    pub kind: SecretProviderKind,
+    pub label: TrimmedNonEmptyString,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<serde_json::Value>,
+}
+
 crate::branded_string!(
     /// Upstream `SecretProviderKind`, `packages/contracts/src/settings.ts`.
     SecretProviderKind,
@@ -798,7 +813,7 @@ pub type SecretProviderLabel = TrimmedNonEmptyString;
 pub struct ServerSettings {
     /// Absent on the wire decodes to `null`.
     #[serde(default)]
-    pub favorites: Option<Vec<ServerSettingsFullWireFavoritesItem>>,
+    pub favorites: Option<ModelFavorites>,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "providerModelPreferences", default)]
     pub provider_model_preferences: Option<ServerSettingsFullWireProviderModelPreferences>,
@@ -816,7 +831,7 @@ pub struct ServerSettings {
     pub fast_worktree_checkout: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "previousWorktreesDirectories", default = "defaults::server_settings__previous_worktrees_directories", deserialize_with = "defaults::server_settings__previous_worktrees_directories_or_null")]
-    pub previous_worktrees_directories: Vec<String>,
+    pub previous_worktrees_directories: Vec<TrimmedString>,
     /// Absent on the wire decodes to `"paragraph"`.
     #[serde(rename = "responseStreamingMode", default = "defaults::server_settings__response_streaming_mode", deserialize_with = "defaults::server_settings__response_streaming_mode_or_null")]
     pub response_streaming_mode: ResponseStreamingMode,
@@ -870,7 +885,7 @@ pub struct ServerSettings {
     pub default_auto_pull: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "defaultProjectScripts", default = "defaults::server_settings__default_project_scripts", deserialize_with = "defaults::server_settings__default_project_scripts_or_null")]
-    pub default_project_scripts: Vec<ServerSettingsFullWireDefaultProjectScriptsItem>,
+    pub default_project_scripts: Vec<ProjectScript>,
     /// Absent on the wire decodes to `{}`.
     #[serde(rename = "projectScriptOverrides", default = "defaults::server_settings__project_script_overrides", deserialize_with = "defaults::server_settings__project_script_overrides_or_null")]
     pub project_script_overrides: ServerSettingsFullWireProjectScriptOverrides,
@@ -909,13 +924,13 @@ pub struct ServerSettings {
     pub github_star_prompt_dismissed: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "deviceHosts", default = "defaults::server_settings__device_hosts", deserialize_with = "defaults::server_settings__device_hosts_or_null")]
-    pub device_hosts: Vec<ServerSettingsFullWireDeviceHostsItem>,
+    pub device_hosts: Vec<SshDeviceHostConfig>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "easDeviceHosts", default = "defaults::server_settings__eas_device_hosts", deserialize_with = "defaults::server_settings__eas_device_hosts_or_null")]
-    pub eas_device_hosts: Vec<ServerSettingsFullWireEasDeviceHostsItem>,
+    pub eas_device_hosts: Vec<EasDeviceHostConfig>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "simlockDeviceHosts", default = "defaults::server_settings__simlock_device_hosts", deserialize_with = "defaults::server_settings__simlock_device_hosts_or_null")]
-    pub simlock_device_hosts: Vec<ServerSettingsFullWireSimlockDeviceHostsItem>,
+    pub simlock_device_hosts: Vec<SimlockDeviceHostConfig>,
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "simlockDeviceHostsEnabled", default = "defaults::server_settings__simlock_device_hosts_enabled", deserialize_with = "defaults::server_settings__simlock_device_hosts_enabled_or_null")]
     pub simlock_device_hosts_enabled: bool,
@@ -952,7 +967,7 @@ pub struct ServerSettings {
     #[serde(rename = "workflowsEnabled", default = "defaults::server_settings__workflows_enabled", deserialize_with = "defaults::server_settings__workflows_enabled_or_null")]
     pub workflows_enabled: bool,
     /// Absent on the wire decodes to `500`.
-    #[serde(rename = "workflowSkippedRunsKept", default = "defaults::server_settings__workflow_skipped_runs_kept")]
+    #[serde(rename = "workflowSkippedRunsKept", default = "defaults::server_settings__workflow_skipped_runs_kept", deserialize_with = "defaults::server_settings__workflow_skipped_runs_kept_or_null")]
     pub workflow_skipped_runs_kept: Number,
     /// Absent on the wire decodes to `true`.
     #[serde(rename = "promptSuggestionsEnabled", default = "defaults::server_settings__prompt_suggestions_enabled", deserialize_with = "defaults::server_settings__prompt_suggestions_enabled_or_null")]
@@ -976,7 +991,7 @@ pub struct ServerSettings {
     #[serde(rename = "sidebarAutoSettleOnMerge", default = "defaults::server_settings__sidebar_auto_settle_on_merge", deserialize_with = "defaults::server_settings__sidebar_auto_settle_on_merge_or_null")]
     pub sidebar_auto_settle_on_merge: bool,
     /// Absent on the wire decodes to `{"schemaVersion":1,"profile":"balanced","overrides":{}}`.
-    #[serde(rename = "backgroundActivity", default = "defaults::server_settings__background_activity")]
+    #[serde(rename = "backgroundActivity", default = "defaults::server_settings__background_activity", deserialize_with = "defaults::server_settings__background_activity_or_null")]
     pub background_activity: BackgroundActivitySettings,
     /// Absent on the wire decodes to `30000`.
     #[serde(rename = "automaticGitFetchInterval", default = "defaults::server_settings__automatic_git_fetch_interval", deserialize_with = "defaults::server_settings__automatic_git_fetch_interval_or_null")]
@@ -1047,7 +1062,7 @@ pub struct ServerSettings {
     pub remove_agent_credits_on_merge: bool,
     /// Absent on the wire decodes to `{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}`.
     #[serde(rename = "sourceControlWritingStyle", default = "defaults::server_settings__source_control_writing_style", deserialize_with = "defaults::server_settings__source_control_writing_style_or_null")]
-    pub source_control_writing_style: ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle,
+    pub source_control_writing_style: ServerSettingsFullWireSourceControlWritingStyle,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "sourceControlWriterModelSelection", default)]
     pub source_control_writer_model_selection: Option<ServerSettingsFullWireSpeechPostProcessingModelSelection>,
@@ -1102,10 +1117,10 @@ pub struct ServerSettings {
     pub mcp_servers: ServerSettingsFullWireMcpServers,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "codexMcpToolApprovals", default = "defaults::server_settings__codex_mcp_tool_approvals", deserialize_with = "defaults::server_settings__codex_mcp_tool_approvals_or_null")]
-    pub codex_mcp_tool_approvals: Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem>,
+    pub codex_mcp_tool_approvals: Vec<CodexMcpToolApproval>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "disabledSkills", default = "defaults::server_settings__disabled_skills", deserialize_with = "defaults::server_settings__disabled_skills_or_null")]
-    pub disabled_skills: LenientVec<String>,
+    pub disabled_skills: LenientVec<TrimmedNonEmptyString>,
 }
 
 /// Upstream `ServerSettingsError`, `packages/contracts/src/settings.ts`.
@@ -1135,7 +1150,7 @@ pub struct ServerSettingsError {
 pub struct ServerSettingsFullWire {
     /// Absent on the wire decodes to `null`.
     #[serde(default)]
-    pub favorites: Option<Vec<ServerSettingsFullWireFavoritesItem>>,
+    pub favorites: Option<ModelFavorites>,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "providerModelPreferences", default)]
     pub provider_model_preferences: Option<ServerSettingsFullWireProviderModelPreferences>,
@@ -1153,7 +1168,7 @@ pub struct ServerSettingsFullWire {
     pub fast_worktree_checkout: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "previousWorktreesDirectories", default = "defaults::server_settings_full_wire__previous_worktrees_directories", deserialize_with = "defaults::server_settings_full_wire__previous_worktrees_directories_or_null")]
-    pub previous_worktrees_directories: Vec<String>,
+    pub previous_worktrees_directories: Vec<TrimmedString>,
     /// Absent on the wire decodes to `"paragraph"`.
     #[serde(rename = "responseStreamingMode", default = "defaults::server_settings_full_wire__response_streaming_mode", deserialize_with = "defaults::server_settings_full_wire__response_streaming_mode_or_null")]
     pub response_streaming_mode: ResponseStreamingMode,
@@ -1207,7 +1222,7 @@ pub struct ServerSettingsFullWire {
     pub default_auto_pull: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "defaultProjectScripts", default = "defaults::server_settings_full_wire__default_project_scripts", deserialize_with = "defaults::server_settings_full_wire__default_project_scripts_or_null")]
-    pub default_project_scripts: Vec<ServerSettingsFullWireDefaultProjectScriptsItem>,
+    pub default_project_scripts: Vec<ProjectScript>,
     /// Absent on the wire decodes to `{}`.
     #[serde(rename = "projectScriptOverrides", default = "defaults::server_settings_full_wire__project_script_overrides", deserialize_with = "defaults::server_settings_full_wire__project_script_overrides_or_null")]
     pub project_script_overrides: ServerSettingsFullWireProjectScriptOverrides,
@@ -1246,13 +1261,13 @@ pub struct ServerSettingsFullWire {
     pub github_star_prompt_dismissed: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "deviceHosts", default = "defaults::server_settings_full_wire__device_hosts", deserialize_with = "defaults::server_settings_full_wire__device_hosts_or_null")]
-    pub device_hosts: Vec<ServerSettingsFullWireDeviceHostsItem>,
+    pub device_hosts: Vec<SshDeviceHostConfig>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "easDeviceHosts", default = "defaults::server_settings_full_wire__eas_device_hosts", deserialize_with = "defaults::server_settings_full_wire__eas_device_hosts_or_null")]
-    pub eas_device_hosts: Vec<ServerSettingsFullWireEasDeviceHostsItem>,
+    pub eas_device_hosts: Vec<EasDeviceHostConfig>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "simlockDeviceHosts", default = "defaults::server_settings_full_wire__simlock_device_hosts", deserialize_with = "defaults::server_settings_full_wire__simlock_device_hosts_or_null")]
-    pub simlock_device_hosts: Vec<ServerSettingsFullWireSimlockDeviceHostsItem>,
+    pub simlock_device_hosts: Vec<SimlockDeviceHostConfig>,
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "simlockDeviceHostsEnabled", default = "defaults::server_settings_full_wire__simlock_device_hosts_enabled", deserialize_with = "defaults::server_settings_full_wire__simlock_device_hosts_enabled_or_null")]
     pub simlock_device_hosts_enabled: bool,
@@ -1289,7 +1304,7 @@ pub struct ServerSettingsFullWire {
     #[serde(rename = "workflowsEnabled", default = "defaults::server_settings_full_wire__workflows_enabled", deserialize_with = "defaults::server_settings_full_wire__workflows_enabled_or_null")]
     pub workflows_enabled: bool,
     /// Absent on the wire decodes to `500`.
-    #[serde(rename = "workflowSkippedRunsKept", default = "defaults::server_settings_full_wire__workflow_skipped_runs_kept")]
+    #[serde(rename = "workflowSkippedRunsKept", default = "defaults::server_settings_full_wire__workflow_skipped_runs_kept", deserialize_with = "defaults::server_settings_full_wire__workflow_skipped_runs_kept_or_null")]
     pub workflow_skipped_runs_kept: Number,
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "promptSuggestionsEnabled", default = "defaults::server_settings_full_wire__prompt_suggestions_enabled", deserialize_with = "defaults::server_settings_full_wire__prompt_suggestions_enabled_or_null")]
@@ -1313,7 +1328,7 @@ pub struct ServerSettingsFullWire {
     #[serde(rename = "sidebarAutoSettleOnMerge", default = "defaults::server_settings_full_wire__sidebar_auto_settle_on_merge", deserialize_with = "defaults::server_settings_full_wire__sidebar_auto_settle_on_merge_or_null")]
     pub sidebar_auto_settle_on_merge: bool,
     /// Absent on the wire decodes to `{"schemaVersion":1,"profile":"balanced","overrides":{}}`.
-    #[serde(rename = "backgroundActivity", default = "defaults::server_settings_full_wire__background_activity")]
+    #[serde(rename = "backgroundActivity", default = "defaults::server_settings_full_wire__background_activity", deserialize_with = "defaults::server_settings_full_wire__background_activity_or_null")]
     pub background_activity: BackgroundActivitySettings,
     /// Absent on the wire decodes to `30000`.
     #[serde(rename = "automaticGitFetchInterval", default = "defaults::server_settings_full_wire__automatic_git_fetch_interval", deserialize_with = "defaults::server_settings_full_wire__automatic_git_fetch_interval_or_null")]
@@ -1384,7 +1399,7 @@ pub struct ServerSettingsFullWire {
     pub remove_agent_credits_on_merge: bool,
     /// Absent on the wire decodes to `{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}`.
     #[serde(rename = "sourceControlWritingStyle", default = "defaults::server_settings_full_wire__source_control_writing_style", deserialize_with = "defaults::server_settings_full_wire__source_control_writing_style_or_null")]
-    pub source_control_writing_style: ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle,
+    pub source_control_writing_style: ServerSettingsFullWireSourceControlWritingStyle,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "sourceControlWriterModelSelection", default)]
     pub source_control_writer_model_selection: Option<ServerSettingsFullWireSpeechPostProcessingModelSelection>,
@@ -1439,75 +1454,65 @@ pub struct ServerSettingsFullWire {
     pub mcp_servers: ServerSettingsFullWireMcpServers,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "codexMcpToolApprovals", default = "defaults::server_settings_full_wire__codex_mcp_tool_approvals", deserialize_with = "defaults::server_settings_full_wire__codex_mcp_tool_approvals_or_null")]
-    pub codex_mcp_tool_approvals: Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem>,
+    pub codex_mcp_tool_approvals: Vec<CodexMcpToolApproval>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "disabledSkills", default = "defaults::server_settings_full_wire__disabled_skills", deserialize_with = "defaults::server_settings_full_wire__disabled_skills_or_null")]
-    pub disabled_skills: LenientVec<String>,
+    pub disabled_skills: LenientVec<TrimmedNonEmptyString>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireAgentFeedback {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<AgentFeedbackMode>,
+    /// Absent on the wire decodes to `"on-request"`.
+    #[serde(default = "defaults::server_settings_full_wire_agent_feedback__mode")]
+    pub mode: ServerSettingsFullWireAgentFeedbackMode,
+}
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum ServerSettingsFullWireAgentFeedbackMode {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "on-request")]
+    OnRequest,
+    #[serde(rename = "auto")]
+    Auto,
+}
+impl ServerSettingsFullWireAgentFeedbackMode {
+    /// The value as upstream writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::OnRequest => "on-request",
+            Self::Auto => "auto",
+        }
+    }
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireCloudSpeechCredentials {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub openai: Option<Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub xai: Option<Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub openrouter: Option<Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub elevenlabs: Option<Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>>,
+    /// Absent on the wire decodes to `""`.
+    #[serde(default = "defaults::server_settings_full_wire_cloud_speech_credentials__openai", deserialize_with = "defaults::server_settings_full_wire_cloud_speech_credentials__openai_or_null")]
+    pub openai: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
+    /// Absent on the wire decodes to `""`.
+    #[serde(default = "defaults::server_settings_full_wire_cloud_speech_credentials__xai", deserialize_with = "defaults::server_settings_full_wire_cloud_speech_credentials__xai_or_null")]
+    pub xai: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
+    /// Absent on the wire decodes to `""`.
+    #[serde(default = "defaults::server_settings_full_wire_cloud_speech_credentials__openrouter", deserialize_with = "defaults::server_settings_full_wire_cloud_speech_credentials__openrouter_or_null")]
+    pub openrouter: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
+    /// Absent on the wire decodes to `""`.
+    #[serde(default = "defaults::server_settings_full_wire_cloud_speech_credentials__elevenlabs", deserialize_with = "defaults::server_settings_full_wire_cloud_speech_credentials__elevenlabs_or_null")]
+    pub elevenlabs: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ServerSettingsFullWireCloudSpeechCredentialsOpenai {
-    String(String),
-    Variant1(ServerSettingsFullWireCloudSpeechCredentialsOpenaiVariant1),
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireCloudSpeechCredentialsOpenaiVariant1 {
-    pub provider: String,
-    pub reference: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireCodexMcpToolApprovalsItem {
-    #[serde(rename = "projectId")]
-    pub project_id: String,
-    #[serde(rename = "instanceId")]
-    pub instance_id: String,
-    pub server: ServerSettingsFullWireCodexMcpToolApprovalsItemServer,
-    pub tool: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum ServerSettingsFullWireCodexMcpToolApprovalsItemServer {
-    #[serde(rename = "t3-code")]
-    T3Code,
-    #[serde(rename = "t3-code-direct")]
-    T3CodeDirect,
-}
-impl ServerSettingsFullWireCodexMcpToolApprovalsItemServer {
-    /// The value as upstream writes it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::T3Code => "t3-code",
-            Self::T3CodeDirect => "t3-code-direct",
-        }
-    }
+    TrimmedString(TrimmedString),
+    SecretReference(SecretReference),
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
@@ -1519,194 +1524,36 @@ pub enum ServerSettingsFullWireCompactIdleThreads {
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireDefaultProjectScriptsItem {
-    pub id: String,
-    pub name: String,
-    pub command: String,
-    pub icon: ProjectScriptIcon,
-    #[serde(rename = "runOnWorktreeCreate")]
-    pub run_on_worktree_create: bool,
-    #[serde(rename = "runOnSettle", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub run_on_settle: Option<Option<bool>>,
-    #[serde(rename = "stopOnSettle", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub stop_on_settle: Option<Option<bool>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub r#async: Option<Option<bool>>,
-    #[serde(rename = "previewUrl", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub preview_url: Option<Option<String>>,
-    #[serde(rename = "autoOpenPreview", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub auto_open_preview: Option<Option<bool>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 pub type ServerSettingsFullWireDefaultSidebarRowLayout = IndexMap<String, Vec<String>>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireDeviceHostsItem {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<lit::Ssh>,
-    pub id: String,
-    pub label: String,
-    pub target: String,
-    #[serde(rename = "identityFile", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub identity_file: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub port: Option<Option<u64>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireEasDeviceHostsItem {
-    pub kind: lit::Eas,
-    pub id: String,
-    pub label: String,
-    #[serde(rename = "appId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub app_id: Option<Option<String>>,
-    #[serde(rename = "accessToken", default, skip_serializing_if = "Option::is_none")]
-    pub access_token: Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>,
-    #[serde(rename = "maxSessionMinutes", default, skip_serializing_if = "Option::is_none")]
-    pub max_session_minutes: Option<u64>,
-    #[serde(rename = "idleMinutes", default, skip_serializing_if = "Option::is_none")]
-    pub idle_minutes: Option<u64>,
-    #[serde(rename = "maxConcurrentSessions", default, skip_serializing_if = "Option::is_none")]
-    pub max_concurrent_sessions: Option<u64>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireFavoritesItem {
-    pub provider: String,
-    pub model: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireMcpServers = IndexMap<String, ServerSettingsFullWireMcpServersValue>;
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValue {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub enabled: Option<Option<bool>>,
-    pub transport: ServerSettingsFullWireMcpServersValueTransport,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(untagged)]
-pub enum ServerSettingsFullWireMcpServersValueTransport {
-    Stdio(ServerSettingsFullWireMcpServersValueTransportStdio),
-    Http(ServerSettingsFullWireMcpServersValueTransportHttp),
-}
-impl<'de> Deserialize<'de> for ServerSettingsFullWireMcpServersValueTransport {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        match crate::serde_util::tag_of(&value, "type") {
-            Some("stdio") => crate::serde_util::member(&value).map(Self::Stdio),
-            Some("http") => crate::serde_util::member(&value).map(Self::Http),
-            other => Err(crate::serde_util::unknown_tag("ServerSettingsFullWireMcpServersValueTransport", "type", other)),
-        }
-    }
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValueTransportHttp {
-    pub r#type: lit::Http,
-    pub url: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub headers: Option<Option<Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem>>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oauth: Option<ServerSettingsFullWireMcpServersValueTransportHttpOauth>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValueTransportHttpOauth {
-    #[serde(rename = "clientId")]
-    pub client_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issuer: Option<String>,
-    #[serde(rename = "tokenEndpoint", default, skip_serializing_if = "Option::is_none")]
-    pub token_endpoint: Option<String>,
-    #[serde(rename = "clientSecret", default, skip_serializing_if = "Option::is_none")]
-    pub client_secret: Option<ServerSettingsFullWireMcpServersValueTransportHttpOauthClientSecret>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValueTransportHttpOauthClientSecret {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub value: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub sensitive: Option<Option<bool>>,
-    #[serde(rename = "valueRedacted", default, skip_serializing_if = "Option::is_none")]
-    pub value_redacted: Option<bool>,
-    #[serde(rename = "storedAs", default, skip_serializing_if = "Option::is_none")]
-    pub stored_as: Option<ServerSettingsFullWireMcpServersValueTransportHttpOauthClientSecretStoredAs>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValueTransportHttpOauthClientSecretStoredAs {
-    pub server: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValueTransportStdio {
-    pub r#type: lit::Stdio,
-    pub command: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub args: Option<Option<Vec<String>>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub env: Option<Option<Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem>>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValueTransportStdioEnvItem {
-    pub name: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub value: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub sensitive: Option<Option<bool>>,
-    #[serde(rename = "valueRedacted", default, skip_serializing_if = "Option::is_none")]
-    pub value_redacted: Option<bool>,
-    #[serde(rename = "storedAs", default, skip_serializing_if = "Option::is_none")]
-    pub stored_as: Option<ServerSettingsFullWireMcpServersValueTransportStdioEnvItemStoredAs>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireMcpServersValueTransportStdioEnvItemStoredAs {
-    pub server: String,
-    pub variable: String,
-}
+pub type ServerSettingsFullWireMcpServers = IndexMap<McpServerName, McpServerConfig>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireObservability {
-    #[serde(rename = "otlpTracesUrl", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub otlp_traces_url: Option<Option<String>>,
-    #[serde(rename = "otlpMetricsUrl", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub otlp_metrics_url: Option<Option<String>>,
-    #[serde(rename = "otlpLogsUrl", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub otlp_logs_url: Option<Option<String>>,
+    /// Absent on the wire decodes to `""`.
+    #[serde(rename = "otlpTracesUrl", default = "defaults::server_settings_full_wire_observability__otlp_traces_url", deserialize_with = "defaults::server_settings_full_wire_observability__otlp_traces_url_or_null")]
+    pub otlp_traces_url: String,
+    /// Absent on the wire decodes to `""`.
+    #[serde(rename = "otlpMetricsUrl", default = "defaults::server_settings_full_wire_observability__otlp_metrics_url", deserialize_with = "defaults::server_settings_full_wire_observability__otlp_metrics_url_or_null")]
+    pub otlp_metrics_url: String,
+    /// Absent on the wire decodes to `""`.
+    #[serde(rename = "otlpLogsUrl", default = "defaults::server_settings_full_wire_observability__otlp_logs_url", deserialize_with = "defaults::server_settings_full_wire_observability__otlp_logs_url_or_null")]
+    pub otlp_logs_url: String,
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 pub type ServerSettingsFullWireOfferedSourceControlProviders = IndexMap<String, bool>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireProjectAgentBrowserAccessOverrides = IndexMap<String, bool>;
+pub type ServerSettingsFullWireProjectAgentBrowserAccessOverrides = IndexMap<ProjectId, bool>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireProjectAutoPullOverrides = IndexMap<String, bool>;
+pub type ServerSettingsFullWireProjectAutoPullOverrides = IndexMap<ProjectId, bool>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireProjectScriptOverrides = IndexMap<String, Option<Vec<ServerSettingsFullWireDefaultProjectScriptsItem>>>;
+pub type ServerSettingsFullWireProjectScriptOverrides = IndexMap<ProjectId, Option<Vec<ProjectScript>>>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 pub type ServerSettingsFullWireProjectSettingsOverrides = IndexMap<String, ServerSettingsFullWireProjectSettingsOverridesValue>;
@@ -1715,7 +1562,7 @@ pub type ServerSettingsFullWireProjectSettingsOverrides = IndexMap<String, Serve
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireProjectSettingsOverridesValue {
     #[serde(rename = "worktreeCleanup", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub worktree_cleanup: Option<Option<ServerSettingsFullWireWorktreeCleanup>>,
+    pub worktree_cleanup: Option<Option<ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanup>>,
     #[serde(rename = "defaultModelSelection", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub default_model_selection: Option<Option<ServerSettingsFullWireSpeechPostProcessingModelSelection>>,
     #[serde(rename = "defaultRuntimeMode", default, skip_serializing_if = "Option::is_none")]
@@ -1729,7 +1576,7 @@ pub struct ServerSettingsFullWireProjectSettingsOverridesValue {
     #[serde(rename = "defaultAutoPull", default, skip_serializing_if = "Option::is_none")]
     pub default_auto_pull: Option<bool>,
     #[serde(rename = "defaultProjectScripts", default, skip_serializing_if = "Option::is_none")]
-    pub default_project_scripts: Option<Vec<ServerSettingsFullWireDefaultProjectScriptsItem>>,
+    pub default_project_scripts: Option<Vec<ServerSettingsFullWireProjectSettingsOverridesValueDefaultProjectScriptsItem>>,
     #[serde(rename = "enableAgentBrowserAccess", default, skip_serializing_if = "Option::is_none")]
     pub enable_agent_browser_access: Option<bool>,
     #[serde(rename = "enableAgentDeviceAccess", default, skip_serializing_if = "Option::is_none")]
@@ -1780,6 +1627,27 @@ pub struct ServerSettingsFullWireProjectSettingsOverridesValue {
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerSettingsFullWireProjectSettingsOverridesValueDefaultProjectScriptsItem {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub icon: ProjectScriptIcon,
+    #[serde(rename = "runOnWorktreeCreate")]
+    pub run_on_worktree_create: bool,
+    #[serde(rename = "runOnSettle", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub run_on_settle: Option<Option<bool>>,
+    #[serde(rename = "stopOnSettle", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub stop_on_settle: Option<Option<bool>>,
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub r#async: Option<Option<bool>>,
+    #[serde(rename = "previewUrl", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub preview_url: Option<Option<String>>,
+    #[serde(rename = "autoOpenPreview", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub auto_open_preview: Option<Option<bool>>,
+}
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 pub type ServerSettingsFullWireProjectSettingsOverridesValueProviderInstances = IndexMap<String, ProjectProviderInstanceOverride>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
@@ -1802,82 +1670,77 @@ pub struct ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWriti
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireProviderInstances = IndexMap<String, ServerSettingsFullWireProviderInstancesValue>;
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireProviderInstancesValue {
-    pub driver: String,
-    #[serde(rename = "displayName", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub display_name: Option<Option<String>>,
-    #[serde(rename = "accentColor", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub accent_color: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub environment: Option<Vec<ServerSettingsFullWireProviderInstancesValueEnvironmentItem>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
-    #[serde(rename = "usageAccess", default, skip_serializing_if = "Option::is_none")]
-    pub usage_access: Option<ProviderUsageAccess>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub config: Option<serde_json::Value>,
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanup {
+    ServerSettingsFullWireWorktreeCleanupVariant0(ServerSettingsFullWireWorktreeCleanupVariant0),
+    Variant1(ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1),
+}
+impl<'de> Deserialize<'de> for ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanup {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match crate::serde_util::tag_of(&value, "mode") {
+            Some("off") => crate::serde_util::member(&value).map(Self::ServerSettingsFullWireWorktreeCleanupVariant0),
+            Some("custom") => crate::serde_util::member(&value).map(Self::Variant1),
+            other => Err(crate::serde_util::unknown_tag("ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanup", "mode", other)),
+        }
+    }
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireProviderInstancesValueEnvironmentItem {
-    pub name: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub value: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub sensitive: Option<Option<bool>>,
-    #[serde(rename = "valueRedacted", default, skip_serializing_if = "Option::is_none")]
-    pub value_redacted: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secret: Option<ServerSettingsFullWireCloudSpeechCredentialsOpenaiVariant1>,
+pub struct ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1 {
+    pub mode: lit::Custom,
+    pub rules: ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1Rules,
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireProviderModelPreferences = IndexMap<String, ServerSettingsFullWireProviderModelPreferencesValue>;
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1Rules {
+    #[serde(rename = "worktreeKeepWhen", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub worktree_keep_when: Option<Option<WorktreeKeepWhen>>,
+    #[serde(rename = "worktreeAfterDays")]
+    pub worktree_after_days: Option<u64>,
+    #[serde(rename = "worktreeSettledAfterDays", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
+    pub worktree_settled_after_days: Option<Option<u64>>,
+    #[serde(rename = "worktreeOnMerge")]
+    pub worktree_on_merge: bool,
+    #[serde(rename = "worktreeOnDelete")]
+    pub worktree_on_delete: bool,
+    #[serde(rename = "worktreeUnchanged")]
+    pub worktree_unchanged: bool,
+}
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+pub type ServerSettingsFullWireProviderInstances = IndexMap<ProviderInstanceId, ProviderInstanceConfig>;
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+pub type ServerSettingsFullWireProviderModelPreferences = IndexMap<ProviderInstanceId, ServerSettingsFullWireProviderModelPreferencesValue>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireProviderModelPreferencesValue {
-    #[serde(rename = "hiddenModels", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub hidden_models: Option<Option<Vec<String>>>,
-    #[serde(rename = "modelOrder", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub model_order: Option<Option<Vec<String>>>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "hiddenModels", default = "defaults::server_settings_full_wire_provider_model_preferences_value__hidden_models", deserialize_with = "defaults::server_settings_full_wire_provider_model_preferences_value__hidden_models_or_null")]
+    pub hidden_models: Vec<String>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "modelOrder", default = "defaults::server_settings_full_wire_provider_model_preferences_value__model_order", deserialize_with = "defaults::server_settings_full_wire_provider_model_preferences_value__model_order_or_null")]
+    pub model_order: Vec<String>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireSecretProviders = IndexMap<String, ServerSettingsFullWireSecretProvidersValue>;
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireSecretProvidersValue {
-    pub kind: String,
-    pub label: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub config: Option<serde_json::Value>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireSimlockDeviceHostsItem {
-    pub kind: lit::Simlock,
-    pub id: String,
-    pub label: String,
-    #[serde(rename = "gatewayUrl")]
-    pub gateway_url: String,
-    #[serde(rename = "agentToken", default, skip_serializing_if = "Option::is_none")]
-    pub agent_token: Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>,
-    #[serde(rename = "maxLeases", default, skip_serializing_if = "Option::is_none")]
-    pub max_leases: Option<u64>,
-    #[serde(rename = "maxLeaseMinutes", default, skip_serializing_if = "Option::is_none")]
-    pub max_lease_minutes: Option<u64>,
-}
+pub type ServerSettingsFullWireSecretProviders = IndexMap<SecretProviderId, SecretProviderConfig>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 pub type ServerSettingsFullWireSourceControlHosts = IndexMap<String, SourceControlHostSettings>;
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ServerSettingsFullWireSourceControlWritingStyle {
+    SourceControlWritingStyleSettings(SourceControlWritingStyleSettings),
+    String(TrimmedString),
+}
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1924,40 +1787,34 @@ pub struct ServerSettingsFullWireSpeechProjectCustomWordsItem {
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireStorageCleanup {
-    #[serde(rename = "worktreeKeepWhen", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub worktree_keep_when: Option<Option<WorktreeKeepWhen>>,
-    #[serde(rename = "worktreeAfterDays", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub worktree_after_days: Option<Option<u64>>,
-    #[serde(rename = "worktreeSettledAfterDays", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub worktree_settled_after_days: Option<Option<u64>>,
-    #[serde(rename = "worktreeOnMerge", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub worktree_on_merge: Option<Option<bool>>,
-    #[serde(rename = "worktreeOnDelete", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub worktree_on_delete: Option<Option<bool>>,
-    #[serde(rename = "worktreeUnchanged", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub worktree_unchanged: Option<Option<bool>>,
-    #[serde(rename = "browserArtifactsAfterDays", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub browser_artifacts_after_days: Option<Option<u64>>,
-    #[serde(rename = "logsAfterDays", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub logs_after_days: Option<Option<u64>>,
+    /// Absent on the wire decodes to `"uncommitted-changes"`.
+    #[serde(rename = "worktreeKeepWhen", default = "defaults::server_settings_full_wire_storage_cleanup__worktree_keep_when", deserialize_with = "defaults::server_settings_full_wire_storage_cleanup__worktree_keep_when_or_null")]
+    pub worktree_keep_when: WorktreeKeepWhen,
+    /// Absent on the wire decodes to `null`.
+    #[serde(rename = "worktreeAfterDays", default)]
+    pub worktree_after_days: Option<u64>,
+    /// Absent on the wire decodes to `null`.
+    #[serde(rename = "worktreeSettledAfterDays", default)]
+    pub worktree_settled_after_days: Option<u64>,
+    /// Absent on the wire decodes to `false`.
+    #[serde(rename = "worktreeOnMerge", default = "defaults::server_settings_full_wire_storage_cleanup__worktree_on_merge", deserialize_with = "defaults::server_settings_full_wire_storage_cleanup__worktree_on_merge_or_null")]
+    pub worktree_on_merge: bool,
+    /// Absent on the wire decodes to `false`.
+    #[serde(rename = "worktreeOnDelete", default = "defaults::server_settings_full_wire_storage_cleanup__worktree_on_delete", deserialize_with = "defaults::server_settings_full_wire_storage_cleanup__worktree_on_delete_or_null")]
+    pub worktree_on_delete: bool,
+    /// Absent on the wire decodes to `false`.
+    #[serde(rename = "worktreeUnchanged", default = "defaults::server_settings_full_wire_storage_cleanup__worktree_unchanged", deserialize_with = "defaults::server_settings_full_wire_storage_cleanup__worktree_unchanged_or_null")]
+    pub worktree_unchanged: bool,
+    /// Absent on the wire decodes to `null`.
+    #[serde(rename = "browserArtifactsAfterDays", default)]
+    pub browser_artifacts_after_days: Option<u64>,
+    /// Absent on the wire decodes to `null`.
+    #[serde(rename = "logsAfterDays", default)]
+    pub logs_after_days: Option<u64>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireTextGenerators = IndexMap<String, ServerSettingsFullWireTextGeneratorsValue>;
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireTextGeneratorsValue {
-    pub kind: TextGeneratorKind,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub label: Option<Option<String>>,
-    #[serde(rename = "baseUrl")]
-    pub base_url: String,
-    #[serde(rename = "apiKey", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub api_key: Option<Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub enabled: Option<Option<bool>>,
-}
+pub type ServerSettingsFullWireTextGenerators = IndexMap<ProviderInstanceId, TextGeneratorConfig>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1968,45 +1825,13 @@ pub enum ServerSettingsFullWireUsageHistoryRetentionDays {
 }
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireUsageLimitSources = IndexMap<UsageLimitSourceId, ServerSettingsFullWireUsageLimitSourcesValue>;
+pub type ServerSettingsFullWireUsageLimitSources = IndexMap<UsageLimitSourceId, UsageLimitSourceConfig>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireUsageLimitSourcesValue {
-    pub kind: ServerSettingsFullWireUsageLimitSourcesValueKind,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub label: Option<Option<String>>,
-    pub url: String,
-    #[serde(rename = "managementKey", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub management_key: Option<Option<ServerSettingsFullWireCloudSpeechCredentialsOpenai>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub enabled: Option<Option<bool>>,
-}
+pub type ServerSettingsFullWireUsageModelAliases = IndexMap<TrimmedNonEmptyString, TrimmedNonEmptyString>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum ServerSettingsFullWireUsageLimitSourcesValueKind {
-    #[serde(rename = "cliproxy")]
-    Cliproxy,
-    #[serde(rename = "http")]
-    Http,
-}
-impl ServerSettingsFullWireUsageLimitSourcesValueKind {
-    /// The value as upstream writes it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Cliproxy => "cliproxy",
-            Self::Http => "http",
-        }
-    }
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireUsageModelAliases = IndexMap<String, String>;
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-pub type ServerSettingsFullWireUsagePriceOverrides = IndexMap<String, UsageModelPriceOverride>;
+pub type ServerSettingsFullWireUsagePriceOverrides = IndexMap<TrimmedNonEmptyString, UsageModelPriceOverride>;
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -2036,24 +1861,7 @@ pub struct ServerSettingsFullWireWorktreeCleanupVariant0 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireWorktreeCleanupVariant1 {
     pub mode: lit::Custom,
-    pub rules: ServerSettingsFullWireWorktreeCleanupVariant1Rules,
-}
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ServerSettingsFullWireWorktreeCleanupVariant1Rules {
-    #[serde(rename = "worktreeKeepWhen", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub worktree_keep_when: Option<Option<WorktreeKeepWhen>>,
-    #[serde(rename = "worktreeAfterDays")]
-    pub worktree_after_days: Option<u64>,
-    #[serde(rename = "worktreeSettledAfterDays", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub worktree_settled_after_days: Option<Option<u64>>,
-    #[serde(rename = "worktreeOnMerge")]
-    pub worktree_on_merge: bool,
-    #[serde(rename = "worktreeOnDelete")]
-    pub worktree_on_delete: bool,
-    #[serde(rename = "worktreeUnchanged")]
-    pub worktree_unchanged: bool,
+    pub rules: WorktreeCleanupRules,
 }
 
 /// Upstream `ServerSettingsOperation`, `packages/contracts/src/settings.ts`.
@@ -2121,7 +1929,7 @@ impl ServerSettingsOperation {
 pub struct ServerSettingsUpdateResult {
     /// Absent on the wire decodes to `null`.
     #[serde(default)]
-    pub favorites: Option<Vec<ServerSettingsFullWireFavoritesItem>>,
+    pub favorites: Option<ModelFavorites>,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "providerModelPreferences", default)]
     pub provider_model_preferences: Option<ServerSettingsFullWireProviderModelPreferences>,
@@ -2139,7 +1947,7 @@ pub struct ServerSettingsUpdateResult {
     pub fast_worktree_checkout: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "previousWorktreesDirectories", default = "defaults::server_settings_update_result__previous_worktrees_directories", deserialize_with = "defaults::server_settings_update_result__previous_worktrees_directories_or_null")]
-    pub previous_worktrees_directories: Vec<String>,
+    pub previous_worktrees_directories: Vec<TrimmedString>,
     /// Absent on the wire decodes to `"paragraph"`.
     #[serde(rename = "responseStreamingMode", default = "defaults::server_settings_update_result__response_streaming_mode", deserialize_with = "defaults::server_settings_update_result__response_streaming_mode_or_null")]
     pub response_streaming_mode: ResponseStreamingMode,
@@ -2193,7 +2001,7 @@ pub struct ServerSettingsUpdateResult {
     pub default_auto_pull: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "defaultProjectScripts", default = "defaults::server_settings_update_result__default_project_scripts", deserialize_with = "defaults::server_settings_update_result__default_project_scripts_or_null")]
-    pub default_project_scripts: Vec<ServerSettingsFullWireDefaultProjectScriptsItem>,
+    pub default_project_scripts: Vec<ProjectScript>,
     /// Absent on the wire decodes to `{}`.
     #[serde(rename = "projectScriptOverrides", default = "defaults::server_settings_update_result__project_script_overrides", deserialize_with = "defaults::server_settings_update_result__project_script_overrides_or_null")]
     pub project_script_overrides: ServerSettingsFullWireProjectScriptOverrides,
@@ -2232,13 +2040,13 @@ pub struct ServerSettingsUpdateResult {
     pub github_star_prompt_dismissed: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "deviceHosts", default = "defaults::server_settings_update_result__device_hosts", deserialize_with = "defaults::server_settings_update_result__device_hosts_or_null")]
-    pub device_hosts: Vec<ServerSettingsFullWireDeviceHostsItem>,
+    pub device_hosts: Vec<SshDeviceHostConfig>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "easDeviceHosts", default = "defaults::server_settings_update_result__eas_device_hosts", deserialize_with = "defaults::server_settings_update_result__eas_device_hosts_or_null")]
-    pub eas_device_hosts: Vec<ServerSettingsFullWireEasDeviceHostsItem>,
+    pub eas_device_hosts: Vec<EasDeviceHostConfig>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "simlockDeviceHosts", default = "defaults::server_settings_update_result__simlock_device_hosts", deserialize_with = "defaults::server_settings_update_result__simlock_device_hosts_or_null")]
-    pub simlock_device_hosts: Vec<ServerSettingsFullWireSimlockDeviceHostsItem>,
+    pub simlock_device_hosts: Vec<SimlockDeviceHostConfig>,
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "simlockDeviceHostsEnabled", default = "defaults::server_settings_update_result__simlock_device_hosts_enabled", deserialize_with = "defaults::server_settings_update_result__simlock_device_hosts_enabled_or_null")]
     pub simlock_device_hosts_enabled: bool,
@@ -2275,7 +2083,7 @@ pub struct ServerSettingsUpdateResult {
     #[serde(rename = "workflowsEnabled", default = "defaults::server_settings_update_result__workflows_enabled", deserialize_with = "defaults::server_settings_update_result__workflows_enabled_or_null")]
     pub workflows_enabled: bool,
     /// Absent on the wire decodes to `500`.
-    #[serde(rename = "workflowSkippedRunsKept", default = "defaults::server_settings_update_result__workflow_skipped_runs_kept")]
+    #[serde(rename = "workflowSkippedRunsKept", default = "defaults::server_settings_update_result__workflow_skipped_runs_kept", deserialize_with = "defaults::server_settings_update_result__workflow_skipped_runs_kept_or_null")]
     pub workflow_skipped_runs_kept: Number,
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "promptSuggestionsEnabled", default = "defaults::server_settings_update_result__prompt_suggestions_enabled", deserialize_with = "defaults::server_settings_update_result__prompt_suggestions_enabled_or_null")]
@@ -2299,7 +2107,7 @@ pub struct ServerSettingsUpdateResult {
     #[serde(rename = "sidebarAutoSettleOnMerge", default = "defaults::server_settings_update_result__sidebar_auto_settle_on_merge", deserialize_with = "defaults::server_settings_update_result__sidebar_auto_settle_on_merge_or_null")]
     pub sidebar_auto_settle_on_merge: bool,
     /// Absent on the wire decodes to `{"schemaVersion":1,"profile":"balanced","overrides":{}}`.
-    #[serde(rename = "backgroundActivity", default = "defaults::server_settings_update_result__background_activity")]
+    #[serde(rename = "backgroundActivity", default = "defaults::server_settings_update_result__background_activity", deserialize_with = "defaults::server_settings_update_result__background_activity_or_null")]
     pub background_activity: BackgroundActivitySettings,
     /// Absent on the wire decodes to `30000`.
     #[serde(rename = "automaticGitFetchInterval", default = "defaults::server_settings_update_result__automatic_git_fetch_interval", deserialize_with = "defaults::server_settings_update_result__automatic_git_fetch_interval_or_null")]
@@ -2370,7 +2178,7 @@ pub struct ServerSettingsUpdateResult {
     pub remove_agent_credits_on_merge: bool,
     /// Absent on the wire decodes to `{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}`.
     #[serde(rename = "sourceControlWritingStyle", default = "defaults::server_settings_update_result__source_control_writing_style", deserialize_with = "defaults::server_settings_update_result__source_control_writing_style_or_null")]
-    pub source_control_writing_style: ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle,
+    pub source_control_writing_style: ServerSettingsFullWireSourceControlWritingStyle,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "sourceControlWriterModelSelection", default)]
     pub source_control_writer_model_selection: Option<ServerSettingsFullWireSpeechPostProcessingModelSelection>,
@@ -2425,10 +2233,10 @@ pub struct ServerSettingsUpdateResult {
     pub mcp_servers: ServerSettingsFullWireMcpServers,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "codexMcpToolApprovals", default = "defaults::server_settings_update_result__codex_mcp_tool_approvals", deserialize_with = "defaults::server_settings_update_result__codex_mcp_tool_approvals_or_null")]
-    pub codex_mcp_tool_approvals: Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem>,
+    pub codex_mcp_tool_approvals: Vec<CodexMcpToolApproval>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "disabledSkills", default = "defaults::server_settings_update_result__disabled_skills", deserialize_with = "defaults::server_settings_update_result__disabled_skills_or_null")]
-    pub disabled_skills: LenientVec<String>,
+    pub disabled_skills: LenientVec<TrimmedNonEmptyString>,
     #[serde(rename = "sparseWire", default, skip_serializing_if = "Option::is_none")]
     pub sparse_wire: Option<lit::True>,
 }
@@ -2572,10 +2380,18 @@ pub struct TextGeneratorConfig {
     pub base_url: TrimmedNonEmptyString,
     /// Absent on the wire decodes to `""`.
     #[serde(rename = "apiKey", default = "defaults::text_generator_config__api_key", deserialize_with = "defaults::text_generator_config__api_key_or_null")]
-    pub api_key: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
+    pub api_key: TextGeneratorConfigApiKey,
     /// Absent on the wire decodes to `true`.
     #[serde(default = "defaults::text_generator_config__enabled", deserialize_with = "defaults::text_generator_config__enabled_or_null")]
     pub enabled: bool,
+}
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TextGeneratorConfigApiKey {
+    TrimmedString(TrimmedString),
+    SecretReference(SecretReference),
 }
 
 /// Upstream `TextGeneratorKind`, `packages/contracts/src/settings.ts`.
@@ -2606,16 +2422,43 @@ pub struct TextGeneratorUpdate {
 /// Upstream `UsageLimitSourceConfig`, `packages/contracts/src/settings.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageLimitSourceConfig {
-    pub kind: ServerSettingsFullWireUsageLimitSourcesValueKind,
+    pub kind: UsageLimitSourceConfigKind,
     #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub label: Option<Option<TrimmedNonEmptyString>>,
     pub url: TrimmedNonEmptyString,
     /// Absent on the wire decodes to `""`.
     #[serde(rename = "managementKey", default = "defaults::usage_limit_source_config__management_key", deserialize_with = "defaults::usage_limit_source_config__management_key_or_null")]
-    pub management_key: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
+    pub management_key: UsageLimitSourceConfigManagementKey,
     /// Absent on the wire decodes to `true`.
     #[serde(default = "defaults::usage_limit_source_config__enabled", deserialize_with = "defaults::usage_limit_source_config__enabled_or_null")]
     pub enabled: bool,
+}
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum UsageLimitSourceConfigKind {
+    #[serde(rename = "cliproxy")]
+    Cliproxy,
+    #[serde(rename = "http")]
+    Http,
+}
+impl UsageLimitSourceConfigKind {
+    /// The value as upstream writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cliproxy => "cliproxy",
+            Self::Http => "http",
+        }
+    }
+}
+
+/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UsageLimitSourceConfigManagementKey {
+    TrimmedString(TrimmedString),
+    SecretReference(SecretReference),
 }
 
 /// Upstream `UsageModelPriceOverride`, `packages/contracts/src/settings.ts`.

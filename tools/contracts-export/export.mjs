@@ -288,6 +288,12 @@ function checkKeywords(ast, type) {
   const out = {};
   const visit = (check) => {
     if (check._tag === "FilterGroup") return check.checks.forEach(visit);
+    // `toJsonSchema` leaves some patterns out; the representation always has them.
+    const representation = check.annotations?.representation;
+    if (representation?.id === "effect/schema/isPattern") {
+      out.pattern = representation.payload.source;
+      if (representation.payload.flags !== "") out["x-talia-pattern-flags"] = representation.payload.flags;
+    }
     const callback = check.annotations?.toJsonSchema;
     if (callback === undefined) return;
     let fragment;
@@ -347,6 +353,17 @@ function stringKeywords(ast) {
   return { ...(trim === undefined ? {} : { trim }), ...(nonBlank ? { nonBlank: true } : {}) };
 }
 
+/** Length and pattern checks on every node of a string's transformation chain before the encoded one. */
+function decodedStringChecks(ast) {
+  const out = {};
+  for (let node = ast; node.encoding !== undefined; node = node.encoding[node.encoding.length - 1].to) {
+    Object.assign(out, checkKeywords(node, "string"));
+  }
+  delete out.type;
+  delete out.format;
+  return out;
+}
+
 const isJsonDeclaration = (ast) =>
   ["effect/schema/Json", "effect/schema/MutableJson"].includes(ast.annotations?.representation?.id);
 
@@ -364,7 +381,14 @@ function nodeSchema(ast, context) {
   const exported = exportedNames(ast);
   if (exported !== undefined) {
     const name = canonicalName(exported);
-    const file = exportsByName.get(name).file;
+    const { file, schema } = exportsByName.get(name);
+    // An optional use of an exported schema must not become the definition.
+    if (ast._tag === "Union" && schema.ast._tag !== "Union" && ast.types.length === 2) {
+      const other = ast.types.find((type) => type._tag !== "Undefined");
+      if (ast.types.some((type) => type._tag === "Undefined") && other !== undefined) {
+        return { anyOf: [nodeSchema(other, context), { type: "null", "x-talia-undefined": true }] };
+      }
+    }
     return define(name, file, () => {
       const aliases = exported.filter((other) => other !== name);
       return { ...shape(ast, { def: name, file, words: [] }), ...(aliases.length > 0 ? { "x-talia-aliases": aliases } : {}) };
@@ -399,9 +423,10 @@ function brandKeywords(ast) {
 
 // --- Comparing two candidate shapes ----------------------------------------------
 function snapshot() {
-  return { defs: { ...defs }, inlineNames: new Map(inlineNames), takenNames: new Set(takenNames) };
+  return { defs: { ...defs }, inlineNames: new Map(inlineNames), takenNames: new Set(takenNames), warnings: [...warnings] };
 }
 function restore(saved) {
+  warnings.splice(0, warnings.length, ...saved.warnings);
   for (const name of Object.keys(defs)) if (!(name in saved.defs)) delete defs[name];
   for (const name of Object.keys(saved.defs)) defs[name] = saved.defs[name];
   inlineNames.clear();
@@ -460,6 +485,29 @@ function hidesTypes(loose, typed, defsLoose, defsTyped, seen) {
   }
   return false;
 }
+/** How much a shape says beyond the JSON types: trimming, brands, defaults, unions told apart. */
+function detailOf(schema, olderDefs, seen = new Set()) {
+  if (Array.isArray(schema)) return schema.reduce((sum, item) => sum + detailOf(item, olderDefs, seen), 0);
+  if (schema === null || typeof schema !== "object") return 0;
+  let score = 0;
+  if (typeof schema.$ref === "string") {
+    const name = schema.$ref.slice("#/$defs/".length);
+    // A definition upstream exports by name says more than an inline copy.
+    if (exportsByName.has(name)) score += 1;
+    if (!seen.has(name)) {
+      seen.add(name);
+      score += detailOf(defs[name], olderDefs, seen);
+    }
+  }
+  // Trimming and defaults change what is written back, so a side that lost them
+  // must not win on names and brands.
+  if ("x-talia-string" in schema) score += schema["x-talia-string"].trim ? 1000 : 2;
+  if ("x-talia-brand" in schema) score += 2;
+  if ("default" in schema) score += 100;
+  for (const value of Object.values(schema)) score += detailOf(value, olderDefs, seen);
+  return score;
+}
+
 /** Whether every value `a` describes also fits `b`. Conservative: false when unsure. */
 function isSubschema(a, b, defsA, defsB, seen) {
   const deref = (schema, table) => {
@@ -509,8 +557,45 @@ function isSubschema(a, b, defsA, defsB, seen) {
   return true;
 }
 
+/** The tag of a `ForwardCompatibleUnion`, when the node is one. */
+function placeholderTag(ast) {
+  if (ast._tag !== "Union") return undefined;
+  for (const type of ast.types) {
+    const encoded = lastEncoding(type);
+    if (type._tag !== "Declaration" || encoded._tag !== "Objects") continue;
+    const [only, ...others] = encoded.propertySignatures;
+    if (only !== undefined && others.length === 0 && encoded.indexSignatures.length === 0 && lastEncoding(only.type)._tag === "String") return only.name;
+  }
+  return undefined;
+}
+/**
+ * An array that upstream filters after decoding (`ForwardCompatibleUnionArray`
+ * and the arrays of rows like it): the wire side knows an unknown member, and
+ * the decoded side does not. Says where in an element the tag sits.
+ */
+function droppedMembers(ast) {
+  if (ast._tag !== "Arrays" || ast.encoding === undefined) return undefined;
+  const wire = lastEncoding(ast);
+  if (wire._tag !== "Arrays" || wire.rest.length !== 1) return undefined;
+  let element = wire.rest[0];
+  while (element._tag === "Suspend") element = element.thunk();
+  const direct = placeholderTag(element);
+  if (direct !== undefined) return { path: [], tag: direct };
+  for (const property of lastEncoding(element).propertySignatures ?? []) {
+    const tag = placeholderTag(property.type);
+    if (tag !== undefined) return { path: [property.name], tag };
+  }
+  return undefined;
+}
+
 /** JSON Schema for what a codec node looks like on the wire. */
 function shape(ast, context) {
+  const dropped = droppedMembers(ast);
+  const out = plainShape(ast, context);
+  return dropped === undefined ? out : { ...out, "x-talia-drops-unknown": dropped };
+}
+
+function plainShape(ast, context) {
   const hints = { ...brandKeywords(ast) };
   if (ast._tag === "Declaration") {
     const id = ast.annotations?.representation?.id;
@@ -536,8 +621,12 @@ function shape(ast, context) {
   if (hints["x-talia-effect"] === "effect/schema/Option" && encoded._tag === "Union") {
     // `{"_tag":"Some","value":x}` or `{"_tag":"None"}`. Kept inline so that the
     // value schema is visible where the Option is used.
-    const some = encoded.types.map(lastEncoding).find((member) => member.propertySignatures?.some((property) => property.name === "value"));
-    const value = nodeSchema(some.propertySignatures.find((property) => property.name === "value").type, child(context, "Value"));
+    const hasValue = (member) => member.propertySignatures?.some((property) => property.name === "value");
+    // Prefer the member as declared: its last encoding has lost the value's trimming.
+    const some = encoded.types.find(hasValue) ?? encoded.types.map(lastEncoding).find(hasValue);
+    const declared = ast.typeParameters?.[0];
+    const valueAst = declared === undefined ? some.propertySignatures.find((property) => property.name === "value").type : codecOf(declared);
+    const value = nodeSchema(valueAst, child(context, "Value"));
     const tag = (literal) => ({ const: literal });
     return {
       anyOf: [
@@ -553,6 +642,9 @@ function shape(ast, context) {
   }
   const string = stringKeywords(ast);
   if (string !== undefined && encoded._tag === "String") hints["x-talia-string"] = string;
+  // The checks of a trimmed string sit on the decoded side of its
+  // transformation, not on the encoded node that `encodedShape` reads.
+  if (encoded._tag === "String" && ast.encoding !== undefined) Object.assign(hints, decodedStringChecks(ast));
   // `catchEncoding`, `catchDecoding` and the other middlewares wrap the parser
   // and leave the shape alone, but the codec still records them as an encoding
   // whose far side is the fully encoded form. Following it would skip the node's
@@ -572,6 +664,39 @@ function shape(ast, context) {
   // trimming, brands and decoding defaults.
   if (ast.encoding !== undefined && ["Objects", "Arrays", "Union"].includes(ast._tag)) {
     const before = snapshot();
+    // `withDecodingDefault` and its like link a node to a plain copy of its own
+    // wire form, without the trimming, brands, defaults and names of what is
+    // inside. Where both sides put the same thing on the wire, keep the one
+    // that says more about it.
+    const plain = encodedShape(encoded, context);
+    const plainDefs = { ...defs };
+    const plainScore = detailOf(plain, before.defs);
+    restore(before);
+    const own = encodedShape(ast, context);
+    const ownDefs = { ...defs };
+    const ownScore = detailOf(own, before.defs);
+    restore(before);
+    // Behind two transformations, the wire form between them says more than
+    // either end: the far one is often `unknown`, the near one is `toType`.
+    for (let index = ast.encoding.length - 2; index >= 0; index--) {
+      const middle = encodedShape(ast.encoding[index].to, context);
+      if (detailOf(middle, before.defs) >= ownScore && !hidesTypes(middle, own, defs, ownDefs, new Set())) {
+        return { ...middle, ...hints };
+      }
+      restore(before);
+    }
+    const [ownValue, plainValue] = [stripUndefined(own) ?? own, stripUndefined(plain) ?? plain];
+    if (
+      ownScore > plainScore &&
+      isSubschema(ownValue, plainValue, ownDefs, plainDefs, new Set()) &&
+      isSubschema(plainValue, ownValue, plainDefs, ownDefs, new Set())
+    ) {
+      // Shaped again, so that its definitions are the ones kept.
+      const kept = encodedShape(ast, context);
+      // An `undefined` the plain side allows stays allowed.
+      const optional = stripUndefined(plain) !== undefined && stripUndefined(own) === undefined;
+      return optional ? { anyOf: [kept, { type: "null", "x-talia-undefined": true }], ...hints } : { ...kept, ...hints };
+    }
     const loose = encodedShape(encoded, context);
     if (!containsUnknown(loose, before.defs)) return { ...loose, ...hints };
     const looseDefs = { ...defs };
@@ -653,6 +778,12 @@ function arrayShape(ast, context) {
       out["x-talia-forward-compatible"] = "array";
     }
     out.items = item;
+    // `Array(UndefinedOr(X))` is the decoded side of a ForwardCompatibleArray
+    // that sits behind another transformation: undecodable elements go.
+    if (Array.isArray(item.anyOf) && item.anyOf.length === 2 && item.anyOf[1]["x-talia-undefined"] === true) {
+      out.items = item.anyOf[0];
+      out["x-talia-forward-compatible"] = "array";
+    }
   }
   return out;
 }
@@ -677,7 +808,7 @@ function objectShape(ast, context) {
     if (stripped !== undefined) final["x-talia-undefined-or"] = true;
     if (!encodedOptional) {
       required.push(property.name);
-    } else if (!SchemaAST.isOptional(property.type)) {
+    } else {
       Object.assign(final, probeAbsent(property, context));
     }
     properties[property.name] = final;
@@ -714,14 +845,39 @@ function probeAbsent(property, context) {
     const struct = Schema.Struct({ key: Schema.make(property.type) });
     const decoded = Schema.decodeUnknownSync(struct)({});
     const encoded = Schema.encodeUnknownSync(struct)(decoded);
-    if (!("key" in decoded)) return {};
-    if ("key" in encoded) return { default: JSON.parse(JSON.stringify(encoded.key)) };
+    if (!("key" in decoded) || decoded.key === undefined) return nullReadsAsValue(struct);
+    if ("key" in encoded) {
+      const fallback = JSON.stringify(encoded.key);
+      return { default: JSON.parse(fallback), ...(nullReadsAs(struct, fallback) ? { "x-talia-null-as-default": true } : {}) };
+    }
     if (decoded.key === null) return { "x-talia-omitted-when-null": true };
     warn(`absent key decodes to a value that encodes as absent at ${context.def}.${property.name}`);
     return {};
   } catch (cause) {
     warn(`could not find the decoding default at ${context.def}.${property.name}: ${String(cause?.message ?? cause).split("\n")[0]}`);
     return {};
+  }
+}
+
+/** What upstream's decoder makes of `{"key": null}` when that is a value and not null or nothing. */
+function nullReadsAsValue(struct) {
+  try {
+    const codec = Schema.toCodecJson(struct);
+    const encoded = Schema.encodeUnknownSync(codec)(Schema.decodeUnknownSync(codec)({ key: null }));
+    return encoded.key === null || encoded.key === undefined ? {} : { "x-talia-null-reads": JSON.parse(JSON.stringify(encoded.key)) };
+  } catch {
+    return {};
+  }
+}
+
+/** Whether upstream's decoder reads `{"key": null}` as it reads an absent key. */
+function nullReadsAs(struct, fallback) {
+  try {
+    const codec = Schema.toCodecJson(struct);
+    const encoded = Schema.encodeUnknownSync(codec)(Schema.decodeUnknownSync(codec)({ key: null }));
+    return fallback !== "null" && JSON.stringify(encoded.key) === fallback;
+  } catch {
+    return false;
   }
 }
 

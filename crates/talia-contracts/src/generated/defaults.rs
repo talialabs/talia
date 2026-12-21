@@ -8,7 +8,7 @@
 use super::prelude::*;
 
 /// Default of `EasDeviceHostConfig.accessToken`.
-pub(crate) fn eas_device_host_config__access_token() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+pub(crate) fn eas_device_host_config__access_token() -> EasDeviceHostConfigAccessToken {
     crate::serde_util::decoding_default("EasDeviceHostConfig.accessToken", r#""""#)
 }
 
@@ -36,11 +36,27 @@ pub(crate) fn execution_environment_capabilities__repository_identity_or_null<'d
 }
 
 /// Default of `McpHttpTransport.headers`.
-pub(crate) fn mcp_http_transport__headers() -> Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem> {
+pub(crate) fn mcp_http_transport__headers() -> Vec<McpServerVariable> {
     crate::serde_util::decoding_default("McpHttpTransport.headers", r#"[]"#)
 }
-pub(crate) fn mcp_http_transport__headers_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem>, D::Error> {
+pub(crate) fn mcp_http_transport__headers_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<McpServerVariable>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_http_transport__headers))
+}
+
+/// Default of `McpHttpTransportOauthClientSecret.value`.
+pub(crate) fn mcp_http_transport_oauth_client_secret__value() -> String {
+    crate::serde_util::decoding_default("McpHttpTransportOauthClientSecret.value", r#""""#)
+}
+pub(crate) fn mcp_http_transport_oauth_client_secret__value_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_http_transport_oauth_client_secret__value))
+}
+
+/// Default of `McpHttpTransportOauthClientSecret.sensitive`.
+pub(crate) fn mcp_http_transport_oauth_client_secret__sensitive() -> bool {
+    crate::serde_util::decoding_default("McpHttpTransportOauthClientSecret.sensitive", r#"false"#)
+}
+pub(crate) fn mcp_http_transport_oauth_client_secret__sensitive_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_http_transport_oauth_client_secret__sensitive))
 }
 
 /// Default of `McpServerConfig.enabled`.
@@ -51,28 +67,28 @@ pub(crate) fn mcp_server_config__enabled_or_null<'de, D: Deserializer<'de>>(dese
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_config__enabled))
 }
 
-/// Default of `McpServerOAuthClientSecret.value`.
-pub(crate) fn mcp_server_o_auth_client_secret__value() -> String {
-    crate::serde_util::decoding_default("McpServerOAuthClientSecret.value", r#""""#)
-}
-pub(crate) fn mcp_server_o_auth_client_secret__value_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_o_auth_client_secret__value))
-}
-
-/// Default of `McpServerOAuthClientSecret.sensitive`.
-pub(crate) fn mcp_server_o_auth_client_secret__sensitive() -> bool {
-    crate::serde_util::decoding_default("McpServerOAuthClientSecret.sensitive", r#"false"#)
-}
-pub(crate) fn mcp_server_o_auth_client_secret__sensitive_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_o_auth_client_secret__sensitive))
-}
-
 /// Default of `McpServerProjectOverride.enabled`.
 pub(crate) fn mcp_server_project_override__enabled() -> bool {
     crate::serde_util::decoding_default("McpServerProjectOverride.enabled", r#"true"#)
 }
 pub(crate) fn mcp_server_project_override__enabled_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_project_override__enabled))
+}
+
+/// Default of `McpServerVariable.value`.
+pub(crate) fn mcp_server_variable__value() -> String {
+    crate::serde_util::decoding_default("McpServerVariable.value", r#""""#)
+}
+pub(crate) fn mcp_server_variable__value_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_variable__value))
+}
+
+/// Default of `McpServerVariable.sensitive`.
+pub(crate) fn mcp_server_variable__sensitive() -> bool {
+    crate::serde_util::decoding_default("McpServerVariable.sensitive", r#"false"#)
+}
+pub(crate) fn mcp_server_variable__sensitive_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_variable__sensitive))
 }
 
 /// Default of `McpStdioTransport.args`.
@@ -84,10 +100,10 @@ pub(crate) fn mcp_stdio_transport__args_or_null<'de, D: Deserializer<'de>>(deser
 }
 
 /// Default of `McpStdioTransport.env`.
-pub(crate) fn mcp_stdio_transport__env() -> Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem> {
+pub(crate) fn mcp_stdio_transport__env() -> Vec<McpServerVariable> {
     crate::serde_util::decoding_default("McpStdioTransport.env", r#"[]"#)
 }
-pub(crate) fn mcp_stdio_transport__env_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem>, D::Error> {
+pub(crate) fn mcp_stdio_transport__env_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<McpServerVariable>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_stdio_transport__env))
 }
 
@@ -97,6 +113,38 @@ pub(crate) fn orchestration_v2_provider_capabilities__runtime_policy() -> Orches
 }
 pub(crate) fn orchestration_v2_provider_capabilities__runtime_policy_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<OrchestrationV2RuntimePolicyCapabilities, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(orchestration_v2_provider_capabilities__runtime_policy))
+}
+
+/// Default of `OrchestrationV2ProviderSession.extensionStatuses`.
+pub(crate) fn orchestration_v2_provider_session__extension_statuses() -> Vec<OrchestrationV2ProviderSessionExtensionStatusesItem> {
+    crate::serde_util::decoding_default("OrchestrationV2ProviderSession.extensionStatuses", r#"[]"#)
+}
+pub(crate) fn orchestration_v2_provider_session__extension_statuses_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(orchestration_v2_provider_session__extension_statuses))
+}
+
+/// Default of `OrchestrationV2ProviderThread.pendingBackgroundTasks`.
+pub(crate) fn orchestration_v2_provider_thread__pending_background_tasks() -> Vec<OrchestrationV2PendingBackgroundTask> {
+    crate::serde_util::decoding_default("OrchestrationV2ProviderThread.pendingBackgroundTasks", r#"[]"#)
+}
+pub(crate) fn orchestration_v2_provider_thread__pending_background_tasks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<OrchestrationV2PendingBackgroundTask>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(orchestration_v2_provider_thread__pending_background_tasks))
+}
+
+/// Default of `OrchestrationV2ThreadShell.pendingBackgroundTasks`.
+pub(crate) fn orchestration_v2_thread_shell__pending_background_tasks() -> Vec<OrchestrationV2PendingBackgroundTask> {
+    crate::serde_util::decoding_default("OrchestrationV2ThreadShell.pendingBackgroundTasks", r#"[]"#)
+}
+pub(crate) fn orchestration_v2_thread_shell__pending_background_tasks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<OrchestrationV2PendingBackgroundTask>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(orchestration_v2_thread_shell__pending_background_tasks))
+}
+
+/// Default of `OrchestrationV2ThreadShell.providerInstanceHistory`.
+pub(crate) fn orchestration_v2_thread_shell__provider_instance_history() -> Vec<ProviderInstanceId> {
+    crate::serde_util::decoding_default("OrchestrationV2ThreadShell.providerInstanceHistory", r#"[]"#)
+}
+pub(crate) fn orchestration_v2_thread_shell__provider_instance_history_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ProviderInstanceId>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(orchestration_v2_thread_shell__provider_instance_history))
 }
 
 /// Default of `ProviderInstanceEnvironmentVariable.value`.
@@ -140,18 +188,18 @@ pub(crate) fn server_observability__otlp_logs_enabled_or_null<'de, D: Deserializ
 }
 
 /// Default of `ServerProvidersItem.slashCommands`.
-pub(crate) fn server_providers_item__slash_commands() -> Vec<ServerProvidersItemSlashCommandsItem> {
+pub(crate) fn server_providers_item__slash_commands() -> Vec<ServerProviderSlashCommand> {
     crate::serde_util::decoding_default("ServerProvidersItem.slashCommands", r#"[]"#)
 }
-pub(crate) fn server_providers_item__slash_commands_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerProvidersItemSlashCommandsItem>, D::Error> {
+pub(crate) fn server_providers_item__slash_commands_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerProviderSlashCommand>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_providers_item__slash_commands))
 }
 
 /// Default of `ServerProvidersItem.skills`.
-pub(crate) fn server_providers_item__skills() -> Vec<ServerProvidersItemSkillsItem> {
+pub(crate) fn server_providers_item__skills() -> Vec<ServerProviderSkill> {
     crate::serde_util::decoding_default("ServerProvidersItem.skills", r#"[]"#)
 }
-pub(crate) fn server_providers_item__skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerProvidersItemSkillsItem>, D::Error> {
+pub(crate) fn server_providers_item__skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerProviderSkill>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_providers_item__skills))
 }
 
@@ -188,10 +236,10 @@ pub(crate) fn server_settings__fast_worktree_checkout_or_null<'de, D: Deserializ
 }
 
 /// Default of `ServerSettings.previousWorktreesDirectories`.
-pub(crate) fn server_settings__previous_worktrees_directories() -> Vec<String> {
+pub(crate) fn server_settings__previous_worktrees_directories() -> Vec<TrimmedString> {
     crate::serde_util::decoding_default("ServerSettings.previousWorktreesDirectories", r#"[]"#)
 }
-pub(crate) fn server_settings__previous_worktrees_directories_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+pub(crate) fn server_settings__previous_worktrees_directories_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<TrimmedString>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__previous_worktrees_directories))
 }
 
@@ -324,10 +372,10 @@ pub(crate) fn server_settings__default_auto_pull_or_null<'de, D: Deserializer<'d
 }
 
 /// Default of `ServerSettings.defaultProjectScripts`.
-pub(crate) fn server_settings__default_project_scripts() -> Vec<ServerSettingsFullWireDefaultProjectScriptsItem> {
+pub(crate) fn server_settings__default_project_scripts() -> Vec<ProjectScript> {
     crate::serde_util::decoding_default("ServerSettings.defaultProjectScripts", r#"[]"#)
 }
-pub(crate) fn server_settings__default_project_scripts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireDefaultProjectScriptsItem>, D::Error> {
+pub(crate) fn server_settings__default_project_scripts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ProjectScript>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__default_project_scripts))
 }
 
@@ -412,26 +460,26 @@ pub(crate) fn server_settings__github_star_prompt_dismissed_or_null<'de, D: Dese
 }
 
 /// Default of `ServerSettings.deviceHosts`.
-pub(crate) fn server_settings__device_hosts() -> Vec<ServerSettingsFullWireDeviceHostsItem> {
+pub(crate) fn server_settings__device_hosts() -> Vec<SshDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettings.deviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings__device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings__device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<SshDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__device_hosts))
 }
 
 /// Default of `ServerSettings.easDeviceHosts`.
-pub(crate) fn server_settings__eas_device_hosts() -> Vec<ServerSettingsFullWireEasDeviceHostsItem> {
+pub(crate) fn server_settings__eas_device_hosts() -> Vec<EasDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettings.easDeviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings__eas_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireEasDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings__eas_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<EasDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__eas_device_hosts))
 }
 
 /// Default of `ServerSettings.simlockDeviceHosts`.
-pub(crate) fn server_settings__simlock_device_hosts() -> Vec<ServerSettingsFullWireSimlockDeviceHostsItem> {
+pub(crate) fn server_settings__simlock_device_hosts() -> Vec<SimlockDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettings.simlockDeviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings__simlock_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireSimlockDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings__simlock_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<SimlockDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__simlock_device_hosts))
 }
 
@@ -524,6 +572,9 @@ pub(crate) fn server_settings__workflows_enabled_or_null<'de, D: Deserializer<'d
 pub(crate) fn server_settings__workflow_skipped_runs_kept() -> Number {
     crate::serde_util::decoding_default("ServerSettings.workflowSkippedRunsKept", r#"500"#)
 }
+pub(crate) fn server_settings__workflow_skipped_runs_kept_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__workflow_skipped_runs_kept))
+}
 
 /// Default of `ServerSettings.promptSuggestionsEnabled`.
 pub(crate) fn server_settings__prompt_suggestions_enabled() -> bool {
@@ -584,6 +635,9 @@ pub(crate) fn server_settings__sidebar_auto_settle_on_merge_or_null<'de, D: Dese
 /// Default of `ServerSettings.backgroundActivity`.
 pub(crate) fn server_settings__background_activity() -> BackgroundActivitySettings {
     crate::serde_util::decoding_default("ServerSettings.backgroundActivity", r#"{"schemaVersion":1,"profile":"balanced","overrides":{}}"#)
+}
+pub(crate) fn server_settings__background_activity_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BackgroundActivitySettings, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__background_activity))
 }
 
 /// Default of `ServerSettings.automaticGitFetchInterval`.
@@ -739,10 +793,10 @@ pub(crate) fn server_settings__remove_agent_credits_on_merge_or_null<'de, D: Des
 }
 
 /// Default of `ServerSettings.sourceControlWritingStyle`.
-pub(crate) fn server_settings__source_control_writing_style() -> ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle {
+pub(crate) fn server_settings__source_control_writing_style() -> ServerSettingsFullWireSourceControlWritingStyle {
     crate::serde_util::decoding_default("ServerSettings.sourceControlWritingStyle", r#"{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}"#)
 }
-pub(crate) fn server_settings__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle, D::Error> {
+pub(crate) fn server_settings__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSourceControlWritingStyle, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__source_control_writing_style))
 }
 
@@ -851,18 +905,18 @@ pub(crate) fn server_settings__mcp_servers_or_null<'de, D: Deserializer<'de>>(de
 }
 
 /// Default of `ServerSettings.codexMcpToolApprovals`.
-pub(crate) fn server_settings__codex_mcp_tool_approvals() -> Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem> {
+pub(crate) fn server_settings__codex_mcp_tool_approvals() -> Vec<CodexMcpToolApproval> {
     crate::serde_util::decoding_default("ServerSettings.codexMcpToolApprovals", r#"[]"#)
 }
-pub(crate) fn server_settings__codex_mcp_tool_approvals_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem>, D::Error> {
+pub(crate) fn server_settings__codex_mcp_tool_approvals_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<CodexMcpToolApproval>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__codex_mcp_tool_approvals))
 }
 
 /// Default of `ServerSettings.disabledSkills`.
-pub(crate) fn server_settings__disabled_skills() -> LenientVec<String> {
+pub(crate) fn server_settings__disabled_skills() -> LenientVec<TrimmedNonEmptyString> {
     crate::serde_util::decoding_default("ServerSettings.disabledSkills", r#"[]"#)
 }
-pub(crate) fn server_settings__disabled_skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LenientVec<String>, D::Error> {
+pub(crate) fn server_settings__disabled_skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LenientVec<TrimmedNonEmptyString>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__disabled_skills))
 }
 
@@ -891,10 +945,10 @@ pub(crate) fn server_settings_full_wire__fast_worktree_checkout_or_null<'de, D: 
 }
 
 /// Default of `ServerSettingsFullWire.previousWorktreesDirectories`.
-pub(crate) fn server_settings_full_wire__previous_worktrees_directories() -> Vec<String> {
+pub(crate) fn server_settings_full_wire__previous_worktrees_directories() -> Vec<TrimmedString> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.previousWorktreesDirectories", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__previous_worktrees_directories_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+pub(crate) fn server_settings_full_wire__previous_worktrees_directories_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<TrimmedString>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__previous_worktrees_directories))
 }
 
@@ -1027,10 +1081,10 @@ pub(crate) fn server_settings_full_wire__default_auto_pull_or_null<'de, D: Deser
 }
 
 /// Default of `ServerSettingsFullWire.defaultProjectScripts`.
-pub(crate) fn server_settings_full_wire__default_project_scripts() -> Vec<ServerSettingsFullWireDefaultProjectScriptsItem> {
+pub(crate) fn server_settings_full_wire__default_project_scripts() -> Vec<ProjectScript> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.defaultProjectScripts", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__default_project_scripts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireDefaultProjectScriptsItem>, D::Error> {
+pub(crate) fn server_settings_full_wire__default_project_scripts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ProjectScript>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__default_project_scripts))
 }
 
@@ -1115,26 +1169,26 @@ pub(crate) fn server_settings_full_wire__github_star_prompt_dismissed_or_null<'d
 }
 
 /// Default of `ServerSettingsFullWire.deviceHosts`.
-pub(crate) fn server_settings_full_wire__device_hosts() -> Vec<ServerSettingsFullWireDeviceHostsItem> {
+pub(crate) fn server_settings_full_wire__device_hosts() -> Vec<SshDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.deviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings_full_wire__device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<SshDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__device_hosts))
 }
 
 /// Default of `ServerSettingsFullWire.easDeviceHosts`.
-pub(crate) fn server_settings_full_wire__eas_device_hosts() -> Vec<ServerSettingsFullWireEasDeviceHostsItem> {
+pub(crate) fn server_settings_full_wire__eas_device_hosts() -> Vec<EasDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.easDeviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__eas_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireEasDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings_full_wire__eas_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<EasDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__eas_device_hosts))
 }
 
 /// Default of `ServerSettingsFullWire.simlockDeviceHosts`.
-pub(crate) fn server_settings_full_wire__simlock_device_hosts() -> Vec<ServerSettingsFullWireSimlockDeviceHostsItem> {
+pub(crate) fn server_settings_full_wire__simlock_device_hosts() -> Vec<SimlockDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.simlockDeviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__simlock_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireSimlockDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings_full_wire__simlock_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<SimlockDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__simlock_device_hosts))
 }
 
@@ -1227,6 +1281,9 @@ pub(crate) fn server_settings_full_wire__workflows_enabled_or_null<'de, D: Deser
 pub(crate) fn server_settings_full_wire__workflow_skipped_runs_kept() -> Number {
     crate::serde_util::decoding_default("ServerSettingsFullWire.workflowSkippedRunsKept", r#"500"#)
 }
+pub(crate) fn server_settings_full_wire__workflow_skipped_runs_kept_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__workflow_skipped_runs_kept))
+}
 
 /// Default of `ServerSettingsFullWire.promptSuggestionsEnabled`.
 pub(crate) fn server_settings_full_wire__prompt_suggestions_enabled() -> bool {
@@ -1287,6 +1344,9 @@ pub(crate) fn server_settings_full_wire__sidebar_auto_settle_on_merge_or_null<'d
 /// Default of `ServerSettingsFullWire.backgroundActivity`.
 pub(crate) fn server_settings_full_wire__background_activity() -> BackgroundActivitySettings {
     crate::serde_util::decoding_default("ServerSettingsFullWire.backgroundActivity", r#"{"schemaVersion":1,"profile":"balanced","overrides":{}}"#)
+}
+pub(crate) fn server_settings_full_wire__background_activity_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BackgroundActivitySettings, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__background_activity))
 }
 
 /// Default of `ServerSettingsFullWire.automaticGitFetchInterval`.
@@ -1442,10 +1502,10 @@ pub(crate) fn server_settings_full_wire__remove_agent_credits_on_merge_or_null<'
 }
 
 /// Default of `ServerSettingsFullWire.sourceControlWritingStyle`.
-pub(crate) fn server_settings_full_wire__source_control_writing_style() -> ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle {
+pub(crate) fn server_settings_full_wire__source_control_writing_style() -> ServerSettingsFullWireSourceControlWritingStyle {
     crate::serde_util::decoding_default("ServerSettingsFullWire.sourceControlWritingStyle", r#"{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}"#)
 }
-pub(crate) fn server_settings_full_wire__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle, D::Error> {
+pub(crate) fn server_settings_full_wire__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSourceControlWritingStyle, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__source_control_writing_style))
 }
 
@@ -1554,19 +1614,128 @@ pub(crate) fn server_settings_full_wire__mcp_servers_or_null<'de, D: Deserialize
 }
 
 /// Default of `ServerSettingsFullWire.codexMcpToolApprovals`.
-pub(crate) fn server_settings_full_wire__codex_mcp_tool_approvals() -> Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem> {
+pub(crate) fn server_settings_full_wire__codex_mcp_tool_approvals() -> Vec<CodexMcpToolApproval> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.codexMcpToolApprovals", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__codex_mcp_tool_approvals_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem>, D::Error> {
+pub(crate) fn server_settings_full_wire__codex_mcp_tool_approvals_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<CodexMcpToolApproval>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__codex_mcp_tool_approvals))
 }
 
 /// Default of `ServerSettingsFullWire.disabledSkills`.
-pub(crate) fn server_settings_full_wire__disabled_skills() -> LenientVec<String> {
+pub(crate) fn server_settings_full_wire__disabled_skills() -> LenientVec<TrimmedNonEmptyString> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.disabledSkills", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__disabled_skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LenientVec<String>, D::Error> {
+pub(crate) fn server_settings_full_wire__disabled_skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LenientVec<TrimmedNonEmptyString>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__disabled_skills))
+}
+
+/// Default of `ServerSettingsFullWireAgentFeedback.mode`.
+pub(crate) fn server_settings_full_wire_agent_feedback__mode() -> ServerSettingsFullWireAgentFeedbackMode {
+    crate::serde_util::decoding_default("ServerSettingsFullWireAgentFeedback.mode", r#""on-request""#)
+}
+
+/// Default of `ServerSettingsFullWireCloudSpeechCredentials.openai`.
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__openai() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+    crate::serde_util::decoding_default("ServerSettingsFullWireCloudSpeechCredentials.openai", r#""""#)
+}
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__openai_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireCloudSpeechCredentialsOpenai, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_cloud_speech_credentials__openai))
+}
+
+/// Default of `ServerSettingsFullWireCloudSpeechCredentials.xai`.
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__xai() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+    crate::serde_util::decoding_default("ServerSettingsFullWireCloudSpeechCredentials.xai", r#""""#)
+}
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__xai_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireCloudSpeechCredentialsOpenai, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_cloud_speech_credentials__xai))
+}
+
+/// Default of `ServerSettingsFullWireCloudSpeechCredentials.openrouter`.
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__openrouter() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+    crate::serde_util::decoding_default("ServerSettingsFullWireCloudSpeechCredentials.openrouter", r#""""#)
+}
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__openrouter_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireCloudSpeechCredentialsOpenai, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_cloud_speech_credentials__openrouter))
+}
+
+/// Default of `ServerSettingsFullWireCloudSpeechCredentials.elevenlabs`.
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__elevenlabs() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+    crate::serde_util::decoding_default("ServerSettingsFullWireCloudSpeechCredentials.elevenlabs", r#""""#)
+}
+pub(crate) fn server_settings_full_wire_cloud_speech_credentials__elevenlabs_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireCloudSpeechCredentialsOpenai, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_cloud_speech_credentials__elevenlabs))
+}
+
+/// Default of `ServerSettingsFullWireObservability.otlpTracesUrl`.
+pub(crate) fn server_settings_full_wire_observability__otlp_traces_url() -> String {
+    crate::serde_util::decoding_default("ServerSettingsFullWireObservability.otlpTracesUrl", r#""""#)
+}
+pub(crate) fn server_settings_full_wire_observability__otlp_traces_url_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_observability__otlp_traces_url))
+}
+
+/// Default of `ServerSettingsFullWireObservability.otlpMetricsUrl`.
+pub(crate) fn server_settings_full_wire_observability__otlp_metrics_url() -> String {
+    crate::serde_util::decoding_default("ServerSettingsFullWireObservability.otlpMetricsUrl", r#""""#)
+}
+pub(crate) fn server_settings_full_wire_observability__otlp_metrics_url_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_observability__otlp_metrics_url))
+}
+
+/// Default of `ServerSettingsFullWireObservability.otlpLogsUrl`.
+pub(crate) fn server_settings_full_wire_observability__otlp_logs_url() -> String {
+    crate::serde_util::decoding_default("ServerSettingsFullWireObservability.otlpLogsUrl", r#""""#)
+}
+pub(crate) fn server_settings_full_wire_observability__otlp_logs_url_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_observability__otlp_logs_url))
+}
+
+/// Default of `ServerSettingsFullWireProviderModelPreferencesValue.hiddenModels`.
+pub(crate) fn server_settings_full_wire_provider_model_preferences_value__hidden_models() -> Vec<String> {
+    crate::serde_util::decoding_default("ServerSettingsFullWireProviderModelPreferencesValue.hiddenModels", r#"[]"#)
+}
+pub(crate) fn server_settings_full_wire_provider_model_preferences_value__hidden_models_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_provider_model_preferences_value__hidden_models))
+}
+
+/// Default of `ServerSettingsFullWireProviderModelPreferencesValue.modelOrder`.
+pub(crate) fn server_settings_full_wire_provider_model_preferences_value__model_order() -> Vec<String> {
+    crate::serde_util::decoding_default("ServerSettingsFullWireProviderModelPreferencesValue.modelOrder", r#"[]"#)
+}
+pub(crate) fn server_settings_full_wire_provider_model_preferences_value__model_order_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_provider_model_preferences_value__model_order))
+}
+
+/// Default of `ServerSettingsFullWireStorageCleanup.worktreeKeepWhen`.
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_keep_when() -> WorktreeKeepWhen {
+    crate::serde_util::decoding_default("ServerSettingsFullWireStorageCleanup.worktreeKeepWhen", r#""uncommitted-changes""#)
+}
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_keep_when_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<WorktreeKeepWhen, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_storage_cleanup__worktree_keep_when))
+}
+
+/// Default of `ServerSettingsFullWireStorageCleanup.worktreeOnMerge`.
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_on_merge() -> bool {
+    crate::serde_util::decoding_default("ServerSettingsFullWireStorageCleanup.worktreeOnMerge", r#"false"#)
+}
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_on_merge_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_storage_cleanup__worktree_on_merge))
+}
+
+/// Default of `ServerSettingsFullWireStorageCleanup.worktreeOnDelete`.
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_on_delete() -> bool {
+    crate::serde_util::decoding_default("ServerSettingsFullWireStorageCleanup.worktreeOnDelete", r#"false"#)
+}
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_on_delete_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_storage_cleanup__worktree_on_delete))
+}
+
+/// Default of `ServerSettingsFullWireStorageCleanup.worktreeUnchanged`.
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_unchanged() -> bool {
+    crate::serde_util::decoding_default("ServerSettingsFullWireStorageCleanup.worktreeUnchanged", r#"false"#)
+}
+pub(crate) fn server_settings_full_wire_storage_cleanup__worktree_unchanged_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire_storage_cleanup__worktree_unchanged))
 }
 
 /// Default of `ServerSettingsUpdateResult.storageCleanup`.
@@ -1594,10 +1763,10 @@ pub(crate) fn server_settings_update_result__fast_worktree_checkout_or_null<'de,
 }
 
 /// Default of `ServerSettingsUpdateResult.previousWorktreesDirectories`.
-pub(crate) fn server_settings_update_result__previous_worktrees_directories() -> Vec<String> {
+pub(crate) fn server_settings_update_result__previous_worktrees_directories() -> Vec<TrimmedString> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.previousWorktreesDirectories", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__previous_worktrees_directories_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+pub(crate) fn server_settings_update_result__previous_worktrees_directories_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<TrimmedString>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__previous_worktrees_directories))
 }
 
@@ -1730,10 +1899,10 @@ pub(crate) fn server_settings_update_result__default_auto_pull_or_null<'de, D: D
 }
 
 /// Default of `ServerSettingsUpdateResult.defaultProjectScripts`.
-pub(crate) fn server_settings_update_result__default_project_scripts() -> Vec<ServerSettingsFullWireDefaultProjectScriptsItem> {
+pub(crate) fn server_settings_update_result__default_project_scripts() -> Vec<ProjectScript> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.defaultProjectScripts", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__default_project_scripts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireDefaultProjectScriptsItem>, D::Error> {
+pub(crate) fn server_settings_update_result__default_project_scripts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ProjectScript>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__default_project_scripts))
 }
 
@@ -1818,26 +1987,26 @@ pub(crate) fn server_settings_update_result__github_star_prompt_dismissed_or_nul
 }
 
 /// Default of `ServerSettingsUpdateResult.deviceHosts`.
-pub(crate) fn server_settings_update_result__device_hosts() -> Vec<ServerSettingsFullWireDeviceHostsItem> {
+pub(crate) fn server_settings_update_result__device_hosts() -> Vec<SshDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.deviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings_update_result__device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<SshDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__device_hosts))
 }
 
 /// Default of `ServerSettingsUpdateResult.easDeviceHosts`.
-pub(crate) fn server_settings_update_result__eas_device_hosts() -> Vec<ServerSettingsFullWireEasDeviceHostsItem> {
+pub(crate) fn server_settings_update_result__eas_device_hosts() -> Vec<EasDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.easDeviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__eas_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireEasDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings_update_result__eas_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<EasDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__eas_device_hosts))
 }
 
 /// Default of `ServerSettingsUpdateResult.simlockDeviceHosts`.
-pub(crate) fn server_settings_update_result__simlock_device_hosts() -> Vec<ServerSettingsFullWireSimlockDeviceHostsItem> {
+pub(crate) fn server_settings_update_result__simlock_device_hosts() -> Vec<SimlockDeviceHostConfig> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.simlockDeviceHosts", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__simlock_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireSimlockDeviceHostsItem>, D::Error> {
+pub(crate) fn server_settings_update_result__simlock_device_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<SimlockDeviceHostConfig>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__simlock_device_hosts))
 }
 
@@ -1930,6 +2099,9 @@ pub(crate) fn server_settings_update_result__workflows_enabled_or_null<'de, D: D
 pub(crate) fn server_settings_update_result__workflow_skipped_runs_kept() -> Number {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.workflowSkippedRunsKept", r#"500"#)
 }
+pub(crate) fn server_settings_update_result__workflow_skipped_runs_kept_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__workflow_skipped_runs_kept))
+}
 
 /// Default of `ServerSettingsUpdateResult.promptSuggestionsEnabled`.
 pub(crate) fn server_settings_update_result__prompt_suggestions_enabled() -> bool {
@@ -1990,6 +2162,9 @@ pub(crate) fn server_settings_update_result__sidebar_auto_settle_on_merge_or_nul
 /// Default of `ServerSettingsUpdateResult.backgroundActivity`.
 pub(crate) fn server_settings_update_result__background_activity() -> BackgroundActivitySettings {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.backgroundActivity", r#"{"schemaVersion":1,"profile":"balanced","overrides":{}}"#)
+}
+pub(crate) fn server_settings_update_result__background_activity_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BackgroundActivitySettings, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__background_activity))
 }
 
 /// Default of `ServerSettingsUpdateResult.automaticGitFetchInterval`.
@@ -2145,10 +2320,10 @@ pub(crate) fn server_settings_update_result__remove_agent_credits_on_merge_or_nu
 }
 
 /// Default of `ServerSettingsUpdateResult.sourceControlWritingStyle`.
-pub(crate) fn server_settings_update_result__source_control_writing_style() -> ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle {
+pub(crate) fn server_settings_update_result__source_control_writing_style() -> ServerSettingsFullWireSourceControlWritingStyle {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.sourceControlWritingStyle", r#"{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}"#)
 }
-pub(crate) fn server_settings_update_result__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle, D::Error> {
+pub(crate) fn server_settings_update_result__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSourceControlWritingStyle, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__source_control_writing_style))
 }
 
@@ -2257,23 +2432,23 @@ pub(crate) fn server_settings_update_result__mcp_servers_or_null<'de, D: Deseria
 }
 
 /// Default of `ServerSettingsUpdateResult.codexMcpToolApprovals`.
-pub(crate) fn server_settings_update_result__codex_mcp_tool_approvals() -> Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem> {
+pub(crate) fn server_settings_update_result__codex_mcp_tool_approvals() -> Vec<CodexMcpToolApproval> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.codexMcpToolApprovals", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__codex_mcp_tool_approvals_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ServerSettingsFullWireCodexMcpToolApprovalsItem>, D::Error> {
+pub(crate) fn server_settings_update_result__codex_mcp_tool_approvals_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<CodexMcpToolApproval>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__codex_mcp_tool_approvals))
 }
 
 /// Default of `ServerSettingsUpdateResult.disabledSkills`.
-pub(crate) fn server_settings_update_result__disabled_skills() -> LenientVec<String> {
+pub(crate) fn server_settings_update_result__disabled_skills() -> LenientVec<TrimmedNonEmptyString> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.disabledSkills", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__disabled_skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LenientVec<String>, D::Error> {
+pub(crate) fn server_settings_update_result__disabled_skills_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LenientVec<TrimmedNonEmptyString>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__disabled_skills))
 }
 
 /// Default of `SimlockDeviceHostConfig.agentToken`.
-pub(crate) fn simlock_device_host_config__agent_token() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+pub(crate) fn simlock_device_host_config__agent_token() -> SimlockDeviceHostConfigAgentToken {
     crate::serde_util::decoding_default("SimlockDeviceHostConfig.agentToken", r#""""#)
 }
 
@@ -2317,10 +2492,10 @@ pub(crate) fn ssh_device_host_config__kind() -> lit::Ssh {
 }
 
 /// Default of `TextGeneratorConfig.apiKey`.
-pub(crate) fn text_generator_config__api_key() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+pub(crate) fn text_generator_config__api_key() -> TextGeneratorConfigApiKey {
     crate::serde_util::decoding_default("TextGeneratorConfig.apiKey", r#""""#)
 }
-pub(crate) fn text_generator_config__api_key_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireCloudSpeechCredentialsOpenai, D::Error> {
+pub(crate) fn text_generator_config__api_key_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TextGeneratorConfigApiKey, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(text_generator_config__api_key))
 }
 
@@ -2333,18 +2508,18 @@ pub(crate) fn text_generator_config__enabled_or_null<'de, D: Deserializer<'de>>(
 }
 
 /// Default of `ThreadPullRequestWatch.passedChecks`.
-pub(crate) fn thread_pull_request_watch__passed_checks() -> Vec<String> {
+pub(crate) fn thread_pull_request_watch__passed_checks() -> Vec<TrimmedNonEmptyString> {
     crate::serde_util::decoding_default("ThreadPullRequestWatch.passedChecks", r#"[]"#)
 }
-pub(crate) fn thread_pull_request_watch__passed_checks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+pub(crate) fn thread_pull_request_watch__passed_checks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<TrimmedNonEmptyString>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(thread_pull_request_watch__passed_checks))
 }
 
 /// Default of `UsageLimitSourceConfig.managementKey`.
-pub(crate) fn usage_limit_source_config__management_key() -> ServerSettingsFullWireCloudSpeechCredentialsOpenai {
+pub(crate) fn usage_limit_source_config__management_key() -> UsageLimitSourceConfigManagementKey {
     crate::serde_util::decoding_default("UsageLimitSourceConfig.managementKey", r#""""#)
 }
-pub(crate) fn usage_limit_source_config__management_key_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireCloudSpeechCredentialsOpenai, D::Error> {
+pub(crate) fn usage_limit_source_config__management_key_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<UsageLimitSourceConfigManagementKey, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(usage_limit_source_config__management_key))
 }
 
@@ -2364,6 +2539,34 @@ pub(crate) fn worktree_cleanup_rules__worktree_keep_when_or_null<'de, D: Deseria
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(worktree_cleanup_rules__worktree_keep_when))
 }
 
+/// `OrchestrationV2AppThread.tags`, where null is a value.
+pub(crate) fn orchestration_v2_app_thread__tags__from_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<StoredThreadTags>>, D::Error> {
+    let value = Option::<StoredThreadTags>::deserialize(deserializer)?;
+    Ok(Some(Some(value.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2AppThread.tags", r#"[]"#)))))
+}
+
+/// `OrchestrationV2ThreadShell.tags`, where null is a value.
+pub(crate) fn orchestration_v2_thread_shell__tags__from_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<StoredThreadTags>>, D::Error> {
+    let value = Option::<StoredThreadTags>::deserialize(deserializer)?;
+    Ok(Some(Some(value.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShell.tags", r#"[]"#)))))
+}
+
+/// `OrchestrationV2ThreadShellPatch.tags`, where null is a value.
+pub(crate) fn orchestration_v2_thread_shell_patch__tags__from_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<StoredThreadTags>>, D::Error> {
+    let value = Option::<StoredThreadTags>::deserialize(deserializer)?;
+    Ok(Some(Some(value.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShellPatch.tags", r#"[]"#)))))
+}
+
+/// `OrchestrationV2ThreadProjection.turnItems`, without the elements whose tag is unknown.
+pub(crate) fn orchestration_v2_thread_projection__turn_items__known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<OrchestrationV2ThreadProjectionTurnItemsItem>, D::Error> {
+    crate::forward::known_elements(deserializer, &["type"], &["notification", "user_message", "assistant_message", "reasoning", "proposed_plan", "todo_list", "user_input_request", "file_change", "command_execution", "file_search", "web_search", "approval_request", "checkpoint", "run_interrupt_request", "run_interrupt_result", "system_notice", "error", "compaction", "handoff", "fork", "thread_created", "secret_request", "link_request", "feedback_request", "handoff_request", "subagent", "dynamic_tool"])
+}
+
+/// `OrchestrationV2ThreadProjection.visibleTurnItems`, without the elements whose tag is unknown.
+pub(crate) fn orchestration_v2_thread_projection__visible_turn_items__known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<OrchestrationV2ThreadProjectionVisibleTurnItemsItem>, D::Error> {
+    crate::forward::known_elements(deserializer, &["item", "type"], &["notification", "user_message", "assistant_message", "reasoning", "proposed_plan", "todo_list", "user_input_request", "file_change", "command_execution", "file_search", "web_search", "approval_request", "checkpoint", "run_interrupt_request", "run_interrupt_result", "system_notice", "error", "compaction", "handoff", "fork", "thread_created", "secret_request", "link_request", "feedback_request", "handoff_request", "subagent", "dynamic_tool"])
+}
+
 /// Evaluates every default, so that a test can prove they all decode.
 #[cfg(test)]
 pub(crate) fn evaluate_all() -> usize {
@@ -2373,13 +2576,19 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = eas_device_host_config__max_concurrent_sessions();
     let _ = execution_environment_capabilities__repository_identity();
     let _ = mcp_http_transport__headers();
+    let _ = mcp_http_transport_oauth_client_secret__value();
+    let _ = mcp_http_transport_oauth_client_secret__sensitive();
     let _ = mcp_server_config__enabled();
-    let _ = mcp_server_o_auth_client_secret__value();
-    let _ = mcp_server_o_auth_client_secret__sensitive();
     let _ = mcp_server_project_override__enabled();
+    let _ = mcp_server_variable__value();
+    let _ = mcp_server_variable__sensitive();
     let _ = mcp_stdio_transport__args();
     let _ = mcp_stdio_transport__env();
     let _ = orchestration_v2_provider_capabilities__runtime_policy();
+    let _ = orchestration_v2_provider_session__extension_statuses();
+    let _ = orchestration_v2_provider_thread__pending_background_tasks();
+    let _ = orchestration_v2_thread_shell__pending_background_tasks();
+    let _ = orchestration_v2_thread_shell__provider_instance_history();
     let _ = provider_instance_environment_variable__value();
     let _ = provider_instance_environment_variable__sensitive();
     let _ = provider_model_preferences_value__hidden_models();
@@ -2566,6 +2775,20 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = server_settings_full_wire__mcp_servers();
     let _ = server_settings_full_wire__codex_mcp_tool_approvals();
     let _ = server_settings_full_wire__disabled_skills();
+    let _ = server_settings_full_wire_agent_feedback__mode();
+    let _ = server_settings_full_wire_cloud_speech_credentials__openai();
+    let _ = server_settings_full_wire_cloud_speech_credentials__xai();
+    let _ = server_settings_full_wire_cloud_speech_credentials__openrouter();
+    let _ = server_settings_full_wire_cloud_speech_credentials__elevenlabs();
+    let _ = server_settings_full_wire_observability__otlp_traces_url();
+    let _ = server_settings_full_wire_observability__otlp_metrics_url();
+    let _ = server_settings_full_wire_observability__otlp_logs_url();
+    let _ = server_settings_full_wire_provider_model_preferences_value__hidden_models();
+    let _ = server_settings_full_wire_provider_model_preferences_value__model_order();
+    let _ = server_settings_full_wire_storage_cleanup__worktree_keep_when();
+    let _ = server_settings_full_wire_storage_cleanup__worktree_on_merge();
+    let _ = server_settings_full_wire_storage_cleanup__worktree_on_delete();
+    let _ = server_settings_full_wire_storage_cleanup__worktree_unchanged();
     let _ = server_settings_update_result__storage_cleanup();
     let _ = server_settings_update_result__worktrees_directory();
     let _ = server_settings_update_result__fast_worktree_checkout();
@@ -2668,5 +2891,5 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = usage_limit_source_config__management_key();
     let _ = usage_limit_source_config__enabled();
     let _ = worktree_cleanup_rules__worktree_keep_when();
-    301
+    321
 }

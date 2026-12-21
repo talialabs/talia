@@ -19,9 +19,43 @@ pub struct McpHttpTransport {
     pub url: TrimmedNonEmptyString,
     /// Absent on the wire decodes to `[]`.
     #[serde(default = "defaults::mcp_http_transport__headers", deserialize_with = "defaults::mcp_http_transport__headers_or_null")]
-    pub headers: Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem>,
+    pub headers: Vec<McpServerVariable>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oauth: Option<McpServerOAuth>,
+    pub oauth: Option<McpHttpTransportOauth>,
+}
+
+/// Written inline upstream, in `packages/contracts/src/agentTools.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpHttpTransportOauth {
+    #[serde(rename = "clientId")]
+    pub client_id: TrimmedNonEmptyString,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<TrimmedNonEmptyString>,
+    #[serde(rename = "tokenEndpoint", default, skip_serializing_if = "Option::is_none")]
+    pub token_endpoint: Option<TrimmedNonEmptyString>,
+    #[serde(rename = "clientSecret", default, skip_serializing_if = "Option::is_none")]
+    pub client_secret: Option<McpHttpTransportOauthClientSecret>,
+}
+
+/// Written inline upstream, in `packages/contracts/src/agentTools.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpHttpTransportOauthClientSecret {
+    /// Absent on the wire decodes to `""`.
+    #[serde(default = "defaults::mcp_http_transport_oauth_client_secret__value", deserialize_with = "defaults::mcp_http_transport_oauth_client_secret__value_or_null")]
+    pub value: String,
+    /// Absent on the wire decodes to `false`.
+    #[serde(default = "defaults::mcp_http_transport_oauth_client_secret__sensitive", deserialize_with = "defaults::mcp_http_transport_oauth_client_secret__sensitive_or_null")]
+    pub sensitive: bool,
+    #[serde(rename = "valueRedacted", default, skip_serializing_if = "Option::is_none")]
+    pub value_redacted: Option<bool>,
+    #[serde(rename = "storedAs", default, skip_serializing_if = "Option::is_none")]
+    pub stored_as: Option<McpHttpTransportOauthClientSecretStoredAs>,
+}
+
+/// Written inline upstream, in `packages/contracts/src/agentTools.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpHttpTransportOauthClientSecretStoredAs {
+    pub server: TrimmedNonEmptyString,
 }
 
 /// Upstream `McpServerConfig`, `packages/contracts/src/agentTools.ts`.
@@ -35,40 +69,6 @@ pub struct McpServerConfig {
 
 /// Upstream `McpServerName`, `packages/contracts/src/agentTools.ts`.
 pub type McpServerName = TrimmedNonEmptyString;
-
-/// Upstream `McpServerOAuth`, `packages/contracts/src/agentTools.ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpServerOAuth {
-    #[serde(rename = "clientId")]
-    pub client_id: TrimmedNonEmptyString,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issuer: Option<TrimmedNonEmptyString>,
-    #[serde(rename = "tokenEndpoint", default, skip_serializing_if = "Option::is_none")]
-    pub token_endpoint: Option<TrimmedNonEmptyString>,
-    #[serde(rename = "clientSecret", default, skip_serializing_if = "Option::is_none")]
-    pub client_secret: Option<McpServerOAuthClientSecret>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/agentTools.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpServerOAuthClientSecret {
-    /// Absent on the wire decodes to `""`.
-    #[serde(default = "defaults::mcp_server_o_auth_client_secret__value", deserialize_with = "defaults::mcp_server_o_auth_client_secret__value_or_null")]
-    pub value: String,
-    /// Absent on the wire decodes to `false`.
-    #[serde(default = "defaults::mcp_server_o_auth_client_secret__sensitive", deserialize_with = "defaults::mcp_server_o_auth_client_secret__sensitive_or_null")]
-    pub sensitive: bool,
-    #[serde(rename = "valueRedacted", default, skip_serializing_if = "Option::is_none")]
-    pub value_redacted: Option<bool>,
-    #[serde(rename = "storedAs", default, skip_serializing_if = "Option::is_none")]
-    pub stored_as: Option<McpServerOAuthClientSecretStoredAs>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/agentTools.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpServerOAuthClientSecretStoredAs {
-    pub server: TrimmedNonEmptyString,
-}
 
 /// Upstream `McpServerProjectOverride`, `packages/contracts/src/agentTools.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,6 +101,29 @@ impl<'de> Deserialize<'de> for McpServerTransport {
     }
 }
 
+/// Upstream `McpServerVariable`, `packages/contracts/src/agentTools.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpServerVariable {
+    pub name: TrimmedNonEmptyString,
+    /// Absent on the wire decodes to `""`.
+    #[serde(default = "defaults::mcp_server_variable__value", deserialize_with = "defaults::mcp_server_variable__value_or_null")]
+    pub value: String,
+    /// Absent on the wire decodes to `false`.
+    #[serde(default = "defaults::mcp_server_variable__sensitive", deserialize_with = "defaults::mcp_server_variable__sensitive_or_null")]
+    pub sensitive: bool,
+    #[serde(rename = "valueRedacted", default, skip_serializing_if = "Option::is_none")]
+    pub value_redacted: Option<bool>,
+    #[serde(rename = "storedAs", default, skip_serializing_if = "Option::is_none")]
+    pub stored_as: Option<McpServerVariableStoredAs>,
+}
+
+/// Written inline upstream, in `packages/contracts/src/agentTools.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpServerVariableStoredAs {
+    pub server: TrimmedNonEmptyString,
+    pub variable: TrimmedNonEmptyString,
+}
+
 /// Upstream `McpStdioTransport`, `packages/contracts/src/agentTools.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpStdioTransport {
@@ -111,7 +134,7 @@ pub struct McpStdioTransport {
     pub args: Vec<String>,
     /// Absent on the wire decodes to `[]`.
     #[serde(default = "defaults::mcp_stdio_transport__env", deserialize_with = "defaults::mcp_stdio_transport__env_or_null")]
-    pub env: Vec<ServerSettingsFullWireMcpServersValueTransportStdioEnvItem>,
+    pub env: Vec<McpServerVariable>,
 }
 
 /// Upstream `ThreadToolOverrides`, `packages/contracts/src/agentTools.ts`.
