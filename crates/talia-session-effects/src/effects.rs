@@ -194,7 +194,7 @@ impl Effects {
         };
         let responded = live.respond_to_request(RequestResponse {
             request_id: request_id.clone(),
-            decision: decision.clone(),
+            decision: *decision,
             feedback: feedback.clone(),
             answers: answers.clone(),
         });
