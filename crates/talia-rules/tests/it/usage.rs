@@ -48,11 +48,9 @@ fn answer(case: &Case) -> Value {
             &r().turn_items,
             session_error(),
         )),
-        "usage_limit_run_presented_as_latest" => run_id(rules::usage_limit_run_presented_as_latest(
-            &r().runs,
-            &r().turn_items,
-            session_error(),
-        )),
+        "usage_limit_run_presented_as_latest" => run_id(
+            rules::usage_limit_run_presented_as_latest(&r().runs, &r().turn_items, session_error()),
+        ),
         "latest_unheld_run" => run_id(rules::latest_unheld_run(&r().runs)),
         "usage_limit_continuation_chain" => Value::Array(
             r().runs

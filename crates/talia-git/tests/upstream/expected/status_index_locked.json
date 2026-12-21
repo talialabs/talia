@@ -1,0 +1,24 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.statusDetails.indexPath ($ROOT/repo): Git index is locked. Status will resume when the index lock is removed."
+  }
+ },
+ {
+  "op": "statusDetailsRemote",
+  "ok": {
+   "isRepo": true,
+   "hasPrimaryRemote": false,
+   "defaultBranch": null,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "upstreamRef": null,
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ }
+]

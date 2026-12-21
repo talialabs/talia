@@ -1,6 +1,7 @@
 //! Every function against upstream's answers. `tests/regenerate.sh` records
 //! them; the groups here are the files of `tests/upstream/cases/`.
 
+mod background;
 mod context;
 mod mailbox;
 mod messages;

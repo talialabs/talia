@@ -468,6 +468,7 @@ export function turnItemJson(index, overrides = {}) {
         ...opt("remoteChild", () => ({
           environmentId: "env-1",
           environmentLabel: "other",
+          label: "other",
           threadId: pick([OTHER_THREAD, "thread-3"]),
         }), 0.0),
         prompt: pick(["  look  ", "  "]),

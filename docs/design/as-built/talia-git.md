@@ -17,6 +17,9 @@ with its whole process group.
 | Worktrees | `createWorktree`, `vcs/worktreeRemoval.ts` | `create_worktree`, `remove_worktree`, `prune_worktrees`, `list_worktree_paths` |
 | Base refs, branches | `GitVcsDriverCore.ts` | `resolve_worktree_base_remote`, `fetch_worktree_base_commit`, `resolve_remote_tracking_commit`, `rename_branch`, `delete_local_branch` |
 | Branch names | `packages/shared/src/git.ts` | functions in `naming.rs` |
+| Status | `statusDetails*`, `saveIndexRefresh`, the upstream fetch | `status_details`, `status_details_local`, `status_details_remote`, `current_branch`; timings for the broadcaster in `refresh` |
+| Refs | `listRefs`, `readRefSnapshot` | `list_refs`, `status_refresh_refs`, `ref_snapshot`, `refs_digest`, `invalidate_refs`, `refs_generation` |
+| Create, switch | `createRef`, `switchRef` | `create_ref`, `switch_ref`, `list_local_branch_names` |
 
 Cancel `create_worktree` with the token, not by dropping the future: only the
 former removes the half-made worktree and branch.
@@ -28,12 +31,34 @@ former removes the half-made worktree and branch.
 commits, index, files and leftovers. Folder-name hashes depend on the temporary
 root, so both sides replace the hash they expect with `<hash>`.
 
+## Left of the git panel
+
+In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
+
+1. Review diffs: `getReviewDiffPreview` (~7863), `getReviewDiffFileContents`
+   (~9361), `getReviewBranchCommits` (~7750), and `readBranchChangeTotals`
+   (~7520). Until the last is here `StatusDetails::branch_changes` is always
+   `None`, whatever `include_branch_changes` says. `status/parse.rs` already
+   reads the numstat records and untracked roots it needs.
+2. Stage and commit: `prepareCommitContext`, `commit`, hook progress.
+3. Push and pull: `pushCurrentBranch`, `pullCurrentBranch`, the push hook
+   limits, `autoPullDefaultBranch`.
+4. Log (`readRangeContext`; confirm that is what the panel reads).
+5. Clone (`sourceControl`'s repository service, without the forges).
+
 ## Missing
 
-- The git panel: status and its stream, list refs, review diffs, switch and
-  create ref, commit (with hook progress and limits), push, pull, log, clone.
-  `vcs.*`, `review.*` and `git.runStackedAction` mostly wait on these.
-- Pull requests and forges (left out on purpose).
+- Pull requests and forges (left out on purpose), so also `GitManager`'s status
+  cache.
+- The status stream, its watchers, pollers and auto pull: `talia-vcs`. It must
+  also take upstream's checkout lease around `create_ref` and `switch_ref`, and
+  refresh status after them.
+- Status differs from upstream where it only costs speed or disk: the
+  background fetch writes straight into the object store (upstream uses a
+  private temporary one and repacks), no private git-lfs storage, `core.fsmonitor`
+  and the untracked cache are never turned back on, and repository paths and the
+  base branch are not cached. A failed branch listing is retried at once, where
+  upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index and prepared checkpoints
   (`copyCheckpointRefIfUnchanged` goes with them), its checkout cache, and the
   background re-refresh of a new worktree's index (only the waiting form is
@@ -43,7 +68,8 @@ root, so both sides replace the hash they expect with `<hash>`.
 - Setup scripts and `worktreeLayout` are not git's; they belong to the server,
   as does `CheckpointService`'s orchestration.
 - Not compared with upstream: diffs given a `range`, submodule progress lines,
-  checkout progress, cancellation, and the fetch retry.
+  checkout progress, cancellation, the fetch retry, the refresh timings, and the
+  fetch's ssh environment.
 
 ## What surprised us
 
@@ -55,5 +81,11 @@ root, so both sides replace the hash they expect with `<hash>`.
 - Removing a worktree is not `git worktree remove`: upstream repeats git's
   refusals, moves the folder aside whole, and only then lets git forget it.
 - `t3.json` with one invalid field counts as no file at all.
+- The list of branches reads the current one on every call, because its cache
+  outlives a checkout made in a terminal.
+- A bare repository is refused (`safe.bareRepository=explicit`), by upstream's
+  list too.
+- Newer git makes `refs/remotes/<name>/HEAD` on fetch; recorded snapshots drop
+  it, so they hold on both.
 - Effect's `HostProcess` references are read once per process, so a recorder
   must provide them per case.
