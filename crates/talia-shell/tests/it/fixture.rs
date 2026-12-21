@@ -4,10 +4,14 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
+use axum::http::StatusCode;
+use axum::http::request::Parts;
+use axum::response::{IntoResponse, Response};
 use futures_util::stream::BoxStream;
 use serde::Deserialize;
 use serde_json::Value;
-use talia_app::{App, Feature, Registry};
+use talia_app::{App, ClientSession, Feature, Registry, RpcError};
+use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::testing::FakeSink;
 use talia_kernel::{Cause, Env, EventSink};
@@ -130,6 +134,42 @@ impl Filled {
     }
 }
 
+/// The header [`Scopes`] reads a client's scopes from.
+pub const SCOPES: &str = "x-test-scopes";
+
+/// Lets in whoever says what they may do.
+struct Scopes;
+
+#[async_trait]
+impl SessionCheck for Scopes {
+    async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
+        let scopes = parts.headers.get(SCOPES).and_then(|v| v.to_str().ok());
+        let Some(scopes) = scopes else {
+            return Err(StatusCode::UNAUTHORIZED.into_response());
+        };
+        Ok(ClientSession {
+            scopes: scopes.split(' ').map(str::to_owned).collect(),
+            ..ClientSession::default()
+        })
+    }
+
+    async fn authenticate_upgrade(
+        &self,
+        parts: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        self.authenticate(parts).await
+    }
+
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        Ok(())
+    }
+
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        Connection::new(Default::default(), ())
+    }
+}
+
 /// What the server and other features provide.
 struct Host {
     store: Store,
@@ -147,6 +187,7 @@ impl Feature for Host {
         app.provides::<dyn EventSink>(Arc::new(self.sink.clone()));
         app.provides::<Env>(Arc::new(talia_kernel::testing::env()));
         app.provides::<dyn ProjectShells>(self.projects.clone());
+        app.provides::<dyn SessionCheck>(Arc::new(Scopes));
     }
 }
 

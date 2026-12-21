@@ -1,7 +1,6 @@
 //! The snapshots, in every form, against upstream's.
 
 use anyhow::{Context, Result};
-use serde_json::Value;
 use talia_shell::{Form, Trims};
 
 use crate::fixture::{Filled, same, shell_fixture};
@@ -12,6 +11,14 @@ async fn every_thread_as_upstream_reads_it() -> Result<()> {
     let filled = Filled::new(&fixture["tables"]).await?;
     let reader = filled.reader(&fixture["projects"])?;
     same(&reader.thread_snapshot().await?, &fixture["all"], "all");
+    for list in ["threads", "archivedThreads"] {
+        for theirs in fixture["all"][list].as_array().context("rows")? {
+            let id = theirs["id"].as_str().context("id")?;
+            let ours = reader.thread_shell(id).await?.context("no row")?;
+            same(&ours.into_value(), theirs, id);
+        }
+    }
+    assert!(reader.thread_shell("t-deleted").await?.is_none());
     Ok(())
 }
 
@@ -31,12 +38,8 @@ async fn the_http_snapshot_in_each_form() -> Result<()> {
             compact_ids: flag("compact"),
         };
         let ours = reader.http_snapshot(trims, form).await?;
-        let mut theirs = case["expected"].clone();
-        // Upstream hashes its own spelling of the projects.
-        theirs["projectIdentities"] = ours["projectIdentities"].clone();
         let label = format!("omit {} compact {}", flag("omit"), flag("compact"));
-        same(&ours, &theirs, &label);
-        assert!(matches!(ours["projectIdentities"], Value::String(_)));
+        same(&ours, &case["expected"], &label);
     }
     Ok(())
 }

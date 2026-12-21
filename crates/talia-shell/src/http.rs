@@ -1,20 +1,17 @@
-//! `GET /api/orchestration/shell` (`v2/http.ts`). The server authenticates the
-//! request and puts the client's session into its extensions; without one the
-//! route answers nobody.
+//! `GET /api/orchestration/shell` (`v2/http.ts`): authentication, then the
+//! protocol header, then the scope, as upstream refuses them.
 //!
 //! `resumeFrom` is not looked at: upstream's answer is then a snapshot, which
 //! a client that sent it takes as well.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
-use axum::Extension;
 use axum::extract::Query;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::request::Parts;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get};
 use serde_json::{Value, json};
-use talia_app::ClientSession;
 
 use crate::feature::Services;
 use crate::{Form, Trims};
@@ -28,20 +25,19 @@ fn answer_json(status: StatusCode, body: &Value) -> Response {
     (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
-async fn shell(
-    services: Services,
-    headers: HeaderMap,
-    query: HashMap<String, String>,
-    session: Option<Arc<ClientSession>>,
-) -> Response {
-    let Some(session) = session else {
-        return StatusCode::UNAUTHORIZED.into_response();
+async fn shell(services: Services, parts: Parts) -> Response {
+    let session = match services.auth.get().authenticate(&parts).await {
+        Ok(session) => session,
+        Err(refusal) => return refusal,
     };
-    let protocol = headers.get(PROTOCOL_HEADER).and_then(|v| v.to_str().ok());
-    if protocol != Some(PROTOCOL_VERSION) {
+    let protocol = parts.headers.get(PROTOCOL_HEADER);
+    let query = Query::<HashMap<String, String>>::try_from_uri(&parts.uri);
+    let (Some(PROTOCOL_VERSION), Ok(Query(query))) =
+        (protocol.and_then(|value| value.to_str().ok()), query)
+    else {
         return StatusCode::BAD_REQUEST.into_response();
-    }
-    let trace_id = services.env.get().uuids.v4();
+    };
+    let trace_id = services.env.get().uuids.v4().replace('-', "");
     if !session.has_scope(READ_SCOPE) {
         return answer_json(
             StatusCode::FORBIDDEN,
@@ -49,6 +45,7 @@ async fn shell(
                 "_tag": "EnvironmentScopeRequiredError",
                 "code": "insufficient_scope",
                 "requiredScope": READ_SCOPE,
+                "requiredPermission": READ_SCOPE,
                 "traceId": trace_id,
             }),
         );
@@ -80,12 +77,5 @@ async fn shell(
 }
 
 pub(crate) fn route(services: Services) -> MethodRouter {
-    get(
-        move |headers: HeaderMap,
-              Query(query): Query<HashMap<String, String>>,
-              session: Option<Extension<Arc<ClientSession>>>| {
-            let session = session.map(|Extension(session)| session);
-            shell(services.clone(), headers, query, session)
-        },
-    )
+    get(move |parts: Parts| shell(services.clone(), parts))
 }

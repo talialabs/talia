@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use axum::http::Method;
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_auth::SessionCheck;
 use talia_kernel::{Env, EventSink};
 use talia_store::Store;
 
@@ -15,6 +16,7 @@ pub(crate) struct Services {
     pub store: Need<Store>,
     pub events: Need<dyn EventSink>,
     pub env: Need<Env>,
+    pub auth: Need<dyn SessionCheck>,
     pub projects: Want<dyn ProjectShells>,
 }
 
@@ -55,6 +57,7 @@ impl Feature for ShellFeature {
             store: app.needs::<Store>(),
             events: app.needs::<dyn EventSink>(),
             env: app.needs::<Env>(),
+            auth: app.needs::<dyn SessionCheck>(),
             projects: app.wants::<dyn ProjectShells>(),
         };
         app.stream("orchestration.subscribeShell", Subscribe(services.clone()));

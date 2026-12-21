@@ -7,8 +7,8 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
 - `ShellFeature` serves `orchestration.subscribeShell`, `GET /api/orchestration/shell`,
   and `getArchivedShellSnapshot`, `getThreadFamily`, `getThreadTitles`,
   `getThreadLinkMetadata` and `getOlderSettledThreads`, each in the full and the
-  compact form. It needs `Store`, `Env` and `dyn EventSink`, and takes
-  `dyn ProjectShells` if somebody provides it.
+  compact form. It needs `Store`, `Env`, `dyn EventSink` and `dyn SessionCheck`,
+  and takes `dyn ProjectShells` if somebody provides it.
 - `ShellReader` for other crates: `thread_shell(id)`, `thread_snapshot()`.
 - Rows are read with upstream's own SQL (`src/sql/`), which
   `upstream/make-fixtures.mjs` captures from upstream's projection store while it
@@ -21,8 +21,8 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
   of upstream's `listShells`, with `repositoryIdentity`. `changes(after)` gives the
   project changes after that log sequence and never ends; a project that is gone
   has no shell. Without it the list has no projects.
-- **`talia-server`:** authenticate HTTP requests and put the `Arc<ClientSession>`
-  into the request's extensions. The route answers 401 without one.
+- **`talia-auth`:** until something provides `SessionCheck`, a server with this
+  feature does not start.
 
 ## Proof
 
