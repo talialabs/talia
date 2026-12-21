@@ -1,0 +1,62 @@
+[
+ {
+  "op": "renameBranch",
+  "ok": "t3-fix-1"
+ },
+ {
+  "op": "renameBranch",
+  "ok": "taken-1"
+ },
+ {
+  "op": "renameBranch",
+  "ok": "nested-1"
+ },
+ {
+  "op": "renameBranch",
+  "ok": "feature-x-deeper"
+ },
+ {
+  "op": "renameBranch",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.renameBranch ($ROOT/repo): git branch rename failed (branch_already_exists)"
+  }
+ },
+ {
+  "op": "renameBranch",
+  "ok": "merged"
+ },
+ {
+  "op": "renameBranch",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.renameBranch ($ROOT/repo): git branch rename failed"
+  }
+ },
+ {
+  "op": "deleteLocalBranch",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.deleteLocalBranch ($ROOT/repo): git branch delete failed"
+  }
+ },
+ {
+  "op": "deleteLocalBranch",
+  "ok": null
+ },
+ {
+  "op": "deleteLocalBranch",
+  "ok": null
+ },
+ {
+  "op": "deleteLocalBranch",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.deleteLocalBranch ($ROOT/repo): git branch delete failed"
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\n== refs\nrefs/heads/Taken 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/feature-x-deeper 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/nested-1 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/nested/child 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/t3-fix 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/t3-fix-1 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/t3/0a1b2c3d 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/t3/55555555 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/taken-1 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\n== folders\n"
+ }
+]
