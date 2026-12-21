@@ -25,7 +25,9 @@ async fn http(server: &Server, line: &str, cookie: Option<&str>, body: Option<&V
          Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
-    let mut socket = TcpStream::connect(host).await.expect("the server listens");
+    let mut socket = TcpStream::connect(host)
+        .await
+        .unwrap_or_else(|error| panic!("{line}: {error}\n{}", server.log.text()));
     socket
         .write_all(request.as_bytes())
         .await
@@ -78,7 +80,7 @@ async fn auth_of_config(server: &Server, cookie: &str) -> Value {
         server,
         "POST /api/auth/websocket-ticket",
         Some(cookie),
-        Some(\&json!({})),
+        Some(&json!({})),
     )
     .await;
     assert_eq!(ticket.status, 200, "{}", ticket.head);
@@ -94,7 +96,13 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
     let (server, token) = start(&home, "0").await;
     let credential = json!({ "credential": token });
 
-    let paired = http(&server, "POST /api/auth/browser-session", None, Some(&credential)).await;
+    let paired = http(
+        &server,
+        "POST /api/auth/browser-session",
+        None,
+        Some(&credential),
+    )
+    .await;
     assert_eq!(paired.status, 200, "{}", paired.head);
     let cookie = paired
         .head
@@ -105,7 +113,13 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
             Some(cookie.split(';').next()?.to_owned())
         })
         .expect("a cookie");
-    let again = http(&server, "POST /api/auth/browser-session", None, Some(&credential)).await;
+    let again = http(
+        &server,
+        "POST /api/auth/browser-session",
+        None,
+        Some(&credential),
+    )
+    .await;
     assert_eq!(again.status, 401, "the code works once");
 
     let session = http(&server, "GET /api/auth/session", Some(&cookie), None).await;
