@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use serde_json::{Map, Number, Value};
 
-use crate::json;
 use crate::router::{Failure, Trace};
 
 /// The id a client gave a request. Upstream accepts numbers and strings, and
@@ -186,7 +185,7 @@ pub(crate) fn printed(value: Option<&Value>) -> String {
             .collect::<Vec<_>>()
             .join(","),
         Some(Value::Object(_)) => "[object Object]".to_owned(),
-        Some(scalar) => json::stringify(scalar),
+        Some(scalar) => talia_json::stringify(scalar),
     }
 }
 
@@ -207,23 +206,26 @@ const INTERRUPTOR: &str = "0";
 pub(crate) fn chunk(id: &RequestId, values: &[Value]) -> String {
     let mut text = format!(
         r#"{{"_tag":"Chunk","requestId":{},"values":["#,
-        json::stringify(&id.to_value())
+        talia_json::stringify(&id.to_value())
     );
     for (index, value) in values.iter().enumerate() {
         if index > 0 {
             text.push(',');
         }
-        text.push_str(&json::stringify(value));
+        text.push_str(&talia_json::stringify(value));
     }
     text.push_str("]}");
     text
 }
 
 pub(crate) fn exit(id: &RequestId, exit: &Exit) -> String {
-    let id = json::stringify(&id.to_value());
+    let id = talia_json::stringify(&id.to_value());
     let exit = match exit {
         Exit::Success(value) => {
-            format!(r#"{{"_tag":"Success","value":{}}}"#, json::stringify(value))
+            format!(
+                r#"{{"_tag":"Success","value":{}}}"#,
+                talia_json::stringify(value)
+            )
         }
         Exit::Failure(failure) => {
             let (tag, field, value) = match failure {
@@ -232,7 +234,7 @@ pub(crate) fn exit(id: &RequestId, exit: &Exit) -> String {
             };
             format!(
                 r#"{{"_tag":"Failure","cause":[{{"_tag":"{tag}","{field}":{}}}]}}"#,
-                json::stringify(value)
+                talia_json::stringify(value)
             )
         }
         Exit::Interrupt => format!(
@@ -247,6 +249,6 @@ pub(crate) fn exit(id: &RequestId, exit: &Exit) -> String {
 pub(crate) fn defect(defect: &Value) -> String {
     format!(
         r#"{{"_tag":"Defect","defect":{}}}"#,
-        json::stringify(defect)
+        talia_json::stringify(defect)
     )
 }

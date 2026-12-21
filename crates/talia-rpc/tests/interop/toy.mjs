@@ -33,6 +33,9 @@ export const group = RpcGroup.make(
   unary("test.throw"),
   unary("test.never"),
   unary("test.revoke"),
+  // For client.mjs: how far a stream was pulled, and whether it still exists.
+  unary("test.stats"),
+  stream("test.produce"),
   stream("test.chunks"),
   ...COUNTING_STREAMS.map(stream),
 );
@@ -64,6 +67,19 @@ const countingStream = (payload) => {
   return items;
 };
 
+// Kept in step with ../../examples/interop_server.rs.
+const stats = { produced: 0, live: 0 };
+
+const producedStream = (payload) => {
+  stats.produced = 0;
+  stats.live += 1;
+  return Stream.range(0, payload.count - 1).pipe(
+    Stream.rechunk(1),
+    Stream.tap(() => Effect.sync(() => (stats.produced += 1))),
+    Stream.ensuring(Effect.sync(() => (stats.live -= 1))),
+  );
+};
+
 /** `revoke` is what `test.revoke` calls: the server's session is invalidated. */
 export const makeHandlers = (revoke) =>
   group.toLayer({
@@ -87,6 +103,8 @@ export const makeHandlers = (revoke) =>
         revoke();
         return null;
       }),
+    "test.stats": () => Effect.sync(() => ({ ...stats })),
+    "test.produce": producedStream,
     "test.chunks": (payload) => Stream.fromArrays(...(payload?.chunks ?? [])),
     ...Object.fromEntries(COUNTING_STREAMS.map((tag) => [tag, countingStream])),
   });

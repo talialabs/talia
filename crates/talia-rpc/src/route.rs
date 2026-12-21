@@ -11,6 +11,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use hyper::upgrade::{OnUpgrade, Upgraded};
 use hyper_util::rt::TokioIo;
+use talia_prims::Clock;
 
 use crate::connection::{Connection, Options};
 use crate::router::{ConnectionContext, Router};
@@ -224,11 +225,11 @@ impl RpcSocket {
         self,
         router: Arc<Router>,
         mut context: ConnectionContext,
+        clock: Arc<dyn Clock>,
         close: impl Future<Output = u16>,
     ) {
         context.set_headers(self.headers);
-        let max = self.options.max_message_bytes;
-        let (connection, outbound) = Connection::new(router, context, self.options);
-        serve_socket(self.io, self.deflate, max, connection, outbound, close).await;
+        let (connection, outbound) = Connection::new(router, context, self.options, clock);
+        serve_socket(self.io, self.deflate, connection, outbound, close).await;
     }
 }

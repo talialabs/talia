@@ -11,6 +11,7 @@
 //! use std::sync::Arc;
 //! use axum::{Router, response::Response, routing::get};
 //! use serde_json::{Value, json};
+//! use talia_prims::SystemClock;
 //! use talia_rpc::{ConnectionContext, RpcUpgrade};
 //!
 //! let mut methods = talia_rpc::Router::new();
@@ -18,14 +19,16 @@
 //!     Ok(json!({ "serverTime": "2026-01-01T00:00:00.000Z" }))
 //! });
 //! let methods = Arc::new(methods);
+//! let clock = Arc::new(SystemClock::new());
 //!
 //! let app: Router = Router::new().route(
 //!     "/ws",
 //!     get(move |upgrade: RpcUpgrade| async move {
 //!         // Authenticate here, from `upgrade.headers()` and `upgrade.query()`.
 //!         let response: Response = upgrade.on_upgrade(move |socket| async move {
+//!             let close = std::future::pending();
 //!             socket
-//!                 .serve(methods, ConnectionContext::new(), std::future::pending())
+//!                 .serve(methods, ConnectionContext::new(), clock, close)
 //!                 .await;
 //!         });
 //!         response
@@ -36,7 +39,6 @@
 mod connection;
 mod envelope;
 mod frame_parts;
-mod json;
 mod route;
 mod router;
 mod websocket;

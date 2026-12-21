@@ -56,7 +56,7 @@
 {"send":{"_tag":"Ping"},"receive":[{"_tag":"Pong"}]}
 ]},
 {"name":"malformed messages","query":"","steps":[
-{"raw":"{nope","receive":[{"_tag":"Defect","defect":{"name":"SyntaxError","message":"<parser message>"}}]},
+{"raw":"{nope","receive":[{"_tag":"Defect","defect":{"name":"SyntaxError","message":"Expected property name or '}' in JSON at position 1 (line 1 column 2)"}}]},
 {"send":{"_tag":"Ping"},"receive":[{"_tag":"Pong"}]},
 {"raw":"5","receive":[{"_tag":"Defect","defect":"Unknown request tag: undefined"}]},
 {"raw":"\"text\"","receive":[{"_tag":"Defect","defect":"Unknown request tag: undefined"}]},
@@ -64,8 +64,8 @@
 {"raw":"[]","receive":[]},
 {"raw":"[[]]","receive":[{"_tag":"Defect","defect":"Unknown request tag: undefined"}]},
 {"raw":"[5,{\"_tag\":\"Ping\"}]","receive":[{"_tag":"Defect","defect":"Unknown request tag: undefined"},{"_tag":"Pong"}]},
-{"raw":"","receive":[{"_tag":"Defect","defect":{"name":"SyntaxError","message":"<parser message>"}}]},
-{"raw":"﻿{\"_tag\":\"Ping\"}","receive":[{"_tag":"Defect","defect":{"name":"SyntaxError","message":"<parser message>"}}]},
+{"raw":"","receive":[{"_tag":"Defect","defect":{"name":"SyntaxError","message":"Unexpected end of JSON input"}}]},
+{"raw":"﻿{\"_tag\":\"Ping\"}","receive":[{"_tag":"Defect","defect":{"name":"SyntaxError","message":"Unexpected token '﻿', \"﻿{\"_tag\":\"Ping\"}\" is not valid JSON"}}]},
 {"send":{"_tag":"Ping"},"receive":[{"_tag":"Pong"}]}
 ]},
 {"name":"binary messages are read as text","query":"","steps":[

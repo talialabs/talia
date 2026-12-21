@@ -8,6 +8,7 @@ use std::io;
 use std::time::Duration;
 
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
+use talia_prims::timeout;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
 use crate::connection::{Connection, ConnectionHandle, Frame, Outbound, close_code};
@@ -441,52 +442,64 @@ impl<W: AsyncWrite + Unpin> Writer<W> {
 pub async fn serve_socket<IO>(
     io: IO,
     deflate: Option<Deflate>,
-    max_message_bytes: usize,
     connection: Connection,
-    mut outbound: Outbound,
+    outbound: Outbound,
     close: impl Future<Output = u16>,
 ) where
     IO: AsyncRead + AsyncWrite + Unpin,
 {
     let (read_half, write_half) = tokio::io::split(io);
-    let reader = Reader::new(BufReader::new(read_half), deflate, max_message_bytes, true);
+    let max = connection.options().max_message_bytes;
+    let mut reader = Reader::new(BufReader::new(read_half), deflate, max, true);
     let mut writer = Writer::new(tokio::io::BufWriter::new(write_half), deflate);
     let handle = connection.handle();
+    let clock = outbound.clock();
 
-    let reading = read_all(reader, connection);
-    let writing = async {
-        while let Some(frame) = outbound.next().await {
-            let last = matches!(frame, Frame::Close { .. });
-            writer.send(frame).await?;
-            if last {
-                break;
+    let ended = {
+        let reading = read_all(&mut reader, connection);
+        let writing = write_all(&mut writer, outbound);
+        let closing = async {
+            handle.close(close.await);
+            std::future::pending::<()>().await;
+        };
+        tokio::pin!(reading, writing, closing);
+        tokio::select! {
+            // The client closed, broke the protocol or is gone. What was
+            // queued before the close frame may still be on its way.
+            ended = &mut reading => {
+                let _ = timeout(&*clock, CLOSE_TIMEOUT, &mut writing).await;
+                Some(ended)
             }
+            // The server closed: wait for the client to answer.
+            written = &mut writing => match written {
+                Ok(()) => timeout(&*clock, CLOSE_TIMEOUT, &mut reading).await,
+                Err(_) => None,
+            },
+            () = &mut closing => None,
         }
-        io::Result::Ok(())
     };
-    let closing = async {
-        handle.close(close.await);
-        std::future::pending::<()>().await;
-    };
-    tokio::pin!(reading, writing, closing);
-    tokio::select! {
-        // The client closed, broke the protocol or is gone.
-        () = &mut reading => {
-            let _ = tokio::time::timeout(CLOSE_TIMEOUT, &mut writing).await;
-        }
-        // The server closed: wait for the client to answer.
-        written = &mut writing => {
-            if written.is_ok() {
-                let _ = tokio::time::timeout(CLOSE_TIMEOUT, &mut reading).await;
-            }
-        }
-        () = &mut closing => {}
+    let _ = timeout(&*clock, CLOSE_TIMEOUT, writer.io.shutdown()).await;
+    // Closing with bytes unread would reset the connection, and the client
+    // could lose the close frame.
+    if matches!(ended, Some(Ended::Closed)) {
+        let _ = timeout(&*clock, CLOSE_TIMEOUT, reader.drain()).await;
     }
+}
+
+/// How the client's side ended.
+enum Ended {
+    /// A close frame went out in answer to the client's, or to its breaking
+    /// the protocol.
+    Closed,
+    Gone,
 }
 
 /// Hands the connection everything the client sends. Dropping the connection
 /// at the end stops its handlers.
-async fn read_all<R: AsyncRead + Unpin>(mut reader: Reader<R>, mut connection: Connection) {
+async fn read_all<R: AsyncRead + Unpin>(
+    reader: &mut Reader<R>,
+    mut connection: Connection,
+) -> Ended {
     let handle: ConnectionHandle = connection.handle();
     loop {
         match reader.read().await {
@@ -496,18 +509,31 @@ async fn read_all<R: AsyncRead + Unpin>(mut reader: Reader<R>, mut connection: C
             Ok(Message::Pong) => {}
             Ok(Message::Close(close)) => {
                 handle.close_like(close);
-                return;
+                return Ended::Closed;
             }
             Err(ReadError::Protocol(code)) => {
                 handle.close(code);
-                drop(connection);
-                reader.drain().await;
-                return;
+                return Ended::Closed;
             }
             Err(ReadError::Io(error)) => {
                 tracing::debug!(%error, "the RPC socket ended without a close frame");
-                return;
+                return Ended::Gone;
             }
         }
     }
+}
+
+/// Writes the connection's messages, up to and including its close frame.
+async fn write_all<W: AsyncWrite + Unpin>(
+    writer: &mut Writer<W>,
+    mut outbound: Outbound,
+) -> io::Result<()> {
+    while let Some(frame) = outbound.next().await {
+        let last = matches!(frame, Frame::Close { .. });
+        writer.send(frame).await?;
+        if last {
+            break;
+        }
+    }
+    Ok(())
 }

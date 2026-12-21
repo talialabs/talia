@@ -15,13 +15,12 @@ use std::time::Duration;
 use futures_util::future::FutureExt;
 use futures_util::stream::StreamExt;
 use serde_json::{Value, json};
+use talia_prims::{Clock, timeout};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::AbortHandle;
-use tokio::time::Instant;
 
 use crate::envelope::{self, Exit, Incoming, PONG, Request, RequestId};
 use crate::frame_parts::{PART_BYTES, split_frame};
-use crate::json;
 use crate::router::{Chunk, ConnectionContext, Failure, Handler, RequestContext, Router};
 use crate::websocket::MAX_MESSAGE_BYTES;
 use crate::window::{self, Kind, Window};
@@ -110,11 +109,12 @@ pub enum Frame {
 }
 
 /// The messages of a connection to its client, in order.
-#[derive(Debug)]
 pub struct Outbound {
     frames: mpsc::UnboundedReceiver<Frame>,
+    clock: Arc<dyn Clock>,
     heartbeat: Duration,
-    written: Instant,
+    /// When the last message had been written.
+    written: Duration,
     handed_out: bool,
 }
 
@@ -124,17 +124,20 @@ impl Outbound {
     /// last one is written. Cancel safe.
     pub async fn next(&mut self) -> Option<Frame> {
         if std::mem::take(&mut self.handed_out) {
-            self.written = Instant::now();
+            self.written = self.clock.monotonic();
         }
-        let frame = match self.written.checked_add(self.heartbeat) {
-            Some(deadline) => match tokio::time::timeout_at(deadline, self.frames.recv()).await {
-                Ok(frame) => frame,
-                Err(_) => Some(Frame::Text(PONG.to_owned())),
-            },
-            None => self.frames.recv().await,
+        let idle = self.clock.monotonic().saturating_sub(self.written);
+        let quiet = self.heartbeat.saturating_sub(idle);
+        let frame = match timeout(&*self.clock, quiet, self.frames.recv()).await {
+            Some(frame) => frame,
+            None => Some(Frame::Text(PONG.to_owned())),
         };
         self.handed_out = frame.is_some();
         frame
+    }
+
+    pub(crate) fn clock(&self) -> Arc<dyn Clock> {
+        Arc::clone(&self.clock)
     }
 }
 
@@ -266,12 +269,14 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// A connection and the messages it will have for its client.
+    /// A connection and the messages it will have for its client. `clock`
+    /// times the heartbeat.
     #[must_use]
     pub fn new(
         router: Arc<Router>,
         context: ConnectionContext,
         options: Options,
+        clock: Arc<dyn Clock>,
     ) -> (Self, Outbound) {
         let (out, frames) = mpsc::unbounded_channel();
         let shared = Arc::new(Shared {
@@ -287,7 +292,8 @@ impl Connection {
         let outbound = Outbound {
             frames,
             heartbeat: options.heartbeat,
-            written: Instant::now(),
+            written: clock.monotonic(),
+            clock,
             handed_out: false,
         };
         let connection = Self {
@@ -296,6 +302,11 @@ impl Connection {
             shared,
         };
         (connection, outbound)
+    }
+
+    #[must_use]
+    pub fn options(&self) -> Options {
+        self.shared.options
     }
 
     #[must_use]
@@ -315,7 +326,7 @@ impl Connection {
         if self.is_closed() {
             return;
         }
-        match json::parse(text) {
+        match talia_json::parse(text) {
             Ok(Value::Array(batch)) => {
                 for message in batch {
                     if self.is_closed() {
@@ -326,7 +337,7 @@ impl Connection {
             }
             Ok(message) => self.message(message),
             Err(error) => {
-                self.defect(&json!({ "name": "SyntaxError", "message": error }));
+                self.defect(&json!({ "name": "SyntaxError", "message": error.message() }));
             }
         }
     }

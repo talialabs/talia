@@ -51,8 +51,6 @@ const normalise = (value) => {
     for (const [key, entry] of Object.entries(value)) out[key] = normalise(entry);
     // The id of the fiber that read the Interrupt.
     if (out._tag === "Interrupt" && "fiberId" in out) out.fiberId = "<fiber id>";
-    // V8's wording.
-    if (out.name === "SyntaxError") out.message = "<parser message>";
     return out;
   }
   return value;
@@ -697,12 +695,17 @@ const captureCompressed = async (offer) => {
     const all = Buffer.concat(chunks);
     return all.subarray(all.indexOf("\r\n\r\n") + 4);
   };
+  const header = (chunks) =>
+    /^sec-websocket-extensions: *(.*?) *\r$/im.exec(Buffer.concat(chunks).toString("latin1"))?.[1] ??
+    null;
   const clientBytes = body(fromClient);
   const serverBytes = body(fromServer);
   // Data frames only; the closing frames are not compared.
   const data = (bytes) => takeFrames(bytes).frames.filter((entry) => entry.opcode !== 8);
   return {
     offer,
+    offerHeader: header(fromClient),
+    acceptedHeader: header(fromServer),
     extensions: extensionsAccepted,
     sent,
     received,

@@ -83,7 +83,8 @@ impl ConnectionContext {
         &self.headers
     }
 
-    pub(crate) fn set_headers(&mut self, headers: Vec<(String, String)>) {
+    /// Sets them. [`crate::RpcSocket::serve`] does this itself.
+    pub fn set_headers(&mut self, headers: Vec<(String, String)>) {
         self.headers = headers;
     }
 }
