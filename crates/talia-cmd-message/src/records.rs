@@ -1,0 +1,212 @@
+//! The records a new run consists of. Starting and queueing write the same
+//! ones with a few fields apart.
+
+use talia_contracts::{
+    OrchestrationV2CheckpointScopeKind as ScopeKind,
+    OrchestrationV2CommandMessageDispatch as MessageCommand,
+    OrchestrationV2ConversationMessageRole as Role, OrchestrationV2ExecutionNodeKind as NodeKind,
+    OrchestrationV2ExecutionNodeStatus as NodeStatus, OrchestrationV2Notification as Notification,
+    OrchestrationV2ProviderThreadStatus as ProviderThreadStatus,
+    OrchestrationV2RunAttemptReason as AttemptReason,
+    OrchestrationV2RunAttemptStatus as AttemptStatus,
+};
+use talia_kernel::Decide;
+use talia_model::*;
+
+use crate::refuse::optional;
+
+/// A run that does not exist yet: the ids of its records, and what they share.
+pub(crate) struct NewRun<'a> {
+    pub message: &'a MessageCommand,
+    /// The text to store. Empty for a resumed run.
+    pub text: String,
+    pub notification: Option<Notification>,
+    pub selection: ModelSelection,
+    pub follows_thread_selection: bool,
+    pub ordinal: u64,
+    pub run_id: RunId,
+    pub attempt_id: RunAttemptId,
+    pub root_node_id: NodeId,
+    pub now: Timestamp,
+}
+
+impl NewRun<'_> {
+    /// `status` and the queue fields are the caller's to change.
+    pub fn run(&self, provider_thread_id: &ProviderThreadId) -> Run {
+        Run {
+            id: self.run_id.clone(),
+            thread_id: self.message.thread_id.clone(),
+            ordinal: self.ordinal,
+            provider_instance_id: self.selection.instance_id.clone(),
+            model_selection: self.selection.clone(),
+            provider_thread_id: Some(provider_thread_id.clone()),
+            user_message_id: self.message.message_id.clone(),
+            root_node_id: Some(self.root_node_id.clone()),
+            active_attempt_id: Some(self.attempt_id.clone()),
+            status: RunStatus::Starting,
+            queue_position: Some(None),
+            queue_held: None,
+            explicit_queue: None,
+            steer_when_ready_run_id: None,
+            requested_at: self.now,
+            started_at: None,
+            completed_at: None,
+            checkpoint_id: None,
+            context_handoff_id: None,
+            restart_continuation_of_run_id: None,
+            manual_continuation_of_run_id: optional(&self.message.manual_continuation_of_run_id),
+            usage_limit_continuation_of_run_id: None,
+            delegated_task_id: None,
+            work_started_at: None,
+            restart_cancelled_background_work: None,
+            source_plan_ref: None,
+            delegated_completion: None,
+            workspace_preparation: None,
+            fresh_context: self.is_fresh().then_some(Some(true)),
+            output_schema: None,
+            output: None,
+        }
+    }
+
+    pub fn is_fresh(&self) -> bool {
+        self.message.fresh_context == Some(Some(true))
+    }
+
+    pub fn attempt(&self, provider_thread_id: &ProviderThreadId) -> RunAttempt {
+        RunAttempt {
+            id: self.attempt_id.clone(),
+            native_thread_id: None,
+            run_id: self.run_id.clone(),
+            attempt_ordinal: 1,
+            root_node_id: self.root_node_id.clone(),
+            provider_instance_id: self.selection.instance_id.clone(),
+            provider_thread_id: provider_thread_id.clone(),
+            provider_turn_id: None,
+            reason: AttemptReason::Initial,
+            status: AttemptStatus::Pending,
+            started_at: None,
+            completed_at: None,
+            started_modes: None,
+        }
+    }
+
+    pub fn root_node(
+        &self,
+        provider_thread_id: &ProviderThreadId,
+        scope: Option<&CheckpointScope>,
+    ) -> Node {
+        Node {
+            id: self.root_node_id.clone(),
+            thread_id: self.message.thread_id.clone(),
+            run_id: Some(self.run_id.clone()),
+            parent_node_id: None,
+            root_node_id: self.root_node_id.clone(),
+            kind: NodeKind::RootTurn,
+            status: NodeStatus::Pending,
+            counts_for_run: true,
+            provider_thread_id: Some(provider_thread_id.clone()),
+            provider_turn_id: None,
+            native_item_ref: None,
+            runtime_request_id: None,
+            checkpoint_scope_id: scope.map(|scope| scope.id.clone()),
+            started_at: None,
+            completed_at: None,
+        }
+    }
+
+    /// `makeRootRunScope` (`CheckpointService.ts:327`). It touches no files.
+    /// `None` when the path is blank, which no folder is.
+    pub fn checkpoint_scope(
+        &self,
+        provider_thread_id: &ProviderThreadId,
+        cwd: String,
+    ) -> Option<CheckpointScope> {
+        Some(CheckpointScope {
+            id: derive::checkpoint_scope(&self.message.thread_id, "root"),
+            thread_id: self.message.thread_id.clone(),
+            run_id: Some(self.run_id.clone()),
+            node_id: self.root_node_id.clone(),
+            parent_scope_id: None,
+            provider_thread_id: Some(provider_thread_id.clone()),
+            kind: ScopeKind::RootRun,
+            ordinal_within_parent: 0,
+            advances_app_run_count: true,
+            cwd: cwd.try_into().ok()?,
+            label: None,
+            repository_path: None,
+            created_at: self.now,
+        })
+    }
+
+    pub fn message(&self) -> Message {
+        let sent = self.message;
+        Message {
+            notification: self.notification.clone().map(Some),
+            created_by: sent.created_by,
+            creation_source: sent.creation_source,
+            scheduled_task_id: optional(&sent.scheduled_task_id),
+            follows_thread_selection: { self.follows_thread_selection }
+                .then_some(Some(Default::default())),
+            sender_thread_id: optional(&sent.sender_thread_id),
+            linked_sender: optional(&sent.linked_sender),
+            idle_compaction: optional(&sent.idle_compaction),
+            workflow_script: None,
+            id: sent.message_id.clone(),
+            thread_id: sent.thread_id.clone(),
+            run_id: Some(self.run_id.clone()),
+            node_id: Some(self.root_node_id.clone()),
+            role: Role::User,
+            text: self.text.clone(),
+            context: optional(&sent.context),
+            attachments: sent.attachments.clone(),
+            media_sizes: None,
+            streaming: false,
+            created_at: self.now,
+            updated_at: self.now,
+            delegated_completion: None,
+        }
+    }
+
+    /// A provider thread nothing has run on yet.
+    pub fn provider_thread(
+        &self,
+        id: ProviderThreadId,
+        driver: &ProviderDriverKind,
+        session: Option<ProviderSessionId>,
+        run_ordinal: Option<u64>,
+    ) -> ProviderThread {
+        ProviderThread {
+            id,
+            driver: driver.clone(),
+            provider_instance_id: self.selection.instance_id.clone(),
+            provider_session_id: session,
+            app_thread_id: Some(self.message.thread_id.clone()),
+            owner_node_id: None,
+            native_thread_ref: None,
+            native_conversation_head_ref: None,
+            status: ProviderThreadStatus::NotLoaded,
+            first_run_ordinal: run_ordinal,
+            last_run_ordinal: run_ordinal,
+            handoff_ids: Vec::new(),
+            forked_from: None,
+            pending_background_tasks: Vec::new(),
+            context_usage: None,
+            native_metadata: None,
+            goal: None,
+            created_at: self.now,
+            updated_at: self.now,
+        }
+    }
+
+    /// Adds an event of this run.
+    pub fn emit(&self, cx: &mut Decide<'_>, body: EventBody) {
+        let draft = self.draft(body).run(self.run_id.clone());
+        cx.emit(draft.node(self.root_node_id.clone()));
+    }
+
+    /// An event of the thread, on the run's provider instance.
+    pub fn draft(&self, body: EventBody) -> EventDraft {
+        EventDraft::new(self.message.thread_id.clone(), self.now, body)
+            .instance(self.selection.instance_id.clone())
+    }
+}

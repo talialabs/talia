@@ -1,0 +1,44 @@
+[
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "trunk",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": null
+    },
+    {
+     "name": "fork/trunk",
+     "current": false,
+     "isRemote": true,
+     "isDefault": true,
+     "worktreePath": null,
+     "remoteName": "fork"
+    },
+    {
+     "name": "fork/main",
+     "current": false,
+     "isRemote": true,
+     "isDefault": false,
+     "worktreePath": null,
+     "remoteName": "fork"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 4
+  }
+ }
+]

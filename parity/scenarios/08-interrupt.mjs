@@ -1,0 +1,25 @@
+// Stopping a turn that is running, then ending the session with thread.stop.
+import { eventOf, openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+
+export default {
+  title: "interrupt a turn",
+  priority: 1,
+  async run(t) {
+    await t.connect();
+    const { threadId, thread } = await openThread(t);
+    await sendMessage(t, threadId, "hold", "PARITY HOLD please");
+    const created = await thread.waitFor(eventOf("run.created"), "the run");
+    await thread.waitFor((item) => JSON.stringify(item).includes("Holding until interrupted."), "the reply so far");
+    await t.dispatch("interrupt", {
+      type: "run.interrupt",
+      commandId: t.id("interrupt"),
+      threadId,
+      runId: created.event.payload.id,
+    });
+    await turnEnds(thread, "interrupted", 1);
+    await sendMessage(t, threadId, "after", "PARITY hello again");
+    await turnEnds(thread, "completed", 2);
+    await t.dispatch("stop", { type: "thread.stop", commandId: t.id("stop"), threadId });
+    await thread.close();
+  },
+};

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Plays the scenarios against upstream and a target. See parity/README.md.
+#   scripts/heavy parity/run --priority 1 --against "<command>"
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$here/../scripts/upstream-env.sh"
+exec node "$here/run.mjs" "$@"
