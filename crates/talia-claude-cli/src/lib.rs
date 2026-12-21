@@ -3,6 +3,8 @@
 //!
 //! [`Query::start`] takes [`Options`] and a [`Spawner`]: [`ProcessSpawner`] for
 //! the real CLI, [`fake::ScriptedSpawner`] for tests.
+//!
+//! [`Transcripts`] reads and copies the files the CLI keeps of its sessions.
 
 pub mod command;
 pub mod control;
@@ -15,6 +17,7 @@ pub mod message;
 pub mod options;
 pub mod process;
 pub mod query;
+pub mod transcripts;
 pub mod transport;
 
 pub use command::{Command, SDK_VERSION, build_command};
@@ -34,4 +37,5 @@ pub use options::{
 };
 pub use process::ProcessSpawner;
 pub use query::{Messages, Query};
+pub use transcripts::{ForkError, ForkOptions, TranscriptState, Transcripts};
 pub use transport::{ExitStatus, Spawner};

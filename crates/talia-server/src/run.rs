@@ -96,7 +96,7 @@ fn assemble(features: &[&dyn Feature]) -> Result<Assembled, Error> {
     })
 }
 
-/// Runs a server until `shutdown` resolves. `extra` features are for tests.
+/// Runs a server until `shutdown` resolves.
 pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result<(), Error> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let env = Env {
@@ -272,11 +272,10 @@ impl Running {
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
         let socket = Socket {
-            methods: Arc::new(methods::router(
-                rpc,
-                Arc::clone(&sessions),
-                Arc::clone(&self.log),
-            )),
+            methods: Arc::new(
+                methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log))
+                    .map_err(Error::Methods)?,
+            ),
             sessions,
             env: self.env.clone(),
             stopping: self.sockets_stop.clone(),

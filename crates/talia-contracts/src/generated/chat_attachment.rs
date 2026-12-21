@@ -20,6 +20,7 @@ pub type ChatAttachmentId = TrimmedNonEmptyString;
 
 /// Upstream `ChatFileAttachment`, `packages/contracts/src/chatAttachment.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct ChatFileAttachment {
     pub r#type: lit::File,
     pub id: ChatAttachmentId,
@@ -32,6 +33,25 @@ pub struct ChatFileAttachment {
     pub source: Option<Option<PastedTextAttachmentSource>>,
     #[serde(rename = "fullSizeBytes", default, skip_serializing_if = "Option::is_none")]
     pub full_size_bytes: Option<u64>,
+}
+impl Serialize for ChatFileAttachment {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // A file over the old cap travels with its real size beside the cap.
+        if self.size_bytes > crate::legacy::MAX_WIRE_FILE_BYTES {
+            let mut wire = self.clone();
+            wire.full_size_bytes = Some(wire.size_bytes);
+            wire.size_bytes = crate::legacy::MAX_WIRE_FILE_BYTES;
+            return Self::serialize(&wire, serializer);
+        }
+        Self::serialize(self, serializer)
+    }
+}
+impl<'de> Deserialize<'de> for ChatFileAttachment {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        crate::legacy::file_attachment(&mut value);
+        Self::deserialize(value).map_err(serde::de::Error::custom)
+    }
 }
 
 /// Upstream `ChatImageAttachment`, `packages/contracts/src/chatAttachment.ts`.

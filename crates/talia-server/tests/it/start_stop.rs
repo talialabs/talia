@@ -35,9 +35,13 @@ async fn answers_as_upstream_does() {
     client.send(&unknown).await;
     assert_eq!(client.receive().await, Ok(answer));
 
-    // A one-shot method nobody has built ends as a defect of upstream's does.
-    let mut request = step(2).0;
-    let mut answer = step(2).1;
+    // A payload that does not fit, in upstream's words.
+    let (misfit, mut answer) = step(2);
+    client.send(&misfit).await;
+    assert_eq!(client.receive().await, Ok(answer.clone()));
+
+    // A one-shot method nobody has built ends as a defect too.
+    let mut request = misfit;
     request["tag"] = json!("server.reclaimDatabaseSpace");
     let defect = "server.reclaimDatabaseSpace is not available on this server yet";
     answer["exit"]["cause"][0]["defect"] = json!(defect);
@@ -60,6 +64,7 @@ async fn answers_as_upstream_does() {
     assert_eq!(
         problems,
         [
+            "refused  orchestration.getThreadTitles: Missing key",
             "missing  server.reclaimDatabaseSpace (the call fails)",
             "missing  subscribeResourceTelemetry (the stream stays silent)",
         ]
