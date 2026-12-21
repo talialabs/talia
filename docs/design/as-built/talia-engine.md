@@ -29,9 +29,10 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 
 ## For the crates that plug in
 
-- Stop hooks run in reverse feature order. `talia-recovery` must come before
-  the engine in `FEATURES`, so that it reconciles after the workers stopped. The
-  log must be readable when the engine's `Configure` hook runs.
+- Stop hooks run in reverse feature order. Upstream stops the effect workers
+  first, then the sessions, then reconciles. So the engine should come after
+  `talia-sessions`, `talia-run` and `talia-recovery` in `features()`. The log
+  must be readable when the engine's `Configure` hook runs.
 - `tests/it/with_log.rs` runs the engine over the real `talia-log`; everything
   else in its tests uses fakes.
 - The engine never calls `reconcile_after_process_loss`; recovery does.
