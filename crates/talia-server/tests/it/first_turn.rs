@@ -21,7 +21,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
 /// What is allowed to go wrong until its owner has built it.
-const KNOWN_GAPS: &[&str] = &["thread.background-work.settle"];
+const KNOWN_GAPS: &[&str] = &[];
 
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
