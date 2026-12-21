@@ -1,47 +1,72 @@
 # talia-auth
 
-**Partial.** The crate has the interface and the recorded answers of upstream.
-Nothing in it authenticates anyone yet.
+Pairing, sessions, cookies, bearer tokens, socket tickets, scopes, and the list
+of who has access. The way the web app takes works: printed address, browser
+session, "who am I", ticket, socket, coming back with the cookie.
 
-## What exists
+## How to use it
 
-- `SessionCheck`, `Connection`, `TicketUse` (`src/check.rs`): what
-  `talia-server` codes against. No type implements the trait.
-- `tests/upstream/record.sh`: runs upstream's real auth layers (in-memory
-  SQLite) behind a Node HTTP server with a fixed signing key, clock and random
-  source, and sends the requests of `cases.mjs`. A second run gives the same
-  files. An argument records only the cases whose name contains it.
-- `tests/upstream/expected/<case>.json`: 18 cases. Steps are `http` (request as
-  sent; status, body and the headers that matter), `startup`, `advance` (clock),
-  `rows` (rows upstream wrote that talia cannot), `connected`, `disconnected`,
-  `subscribe` and `events`. Each has the uuids and random bytes it used, so a
-  replay with the same ones must give the same tokens. `rows` at the end is the
-  final state of the three tables.
-- `expected/scopes.json`: the scope of all 281 methods, the payload rules by
-  example, the errors. `expected/functions.json`: cookie names, client metadata,
-  client address, printed origin, verification codes.
+- Add `AuthFeature::default()` to the features. It needs `Store`, `Env` and
+  `ServerOptions`, and reads the signing key and the environment id in
+  `Phase::Configure`. Until then every request is answered with a 500.
+- `SessionCheck` (`src/check.rs`): `authenticate` for HTTP routes,
+  `authenticate_upgrade` for `/ws` and media, `authorize` before every call,
+  `connected` for the time a socket is open. Close the socket when
+  `Connection::ended` is cancelled.
+- `StartupPairing::pairing_url(&local_origin(host, port))` gives the address to
+  print. It holds the code: never log it, never pass it to a browser's command
+  line.
+- `environment_id(state_dir, ..)` reads or makes the file; whoever is first
+  creates it.
+- The listener must provide `ConnectInfo<SocketAddr>`.
 
-No Rust test reads the recordings yet. In a replay, replace the case's
-`cookieName` by talia's own: a loopback name hashes the state directory and is
-recorded as zeros. `/probe/rpc` and `/probe/media` are the recorder's own routes;
-they show what `authenticate_upgrade` returns.
+## How it is built
 
-## What is missing
+- `core.rs` holds the rules, on an open database. Every change is one write
+  transaction, with its events sent after the commit. That replaces upstream's
+  lock around issuing and revoking.
+- `service.rs` is the async side, `http.rs` the routes, `access.rs`
+  `subscribeAuthAccess`, `scopes/` the table of methods and the rules by payload.
+- An open socket has a task that waits for its session to be revoked or to
+  expire and reads the row again before it decides.
 
-Everything else of T12: signing key and tokens, session and pairing rows, the
-HTTP routes, `authorize`, the access stream, the startup pairing address, the
-feature registration, the replay test. Tests still to write that no recording covers: key
-file permissions, no secret in logs, revoke-others racing with a new pairing,
-a socket that ends when its session is revoked or expires.
+## Proof
 
-## Intended differences from upstream
+- `tests/upstream/record.sh` runs upstream's real auth layers with a fixed key,
+  clock and random source, and sends the requests of `cases.mjs`. A second run
+  gives the same files.
+- `tests/it/replay.rs` sends all 18 cases to talia and compares status, body,
+  the headers that matter, every event and the rows at the end. The only thing
+  replaced is the cookie name of a loopback server, which hashes the state
+  directory (the hash itself is compared through `functions.json`), and trace
+  ids.
+- `scopes.json` (281 methods, 91 payloads, the errors) and `functions.json` are
+  compared in unit tests.
+- `ways_in.rs`, `sockets.rs` and the unit tests of `files.rs` and `token.rs`
+  cover what no recording shows: key permissions, tampered tokens, one code used
+  by many at once, secrets in logs and refusals, sockets that end.
 
-- A socket ticket for `/ws` is to work once. Upstream's works until it expires
-  (5 minutes); `tickets.json` records upstream, so the replay must except it.
-- DPoP is left out: any `dpop` header, also an empty one, is refused as
-  `invalid_proof`. Never fall back to the bearer token.
-- Agent approval codes (`access` in a pairing-token request) are refused with
+## Left out
+
+Each of these is refused, never half accepted:
+
+- DPoP: any `dpop` header, also an empty one, is refused as `invalid_proof`, and
+  so are tokens and tickets bound to a key. Never fall back to the bearer token.
+- Agent approval codes (`access` in a pairing-token request) fail with
   `pairing_credential_issuance_failed`: nothing in talia can spend them.
+  Sessions of agents (`mcp-client`) are refused everywhere.
+- `/api/auth/connect-devices/approve` always fails with
+  `connect_device_approve_failed`: no device can wait without cloud accounts.
+  Known devices are listed and can be revoked.
+- MCP OAuth, cloud accounts, development token, desktop mode, managed policy.
+
+For others to do: `queued-run.edit` with the text `/logout` and no `attachments`
+signs the provider out if the queued message has none. Only the handler of the
+command knows that, so it must ask for `providers:manage`
+(`ThreadMessageIntake.ts:117`).
+
+A payload `authorize` cannot read is answered with `RpcError::Die`. Upstream
+fails earlier, when it decodes the request.
 
 ## What surprised me
 

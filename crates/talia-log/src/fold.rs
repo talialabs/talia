@@ -1,4 +1,5 @@
-use talia_model::{Event, StoredEvent, Timestamp, TurnItemId};
+use talia_fold::{Allocation, Placement};
+use talia_model::{Event, RunId, StoredEvent, ThreadId, Timestamp, TurnItemId};
 use talia_store::WriteTx;
 
 pub type FoldError = Box<dyn std::error::Error + Send + Sync>;
@@ -47,4 +48,25 @@ impl ReadTables for Tables {
     ) -> Result<(), FoldError> {
         Ok(talia_fold::apply(tx, events, now)?)
     }
+}
+
+/// Gives an item its place in its thread before it is written; one that has a
+/// place keeps it.
+pub(crate) fn reserve(
+    tx: &WriteTx<'_>,
+    thread_id: &ThreadId,
+    item_id: &TurnItemId,
+    run_id: Option<&RunId>,
+) -> Result<(), FoldError> {
+    let wanted = Allocation {
+        thread_id,
+        turn_item_id: item_id,
+        run_id,
+        run_ordinal: None,
+        placement: Placement::Append,
+        keep_existing: false,
+        move_to_end: false,
+    };
+    talia_fold::allocate(tx, &wanted)?;
+    Ok(())
 }

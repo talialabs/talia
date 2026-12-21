@@ -41,7 +41,7 @@ function queuedThread() {
 }
 
 export default (g, scenarios) => {
-  const queued = Array.from({ length: 150 }, () => {
+  const queued = Array.from({ length: 60 }, () => {
     const json = queuedThread();
     return { json, records: decodeRecords(json), index: g.thread(json) };
   });

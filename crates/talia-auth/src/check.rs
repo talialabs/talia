@@ -3,12 +3,14 @@ use std::any::Any;
 use async_trait::async_trait;
 use axum::http::request::Parts;
 use axum::response::Response;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_app::{ClientSession, RpcError};
 use tokio_util::sync::CancellationToken;
 
 /// The route a socket ticket is minted for and shown to (`AuthWebSocketTicketUse`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum TicketUse {
     /// The RPC socket, `/ws`.
     Rpc,
