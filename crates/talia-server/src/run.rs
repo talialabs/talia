@@ -1,0 +1,391 @@
+//! One server from start to stop.
+
+use std::future::Future;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
+use talia_auth::SessionCheck;
+use talia_kernel::Env;
+use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
+use talia_store::{StateDir, Store};
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::core::Core;
+use crate::front::{self, Stage, StageSender};
+use crate::methods::{self, MethodLog};
+use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
+use crate::runtime_state::Published;
+use crate::test_session::TestSession;
+use crate::ws::{self, Socket};
+use crate::{features::FEATURES, watch as intervals};
+
+/// How long a stopping server waits for its sockets to have said goodbye.
+const SOCKETS_CLOSE: Duration = Duration::from_secs(1);
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Upstream's exit code 78 tells a supervisor not to try again.
+    #[error(transparent)]
+    Store(#[from] talia_store::Error),
+    #[error("The features do not fit together: {0}")]
+    Features(#[from] Problems),
+    #[error("These methods do not match the contract: {}", .0.join(", "))]
+    Methods(Vec<String>),
+    #[error("Could not listen on {address}: {source}")]
+    Listen {
+        address: String,
+        source: std::io::Error,
+    },
+    #[error("Starting {feature} failed: {source}")]
+    Start {
+        feature: &'static str,
+        source: talia_app::HookError,
+    },
+    #[error(
+        "The ownership lock server-owner.sqlite was deleted or replaced, so another server may \
+         use this data directory. Stop any other server that uses it, then start this one again."
+    )]
+    OwnershipLost,
+    #[error(transparent)]
+    Folders(#[from] anyhow::Error),
+}
+
+impl Error {
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Self::Store(talia_store::Error::ServerAlreadyRunning(_)) => 78,
+            _ => 1,
+        }
+    }
+}
+
+/// What assembling the features needs besides [`Core`].
+struct Assembled {
+    app: App,
+    sessions: Arc<dyn SessionCheck>,
+}
+
+/// Connects `features`. Fails with everything that is wrong at once.
+fn assemble(features: &[&dyn Feature]) -> Result<Assembled, Error> {
+    struct Transport;
+    impl Feature for Transport {
+        fn name(&self) -> &'static str {
+            "/ws"
+        }
+        fn register(&self, _: &mut Registry) {}
+    }
+    let mut registry = Registry::new();
+    for feature in features {
+        registry.add(*feature);
+    }
+    registry.add(&Transport);
+    let sessions = registry.needs::<dyn SessionCheck>();
+    let app = registry.finish()?;
+    let misfits = app.rpc.misfits();
+    if !misfits.is_empty() {
+        return Err(Error::Methods(misfits));
+    }
+    Ok(Assembled {
+        app,
+        sessions: Arc::clone(sessions.get()),
+    })
+}
+
+/// Runs a server until `shutdown` resolves. `extra` features are for tests.
+pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result<(), Error> {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+    let env = Env {
+        uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock))),
+        clock,
+    };
+    let mut shutdown = std::pin::pin!(shutdown);
+    create_folders(&options.server)?;
+
+    let (stage, stages) = watch::channel(Stage::Opening(None));
+    let stage: StageSender = Arc::new(stage);
+    let opening = tokio::spawn(open_store(options.server.clone(), Arc::clone(&stage)));
+    let mut opening = std::pin::pin!(opening);
+
+    // The first migration, or the open database, shows that this server owns
+    // the folder. Only then may it take the port.
+    let mut migrating = stages.clone();
+    let mut opened = None;
+    tokio::select! {
+        store = &mut opening => opened = Some(joined(store)?),
+        _ = migrating.changed() => {}
+    }
+    let listener = match listen(options.server.host.as_deref(), options.port).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            if let Some(store) = opened {
+                store.close().await;
+            }
+            return Err(error);
+        }
+    };
+    let mut server = options.server;
+    server.port = listener.port;
+    let origin = front::origin(server.host.as_deref(), server.port);
+    let service = front::service(stages).into_make_service_with_connect_info::<SocketAddr>();
+    let http = tokio::spawn(async move { axum::serve(listener.socket, service).await });
+    tracing::info!("listening on {origin}");
+
+    // Migrations are not interrupted: each is a transaction, but the next
+    // start would only have to begin again.
+    let store = match opened {
+        Some(store) => store,
+        None => joined(opening.await)?,
+    };
+    let running = Running {
+        server: Arc::new(server),
+        store,
+        env,
+        stage,
+        stop: CancellationToken::new(),
+        sockets_stop: CancellationToken::new(),
+        sockets: TaskTracker::new(),
+        log: Arc::new(MethodLog::default()),
+    };
+    let result = running
+        .serve(options.test_session, &origin, shutdown.as_mut())
+        .await;
+    running.store.close().await;
+    http.abort();
+    if let Some(missing) = running.log.summary() {
+        tracing::warn!(target: "methods", "clients called methods that are missing: {missing}");
+    }
+    tracing::info!("stopped");
+    result
+}
+
+fn joined(
+    opened: Result<talia_store::Result<Store>, tokio::task::JoinError>,
+) -> Result<Store, Error> {
+    match opened {
+        Ok(store) => Ok(store?),
+        Err(panic) => std::panic::resume_unwind(panic.into_panic()),
+    }
+}
+
+async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::Result<Store> {
+    let mut store = talia_store::Options::new(StateDir::new(&server.state_dir));
+    store.hostname = Some(
+        rustix::system::uname()
+            .nodename()
+            .to_string_lossy()
+            .into_owned(),
+    );
+    store.progress = Box::new(move |progress| {
+        stage.send_replace(Stage::Opening(Some(progress.into())));
+    });
+    Store::open(store).await
+}
+
+struct Listener {
+    socket: TcpListener,
+    port: u16,
+}
+
+async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
+    // Node listens on every address for an empty host.
+    let address = match host {
+        None => IpAddr::from(Ipv4Addr::LOCALHOST),
+        Some("") => IpAddr::from(Ipv6Addr::UNSPECIFIED),
+        Some(host) => match host.parse() {
+            Ok(address) => address,
+            Err(_) => resolve(host).await?,
+        },
+    };
+    let bind = async |port| -> std::io::Result<Listener> {
+        let socket = TcpListener::bind((address, port)).await?;
+        let port = socket.local_addr()?.port();
+        Ok(Listener { socket, port })
+    };
+    let (first, second) = match port {
+        Port::Fixed(port) => (port, None),
+        Port::Automatic => (DEFAULT_PORT, Some(0)),
+    };
+    let mut bound = bind(first).await;
+    if let (Err(error), Some(second)) = (&bound, second)
+        && error.kind() == std::io::ErrorKind::AddrInUse
+    {
+        bound = bind(second).await;
+    }
+    bound.map_err(|source| Error::Listen {
+        address: SocketAddr::from((address, first)).to_string(),
+        source,
+    })
+}
+
+async fn resolve(host: &str) -> Result<IpAddr, Error> {
+    let failed = |source| Error::Listen {
+        address: host.to_owned(),
+        source,
+    };
+    let found = tokio::net::lookup_host((host, 0)).await.map_err(failed)?;
+    found
+        .map(|address| address.ip())
+        .next()
+        .ok_or_else(|| failed(std::io::ErrorKind::AddrNotAvailable.into()))
+}
+
+/// A server that owns its folder and its port.
+struct Running {
+    server: Arc<ServerOptions>,
+    store: Store,
+    env: Env,
+    stage: StageSender,
+    /// The start hooks' token.
+    stop: CancellationToken,
+    sockets_stop: CancellationToken,
+    sockets: TaskTracker,
+    log: Arc<MethodLog>,
+}
+
+type Start = (Phase, &'static str, StartHook);
+
+impl Running {
+    async fn serve(
+        &self,
+        test_session: Option<String>,
+        origin: &str,
+        mut shutdown: std::pin::Pin<&mut impl Future<Output = ()>>,
+    ) -> Result<(), Error> {
+        let core = Core {
+            options: Arc::clone(&self.server),
+            store: self.store.clone(),
+            env: self.env.clone(),
+        };
+        let test_session = test_session.map(TestSession);
+        let mut features: Vec<&dyn Feature> = vec![&core];
+        features.extend(FEATURES);
+        if let Some(test_session) = &test_session {
+            tracing::warn!("this server has a test session instead of sign-in");
+            features.push(test_session);
+        }
+        let Assembled { mut app, sessions } = assemble(&features)?;
+        let start = std::mem::take(&mut app.start);
+        let rpc = std::mem::take(&mut app.rpc);
+        let socket = Socket {
+            methods: Arc::new(methods::router(
+                rpc,
+                Arc::clone(&sessions),
+                Arc::clone(&self.log),
+            )),
+            sessions,
+            env: self.env.clone(),
+            stopping: self.sockets_stop.clone(),
+            open: self.sockets.clone(),
+        };
+        let routes = front::routes(&mut app, ws::route(socket));
+        self.stage.send_replace(Stage::Starting);
+
+        let clock = Arc::clone(&self.env.clock);
+        tokio::spawn(intervals::reclaim(
+            self.store.clone(),
+            Arc::clone(&clock),
+            self.stop.clone(),
+        ));
+        let mut lost = std::pin::pin!(intervals::ownership_lost(
+            self.store.clone(),
+            clock,
+            self.stop.clone(),
+        ));
+
+        let mut published = None;
+        let work = async {
+            let (late, early): (Vec<Start>, Vec<Start>) = start
+                .into_iter()
+                .partition(|(phase, ..)| *phase >= Phase::Background);
+            self.start(early).await?;
+            self.stage.send_replace(Stage::Ready(routes));
+            let started_at = self.env.now().to_string();
+            match Published::write(&self.server, started_at, self.env.uuids.v4()) {
+                Ok(file) => published = Some(file),
+                Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
+            }
+            tracing::info!("ready on {origin}");
+            self.start(late).await?;
+            std::future::pending::<Result<(), Error>>().await
+        };
+        let result = tokio::select! {
+            result = work => result,
+            () = shutdown.as_mut() => Ok(()),
+            true = &mut lost => Err(Error::OwnershipLost),
+        };
+        self.stop(&app).await;
+        if let Some(published) = published {
+            published.clear();
+        }
+        result
+    }
+
+    async fn start(&self, hooks: Vec<Start>) -> Result<(), Error> {
+        for (phase, feature, hook) in hooks {
+            tracing::debug!(?phase, feature, "start");
+            hook(self.stop.clone())
+                .await
+                .map_err(|source| Error::Start { feature, source })?;
+        }
+        Ok(())
+    }
+
+    /// Upstream closes the sockets and ends the running work side by side,
+    /// while the port and the database are still there.
+    async fn stop(&self, app: &App) {
+        tracing::info!("stopping");
+        self.stage.send_replace(Stage::Stopping);
+        self.sockets_stop.cancel();
+        for (feature, hook) in &app.stop {
+            tracing::debug!(feature, "stop");
+            if let Err(error) = hook().await {
+                tracing::error!(feature, %error, "stopping failed");
+            }
+        }
+        self.stop.cancel();
+        self.sockets.close();
+        timeout(&*self.env.clock, SOCKETS_CLOSE, self.sockets.wait()).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_features_fit_together() {
+        let home = tempfile::tempdir().unwrap();
+        let state = StateDir::new(home.path().join("userdata"));
+        let store = Store::open(talia_store::Options::new(state)).await.unwrap();
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let core = Core {
+            options: Arc::new(ServerOptions {
+                host: None,
+                port: 1,
+                base_dir: home.path().into(),
+                state_dir: home.path().join("userdata"),
+                cwd: home.path().into(),
+                static_dir: None,
+                no_browser: true,
+                auto_bootstrap_project_from_cwd: false,
+            }),
+            store: store.clone(),
+            env: Env {
+                uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock))),
+                clock,
+            },
+        };
+        let test_session = TestSession("secret".to_owned());
+        let mut features: Vec<&dyn Feature> = vec![&core, &test_session];
+        features.extend(FEATURES);
+        if let Err(error) = assemble(&features) {
+            panic!("{error}");
+        }
+        store.close().await;
+    }
+}
