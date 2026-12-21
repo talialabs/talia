@@ -502,6 +502,15 @@ pub trait SessionEventStore: Send + Sync {
     ) -> Result<(), Cause>;
 }
 
+/// The tokens with which agents reach the server's MCP tools. Optional: without
+/// it no token was ever given out. `talia-mcp`.
+#[async_trait]
+pub trait McpCredentials: Send + Sync {
+    /// Ends every token of the thread (`clearMcpSession`,
+    /// `ProviderSessionManager.ts:972`).
+    async fn revoke_thread(&self, thread_id: &ThreadId);
+}
+
 /// Ends the hold when dropped.
 pub struct TurnHold(pub Option<Box<dyn FnOnce() + Send + Sync>>);
 

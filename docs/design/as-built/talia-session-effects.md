@@ -31,7 +31,8 @@ What the server does to a live session after a command was stored.
 
 ## What is missing
 
-- `provider-session.detach`.
+- Tokens of the MCP server (`McpCredentials`, optional): `provider-session.detach` revokes them when the
+  thread is archived or deleted, but no crate gives any out yet.
 - Links to attached context (`projectComposerContextForProvider`). A steer with
   one starts a turn of its own instead, and `talia-turn-start` refuses that with
   a message.

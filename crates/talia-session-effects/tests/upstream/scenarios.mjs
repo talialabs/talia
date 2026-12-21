@@ -489,9 +489,49 @@ const titles = [
   ...scenario,
 }));
 
-const all = [...interrupts, ...subagents, ...answers, ...steers, ...models, ...titles].map((scenario) => ({
-  records: records(),
-  ...scenario,
-}));
+const detach = { type: "provider-session.detach", providerSessionId: session };
+const handOff = {
+  ...detach,
+  detail: "The thread moves to another session.",
+  handoffProviderThread: providerThread(),
+  handoffRunId: run,
+};
+const waiting = (patch) => records({ runs: [storedRun({ status: "starting", ...patch })] });
+const detaches = [
+  { name: "detach" },
+  { name: "detach, archived", request: { ...detach, detail: "Archived", revokeMcpCredential: true } },
+  { name: "detach, refused", agent: { detach: "the agent said no" } },
+  { name: "hand off", request: handOff, records: waiting() },
+  { name: "hand off, no run", request: handOff },
+  { name: "hand off, run runs", request: handOff, records: records({ runs: [storedRun()] }) },
+  { name: "hand off, no attempt", request: handOff, records: waiting({ activeAttemptId: null }) },
+  { name: "hand off, no root node", request: handOff, records: waiting({ rootNodeId: null }) },
+  {
+    name: "hand off, not released",
+    request: handOff,
+    records: waiting(),
+    agent: { detach: "the agent said no" },
+  },
+  {
+    name: "hand off, not released, run cannot fail",
+    request: handOff,
+    records: waiting(),
+    agent: { detach: "the agent said no", failRun: "the disk is full" },
+  },
+  {
+    name: "hand off without a run",
+    request: { ...detach, handoffProviderThread: providerThread() },
+  },
+].map((scenario) => ({ request: detach, ...scenario }));
+
+const all = [
+  ...interrupts,
+  ...subagents,
+  ...answers,
+  ...steers,
+  ...models,
+  ...titles,
+  ...detaches,
+].map((scenario) => ({ records: records(), ...scenario }));
 // As JSON, so that an absent field is not one that is `undefined`.
 export const scenarios = JSON.parse(JSON.stringify(all));

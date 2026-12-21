@@ -12479,6 +12479,1256 @@
     "commands": [],
     "took": 0
    }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1"
+   },
+   "name": "detach",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [
+     {
+      "call": "detach",
+      "providerSessionId": "provider-session:claude-1",
+      "threadId": "thread:1"
+     }
+    ],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "Archived",
+    "revokeMcpCredential": true
+   },
+   "name": "detach, archived",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [
+     {
+      "call": "detach",
+      "providerSessionId": "provider-session:claude-1",
+      "threadId": "thread:1",
+      "detail": "Archived",
+      "revokeMcpCredential": true
+     }
+    ],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1"
+   },
+   "name": "detach, refused",
+   "agent": {
+    "detach": "the agent said no"
+   },
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [
+     {
+      "call": "detach",
+      "providerSessionId": "provider-session:claude-1",
+      "threadId": "thread:1"
+     }
+    ],
+    "commands": [],
+    "took": 0,
+    "failed": "the agent said no"
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "The thread moves to another session.",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    },
+    "handoffRunId": "run:thread%3A1:1"
+   },
+   "name": "hand off",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread%3A1:1",
+      "threadId": "thread:1",
+      "ordinal": 1,
+      "providerInstanceId": "claude-1",
+      "modelSelection": {
+       "instanceId": "claude-1",
+       "model": "claude-test"
+      },
+      "providerThreadId": "provider-thread:main",
+      "userMessageId": "message:first",
+      "rootNodeId": "node:root:1",
+      "activeAttemptId": "run-attempt:1:1",
+      "status": "starting",
+      "requestedAt": "2026-01-02T03:04:00.000Z",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [
+     {
+      "call": "detach",
+      "providerSessionId": "provider-session:claude-1",
+      "threadId": "thread:1",
+      "detail": "The thread moves to another session.",
+      "handoffProviderThread": {
+       "id": "provider-thread:main",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claude-1",
+       "providerSessionId": "provider-session:claude-1",
+       "appThreadId": "thread:1",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-thread",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": null,
+       "status": "active",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 1,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "contextUsage": null,
+       "nativeMetadata": null,
+       "goal": null,
+       "createdAt": "2026-01-02T03:04:00.000Z",
+       "updatedAt": "2026-01-02T03:04:01.000Z"
+      }
+     }
+    ],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "The thread moves to another session.",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    },
+    "handoffRunId": "run:thread%3A1:1"
+   },
+   "name": "hand off, no run",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "The thread moves to another session.",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    },
+    "handoffRunId": "run:thread%3A1:1"
+   },
+   "name": "hand off, run runs",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread%3A1:1",
+      "threadId": "thread:1",
+      "ordinal": 1,
+      "providerInstanceId": "claude-1",
+      "modelSelection": {
+       "instanceId": "claude-1",
+       "model": "claude-test"
+      },
+      "providerThreadId": "provider-thread:main",
+      "userMessageId": "message:first",
+      "rootNodeId": "node:root:1",
+      "activeAttemptId": "run-attempt:1:1",
+      "status": "running",
+      "requestedAt": "2026-01-02T03:04:00.000Z",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "The thread moves to another session.",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    },
+    "handoffRunId": "run:thread%3A1:1"
+   },
+   "name": "hand off, no attempt",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread%3A1:1",
+      "threadId": "thread:1",
+      "ordinal": 1,
+      "providerInstanceId": "claude-1",
+      "modelSelection": {
+       "instanceId": "claude-1",
+       "model": "claude-test"
+      },
+      "providerThreadId": "provider-thread:main",
+      "userMessageId": "message:first",
+      "rootNodeId": "node:root:1",
+      "activeAttemptId": null,
+      "status": "starting",
+      "requestedAt": "2026-01-02T03:04:00.000Z",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "The thread moves to another session.",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    },
+    "handoffRunId": "run:thread%3A1:1"
+   },
+   "name": "hand off, no root node",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread%3A1:1",
+      "threadId": "thread:1",
+      "ordinal": 1,
+      "providerInstanceId": "claude-1",
+      "modelSelection": {
+       "instanceId": "claude-1",
+       "model": "claude-test"
+      },
+      "providerThreadId": "provider-thread:main",
+      "userMessageId": "message:first",
+      "rootNodeId": null,
+      "activeAttemptId": "run-attempt:1:1",
+      "status": "starting",
+      "requestedAt": "2026-01-02T03:04:00.000Z",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "The thread moves to another session.",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    },
+    "handoffRunId": "run:thread%3A1:1"
+   },
+   "name": "hand off, not released",
+   "agent": {
+    "detach": "the agent said no"
+   },
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread%3A1:1",
+      "threadId": "thread:1",
+      "ordinal": 1,
+      "providerInstanceId": "claude-1",
+      "modelSelection": {
+       "instanceId": "claude-1",
+       "model": "claude-test"
+      },
+      "providerThreadId": "provider-thread:main",
+      "userMessageId": "message:first",
+      "rootNodeId": "node:root:1",
+      "activeAttemptId": "run-attempt:1:1",
+      "status": "starting",
+      "requestedAt": "2026-01-02T03:04:00.000Z",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [
+     {
+      "call": "detach",
+      "providerSessionId": "provider-session:claude-1",
+      "threadId": "thread:1",
+      "detail": "The thread moves to another session.",
+      "handoffProviderThread": {
+       "id": "provider-thread:main",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claude-1",
+       "providerSessionId": "provider-session:claude-1",
+       "appThreadId": "thread:1",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-thread",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": null,
+       "status": "active",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 1,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "contextUsage": null,
+       "nativeMetadata": null,
+       "goal": null,
+       "createdAt": "2026-01-02T03:04:00.000Z",
+       "updatedAt": "2026-01-02T03:04:01.000Z"
+      }
+     },
+     {
+      "call": "failStartingRun",
+      "threadId": "thread:1",
+      "runId": "run:thread%3A1:1",
+      "attemptId": "run-attempt:1:1",
+      "rootNodeId": "node:root:1",
+      "message": "The previous provider did not release this conversation. Wait a moment and try again."
+     }
+    ],
+    "commands": [],
+    "took": 0
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "detail": "The thread moves to another session.",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    },
+    "handoffRunId": "run:thread%3A1:1"
+   },
+   "name": "hand off, not released, run cannot fail",
+   "agent": {
+    "detach": "the agent said no",
+    "failRun": "the disk is full"
+   },
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread%3A1:1",
+      "threadId": "thread:1",
+      "ordinal": 1,
+      "providerInstanceId": "claude-1",
+      "modelSelection": {
+       "instanceId": "claude-1",
+       "model": "claude-test"
+      },
+      "providerThreadId": "provider-thread:main",
+      "userMessageId": "message:first",
+      "rootNodeId": "node:root:1",
+      "activeAttemptId": "run-attempt:1:1",
+      "status": "starting",
+      "requestedAt": "2026-01-02T03:04:00.000Z",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [
+     {
+      "call": "detach",
+      "providerSessionId": "provider-session:claude-1",
+      "threadId": "thread:1",
+      "detail": "The thread moves to another session.",
+      "handoffProviderThread": {
+       "id": "provider-thread:main",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claude-1",
+       "providerSessionId": "provider-session:claude-1",
+       "appThreadId": "thread:1",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-thread",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": null,
+       "status": "active",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 1,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "contextUsage": null,
+       "nativeMetadata": null,
+       "goal": null,
+       "createdAt": "2026-01-02T03:04:00.000Z",
+       "updatedAt": "2026-01-02T03:04:01.000Z"
+      }
+     },
+     {
+      "call": "failStartingRun",
+      "threadId": "thread:1",
+      "runId": "run:thread%3A1:1",
+      "attemptId": "run-attempt:1:1",
+      "rootNodeId": "node:root:1",
+      "message": "The previous provider did not release this conversation. Wait a moment and try again."
+     }
+    ],
+    "commands": [],
+    "took": 0,
+    "failed": "the disk is full"
+   }
+  },
+  {
+   "request": {
+    "type": "provider-session.detach",
+    "providerSessionId": "provider-session:claude-1",
+    "handoffProviderThread": {
+     "id": "provider-thread:main",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claude-1",
+     "providerSessionId": "provider-session:claude-1",
+     "appThreadId": "thread:1",
+     "ownerNodeId": null,
+     "nativeThreadRef": {
+      "driver": "claudeAgent",
+      "nativeId": "native-thread",
+      "strength": "strong"
+     },
+     "nativeConversationHeadRef": null,
+     "status": "active",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "2026-01-02T03:04:00.000Z",
+     "updatedAt": "2026-01-02T03:04:01.000Z"
+    }
+   },
+   "name": "hand off without a run",
+   "records": {
+    "attempts": [
+     {
+      "id": "run-attempt:1:1",
+      "runId": "run:thread%3A1:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:root:1",
+      "providerInstanceId": "claude-1",
+      "providerThreadId": "provider-thread:main",
+      "providerTurnId": "provider-turn:claudeAgent:native-1",
+      "reason": "initial",
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:main",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claude-1",
+      "providerSessionId": "provider-session:claude-1",
+      "appThreadId": "thread:1",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-thread",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "active",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "createdAt": "2026-01-02T03:04:00.000Z",
+      "updatedAt": "2026-01-02T03:04:01.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:claudeAgent:native-1",
+      "providerThreadId": "provider-thread:main",
+      "nodeId": "node:root:1",
+      "runAttemptId": "run-attempt:1:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native-1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "running",
+      "startedAt": "2026-01-02T03:04:01.000Z",
+      "completedAt": null
+     }
+    ]
+   },
+   "upstream": {
+    "calls": [
+     {
+      "call": "detach",
+      "providerSessionId": "provider-session:claude-1",
+      "threadId": "thread:1",
+      "handoffProviderThread": {
+       "id": "provider-thread:main",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claude-1",
+       "providerSessionId": "provider-session:claude-1",
+       "appThreadId": "thread:1",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-thread",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": null,
+       "status": "active",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 1,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "contextUsage": null,
+       "nativeMetadata": null,
+       "goal": null,
+       "createdAt": "2026-01-02T03:04:00.000Z",
+       "updatedAt": "2026-01-02T03:04:01.000Z"
+      }
+     }
+    ],
+    "commands": [],
+    "took": 0
+   }
   }
  ]
 }
