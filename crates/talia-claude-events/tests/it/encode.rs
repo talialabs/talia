@@ -204,7 +204,10 @@ fn failed(event: Event, failure: &TurnFailure) -> Event {
         .set("failureItemOrdinal", failure.item_ordinal)
         .some("failureItemId", failure.item_id.as_ref())
         .some("rateLimited", failure.rate_limited)
-        .some("modelCooldown", failure.model_cooldown.as_ref().map(cooldown))
+        .some(
+            "modelCooldown",
+            failure.model_cooldown.as_ref().map(cooldown),
+        )
         .some("retry", failure.retry.as_ref())
         .some("retryStartedAt", failure.retry_started_at)
         .when("childTurnsContinue", failure.child_turns_continue)

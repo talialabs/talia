@@ -144,6 +144,11 @@ fn answers_other_turn(
             .is_some_and(|origin| str_of(origin, "kind") != Some("human"))
 }
 
+/// `claudeSignedOutMessage` without a folder of its own for the settings.
+const SIGNED_OUT: &str = "Claude could not authenticate. Sign in to Claude Code in this provider's \
+     settings, or run `claude auth login` on this environment's machine, then start a new thread. \
+     For API-key authentication, check this instance's configured credentials.";
+
 impl ClaudeEvents {
     // ---- Order of arrival ----
 
@@ -806,7 +811,7 @@ impl ClaudeEvents {
                 self.config
                     .lookup
                     .signed_out_message()
-                    .unwrap_or_else(|| "Claude is signed out.".to_owned()),
+                    .unwrap_or_else(|| SIGNED_OUT.to_owned()),
             );
         }
     }
@@ -1534,13 +1539,13 @@ impl Limits {
     /// The model's own end, so that other models are not held up by it.
     fn cooldown(self) -> Option<ModelCooldown> {
         let account = self.account.clone().flatten();
-        (self.model.is_some() || account.is_some() && self.reset_at.is_none()).then(|| {
+        (self.model.is_some() || account.is_some() && self.reset_at.is_none()).then_some(
             ModelCooldown {
                 reset_at: self.model,
                 window_id: self.window,
                 account_reset_at: self.account,
-            }
-        })
+            },
+        )
     }
 }
 

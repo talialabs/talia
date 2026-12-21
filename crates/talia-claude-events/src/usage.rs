@@ -273,7 +273,7 @@ const AUTO_COMPACT_RESERVE: f64 = 33_000.0;
 fn auto_compact_threshold(window: &str, max_tokens: Option<u64>) -> Option<u64> {
     let window: f64 = window.trim().parse().ok()?;
     (window > 0.0 && max_tokens.is_none_or(|max| window < max as f64))
-        .then(|| (window - AUTO_COMPACT_RESERVE) as u64)
+        .then_some((window - AUTO_COMPACT_RESERVE) as u64)
 }
 
 /// What a request used, or a count of the CLI after a compaction.
