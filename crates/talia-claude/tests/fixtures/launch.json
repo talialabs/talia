@@ -1,0 +1,773 @@
+{
+  "words": [
+    {
+      "launchArgs": "",
+      "tokens": [],
+      "flags": [],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "   ",
+      "tokens": [],
+      "flags": [],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--chrome",
+      "tokens": [
+        "--chrome"
+      ],
+      "flags": [
+        [
+          "chrome",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--model opus --verbose",
+      "tokens": [
+        "--model",
+        "opus",
+        "--verbose"
+      ],
+      "flags": [
+        [
+          "model",
+          "opus"
+        ],
+        [
+          "verbose",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--model=opus --model sonnet",
+      "tokens": [
+        "--model=opus",
+        "--model",
+        "sonnet"
+      ],
+      "flags": [
+        [
+          "model",
+          "sonnet"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--a= --b '' --c",
+      "tokens": [
+        "--a=",
+        "--b",
+        "",
+        "--c"
+      ],
+      "flags": [
+        [
+          "a",
+          ""
+        ],
+        [
+          "b",
+          ""
+        ],
+        [
+          "c",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "stray --flag value stray2 --other",
+      "tokens": [
+        "stray",
+        "--flag",
+        "value",
+        "stray2",
+        "--other"
+      ],
+      "flags": [
+        [
+          "flag",
+          "value"
+        ],
+        [
+          "other",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--one -- --two three",
+      "tokens": [
+        "--one",
+        "--",
+        "--two",
+        "three"
+      ],
+      "flags": [
+        [
+          "one",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--append-system-prompt --be-brief --x y",
+      "tokens": [
+        "--append-system-prompt",
+        "--be-brief",
+        "--x",
+        "y"
+      ],
+      "flags": [
+        [
+          "append-system-prompt",
+          "--be-brief"
+        ],
+        [
+          "x",
+          "y"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--append-system-prompt",
+      "tokens": [
+        "--append-system-prompt"
+      ],
+      "flags": [
+        [
+          "append-system-prompt",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--append-system-prompt ''",
+      "tokens": [
+        "--append-system-prompt",
+        ""
+      ],
+      "flags": [
+        [
+          "append-system-prompt",
+          ""
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--append-system-prompt=--x",
+      "tokens": [
+        "--append-system-prompt=--x"
+      ],
+      "flags": [
+        [
+          "append-system-prompt",
+          "--x"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--append-system-prompt \"a \\\"quoted\\\" \\$x \\n b\" --y",
+      "tokens": [
+        "--append-system-prompt",
+        "a \"quoted\" $x \\n b",
+        "--y"
+      ],
+      "flags": [
+        [
+          "append-system-prompt",
+          "a \"quoted\" $x \\n b"
+        ],
+        [
+          "y",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--p 'single \\' --q a\\ b c\\d \"un closed",
+      "tokens": [
+        "--p",
+        "single \\",
+        "--q",
+        "a b",
+        "c\\d",
+        "un closed"
+      ],
+      "flags": [
+        [
+          "p",
+          "single \\"
+        ],
+        [
+          "q",
+          "a b"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--p a\"b c\"d'e f'g --tail\\",
+      "tokens": [
+        "--p",
+        "ab cde fg",
+        "--tail\\"
+      ],
+      "flags": [
+        [
+          "p",
+          "ab cde fg"
+        ],
+        [
+          "tail\\",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--tab\tvalue\nnext --line\r\nvalue\u000b--vt\f--ff",
+      "tokens": [
+        "--tab",
+        "value",
+        "next",
+        "--line",
+        "value",
+        "--vt",
+        "--ff"
+      ],
+      "flags": [
+        [
+          "tab",
+          "value"
+        ],
+        [
+          "line",
+          "value"
+        ],
+        [
+          "vt",
+          null
+        ],
+        [
+          "ff",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--nb sp a\\ b \\'q\\'",
+      "tokens": [
+        "--nb sp",
+        "a b",
+        "'q'"
+      ],
+      "flags": [
+        [
+          "nb sp",
+          "a b"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--unicode héllo😀 --=x --",
+      "tokens": [
+        "--unicode",
+        "héllo😀",
+        "--=x",
+        "--"
+      ],
+      "flags": [
+        [
+          "unicode",
+          "héllo😀"
+        ],
+        [
+          "",
+          "x"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--add-dir a b --add-dir=c d --add-dir e -v f --add-dir",
+      "tokens": [
+        "--add-dir",
+        "a",
+        "b",
+        "--add-dir=c",
+        "d",
+        "--add-dir",
+        "e",
+        "-v",
+        "f",
+        "--add-dir"
+      ],
+      "flags": [
+        [
+          "add-dir",
+          null
+        ]
+      ],
+      "directories": [
+        "a",
+        "b",
+        "c",
+        "e"
+      ],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--add-dir 'a b' -- --add-dir c",
+      "tokens": [
+        "--add-dir",
+        "a b",
+        "--",
+        "--add-dir",
+        "c"
+      ],
+      "flags": [
+        [
+          "add-dir",
+          "a b"
+        ]
+      ],
+      "directories": [
+        "a b"
+      ],
+      "pluginDirectories": []
+    },
+    {
+      "launchArgs": "--plugin-dir a --plugin-dir=b --plugin-dir --plugin-dir c d",
+      "tokens": [
+        "--plugin-dir",
+        "a",
+        "--plugin-dir=b",
+        "--plugin-dir",
+        "--plugin-dir",
+        "c",
+        "d"
+      ],
+      "flags": [
+        [
+          "plugin-dir",
+          "c"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "launchArgs": "--append-system-prompt --plugin-dir x --plugin-dir y",
+      "tokens": [
+        "--append-system-prompt",
+        "--plugin-dir",
+        "x",
+        "--plugin-dir",
+        "y"
+      ],
+      "flags": [
+        [
+          "append-system-prompt",
+          "--plugin-dir"
+        ],
+        [
+          "plugin-dir",
+          "y"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": [
+        "y"
+      ]
+    },
+    {
+      "launchArgs": "--name --plugin-dir z --other --plugin-dir -- w",
+      "tokens": [
+        "--name",
+        "--plugin-dir",
+        "z",
+        "--other",
+        "--plugin-dir",
+        "--",
+        "w"
+      ],
+      "flags": [
+        [
+          "name",
+          null
+        ],
+        [
+          "plugin-dir",
+          null
+        ],
+        [
+          "other",
+          null
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": [
+        "z"
+      ]
+    },
+    {
+      "launchArgs": "--plugin-dir= --plugin-dir ''",
+      "tokens": [
+        "--plugin-dir=",
+        "--plugin-dir",
+        ""
+      ],
+      "flags": [
+        [
+          "plugin-dir",
+          ""
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": [
+        "",
+        ""
+      ]
+    },
+    {
+      "launchArgs": "-p short --plugin-dir -x",
+      "tokens": [
+        "-p",
+        "short",
+        "--plugin-dir",
+        "-x"
+      ],
+      "flags": [
+        [
+          "plugin-dir",
+          "-x"
+        ]
+      ],
+      "directories": [],
+      "pluginDirectories": [
+        "-x"
+      ]
+    }
+  ],
+  "files": {
+    "work/settings.json": "{\"model\":\"opus\",\"env\":{\"A\":\"1\"}}",
+    "work/lenient.json": "﻿{\n// note\n\"a\": [1,2,],\n\"url\": \"http://x//y\", /* c */ \"b\": {\"c\": null,},}",
+    "work/array.json": "[1]",
+    "work/broken.json": "{\"a\":",
+    "work/empty.json": "",
+    "work/append.txt": "Be brief.\n\n",
+    "home/settings.json": "{\"home\":true}",
+    "home/append.txt": "From home."
+  },
+  "reads": [
+    {
+      "launchArgs": "",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings ''",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings '   '",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings '{\"fastMode\":true,\"n\":1.50}'",
+      "settings": {
+        "value": {
+          "fastMode": true,
+          "n": 1.5
+        }
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings ' {\"a\":1,} '",
+      "settings": {
+        "value": {
+          "a": 1
+        }
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings '{\"a\":'",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings '{\"a\":1} x'",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings settings.json",
+      "settings": {
+        "value": {
+          "model": "opus",
+          "env": {
+            "A": "1"
+          }
+        }
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings ./sub/../settings.json",
+      "settings": {
+        "value": {
+          "model": "opus",
+          "env": {
+            "A": "1"
+          }
+        }
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings lenient.json",
+      "settings": {
+        "value": {
+          "a": [
+            1,
+            2
+          ],
+          "url": "http://x//y",
+          "b": {
+            "c": null
+          }
+        }
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings array.json",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument at <dir>/work/array.json as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings broken.json",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument at <dir>/work/broken.json as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings empty.json",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument at <dir>/work/empty.json as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings missing.json",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument at <dir>/work/missing.json as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings ~/settings.json",
+      "settings": {
+        "value": {
+          "home": true
+        }
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings ~",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument at <dir>/home as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings ~other/settings.json",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument at <dir>/work/~other/settings.json as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--settings settings.json --settings broken.json",
+      "settings": {
+        "error": "Claude could not read the --settings launch argument at <dir>/work/broken.json as a JSON object. Fix it in the Claude launch arguments, then send the message again."
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "error": "The --append-system-prompt launch argument has no text. Add it after the flag in the Claude launch arguments, then send the message again."
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt ''",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "value": null
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt-file",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "error": "The --append-system-prompt-file launch argument has no file path. Add it after the flag in the Claude launch arguments, then send the message again."
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt-file=",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "error": "The --append-system-prompt-file launch argument has no file path. Add it after the flag in the Claude launch arguments, then send the message again."
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt-file append.txt",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "value": "Be brief.\n\n"
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt-file ~/append.txt --append-system-prompt Hi",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "value": "From home."
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt-file empty.json",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "value": ""
+      }
+    },
+    {
+      "launchArgs": "--append-system-prompt-file nowhere/append.txt",
+      "settings": {
+        "value": null
+      },
+      "append": {
+        "error": "Claude could not read the --append-system-prompt-file launch argument at <dir>/work/nowhere/append.txt. Fix the path in the Claude launch arguments, then send the message again."
+      }
+    }
+  ]
+}
