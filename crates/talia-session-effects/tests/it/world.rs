@@ -249,18 +249,17 @@ impl World {
         lock(&self.calls).push(input);
     }
 
-    async fn apply(&self, call: &str, input: Value) -> Result<(), AdapterError> {
+    /// Notes the call and says how the agent refuses it.
+    fn apply(&self, call: &str, input: Value) -> Option<AdapterError> {
         self.call(call, input);
-        match &self.scenario.agent.apply {
-            None => Ok(()),
-            Some(detail) => Err(AdapterError::Protocol {
-                driver: self.session.driver.clone(),
-                detail: detail.clone(),
-                reason: None,
-                payload: None,
-                cause: None,
-            }),
-        }
+        let detail = self.scenario.agent.apply.clone()?;
+        Some(AdapterError::Protocol {
+            driver: self.session.driver.clone(),
+            detail,
+            reason: None,
+            payload: None,
+            cause: None,
+        })
     }
 
     fn interrupt_failure(&self, text: &str) -> AdapterError {
@@ -613,7 +612,9 @@ impl SessionRuntime for Live {
         selection: ModelSelection,
     ) -> Result<(), AdapterError> {
         let input = json!({ "providerThread": thread, "modelSelection": selection });
-        self.0.apply("applyModelSelection", input).await
+        self.0
+            .apply("applyModelSelection", input)
+            .map_or(Ok(()), Err)
     }
     async fn apply_thread_title(
         &self,
@@ -621,7 +622,7 @@ impl SessionRuntime for Live {
         title: String,
     ) -> Result<(), AdapterError> {
         let input = json!({ "providerThread": thread, "title": title });
-        self.0.apply("applyThreadTitle", input).await
+        self.0.apply("applyThreadTitle", input).map_or(Ok(()), Err)
     }
     async fn read_thread_snapshot(
         &self,
