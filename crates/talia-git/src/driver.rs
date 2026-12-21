@@ -1,0 +1,423 @@
+//! Repository detection and the small reads of `vcs/GitVcsDriver.ts`.
+
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::sync::OnceCell;
+use tokio_util::sync::CancellationToken;
+
+use crate::error::{Error, Result};
+use crate::vcs::{GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
+
+const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
+const CHECK_IGNORE_MAX_STDIN_BYTES: usize = 256 * 1024;
+
+/// Names for scratch files. Random in the server, fixed in tests.
+pub trait IdSource: Send + Sync + std::fmt::Debug {
+    fn next_id(&self) -> String;
+}
+
+/// UUIDs, as upstream names its scratch files.
+#[derive(Debug, Default)]
+pub struct RandomIds;
+
+impl IdSource for RandomIds {
+    fn next_id(&self) -> String {
+        uuid::Uuid::new_v4().to_string()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Repository {
+    pub root_path: PathBuf,
+    /// The common git directory, as git names it (often relative).
+    pub metadata_path: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkspaceFiles {
+    pub paths: Vec<String>,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remote {
+    pub name: String,
+    pub url: String,
+    pub push_url: Option<String>,
+    pub is_primary: bool,
+}
+
+/// Upstream's `VcsDriver` for git. Clones share the concurrency limit.
+#[derive(Clone, Debug)]
+pub struct GitDriver {
+    pub(crate) vcs: VcsProcess,
+    pub(crate) ids: Arc<dyn IdSource>,
+    pub(crate) remerge: Arc<OnceCell<bool>>,
+}
+
+impl GitDriver {
+    pub fn new(settings: GitSettings, ids: Arc<dyn IdSource>) -> Self {
+        Self {
+            vcs: VcsProcess::new(settings),
+            ids,
+            remerge: Arc::default(),
+        }
+    }
+
+    /// A handle whose commands stop, process group and all, when `cancel` fires.
+    pub fn with_cancel(&self, cancel: CancellationToken) -> Self {
+        let mut driver = self.clone();
+        driver.vcs.cancel = cancel;
+        driver
+    }
+
+    /// The repository `cwd` is a work tree of, or `None`.
+    pub async fn detect_repository(&self, cwd: &Path) -> Result<Option<Repository>> {
+        const OPERATION: &str = "GitVcsDriver.detectRepository";
+        let Some(stdout) = self
+            .probe_work_tree(
+                OPERATION,
+                cwd,
+                &[
+                    "rev-parse",
+                    "--is-inside-work-tree",
+                    "--show-toplevel",
+                    "--git-common-dir",
+                ],
+                16_384,
+            )
+            .await?
+        else {
+            return Ok(None);
+        };
+        let lines: Vec<&str> = strip_newline(&stdout).split('\n').collect();
+        if lines.first().map(|line| line.trim()) != Some("true") {
+            let git_dir = self
+                .vcs
+                .run(Invoke::new(
+                    OPERATION,
+                    cwd,
+                    ["rev-parse", "--absolute-git-dir"],
+                ))
+                .await?;
+            let metadata = real_path(Path::new(strip_newline(&git_dir.stdout))).await;
+            if real_path(cwd).await.starts_with(metadata) {
+                return Ok(None);
+            }
+            return Err(Error::RepositoryDetection {
+                operation: OPERATION,
+                cwd: cwd.to_owned(),
+                detail: "Git reports that this directory is outside its work tree. Check core.worktree and the GIT_WORK_TREE environment variable.".to_owned(),
+            });
+        }
+        // A newline inside a path breaks the framing; ask for each on its own.
+        if lines.len() != 3 {
+            let root = self
+                .vcs
+                .run(Invoke::new(OPERATION, cwd, ["rev-parse", "--show-toplevel"]))
+                .await?;
+            let common = self
+                .vcs
+                .run(Invoke::new(
+                    OPERATION,
+                    cwd,
+                    ["rev-parse", "--git-common-dir"],
+                ))
+                .await;
+            let metadata_path = match common {
+                Ok(done) => Some(strip_newline(&done.stdout).to_owned()),
+                Err(error) if error.is_cancelled() => return Err(error),
+                Err(_) => None,
+            };
+            return Ok(Some(Repository {
+                root_path: PathBuf::from(strip_newline(&root.stdout)),
+                metadata_path: metadata_path.filter(|p| !p.is_empty()),
+            }));
+        }
+        Ok(Some(Repository {
+            root_path: PathBuf::from(lines[1]),
+            metadata_path: Some(lines[2])
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned),
+        }))
+    }
+
+    pub async fn is_inside_work_tree(&self, cwd: &Path) -> Result<bool> {
+        Ok(self.detect_repository(cwd).await?.is_some())
+    }
+
+    /// Stdout of a probe, or `None` when there is no work tree (or no git).
+    async fn probe_work_tree(
+        &self,
+        operation: &'static str,
+        cwd: &Path,
+        args: &[&str],
+        max_output_bytes: usize,
+    ) -> Result<Option<String>> {
+        let result = self
+            .vcs
+            .run(
+                Invoke::new(operation, cwd, args)
+                    .var("LC_ALL", "C")
+                    .allow_failure()
+                    .max_output(max_output_bytes),
+            )
+            .await;
+        let done = match result {
+            Ok(done) => done,
+            Err(Error::Spawn { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
+        if done.exit_code == 0 {
+            return Ok(Some(done.stdout));
+        }
+        if done.stdout.starts_with("false")
+            || has_stderr_line(
+                &done.stderr,
+                &[
+                    "fatal: not a git repository",
+                    "fatal: cannot use bare repository",
+                ],
+            )
+            || !tokio::fs::try_exists(cwd).await.unwrap_or(true)
+        {
+            return Ok(None);
+        }
+        Err(Error::exit(
+            "GitVcsDriver.probeWorkTree",
+            "git rev-parse",
+            cwd,
+            done.exit_code,
+            non_empty_or(done.stderr.trim(), "git rev-parse failed"),
+        ))
+    }
+
+    pub async fn init_repository(&self, cwd: &Path) -> Result<()> {
+        self.vcs
+            .run(
+                Invoke::new("GitVcsDriver.initRepository", cwd, ["init"])
+                    .timeout(Duration::from_secs(10))
+                    .max_output(64 * 1024),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn list_workspace_files(&self, cwd: &Path) -> Result<WorkspaceFiles> {
+        const OPERATION: &str = "GitVcsDriver.listWorkspaceFiles";
+        let mut args = WORKSPACE_HARDENED_CONFIG.to_vec();
+        args.extend([
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ]);
+        let done = self
+            .vcs
+            .run(
+                Invoke::new(OPERATION, cwd, args)
+                    .allow_failure()
+                    .timeout(Duration::from_secs(20))
+                    .max_output(WORKSPACE_FILES_MAX_OUTPUT_BYTES)
+                    .mark_truncation(),
+            )
+            .await?;
+        if done.exit_code != 0 {
+            return Err(Error::exit(
+                OPERATION,
+                "git ls-files",
+                cwd,
+                done.exit_code,
+                non_empty_or(done.stderr.trim(), "git ls-files failed"),
+            ));
+        }
+        Ok(WorkspaceFiles {
+            paths: split_nul(&done.stdout, done.stdout_truncated),
+            truncated: done.stdout_truncated,
+        })
+    }
+
+    pub async fn list_remotes(&self, cwd: &Path) -> Result<Vec<Remote>> {
+        const OPERATION: &str = "GitVcsDriver.listRemotes";
+        let done = self
+            .vcs
+            .run(
+                Invoke::new(OPERATION, cwd, ["remote", "-v"])
+                    .allow_failure()
+                    .timeout(Duration::from_secs(5))
+                    .max_output(64 * 1024),
+            )
+            .await?;
+        if done.exit_code != 0 {
+            return Err(Error::exit(
+                OPERATION,
+                "git remote -v",
+                cwd,
+                done.exit_code,
+                non_empty_or(done.stderr.trim(), "git remote -v failed"),
+            ));
+        }
+        Ok(parse_remotes(&done.stdout))
+    }
+
+    /// The paths of `relative_paths` that no ignore rule matches.
+    pub async fn filter_ignored_paths(
+        &self,
+        cwd: &Path,
+        relative_paths: &[String],
+    ) -> Result<Vec<String>> {
+        const OPERATION: &str = "GitVcsDriver.filterIgnoredPaths";
+        let mut ignored = std::collections::HashSet::new();
+        // `./` avoids leading `:` pathspec magic.
+        let mut chunks: Vec<Vec<u8>> = Vec::new();
+        for path in relative_paths {
+            let record = format!("./{path}\0").into_bytes();
+            match chunks.last_mut() {
+                Some(chunk)
+                    if chunk.len() < CHECK_IGNORE_MAX_STDIN_BYTES
+                        && chunk.len() + record.len() <= CHECK_IGNORE_MAX_STDIN_BYTES =>
+                {
+                    chunk.extend(record);
+                }
+                _ => chunks.push(record),
+            }
+        }
+        for chunk in &chunks {
+            let mut args = WORKSPACE_HARDENED_CONFIG.to_vec();
+            args.extend(["check-ignore", "--no-index", "-z", "--stdin"]);
+            let done = self
+                .vcs
+                .run(
+                    Invoke::new(OPERATION, cwd, args)
+                        .stdin(chunk)
+                        .allow_failure()
+                        .timeout(Duration::from_secs(20))
+                        .max_output(WORKSPACE_FILES_MAX_OUTPUT_BYTES)
+                        .mark_truncation(),
+                )
+                .await?;
+            if done.exit_code > 1 || done.exit_code < 0 {
+                return Err(Error::exit(
+                    OPERATION,
+                    "git check-ignore",
+                    cwd,
+                    done.exit_code,
+                    non_empty_or(done.stderr.trim(), "git check-ignore failed"),
+                ));
+            }
+            for path in split_nul(&done.stdout, done.stdout_truncated) {
+                ignored.insert(path.get(2..).unwrap_or_default().to_owned());
+            }
+        }
+        Ok(relative_paths
+            .iter()
+            .filter(|path| !ignored.contains(*path))
+            .cloned()
+            .collect())
+    }
+}
+
+/// Removes one trailing newline.
+pub(crate) fn strip_newline(text: &str) -> &str {
+    text.strip_suffix('\n').unwrap_or(text)
+}
+
+pub(crate) fn non_empty_or(text: &str, fallback: &str) -> String {
+    if text.is_empty() { fallback } else { text }.to_owned()
+}
+
+/// NUL-separated records; a truncated listing loses its last, partial one.
+pub(crate) fn split_nul(output: &str, truncated: bool) -> Vec<String> {
+    let mut parts: Vec<&str> = output.split('\0').collect();
+    if truncated {
+        parts.pop();
+    }
+    parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(crate) fn has_stderr_line(stderr: &str, prefixes: &[&str]) -> bool {
+    stderr
+        .split('\n')
+        .any(|line| prefixes.iter().any(|p| line.starts_with(p)))
+}
+
+/// The physical path, or the path unchanged when it cannot be resolved.
+pub(crate) async fn real_path(path: &Path) -> PathBuf {
+    tokio::fs::canonicalize(path)
+        .await
+        .unwrap_or_else(|_| path.to_owned())
+}
+
+/// Joins and folds `.` and `..`, as Node's `path.resolve` does.
+pub(crate) fn resolve_path(base: &Path, path: &str) -> PathBuf {
+    let mut result = PathBuf::new();
+    for component in base.join(path).components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                result.pop();
+            }
+            other => result.push(other),
+        }
+    }
+    result
+}
+
+fn parse_remotes(output: &str) -> Vec<Remote> {
+    let mut remotes: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+    for line in output.lines() {
+        // Partial clones append the filter, e.g. `(fetch) [blob:none]`.
+        let line = match line.rsplit_once(' ') {
+            Some((rest, filter)) if filter.starts_with('[') && filter.ends_with(']') => {
+                rest.trim_end()
+            }
+            _ => line,
+        };
+        let Some((name, rest)) = line.split_once('\t') else {
+            continue;
+        };
+        let (url, fetch) = if let Some(url) = rest.strip_suffix(" (fetch)") {
+            (url, true)
+        } else if let Some(url) = rest.strip_suffix(" (push)") {
+            (url, false)
+        } else {
+            continue;
+        };
+        if name.is_empty() || url.is_empty() {
+            continue;
+        }
+        let index = match remotes.iter().position(|r| r.0 == name) {
+            Some(index) => index,
+            None => {
+                remotes.push((name.to_owned(), None, None));
+                remotes.len() - 1
+            }
+        };
+        let remote = &mut remotes[index];
+        if fetch {
+            remote.1 = Some(url.to_owned());
+        } else {
+            remote.2 = Some(url.to_owned());
+        }
+    }
+    remotes
+        .into_iter()
+        .filter_map(|(name, url, push_url)| {
+            Some(Remote {
+                is_primary: name == "origin",
+                name,
+                url: url?,
+                push_url,
+            })
+        })
+        .collect()
+}
