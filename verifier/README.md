@@ -77,7 +77,7 @@ Compare ids up to renaming, but one to one: the first time two ids meet they are
 
 ## Where upstream's result depends on scheduling
 
-Two free runs differed in 35 of 159 conversations: all 28 of Codex (`startedAt` of provider turns, from the real clock; 6 of them in more) and 7 others: `acpRegistry/tool_call_read_only_on_request`, `claudeAgent/tool_call_denied_write`, `cursor/queued_turn`, `fx/fx_early_stop`, `kiro/kiro_supervised_write`, `opencode/opencode2_inbox`, `pi/thread_rollback_after_stop`. The causes seen, and the entry that settles each:
+Two free runs differed in 35 of 159 conversations: all 28 of Codex (`startedAt` of provider turns, from the real clock; 8 of them in more) and 7 others: `acpRegistry/tool_call_read_only_on_request`, `claudeAgent/tool_call_denied_write`, `cursor/queued_turn`, `fx/fx_early_stop`, `kiro/kiro_supervised_write`, `opencode/opencode2_inbox`, `pi/thread_rollback_after_stop`. The causes seen, and the entry that settles each:
 
 - When the harness sees a pending request, before or after the item that shows it is stored: `look`.
 - Which snapshots share a commit batch, and which are replaced before they are stored: `commit.batch`.
