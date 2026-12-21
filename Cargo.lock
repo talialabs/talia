@@ -2293,6 +2293,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-thread-stream"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-store",
+ "talia-timeline",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "talia-timeline"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-contracts",
+ "talia-json",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "talia-turn-start"
 version = "0.0.0"
 dependencies = [
