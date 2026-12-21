@@ -18,10 +18,13 @@ mod service;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_app::{Feature, HookError, Phase, Registry, ServerOptions};
+use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::{Cause, ProjectFolders};
 use talia_model::ProjectId;
+use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
 
 pub use error::{Defect, Operation, ProjectError};
@@ -42,6 +45,28 @@ impl ProjectFolders for Projects {
     }
 }
 
+/// The sidebar's projects. Repository identity is not resolved yet.
+#[async_trait]
+impl ProjectShells for Projects {
+    async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
+        self.shells().await
+    }
+
+    fn changes(&self, after_sequence: i64) -> BoxStream<'static, Result<ProjectChange, Cause>> {
+        Projects::changes(self, after_sequence)
+            .map(|change| {
+                change
+                    .map(|change| ProjectChange {
+                        sequence: change.sequence,
+                        project_id: change.project_id,
+                        project: change.project,
+                    })
+                    .map_err(talia_kernel::cause)
+            })
+            .boxed()
+    }
+}
+
 impl Projects {
     /// Every project event after `after_sequence`, in order and without end.
     pub fn changes(&self, after_sequence: i64) -> BoxStream<'static, Result<Change, FeedError>> {
@@ -53,7 +78,8 @@ impl Projects {
     }
 }
 
-/// `projects.mutate`, `ProjectFolders` and the bootstrap project.
+/// `projects.mutate`, `ProjectFolders`, the sidebar's projects and the bootstrap
+/// project.
 pub struct ProjectsFeature;
 
 impl Feature for ProjectsFeature {
@@ -72,6 +98,7 @@ impl Feature for ProjectsFeature {
             dispatcher: app.wants(),
         });
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
+        app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
         let service = Arc::clone(&projects);
         app.unary("projects.mutate", move |request| {
