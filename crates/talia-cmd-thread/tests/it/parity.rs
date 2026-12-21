@@ -63,10 +63,12 @@ fn normal(value: &mut Value) {
     match value {
         Value::Array(items) => items.iter_mut().for_each(normal),
         Value::Object(fields) => {
-            // Upstream leaves out a list it never set; the contract type
-            // always writes it, and both read back as empty.
-            fields.retain(|key, value| {
-                key != "pendingBackgroundTasks" || value.as_array().is_none_or(|a| !a.is_empty())
+            // Upstream leaves out what an import never set; the contract
+            // type always writes these two, and both read back the same.
+            fields.retain(|key, value| match key.as_str() {
+                "pendingBackgroundTasks" => value.as_array().is_none_or(|a| !a.is_empty()),
+                "goal" => !value.is_null(),
+                _ => true,
             });
             fields.values_mut().for_each(normal);
         }

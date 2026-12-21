@@ -8,7 +8,15 @@ use talia_store::rusqlite::params;
 use talia_store::{Options, StateDir, Store};
 
 /// Id, parent, relationship, side chat, deleted.
-const THREADS: &[(&str, Option<&str>, Option<&str>, bool, bool)] = &[
+type Row = (
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    bool,
+    bool,
+);
+
+const THREADS: &[Row] = &[
     ("root", None, None, false, false),
     ("child", Some("root"), Some("subagent"), false, false),
     ("grandchild", Some("child"), Some("subagent"), false, false),
