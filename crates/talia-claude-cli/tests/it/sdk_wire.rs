@@ -48,6 +48,37 @@ fn classification(value: &Value) -> Option<DecisionClassification> {
     }
 }
 
+pub fn permission_result(answer: &Value) -> Option<PermissionResult> {
+    match answer["behavior"].as_str()? {
+        "allow" => Some(PermissionResult::Allow {
+            updated_input: answer.get("updatedInput").cloned(),
+            updated_permissions: answer["updatedPermissions"]
+                .as_array()
+                .map(|updates| updates.iter().cloned().map(PermissionUpdate).collect()),
+            classification: classification(answer),
+        }),
+        "deny" => Some(PermissionResult::Deny {
+            message: answer["message"].as_str().unwrap_or_default().to_owned(),
+            interrupt: answer["interrupt"] == true,
+            classification: classification(answer),
+        }),
+        other => panic!("unknown behaviour {other}"),
+    }
+}
+
+pub fn elicitation_result(answer: &Value) -> Option<ElicitationResult> {
+    let action = match answer["action"].as_str()? {
+        "accept" => ElicitationAction::Accept,
+        "decline" => ElicitationAction::Decline,
+        "cancel" => ElicitationAction::Cancel,
+        other => panic!("unknown action {other}"),
+    };
+    Some(ElicitationResult {
+        action,
+        content: answer.get("content").cloned(),
+    })
+}
+
 #[async_trait]
 impl CanUseTool for Answers {
     async fn can_use_tool(
@@ -55,22 +86,7 @@ impl CanUseTool for Answers {
         _request: ToolPermissionRequest,
         _cancel: CancellationToken,
     ) -> Result<Option<PermissionResult>, HandlerError> {
-        let answer = self.take();
-        Ok(match answer["behavior"].as_str() {
-            Some("allow") => Some(PermissionResult::Allow {
-                updated_input: answer.get("updatedInput").cloned(),
-                updated_permissions: answer["updatedPermissions"]
-                    .as_array()
-                    .map(|updates| updates.iter().cloned().map(PermissionUpdate).collect()),
-                classification: classification(&answer),
-            }),
-            Some("deny") => Some(PermissionResult::Deny {
-                message: answer["message"].as_str().unwrap_or_default().to_owned(),
-                interrupt: answer["interrupt"] == true,
-                classification: classification(&answer),
-            }),
-            _ => None,
-        })
+        Ok(permission_result(&self.take()))
     }
 }
 
@@ -94,17 +110,7 @@ impl ElicitationHandler for Answers {
         _request_id: String,
         _cancel: CancellationToken,
     ) -> Result<Option<ElicitationResult>, HandlerError> {
-        let answer = self.take();
-        let action = match answer["action"].as_str() {
-            Some("accept") => ElicitationAction::Accept,
-            Some("decline") => ElicitationAction::Decline,
-            Some("cancel") => ElicitationAction::Cancel,
-            _ => return Ok(None),
-        };
-        Ok(Some(ElicitationResult {
-            action,
-            content: answer.get("content").cloned(),
-        }))
+        Ok(elicitation_result(&self.take()))
     }
 }
 

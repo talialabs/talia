@@ -108,6 +108,13 @@ impl Cli {
 #[derive(Default)]
 pub struct ManualSpawner(Mutex<Option<Cli>>);
 
+impl ManualSpawner {
+    /// The CLI's side of the last spawn.
+    pub fn take(&self) -> Cli {
+        lock(&self.0).take().expect("a process was spawned")
+    }
+}
+
 impl Spawner for ManualSpawner {
     fn spawn(
         &self,
@@ -141,7 +148,7 @@ pub fn start(options: Options) -> (Query, Messages, Cli) {
     let spawner = ManualSpawner::default();
     let (query, messages) = Query::start(options, &spawner, Arc::new(SequentialIds::default()))
         .expect("the query starts");
-    let cli = lock(&spawner.0).take().expect("a process was spawned");
+    let cli = spawner.take();
     (query, messages, cli)
 }
 
