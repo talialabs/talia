@@ -126,8 +126,9 @@ pub enum Placeholder {
 
 /// Every method a client can call and what answers it.
 ///
-/// A handler beats a placeholder. A known method with neither gets
-/// a defect (unary) or an open, silent stream; an unknown tag dies as upstream's `RpcServer.ts:286` does.
+/// A handler beats a placeholder. A known method with neither gets a defect
+/// (unary) or an open, silent stream. An unknown tag dies with the sentence of
+/// Effect's `RpcServer.ts:286`.
 #[derive(Clone, Default)]
 pub struct RpcTable {
     pub(crate) unary: BTreeMap<String, Arc<dyn Unary>>,

@@ -73,15 +73,15 @@ An unbuilt command is refused with the same sentence through the normal rejectio
 `talia-json`, `talia-prims`, `talia-schema`, `talia-contracts`, `talia-contracts-rpc`, `talia-rpc`, `talia-store`, `talia-git`, `talia-claude-cli`, and `parity/`. How this plan uses them:
 
 - `talia-rpc`: only `talia-server` depends on it. It copies `RpcTable` into the router once.
-- `talia-store`: `Store::write(closure)` for one transaction on the writer thread, `Store::read(closure)` for a snapshot on a reader. Provided as a service (`provides::<Store>`) by `talia-log`.
-- `talia-prims`: implements the kernel's `Clock` and `Ids`; the adapter is a few lines in `talia-engine`.
+- `talia-store`: `Store::write(closure)` for one transaction on the writer thread, `Store::read(closure)` for a snapshot on a reader. `talia-server` opens it before it assembles the features and provides it as a service (`needs::<Store>()`), as it does with `ServerOptions` and `Env`.
+- `talia-prims`: the real clock and random ids; `talia-server` wraps them in the kernel's `Clock` and `Ids` (`needs::<Env>()`).
 
 ### Orchestration core
 
 | Crate | Does | Uses | Size |
 |---|---|---|---|
 | `talia-fold` | Applies events to the read tables (SQL, inside the caller's transaction) and to `ThreadRecords` in memory (`Overlay`); places turn items | store | 4,000 |
-| `talia-log` | `EventSink` and `Outbox`: event log, receipts, effect rows, guards, live publishing. Opens the store | store, fold | 4,000 |
+| `talia-log` | `EventSink` and `Outbox`: event log, receipts, effect rows, guards, live publishing | store, fold | 4,000 |
 | `talia-engine` | `Dispatcher`: receipt check, locks, call the handler, commit. Effect workers for four lanes. Reactor runner | | 3,000 |
 | `talia-reads` | `Reads`: records of a thread by filter, control reads, recovery reads | store | 5,000 |
 | `talia-rules` | Pure helpers several handlers share: run and queue predicates, titles, mailbox texts, user-facing errors | | 3,500 |
@@ -104,7 +104,8 @@ An unbuilt command is refused with the same sentence through the normal rejectio
 |---|---|---|
 | `talia-turn-start` | `TurnStarter`: loads a stored run, picks or opens the session, builds the prompt; effects `provider-turn.start` and `.restart` | |
 | `talia-run` | `RunExecutor`: baseline, prompt, adapter events to domain events, text streaming, the run's final events | |
-| `talia-sessions` | `Sessions`, `PolicyResolver`; idle release, steer, interrupt and respond effects, startup recovery | |
+| `talia-sessions` | `Sessions`, `PolicyResolver`; idle release; steer, interrupt, respond and detach effects | |
+| `talia-recovery` | Phase Recover: ends what the last process left open; the orderly shutdown | |
 | `talia-checkpoints` | `CheckpointScopes`; capture and rollback effects, diffs | git |
 | `talia-claude-events` | Claude's messages to `AdapterEvent`s, as a state machine without I/O | claude-cli (types) |
 | `talia-claude` | `DriverFactory` for Claude: options, open, start, steer, interrupt, permission requests | claude-cli, claude-events |
