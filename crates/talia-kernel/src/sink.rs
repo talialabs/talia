@@ -114,6 +114,9 @@ pub struct Write {
     pub delegated_completion_only: bool,
     pub skip_unchanged_node: bool,
     pub move_turn_item_to_end: Option<TurnItemId>,
+    /// This item, when it is new, goes ahead of the items of its run
+    /// (`placement: "run_start"` of `TurnItemPositionStore.ts`).
+    pub turn_item_at_run_start: Option<TurnItemId>,
 }
 
 /// What must still hold inside the transaction. Otherwise nothing is written

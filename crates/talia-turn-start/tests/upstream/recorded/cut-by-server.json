@@ -388,7 +388,7 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "Note: T3 Code stopped your previous turn because of a server error, not because of the user. A tool call reported as rejected or interrupted by the user in that turn was cut short by that error; no person asked you to stop.\n\nUser message:\nRequest 2",
-    "attachments": 0,
+    "attachments": [],
     "inlineContextLength": 239,
     "resume": false,
     "restartContinuationOf": null

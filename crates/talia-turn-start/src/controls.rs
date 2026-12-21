@@ -10,7 +10,7 @@ use talia_kernel::{Cause, ReadError, Reads, RecordFilter, RunControls, Write, ca
 use talia_model::*;
 use talia_provider::*;
 
-use crate::delivery::Prompt;
+use crate::delivery::{Inline, Prompt};
 use crate::records;
 use crate::starter::Start;
 
@@ -48,6 +48,7 @@ pub(crate) struct Controls {
     pub prompt: Prompt,
     pub provider_thread: ProviderThread,
     pub attempt: RunAttempt,
+    pub inline: Arc<Inline>,
     /// The turn is in a new native session already; it moves only once.
     pub moved: AtomicBool,
 }
@@ -124,6 +125,10 @@ impl RunControls for Controls {
         matches!(stored, Ok(Some(stored)) if stored.worktree_path != thread.worktree_path)
     }
 
+    async fn dropped_inline_handoffs(&self) -> Vec<ContextHandoff> {
+        self.inline.dropped().await
+    }
+
     async fn unsettled_work(
         &self,
         thread_id: &ThreadId,
@@ -164,10 +169,11 @@ impl RunControls for Controls {
         }
         let running = start.current().is(&[RunStatus::Running]).await;
         if !running.map_err(|error| self.start_failed(error))?
-            || self.session.has_background_work(Some(&self.provider_thread)).await
-            // A new session would not know the conversation, and the summary it
-            // needs is not built.
-            || start.has_history()
+            || self
+                .session
+                .has_background_work(Some(&self.provider_thread))
+                .await
+            || start.inherits_history()
         {
             return Ok(None);
         }
@@ -197,18 +203,26 @@ impl RunControls for Controls {
         thread.updated_at = start.env().now();
         let mut attempt = self.attempt.clone();
         attempt.native_thread_id = Some(native.map(str::to_owned));
-        let events = [
+        let recovery = start.recovery().await;
+        let recovery = recovery.map_err(|error| self.start_failed(error))?;
+        let mut events = recovery.map_or_else(Vec::new, |recovery| recovery.events(start));
+        let item = recovery.map(|recovery| {
+            let item = Box::new(recovery.item.clone());
+            EventBody::TurnItemUpdated(item)
+        });
+        let bodies = item.into_iter().chain([
             EventBody::ProviderThreadUpdated(Box::new(thread.clone())),
             EventBody::RunAttemptUpdated(Box::new(attempt)),
-        ];
-        let events = events.map(|body| {
+        ]);
+        events.extend(bodies.map(|body| {
             let mut draft = start.draft(thread.updated_at, body).run(run.id.clone());
             draft.node_id = run.root_node_id.clone();
             draft.driver = Some(self.session.driver().clone());
             draft.with_id(start.env().event_id())
-        });
+        }));
         let written = start.sink().write(Write {
-            events: events.into(),
+            events,
+            turn_item_at_run_start: recovery.map(|_| start.recovered_item_id()),
             guard: start.starting.guard(RunStatus::Running),
             ..Write::default()
         });
@@ -220,13 +234,15 @@ impl RunControls for Controls {
             return Ok(None);
         }
         self.moved.store(true, Ordering::Release);
-        let running = start.current().is(&[RunStatus::Running]).await;
-        if running.map_err(|error| self.start_failed(error))? {
-            let mut turn = self.prompt.apply(turn.clone());
-            turn.provider_thread = thread.clone();
-            let sent = self.session.start_turn(turn).await;
-            sent.map_err(|error| start.as_turn_start(&self.session, error))?;
-        }
+        let handoffs = start.with_recovery(recovery);
+        let earlier = start.earlier(&replacement, handoffs, true, &self.prompt);
+        let earlier = earlier.await.map_err(|error| self.start_failed(error))?;
+        let mut turn = turn.clone();
+        turn.provider_thread = thread.clone();
+        let (session, inline) = (&self.session, &self.inline);
+        start
+            .send(session, &self.prompt, &earlier, inline, turn, false)
+            .await?;
         Ok(Some(thread))
     }
 }

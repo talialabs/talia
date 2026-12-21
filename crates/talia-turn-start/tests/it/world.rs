@@ -66,6 +66,8 @@ pub struct Scenario {
     pub above_ceiling: bool,
     #[serde(default)]
     pub stopped_while_opening: bool,
+    #[serde(default)]
+    pub drops_prompt: bool,
     pub fail: Option<Fail>,
     pub upstream: Value,
 }
@@ -242,7 +244,7 @@ impl World {
             thread: records.thread.id.clone(),
             provider_thread: thread.clone(),
             run: self.scenario.run_id.clone(),
-            refused_before_prompt: false,
+            refused_before_prompt: name == "refused",
             cause,
         };
         match name {
@@ -280,7 +282,7 @@ impl World {
                 turn: testing::id("provider-turn:claudeAgent:native-turn-1"),
                 cause,
             },
-            "turn-start" => turn_start(cause),
+            "turn-start" | "refused" => turn_start(cause),
             "session-lost" => turn_start(Some(Arc::new(NativeSessionLoadFailed))),
             _ => panic!("no failure {name}"),
         }
@@ -389,23 +391,33 @@ impl Reads for World {
 #[async_trait]
 impl EventSink for World {
     async fn write(&self, write: Write) -> Result<Written, SinkError> {
-        let Guard::RunCurrent {
-            run_id,
-            attempt_id,
-            status,
-            ..
-        } = &write.guard
-        else {
-            panic!("a start only writes while the run is current");
+        let (status, committed) = match &write.guard {
+            Guard::None => (Value::Null, true),
+            Guard::RunCurrent {
+                run_id,
+                attempt_id,
+                status,
+                ..
+            } => {
+                let records = lock(&self.records);
+                let run = records.runs.iter().find(|run| run.id == *run_id).unwrap();
+                let current =
+                    run.status == *status && run.active_attempt_id.as_ref() == Some(attempt_id);
+                (json!(status), current)
+            }
+            _ => panic!("a start asks only whether the run is current"),
         };
-        let committed = {
-            let records = lock(&self.records);
-            let run = records.runs.iter().find(|run| run.id == *run_id).unwrap();
-            run.status == *status && run.active_attempt_id.as_ref() == Some(attempt_id)
-        };
+        let moved = write.events.iter().find_map(|event| match &event.body {
+            EventBody::TurnItemUpdated(item) => match &**item {
+                TurnItem::Handoff(item) => Some(&item.id),
+                _ => None,
+            },
+            _ => None,
+        });
+        assert_eq!(write.turn_item_at_run_start.as_ref(), moved);
         let events = write.events.iter().map(|event| json!(event));
         lock(&self.writes).push(json!({
-            "expected": status.as_str(),
+            "expected": status,
             "events": events.collect::<Vec<_>>(),
             "committed": committed,
         }));
@@ -576,10 +588,13 @@ impl World {
 }
 
 fn turn(input: &StartTurn) -> Value {
+    let attachments = json!(input.message.attachments);
+    let attachments = attachments.as_array().unwrap().iter();
+    let attachments: Vec<&Value> = attachments.map(|attachment| &attachment["id"]).collect();
     json!({
         "providerThread": input.provider_thread,
         "text": input.message.text,
-        "attachments": input.message.attachments.len(),
+        "attachments": attachments,
         "inlineContextLength": input.inline_context_length,
         "resume": input.resume,
         "restartContinuationOf": input.restart_continuation_of,
@@ -768,6 +783,10 @@ impl RunExecutor for World {
         } else {
             input.session.start_turn(turn.clone()).await
         };
+        if self.scenario.drops_prompt {
+            let dropped = input.controls.dropped_inline_handoffs().await;
+            lock(&self.root_run)["dropped"] = json!(dropped);
+        }
         let Err(error) = sent else { return Ok(()) };
         let recovered = input.controls.recover_lost_session(&turn, &error).await;
         lock(&self.root_run)["recovered"] = match recovered {
