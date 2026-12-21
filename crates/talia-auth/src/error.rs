@@ -31,8 +31,9 @@ pub(crate) enum AuthError {
     Starting,
     #[error("the claims of a token could not be written")]
     Claims,
-    #[error("agent approval codes are not supported")]
-    ApprovalCode,
+    /// Something of upstream's that talia leaves out.
+    #[error("not supported")]
+    Unsupported,
 }
 
 impl AuthError {

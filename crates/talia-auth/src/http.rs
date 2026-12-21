@@ -107,6 +107,10 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
         post(route(service, revoke_others)),
     );
     posts(
+        "/api/auth/connect-devices/approve",
+        post(route(service, approve_device)),
+    );
+    posts(
         "/api/auth/connect-devices/revoke",
         post(route(service, revoke_device)),
     );
@@ -479,7 +483,7 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
     }
     service.require(&session, Scope::AccessWrite)?;
     if request.access.is_some() {
-        return Err(service.refuse(&AuthError::ApprovalCode, FAILED));
+        return Err(service.refuse(&AuthError::Unsupported, FAILED));
     }
     let scopes = request.scopes.unwrap_or_else(scopes::standard);
     let repeated = (1..scopes.len()).any(|index| scopes[..index].contains(&scopes[index]));
@@ -570,6 +574,21 @@ async fn revoke_others(service: Arc<Service>, parts: Parts, _: axum::body::Body)
         .await
         .map_err(|error| service.refuse(&error, FAILED))?;
     Ok(answer::ok(&RevokedCount { revoked_count }))
+}
+
+#[derive(Deserialize)]
+struct ApproveDeviceRequest {
+    #[serde(rename = "pairingLinkId")]
+    _pairing_link_id: TrimmedNonEmptyString,
+}
+
+/// Lets in a device that waits with its key. None can wait here without cloud
+/// accounts, so this only refuses.
+async fn approve_device(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    let session = service.check(&parts).await?;
+    let _: ApproveDeviceRequest = read_json(&parts, body).await?;
+    service.require(&session, Scope::AccessWrite)?;
+    Err(service.refuse(&AuthError::Unsupported, "connect_device_approve_failed"))
 }
 
 #[derive(Deserialize)]
