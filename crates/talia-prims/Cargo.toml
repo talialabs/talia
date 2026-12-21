@@ -1,0 +1,26 @@
+[package]
+name = "talia-prims"
+version = "0.1.0"
+description = "The parts of Effect and JavaScript whose results upstream shows, and the sources of time and chance"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+getrandom.workspace = true
+icu_collator.workspace = true
+jiff.workspace = true
+serde.workspace = true
+sha2.workspace = true
+talia-json = { path = "../talia-json" }
+thiserror.workspace = true
+tokio = { workspace = true }
+
+[dev-dependencies]
+serde_json.workspace = true

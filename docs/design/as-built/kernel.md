@@ -2,7 +2,7 @@
 
 The four interface crates. [plan.md](../plan.md) explains how they are used.
 
-**Exists.** The feature registry with services, slots, methods, routes and startup phases; the event envelope for all 50 event types; every derived id, compared with upstream's `IdAllocator` (`tests/upstream/derive.mjs`); all client commands and 13 internal ones; adapter and session traits; the orchestration traits; fakes for reads, sink, session, clock and ids (feature `testing`).
+**Exists.** The feature registry with services, slots, methods, routes and startup phases; the event envelope for all 50 event types; every derived id with its type (formats from `talia-prims`, checked again with `tests/upstream/derive.mjs`); all client commands and 13 internal ones; adapter and session traits; the orchestration traits; fakes for reads, sink, session, clock and ids (feature `testing`).
 
 **Missing.** Internal commands for guest shares, pull request watches and the request cards. MCP, sign-in and workflow calls of a session. `RecordFilter.subagentRemoteResult`. `RpcTable` is not yet connected to a socket (task T11).
 
@@ -11,6 +11,7 @@ The four interface crates. [plan.md](../plan.md) explains how they are used.
 **Surprises.**
 
 - Upstream does not export the schema of its internal commands, so the contract generator cannot see them; they are written by hand in `talia-model`.
-- Events are ids `event:<uuidv7>` now. The first attempt's notes describe `event:thread:…`.
+- Event ids are `event:<uuidv7>` now. The first attempt's notes describe `event:thread:…`.
 - Run attempts and root nodes use a 22-character digest of the run id, subagent threads 16 hex digits.
 - `talia_contracts::OrchestrationV2DomainEvent` has unnamed variants for the thread events; `EventBody` names all of them, and both have the same JSON.
+- `talia-prims` and `talia-contracts` each have a `DateTimeUtc`. Records use the one of `talia-contracts` (`talia_model::Timestamp`), and `Env::now` returns it. Use the other for parsing and arithmetic only, or merge the two.

@@ -64,7 +64,7 @@ async fn a_nested_command_adds_to_the_same_plan() {
     let plan = decide(&Outer(pin()), &archive(), FakeReads::default(), &others).await;
     let plan = plan.expect("decides");
     assert_eq!(plan.effects[0].id, "effect:c1:terminal.cleanup");
-    assert_eq!(plan.events[0].id.as_str(), "event:1");
+    assert_eq!(plan.events[0].id.as_str(), "event:v7-1");
 
     let sink = FakeSink::default();
     let mut live = sink.subscribe(Subscription::default());

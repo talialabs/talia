@@ -5,48 +5,38 @@ mod session;
 mod store;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use talia_model::*;
+use talia_prims::{ManualClock, UuidSource};
 
 pub use session::{Call, FakeSession};
 pub use store::{FakeReads, FakeSink, UpsertOverlay};
 
 use crate::decide::{CommandHandler, Decide, Plan};
-use crate::env::{Clock, Env, Ids};
+use crate::env::Env;
 use crate::error::DispatchError;
 use crate::lock::KeyedLocks;
 use crate::ports::Overlay;
 use crate::reads::Reads;
 use crate::tables::CommandTable;
 
-/// Starts at the Unix epoch, like upstream's test clock.
+/// Not random: `v4-1`, `v7-2`, …, so an event's id is `event:v7-<n>`.
 #[derive(Default)]
-pub struct TestClock(AtomicI64);
+pub struct CountingUuids(AtomicU64);
 
-impl TestClock {
-    pub fn advance_ms(&self, ms: i64) {
-        self.0.fetch_add(ms, Ordering::Relaxed);
+impl CountingUuids {
+    fn next(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::Relaxed) + 1
     }
 }
 
-impl Clock for TestClock {
-    fn now(&self) -> Timestamp {
-        Timestamp::from_epoch_millis(self.0.load(Ordering::Relaxed)).expect("a valid date")
+impl UuidSource for CountingUuids {
+    fn v4(&self) -> String {
+        format!("v4-{}", self.next())
     }
-}
-
-/// `event:1`, `event:2`, … and `uuid-1`, …
-#[derive(Default)]
-pub struct CountingIds(AtomicU64);
-
-impl Ids for CountingIds {
-    fn event(&self) -> EventId {
-        let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
-        id(&format!("event:{n}"))
-    }
-    fn uuid(&self) -> String {
-        format!("uuid-{}", self.0.fetch_add(1, Ordering::Relaxed) + 1)
+    fn v7(&self) -> String {
+        format!("v7-{}", self.next())
     }
 }
 
@@ -54,10 +44,11 @@ pub fn id<T: TryFrom<String, Error: std::fmt::Debug>>(text: &str) -> T {
     T::try_from(text.to_owned()).expect("a valid id")
 }
 
+/// A clock at the Unix epoch, like upstream's test clock, and [`CountingUuids`].
 pub fn env() -> Env {
     Env {
-        clock: Arc::new(TestClock::default()),
-        ids: Arc::new(CountingIds::default()),
+        clock: Arc::new(ManualClock::at(0)),
+        uuids: Arc::new(CountingUuids::default()),
     }
 }
 

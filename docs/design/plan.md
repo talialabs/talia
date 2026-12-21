@@ -74,7 +74,7 @@ An unbuilt command is refused with the same sentence through the normal rejectio
 
 - `talia-rpc`: only `talia-server` depends on it. It copies `RpcTable` into the router once.
 - `talia-store`: `Store::write(closure)` for one transaction on the writer thread, `Store::read(closure)` for a snapshot on a reader. `talia-server` opens it before it assembles the features and provides it as a service (`needs::<Store>()`), as it does with `ServerOptions` and `Env`.
-- `talia-prims`: the real clock and random ids; `talia-server` wraps them in the kernel's `Clock` and `Ids` (`needs::<Env>()`).
+- `talia-prims`: the real clock and random ids; `talia-server` puts them into the kernel's `Env` (`needs::<Env>()`).
 
 ### Orchestration core
 

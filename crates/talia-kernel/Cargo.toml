@@ -21,6 +21,7 @@ serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 thiserror.workspace = true
 tokio.workspace = true

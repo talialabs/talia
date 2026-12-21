@@ -36,7 +36,7 @@ pub use effect::{
     EffectError, EffectHandler, EffectRequest, Lane, PendingEffect, SessionTransition,
     SubagentTarget, TitleKind,
 };
-pub use env::{Clock, Env, Ids};
+pub use env::Env;
 pub use error::{Cause, DispatchError, cause};
 pub use lock::{KeyedLocks, ThreadGuard};
 pub use outbox::{ClaimedEffect, Outbox};

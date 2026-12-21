@@ -65,12 +65,12 @@ impl<'a> Decide<'a> {
     }
 
     pub fn now(&self) -> Timestamp {
-        self.env.clock.now()
+        self.env.now()
     }
 
     /// Adds an event with a new id (upstream's `emit`).
     pub fn emit(&mut self, draft: EventDraft) {
-        let event = draft.with_id(self.env.ids.event());
+        let event = draft.with_id(self.env.event_id());
         self.plan.events.push(event);
     }
 

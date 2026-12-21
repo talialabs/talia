@@ -1,101 +1,18 @@
-//! Ids computed from other ids: `derive` of upstream's
-//! `provider-core/src/server/IdAllocator.ts:203-395`. Upstream finds rows by
-//! computing these again, so the formats must not differ.
-//!
-//! Random ids (`allocate`, lines 397-470) come from the kernel's `Ids`.
+//! Ids computed from other ids, with their types: `derive` of upstream's
+//! `provider-core/src/server/IdAllocator.ts:203-395`. The formats are in
+//! [`talia_prims::ids`].
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use sha2::{Digest, Sha256};
+use talia_prims::ids;
 
 use crate::records::*;
-
-/// JavaScript's `encodeURIComponent`.
-pub fn encode_part(part: &str) -> String {
-    let mut out = String::with_capacity(part.len());
-    for byte in part.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
-
-/// `prefix:part:part`, every part encoded.
-pub fn join_id(prefix: &str, parts: &[&str]) -> String {
-    let mut out = prefix.to_owned();
-    for part in parts {
-        out.push(':');
-        out.push_str(&encode_part(part));
-    }
-    out
-}
 
 /// Every id here has a fixed prefix and encoded parts, so it is never blank.
 fn id<T: TryFrom<String, Error: std::fmt::Debug>>(text: String) -> T {
     T::try_from(text).expect("a derived id is not blank")
 }
 
-fn compact_digest(key: &str) -> String {
-    let mut text = URL_SAFE_NO_PAD.encode(Sha256::digest(key.as_bytes()));
-    text.truncate(22);
-    text
-}
-
-const DELEGATED_TASK_THREAD_PREFIX: &str = "thread:delegated-task:";
-
 pub fn is_delegated_task_thread(thread_id: &ThreadId) -> bool {
-    thread_id.as_str().starts_with(DELEGATED_TASK_THREAD_PREFIX)
-}
-
-pub fn provider_session(instance: &ProviderInstanceId) -> ProviderSessionId {
-    let parts = ["provider-instance", instance.as_str(), "shared"];
-    id(join_id("provider-session", &parts))
-}
-
-pub fn delegated_task_node(command: &CommandId) -> NodeId {
-    id(join_id("node", &["delegated-task", command.as_str()]))
-}
-
-pub fn delegated_task_thread(command: &CommandId) -> ThreadId {
-    let command = encode_part(command.as_str());
-    id(format!("{DELEGATED_TASK_THREAD_PREFIX}{command}"))
-}
-
-pub fn delegated_task_message(command: &CommandId) -> MessageId {
-    id(join_id("message", &["delegated-task", command.as_str()]))
-}
-
-pub fn delegated_task_turn_item(command: &CommandId) -> TurnItemId {
-    id(join_id("turn-item", &["delegated-task", command.as_str()]))
-}
-
-pub fn created_thread_turn_item(command: &CommandId) -> TurnItemId {
-    id(join_id("turn-item", &["created-thread", command.as_str()]))
-}
-
-fn native_thread_parts<'a>(
-    driver: &'a ProviderDriverKind,
-    instance: Option<&'a ProviderInstanceId>,
-    native_thread_id: &'a str,
-) -> Vec<&'a str> {
-    let mut parts = vec!["provider", driver.as_str()];
-    if let Some(instance) = instance {
-        parts.extend(["provider-instance", instance.as_str()]);
-    }
-    parts.extend(["native-thread", native_thread_id]);
-    parts
-}
-
-pub fn thread_from_provider_thread(
-    driver: &ProviderDriverKind,
-    instance: Option<&ProviderInstanceId>,
-    native_thread_id: &str,
-) -> ThreadId {
-    let parts = native_thread_parts(driver, instance, native_thread_id);
-    id(join_id("thread", &parts))
+    thread_id.as_str().starts_with("thread:delegated-task:")
 }
 
 /// `is_legacy` says whether a child is stored under its long id, which it keeps.
@@ -105,56 +22,83 @@ pub fn subagent_thread(
     native_thread_id: &str,
     is_legacy: impl FnOnce(&ThreadId) -> bool,
 ) -> ThreadId {
-    let legacy = thread_from_provider_thread(driver, instance, native_thread_id);
-    if is_legacy(&legacy) {
-        return legacy;
-    }
-    let digest = Sha256::digest(legacy.as_str().as_bytes());
-    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
-    id(format!("thread:subagent:{hex}"))
+    let instance = instance.map(ProviderInstanceId::as_str);
+    id(ids::subagent_thread(
+        driver.as_str(),
+        instance,
+        native_thread_id,
+        |legacy| is_legacy(&id(legacy.to_owned())),
+    ))
+}
+
+pub fn provider_session(instance: &ProviderInstanceId) -> ProviderSessionId {
+    id(ids::shared_provider_session(instance.as_str()))
+}
+
+pub fn delegated_task_node(command: &CommandId) -> NodeId {
+    id(ids::delegated_task_node(command.as_str()))
+}
+
+pub fn delegated_task_thread(command: &CommandId) -> ThreadId {
+    id(ids::delegated_task_thread(command.as_str()))
+}
+
+pub fn delegated_task_message(command: &CommandId) -> MessageId {
+    id(ids::delegated_task_message(command.as_str()))
+}
+
+pub fn delegated_task_turn_item(command: &CommandId) -> TurnItemId {
+    id(ids::delegated_task_turn_item(command.as_str()))
+}
+
+pub fn created_thread_turn_item(command: &CommandId) -> TurnItemId {
+    id(ids::created_thread_turn_item(command.as_str()))
 }
 
 pub fn run(thread: &ThreadId, ordinal: u64) -> RunId {
-    let ordinal = ordinal.to_string();
-    let parts = ["thread", thread.as_str(), "ordinal", &ordinal];
-    id(join_id("run", &parts))
+    id(ids::run(thread.as_str(), ordinal))
 }
 
 pub fn run_attempt(run: &RunId, attempt_ordinal: u64) -> RunAttemptId {
-    let digest = compact_digest(run.as_str());
-    id(join_id(
-        "run-attempt",
-        &[&digest, &attempt_ordinal.to_string()],
-    ))
+    id(ids::run_attempt(run.as_str(), attempt_ordinal))
 }
 
 pub fn root_node(run: &RunId) -> NodeId {
-    id(join_id("node", &["run", &compact_digest(run.as_str())]))
+    id(ids::root_node(run.as_str()))
 }
 
 pub fn root_node_attempt(run: &RunId, attempt_ordinal: u64) -> NodeId {
-    let digest = compact_digest(run.as_str());
-    id(join_id(
-        "node",
-        &["run", &digest, &attempt_ordinal.to_string()],
-    ))
+    id(ids::root_node_attempt(run.as_str(), attempt_ordinal))
 }
 
 pub fn user_turn_item(message: &MessageId) -> TurnItemId {
-    id(join_id("turn-item", &["message", message.as_str()]))
+    id(ids::user_turn_item(message.as_str()))
 }
 
 pub fn run_signal_turn_item(run: &RunId, signal: &str) -> TurnItemId {
-    let parts = ["run", run.as_str(), "signal", signal];
-    id(join_id("turn-item", &parts))
+    id(ids::run_signal_turn_item(run.as_str(), signal))
 }
 
 pub fn pending_provider_thread(
     driver: &ProviderDriverKind,
     attempt: &RunAttemptId,
 ) -> ProviderThreadId {
-    let key = join_id("pending", &[driver.as_str(), attempt.as_str()]);
-    id(format!("provider-thread:{}", compact_digest(&key)))
+    id(ids::pending_provider_thread(
+        driver.as_str(),
+        attempt.as_str(),
+    ))
+}
+
+pub fn thread_from_provider_thread(
+    driver: &ProviderDriverKind,
+    instance: Option<&ProviderInstanceId>,
+    native_thread_id: &str,
+) -> ThreadId {
+    id(ids::thread_from_provider_thread(
+        driver.as_str(),
+        instance.map(ProviderInstanceId::as_str),
+        native_thread_id,
+    ))
 }
 
 pub fn provider_thread(
@@ -162,57 +106,63 @@ pub fn provider_thread(
     instance: Option<&ProviderInstanceId>,
     native_thread_id: &str,
 ) -> ProviderThreadId {
-    let parts = native_thread_parts(driver, instance, native_thread_id);
-    id(join_id("provider-thread", &parts))
+    id(ids::provider_thread(
+        driver.as_str(),
+        instance.map(ProviderInstanceId::as_str),
+        native_thread_id,
+    ))
 }
 
 pub fn reimported_provider_thread(
     provider_thread: &ProviderThreadId,
     thread: &ThreadId,
 ) -> ProviderThreadId {
-    let parts = ["reimport", thread.as_str(), provider_thread.as_str()];
-    id(join_id("provider-thread", &parts))
+    id(ids::reimported_provider_thread(
+        provider_thread.as_str(),
+        thread.as_str(),
+    ))
 }
 
 pub fn provider_turn(driver: &ProviderDriverKind, native_turn_id: &str) -> ProviderTurnId {
-    let parts = ["provider", driver.as_str(), "native-turn", native_turn_id];
-    id(join_id("provider-turn", &parts))
-}
-
-fn provider_item(prefix: &str, driver: &ProviderDriverKind, native_item_id: &str) -> String {
-    let parts = ["provider", driver.as_str(), "native-item", native_item_id];
-    join_id(prefix, &parts)
+    id(ids::provider_turn(driver.as_str(), native_turn_id))
 }
 
 pub fn node_from_provider_item(driver: &ProviderDriverKind, native_item_id: &str) -> NodeId {
-    id(provider_item("node", driver, native_item_id))
+    id(ids::node_from_provider_item(
+        driver.as_str(),
+        native_item_id,
+    ))
 }
 
 pub fn message_from_provider_item(driver: &ProviderDriverKind, native_item_id: &str) -> MessageId {
-    id(provider_item("message", driver, native_item_id))
+    id(ids::message_from_provider_item(
+        driver.as_str(),
+        native_item_id,
+    ))
 }
 
 pub fn turn_item_from_provider_item(
     driver: &ProviderDriverKind,
     native_item_id: &str,
 ) -> TurnItemId {
-    id(provider_item("turn-item", driver, native_item_id))
+    id(ids::turn_item_from_provider_item(
+        driver.as_str(),
+        native_item_id,
+    ))
 }
 
 pub fn approval_node(request: &RuntimeRequestId) -> NodeId {
-    id(join_id("node", &["runtime-request", request.as_str()]))
+    id(ids::approval_node(request.as_str()))
 }
 
 pub fn approval_turn_item(request: &RuntimeRequestId) -> TurnItemId {
-    id(join_id("turn-item", &["runtime-request", request.as_str()]))
+    id(ids::approval_turn_item(request.as_str()))
 }
 
 pub fn checkpoint_scope(thread: &ThreadId, name: &str) -> CheckpointScopeId {
-    let parts = ["thread", thread.as_str(), "name", name];
-    id(join_id("checkpoint-scope", &parts))
+    id(ids::checkpoint_scope(thread.as_str(), name))
 }
 
 pub fn checkpoint(scope: &CheckpointScopeId, name: &str) -> CheckpointId {
-    let parts = ["scope", scope.as_str(), "name", name];
-    id(join_id("checkpoint", &parts))
+    id(ids::checkpoint(scope.as_str(), name))
 }
