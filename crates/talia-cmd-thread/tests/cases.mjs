@@ -361,4 +361,21 @@ const linkRequest = [
 add("archive-link-request", linkRequest, command("thread.archive"));
 add("settle-link-request", linkRequest, command("thread.settle"));
 
+const imported = createCommand(threadId, {
+  importedNativeThread: {
+    ref: { driver: "claudeAgent", nativeId: "00000000-0000-0000-0000-000000000001", strength: "strong" },
+  },
+});
+add("create-imported", [project], imported);
+// The provider thread of a deleted thread is taken over under a new id.
+add(
+  "create-imported-again",
+  [project, { dispatch: { ...imported, commandId: "command:first", threadId: "thread:before" } }, later],
+  imported,
+);
+add("create-review", [project], createCommand(threadId, {
+  reviewPullRequest: { host: "github.com", repository: "owner/repo", number: 7, url: "https://github.com/owner/repo/pull/7" },
+}));
+add("create-grouped", [project], createCommand(threadId, { group: { id: "group-one", name: "One" } }));
+
 export default cases;
