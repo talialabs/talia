@@ -1,0 +1,1199 @@
+[
+ {
+  "request": {
+   "path": "/"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/index.html"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/thread/abc"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/pair"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/sub"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "35",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 35,
+   "sha256": "2c376487d4936a725cb85a5a06f777f3bec3c7c47c68cfdfe38481a6d4a75e5f"
+  }
+ },
+ {
+  "request": {
+   "path": "/sub/"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "35",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 35,
+   "sha256": "2c376487d4936a725cb85a5a06f777f3bec3c7c47c68cfdfe38481a6d4a75e5f"
+  }
+ },
+ {
+  "request": {
+   "path": "/sub/index.html"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "35",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 35,
+   "sha256": "2c376487d4936a725cb85a5a06f777f3bec3c7c47c68cfdfe38481a6d4a75e5f"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/style-XyZ_-789.css"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "760",
+    "content-type": "text/css",
+    "etag": "W/\"2f8-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 760,
+   "sha256": "03c89eb051203cb50cabd5a4e08853a44550fdc8bf5f85847833b02fe3d4f888"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/tiny-Tiny0001.js"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "11",
+    "content-type": "text/javascript",
+    "etag": "W/\"b-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 11,
+   "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/notlisted-12345678.js"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "1760",
+    "content-type": "text/javascript",
+    "etag": "W/\"6e0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1760,
+   "sha256": "e9efaeafc6e976116155a1072b14761378f6c0079c9df44384a03dfb84df105d"
+  }
+ },
+ {
+  "request": {
+   "path": "/notes.txt"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "720",
+    "content-type": "text/plain",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 720,
+   "sha256": "113a6e74eca4c6a2f4d99add0e05fbfc6a3b013d73b87a4fa2f855926365d7c8"
+  }
+ },
+ {
+  "request": {
+   "path": "/data.unknownext"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "1040",
+    "content-type": "application/octet-stream",
+    "etag": "W/\"410-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT"
+   },
+   "length": 1040,
+   "sha256": "a297faaa06a2cefc4322ba26431309d134945e7872dd5d75b287d5cc540001f1"
+  }
+ },
+ {
+  "request": {
+   "path": "/noext"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/missing.js"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/missing-AAAAaaaa.js"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/with%20space.txt"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/../index.html"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/../index.html"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/%2e%2e/notes.txt"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "720",
+    "content-type": "text/plain",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 720,
+   "sha256": "113a6e74eca4c6a2f4d99add0e05fbfc6a3b013d73b87a4fa2f855926365d7c8"
+  }
+ },
+ {
+  "request": {
+   "path": "/..%2fnotes.txt"
+  },
+  "response": {
+   "status": 400,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "24",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "length": 24,
+   "sha256": "b99103bc04519310438c3b85e4a5dbc5b4c805ab6e52419e5b5c2e9fad1e1195"
+  }
+ },
+ {
+  "request": {
+   "path": "/sub/..%2f..%2fnotes.txt"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/..notes"
+  },
+  "response": {
+   "status": 400,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "24",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "length": 24,
+   "sha256": "b99103bc04519310438c3b85e4a5dbc5b4c805ab6e52419e5b5c2e9fad1e1195"
+  }
+ },
+ {
+  "request": {
+   "path": "/a/..%2f..notes"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/notes.txt?x=1"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "720",
+    "content-type": "text/plain",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 720,
+   "sha256": "113a6e74eca4c6a2f4d99add0e05fbfc6a3b013d73b87a4fa2f855926365d7c8"
+  }
+ },
+ {
+  "request": {
+   "path": "//notes.txt"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "720",
+    "content-type": "text/plain",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 720,
+   "sha256": "113a6e74eca4c6a2f4d99add0e05fbfc6a3b013d73b87a4fa2f855926365d7c8"
+  }
+ },
+ {
+  "request": {
+   "path": "/.vite/manifest.json"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "154",
+    "content-type": "application/json",
+    "etag": "W/\"9a-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 154,
+   "sha256": "40fb9654c1d88f0139cd78053f032bd7e99483d786f1ef9d66362c6d7cc822a9"
+  }
+ },
+ {
+  "request": {
+   "path": "/INDEX.HTML"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-encoding": "zstd",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "gzip"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-encoding": "gzip",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "br"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-encoding": "br",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "deflate"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-encoding": "deflate",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "zstd;q=0, br"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-encoding": "br",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "gzip;q=0"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "*"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-encoding": "zstd",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "identity"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "bogus;;"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-encoding": "zstd",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/tiny-Tiny0001.js",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "11",
+    "content-type": "text/javascript",
+    "etag": "W/\"b-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 11,
+   "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"
+  }
+ },
+ {
+  "request": {
+   "path": "/data.unknownext",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "1040",
+    "content-type": "application/octet-stream",
+    "etag": "W/\"410-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT"
+   },
+   "length": 1040,
+   "sha256": "a297faaa06a2cefc4322ba26431309d134945e7872dd5d75b287d5cc540001f1"
+  }
+ },
+ {
+  "request": {
+   "path": "/notes.txt",
+   "headers": {
+    "accept-encoding": "gzip"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-encoding": "gzip",
+    "content-type": "text/plain",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 720,
+   "sha256": "113a6e74eca4c6a2f4d99add0e05fbfc6a3b013d73b87a4fa2f855926365d7c8"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "if-none-match": "W/\"528-19b7ca98e7c\""
+   }
+  },
+  "response": {
+   "status": 304,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "if-none-match": "*"
+   }
+  },
+  "response": {
+   "status": 304,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "if-none-match": "\"nope\""
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/notes.txt",
+   "headers": {
+    "if-modified-since": "Fri, 02 Jan 2026 03:04:05 GMT"
+   }
+  },
+  "response": {
+   "status": 304,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/notes.txt",
+   "headers": {
+    "if-modified-since": "Thu, 01 Jan 2026 00:00:00 GMT"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "720",
+    "content-type": "text/plain",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 720,
+   "sha256": "113a6e74eca4c6a2f4d99add0e05fbfc6a3b013d73b87a4fa2f855926365d7c8"
+  }
+ },
+ {
+  "request": {
+   "path": "/notes.txt",
+   "headers": {
+    "if-modified-since": "Sat, 03 Jan 2026 00:00:00 GMT",
+    "if-none-match": "\"nope\""
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "720",
+    "content-type": "text/plain",
+    "etag": "W/\"2d0-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 720,
+   "sha256": "113a6e74eca4c6a2f4d99add0e05fbfc6a3b013d73b87a4fa2f855926365d7c8"
+  }
+ },
+ {
+  "request": {
+   "path": "/",
+   "headers": {
+    "if-none-match": "*"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "method": "HEAD"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/",
+   "method": "HEAD"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "method": "HEAD",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-encoding": "zstd",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "origin": "https://elsewhere.example"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ },
+ {
+  "request": {
+   "path": "/",
+   "method": "OPTIONS",
+   "headers": {
+    "origin": "https://elsewhere.example",
+    "access-control-request-method": "GET"
+   }
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "access-control-max-age": "600"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/",
+   "method": "OPTIONS"
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "access-control-max-age": "600"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/",
+   "method": "POST"
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding"
+   },
+   "length": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ },
+ {
+  "request": {
+   "path": "/",
+   "headers": {
+    "range": "bytes=0-9"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "no-cache",
+    "content-length": "959",
+    "content-security-policy": "frame-ancestors 'none'",
+    "content-type": "text/html; charset=utf-8",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "DENY"
+   },
+   "length": 959,
+   "sha256": "d328d65c4281e362b9e45e77da180f775ea8cbb20a92a7d672e61eb5de1aa1c2"
+  }
+ },
+ {
+  "request": {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "range": "bytes=0-9"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "public, max-age=31536000, immutable",
+    "content-length": "1320",
+    "content-type": "text/javascript",
+    "etag": "W/\"528-19b7ca98e7c\"",
+    "last-modified": "Fri, 02 Jan 2026 03:04:05 GMT",
+    "vary": "Accept-Encoding"
+   },
+   "length": 1320,
+   "sha256": "1410db1b903242aae7c2fad3a264e04763d36be626d1a9096d48c77c70a64a79"
+  }
+ }
+]

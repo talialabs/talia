@@ -26,4 +26,4 @@ talia-rules = { path = "../talia-rules" }
 
 [dev-dependencies]
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
