@@ -388,7 +388,7 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "/review it",
-    "attachments": 0,
+    "attachments": [],
     "inlineContextLength": null,
     "resume": false,
     "restartContinuationOf": null
