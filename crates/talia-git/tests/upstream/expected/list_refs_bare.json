@@ -1,0 +1,13 @@
+[
+ {
+  "op": "listRefs",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.resolveRepositoryPaths.commonDir ($ROOT/bare.git): Failed to resolve the Git common directory."
+  }
+ },
+ {
+  "op": "refSnapshot",
+  "ok": null
+ }
+]

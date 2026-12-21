@@ -1,0 +1,57 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": false,
+   "hasOriginRemote": false,
+   "isDefaultBranch": false,
+   "branch": null,
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsRemote",
+  "ok": {
+   "isRepo": false,
+   "hasPrimaryRemote": false,
+   "defaultBranch": null,
+   "isDefaultBranch": false,
+   "branch": null,
+   "upstreamRef": null,
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetails",
+  "ok": {
+   "isRepo": false,
+   "hasOriginRemote": false,
+   "isDefaultBranch": false,
+   "branch": null,
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ }
+]

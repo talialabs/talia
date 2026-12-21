@@ -11,17 +11,17 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+indexmap.workspace = true
 regex.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 thiserror.workspace = true
 unicode-segmentation.workspace = true
-
-[dev-dependencies]
-serde.workspace = true
 
 [[test]]
 name = "it"

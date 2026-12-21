@@ -1,0 +1,250 @@
+// One scenario played against one server: the `t` a scenario file is written
+// against, and the records it leaves to be compared.
+import { writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { claudeLog, stateRecords } from "./state.mjs";
+import { openClient } from "./client.mjs";
+import { freePort, startServer } from "./server.mjs";
+
+export const MODEL = { instanceId: "claudeAgent", model: "claude-sonnet-4-6" };
+
+/** `missing` when the server says it has no such method. */
+const unknownMethod = (exit) =>
+  exit?._tag === "Failure" &&
+  exit.cause.some((reason) => reason._tag === "Die" && String(reason.defect).startsWith("Unknown request tag"));
+
+export async function runSide({ scenario, sandbox, command, upstream }) {
+  const records = [];
+  const commands = [];
+  const labels = new Map();
+  const startMs = Date.now();
+  const port = await freePort();
+  const subscriptions = new Set();
+  let server;
+  let client;
+  let cookie;
+  let descriptor;
+
+  const record = (label, kind, fields) => {
+    const count = (labels.get(label) ?? 0) + 1;
+    labels.set(label, count);
+    const entry = { label: count === 1 ? label : `${label} (${count})`, kind, rows: [], ...fields };
+    records.push(entry);
+    return entry;
+  };
+  const start = async () => {
+    server = await startServer({ command, upstream, sandbox, port });
+  };
+
+  const request = async ({ method = "GET", path, body, headers = {}, auth = true }) => {
+    const response = await fetch(`${server.origin}${path}`, {
+      method,
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(auth && cookie ? { cookie } : {}),
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    let parsed = text;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      if (text.length > 2000) parsed = `<${text.length} characters of ${response.headers.get("content-type")}>`;
+    }
+    const answered = Object.fromEntries(response.headers);
+    delete answered["set-cookie"];
+    const cookies = response.headers.getSetCookie();
+    return {
+      status: response.status,
+      headers: answered,
+      cookies: cookies.map((line) => {
+        const [pair, ...attributes] = line.split("; ");
+        const [name, value] = pair.split("=");
+        return { name, secret: value, attributes };
+      }),
+      body: parsed,
+    };
+  };
+
+  const http = async (label, options) => {
+    const { rows = [], ...rest } = options;
+    const answer = await request(rest);
+    record(label, "http", {
+      value: answer,
+      rows,
+      request: { method: rest.method ?? "GET", path: rest.path },
+    });
+    return answer;
+  };
+
+  /** Signs in as the web app does; records the four answers if asked to. */
+  const signIn = async ({ recorded = false } = {}) => {
+    const step = recorded ? (label, options) => http(label, options) : (_, options) => request(options);
+    const described = await step("environment descriptor", { path: "/.well-known/t3/environment", auth: false });
+    descriptor = described.body;
+    await step("session before sign-in", { path: "/api/auth/session", auth: false });
+    const signedIn = await step("sign in", {
+      method: "POST",
+      path: "/api/auth/browser-session",
+      body: { credential: server.token },
+      auth: false,
+    });
+    const session = signedIn.cookies[0];
+    if (!session) throw new Error(`sign-in set no cookie (status ${signedIn.status})`);
+    cookie = `${session.name}=${session.secret}`;
+    await step("session after sign-in", { path: "/api/auth/session" });
+    return signedIn;
+  };
+
+  const connect = async (label = "connect") => {
+    if (!cookie) await signIn();
+    client = await openClient({ origin: server.origin, cookie, descriptor });
+    // Providers are probed in the background after a start, so what a server
+    // says about them depends on when it is asked. Ask once for a probe and
+    // wait for it; a server without the method is found out by its scenarios.
+    await client.call("server.refreshProviders", { omitProviders: true }).catch(() => {});
+    record(label, "connect", { value: { connected: true }, rows: ["http:GET /ws"] });
+    return client;
+  };
+
+  const answered = (tag, result) => ({
+    rows: [`rpc:${tag}`],
+    missing: unknownMethod(result.exit),
+  });
+
+  const call = async (label, tag, payload, options = {}) => {
+    const result = await client.call(tag, payload, options);
+    record(label, "rpc", {
+      value: { exit: result.exit ?? null, ...(result.clientError ? { clientError: result.clientError } : {}) },
+      ...answered(tag, result),
+      tag,
+    });
+    const ok = result.exit?._tag === "Success" && !result.clientError;
+    return { ok, value: ok ? result.exit.value : undefined, exit: result.exit };
+  };
+
+  /** A command through `tag`; its events are compared by its command id. */
+  const command_ = async (tag, label, body) => {
+    const answer = await call(label, tag, body);
+    commands.push({ commandId: body.commandId, type: body.type, label });
+    records.at(-1).rows.push(`command:${body.type}`);
+    return answer;
+  };
+
+  const t = {
+    project: sandbox.project,
+    model: MODEL,
+    id: (name) => `parity-${name}`,
+    now: () => new Date().toISOString(),
+    get descriptor() {
+      return descriptor;
+    },
+    /** The one-time credential this server printed when it started. */
+    get pairingCredential() {
+      return server.token;
+    },
+    signIn,
+    connect,
+    http,
+    call,
+    dispatch: (label, body) => command_("orchestration.dispatchCommand", label, body),
+    mutateProject: (label, body) => command_("projects.mutate", label, body),
+
+    /** A stream to be recorded when closed. */
+    async subscribe(label, tag, payload) {
+      const stream = await client.subscribe(tag, payload);
+      let closed = false;
+      const subscription = {
+        items: stream.items,
+        /** Until `predicate(item)` holds for some item; `what` says what is awaited. */
+        async waitFor(predicate, what = "the awaited item") {
+          await stream.waitFor((items) => items.some(predicate));
+          const found = stream.items.find(predicate);
+          if (!found) throw new Error(`${label}: ${what} never arrived`);
+          return found;
+        },
+        async close(options) {
+          if (closed) return;
+          closed = true;
+          subscriptions.delete(subscription);
+          const result = await stream.close(options);
+          record(label, "stream", {
+            value: {
+              items: result.items,
+              ...(result.exit ? { exit: result.exit } : {}),
+              ...(result.clientError ? { clientError: result.clientError } : {}),
+            },
+            ...answered(tag, result),
+            tag,
+          });
+          return result;
+        },
+      };
+      subscriptions.add(subscription);
+      return subscription;
+    },
+
+    /** A comparison point of the scenario's own. */
+    record: (label, value, { rows = [], unordered = false } = {}) =>
+      record(label, "value", { value, rows, unordered }),
+
+    /** What the fake `claude` has been sent so far. */
+    claudeLog: () => claudeLog(sandbox),
+
+    /**
+     * For the one thing no event announces: that a server has finished what
+     * the last step set off.
+     */
+    settle: (ms = 1000) => delay(ms),
+
+    /** Lets the turn that asked to be held back (`PARITY WAIT`) begin. */
+    releaseClaude: () => writeFileSync(`${sandbox.claudeLog}.go`, ""),
+
+    /** Until the fake `claude` has logged a matching entry. */
+    async claudeReceived(predicate, what = "a message to claude") {
+      const deadline = Date.now() + 30_000;
+      while (!claudeLog(sandbox).some(predicate)) {
+        if (Date.now() > deadline) throw new Error(`${what} never reached claude`);
+        await delay(25);
+      }
+    },
+
+    async disconnect() {
+      for (const subscription of [...subscriptions]) await subscription.close();
+      await client?.close();
+      client = undefined;
+    },
+
+    /** Stops the server and starts it again on the same state. The sign-in stays. */
+    async restart() {
+      await t.disconnect();
+      await server.stop();
+      await start();
+    },
+  };
+
+  let error;
+  try {
+    await start();
+    await scenario.run(t);
+  } catch (thrown) {
+    error = thrown;
+  } finally {
+    await t.disconnect().catch(() => {});
+    await server?.stop();
+  }
+  const endMs = Date.now();
+  if (server) {
+    try {
+      records.push(...stateRecords(sandbox, commands).map((entry) => ({ rows: [], ...entry })));
+    } catch (thrown) {
+      error ??= thrown;
+    }
+  }
+  return { records, error, port, dir: sandbox.dir, startMs, endMs, head: sandbox.head };
+}
