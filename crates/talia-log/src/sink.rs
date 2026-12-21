@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use talia_fold::Placement;
 use talia_kernel::{
     CancelEffects, CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard, Lane,
     PendingEffect, ReceiptStatus, RejectedCommand, SinkError, Subscription, Write, Written, cause,
@@ -254,6 +255,10 @@ fn write_events(
         rewrite::drop_stale_cancellations(tx, &mut events)?;
     }
     rewrite::keep_recorded(tx, &mut events, write.keep_stored_context_usage)?;
+    if let (Some((run, item)), Some(event)) = (&write.turn_item_at_run_start, events.first()) {
+        let thread = &event.thread_id;
+        fold::reserve(tx, thread, item, Some(run), Placement::RunStart).map_err(Failure::Fold)?;
+    }
     place(
         shared,
         tx,
@@ -339,7 +344,8 @@ impl EventSink for Log {
         let run_id = run_id.cloned();
         self.store()
             .write(move |tx| {
-                fold::reserve(tx, &thread_id, &item_id, run_id.as_ref()).map_err(Failure::Fold)
+                fold::reserve(tx, &thread_id, &item_id, run_id.as_ref(), Placement::Append)
+                    .map_err(Failure::Fold)
             })
             .await
             .map_err(write_error(0))

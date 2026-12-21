@@ -55,15 +55,48 @@ fn json(text: &str) -> String {
     talia_json::stringify(&serde_json::Value::String(text.to_owned()))
 }
 
+/// Where a message or its turn item came from.
+pub(crate) struct Sender<'a> {
+    agent: bool,
+    source: Source,
+    linked: Option<&'a talia_contracts::OrchestrationV2LinkedSender>,
+    thread: Option<&'a ThreadId>,
+    task: Option<&'a talia_contracts::ScheduledTaskId>,
+}
+
+macro_rules! sender {
+    ($message:expr) => {
+        Sender {
+            agent: $message.created_by == Actor::Agent,
+            source: $message.creation_source,
+            linked: $message.linked_sender.as_ref().and_then(Option::as_ref),
+            thread: $message.sender_thread_id.as_ref().and_then(Option::as_ref),
+            task: $message.scheduled_task_id.as_ref().and_then(Option::as_ref),
+        }
+    };
+}
+
+impl<'a> Sender<'a> {
+    pub fn of(message: &'a Message) -> Self {
+        sender!(message)
+    }
+    pub fn of_item(item: &'a talia_contracts::OrchestrationV2TurnItemUserMessage) -> Self {
+        sender!(item)
+    }
+}
+
 /// Says who sent the message when nobody typed it, unless the text opens with
 /// something the provider parses (`withMessageSenderNote`).
-pub(crate) fn with_sender_note(message: &Message, text: &str) -> String {
+pub(crate) fn with_sender(message: &Sender<'_>, text: &str) -> String {
     static LEADING_COMMAND: LazyLock<Regex> =
         LazyLock::new(|| pattern(&format!(r"^{SPACE}*(?:/|\p{{Sc}}[a-zA-Z0-9:_-]*[a-zA-Z])")));
-    let agent = message.created_by == Actor::Agent;
-    let linked = message.linked_sender.as_ref().and_then(Option::as_ref);
-    let sender = message.sender_thread_id.as_ref().and_then(Option::as_ref);
-    let task = message.scheduled_task_id.as_ref().and_then(Option::as_ref);
+    let Sender {
+        agent,
+        source,
+        linked,
+        thread: sender,
+        task,
+    } = *message;
     let note = if let (true, Some(linked)) = (agent, linked) {
         format!(
             "[T3 Code: the agent in T3 thread {} on linked environment {} sent this message, not the user.]",
@@ -78,7 +111,7 @@ pub(crate) fn with_sender_note(message: &Message, text: &str) -> String {
         format!(
             "[T3 Code: scheduled task {task} sent this prompt, not the user typing in this chat.]"
         )
-    } else if agent && message.creation_source == Source::Mcp {
+    } else if agent && source == Source::Mcp {
         "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]".to_owned()
     } else {
         return text.to_owned();
@@ -136,7 +169,7 @@ pub(crate) fn scheduled_response(response: &str) -> String {
 
 /// Some agents run a command found anywhere in the prompt; a word joiner after
 /// the slash keeps quoted ones inert.
-fn quote_slash_commands(text: &str) -> String {
+pub(crate) fn quote_slash_commands(text: &str) -> String {
     static COMMAND: LazyLock<Regex> =
         LazyLock::new(|| pattern(&format!("^/{NOT_SPACE}+(?:{SPACE}|$)")));
     let mut quoted = String::with_capacity(text.len());
