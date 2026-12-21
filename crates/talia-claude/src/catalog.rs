@@ -528,6 +528,61 @@ fn custom_entries(custom: &[Value]) -> Vec<CustomModel> {
     entries
 }
 
+/// What a model list says about one of the models upstream ships, and which
+/// versions of Claude Code can run it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+    pub slug: String,
+    pub name: String,
+    #[serde(default)]
+    pub short_name: Option<String>,
+    #[serde(default)]
+    pub sub_provider: Option<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub is_legacy: bool,
+    /// An ISO timestamp; the model is shown as new for a week after it.
+    #[serde(default)]
+    pub released_at: Option<String>,
+    #[serde(default)]
+    pub min_version: Option<String>,
+    #[serde(default)]
+    pub max_version_exclusive: Option<String>,
+    /// As upstream writes them.
+    #[serde(default)]
+    pub option_descriptors: Vec<Value>,
+    #[serde(default)]
+    runtime: Runtime,
+}
+
+impl Listed {
+    /// The effort sent for a chosen one, `None` when choosing it sends none.
+    pub fn run_effort<'a>(&'a self, chosen: &'a str) -> Option<&'a str> {
+        match self.runtime.effort_map.get(chosen) {
+            Some(mapped) => mapped.as_deref(),
+            None => Some(chosen),
+        }
+    }
+}
+
+/// The bundled models, in upstream's order.
+pub fn listed() -> &'static [Listed] {
+    static LISTED: OnceLock<Vec<Listed>> = OnceLock::new();
+    #[derive(Deserialize)]
+    struct File {
+        models: Vec<Listed>,
+    }
+    LISTED.get_or_init(|| {
+        serde_json::from_str::<File>(include_str!("../data/model-catalog.json"))
+            .expect("the embedded catalog is generated and tested")
+            .models
+    })
+}
+
 /// Drops `-YYYYMMDD` at the end.
 fn without_date(model: &str) -> &str {
     match model.rsplit_once('-') {

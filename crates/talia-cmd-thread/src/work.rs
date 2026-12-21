@@ -32,11 +32,8 @@ pub(crate) fn is_running_delegated_task(subagent: &Subagent) -> bool {
 /// The stored form of a pending background task: its id, kind and whether the
 /// turn waits for it.
 fn background_tasks(thread: &ProviderThread) -> Vec<Value> {
-    let tasks = thread.pending_background_tasks.as_ref();
-    let Some(Some(tasks)) = tasks else {
-        return Vec::new();
-    };
-    tasks
+    thread
+        .pending_background_tasks
         .iter()
         .filter_map(|task| talia_contracts::stored::to_value(task).ok())
         .filter(|task| task["taskId"].as_str().is_some_and(|id| !id.is_empty()))
