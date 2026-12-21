@@ -1285,6 +1285,8 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
+ "talia-json",
+ "talia-prims",
  "thiserror",
 ]
 
