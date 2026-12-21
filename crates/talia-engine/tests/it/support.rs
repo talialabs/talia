@@ -314,3 +314,52 @@ pub fn delegated(id: &str, parent: &str) -> Thread {
         }),
     )
 }
+
+/// Every command that may change nothing and still succeeds
+/// (`Orchestrator.ts:19466-19486`), each with an id of its own.
+/// `thread.pull-request-watch.checks-reopen` does not exist here yet.
+pub fn may_change_nothing() -> Vec<Command> {
+    let clients = [
+        json!({ "type": "thread.visit", "visitedAt": "1970-01-01T00:00:00.000Z" }),
+        json!({
+            "type": "thread.pull-request.watch", "host": "h", "repository": "r", "number": 1,
+            "watching": false,
+        }),
+        json!({ "type": "thread.stop" }),
+        json!({ "type": "subagent.stop", "runId": "r", "subagentId": "n" }),
+        json!({ "type": "thread.guest-share.close" }),
+        json!({ "type": "queued-run.reorder", "runId": "r", "beforeRunId": null }),
+        json!({ "type": "thread.group.set", "group": null }),
+        json!({ "type": "thread.delete", "onlyIfUnused": true }),
+        json!({
+            "type": "delegated_task.completion-delivery.acknowledge", "parentThreadId": "t",
+            "taskId": "n", "observedByRunId": null,
+        }),
+    ];
+    let mut commands: Vec<_> = clients
+        .into_iter()
+        .enumerate()
+        .map(|(n, mut json)| {
+            json["commandId"] = json!(format!("nothing{n}"));
+            json["threadId"] = json!("t");
+            command(json)
+        })
+        .collect();
+    let turn = json!({ "threadId": "t", "providerThreadId": "pt", "providerTurnId": "u" });
+    for kind in [
+        "thread.background-work.settle",
+        "thread.interrupt.unresponsive",
+    ] {
+        let mut json = turn.clone();
+        json["type"] = json!(kind);
+        json["commandId"] = json!(kind);
+        let internal: InternalCommand = serde_json::from_value(json).expect("a command");
+        commands.push(internal.into());
+    }
+    let interrupt = json!({
+        "type": "run.interrupt", "commandId": "interrupt", "threadId": "t", "runId": "r",
+    });
+    let interrupt = serde_json::from_value(interrupt).expect("a command");
+    commands.push(Command::InterruptEvenIfSettled(Box::new(interrupt)));
+    commands
+}
