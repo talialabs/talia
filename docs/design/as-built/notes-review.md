@@ -33,11 +33,12 @@ What was found is measurements of the user's real installation and one home path
 - `tools/notes-drift/`: the drift table (`docs/upstream/drift.md`), the trust line on each note, a line-number remapper and a schema dump.
 - `docs/upstream/`: the notes, `schema-head-133.sql` (first attempt, from a database) and `schema-head-173.sql` (the pin, from upstream's migrations).
 - `verifier/claude-cli/`: the captures.
-- Notes 11, 12 and 10 are corrected against the pin. Each starts with "Changed since 5c94125b".
+- Notes 11, 12, 10, 20, 07 and 08 are corrected against the pin. Each has a "Changed since 5c94125b" section.
+- In 07 the plain adapter path was read at the pin. 08 was corrected from the diff and its line numbers remapped; not every range was opened again.
 
 ## What is missing
 
-- Notes 20, 07, 08, 01-06, 16 and 17 are not corrected; the others were never planned. Each says so on its first line.
+- Notes 01-06, 16 and 17 are not corrected; the others were never planned. Each says so on its first line.
 - The correction read diffs, not the files anew. New features with no trace in a note's files can be missed; `ProjectionStore.ts` was only grepped.
 - The recorded behaviours in notes 11 and 12 (frames from a running upstream) were not re-recorded. The Effect runtime is unchanged.
 - Notes 11 and 12 still name tests and tools of the first attempt that this branch does not have.
