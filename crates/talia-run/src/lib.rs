@@ -1,7 +1,8 @@
 //! One turn of an agent, from the prompt to the end of the run
 //! (upstream: `RunExecutionService`, `ProviderEventIngestor`).
 //!
-//! The crate provides [`RunExecutor`]. A caller that has a run stored as
+//! The crate provides [`RunExecutor`], and [`SessionEventStore`] for events
+//! outside of any turn. A caller that has a run stored as
 //! running and a session open passes both to `start_root_run`; from then on
 //! this crate ends the run, whatever happens.
 #![forbid(unsafe_code)]
@@ -21,7 +22,8 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    CheckpointScopes, Dispatcher, Env, EventSink, Reads, RunExecutor, Sessions, SettingsReader,
+    CheckpointScopes, Dispatcher, Env, EventSink, Reads, RunExecutor, SessionEventStore, Sessions,
+    SettingsReader,
 };
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -41,13 +43,15 @@ impl Feature for RunFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        let ingestor = Arc::new(Ingestor {
+            sink: app.needs::<dyn EventSink>(),
+            reads: app.needs::<dyn Reads>(),
+            dispatcher: app.needs::<dyn Dispatcher>(),
+            env: app.needs::<Env>(),
+        });
+        app.provides::<dyn SessionEventStore>(Arc::clone(&ingestor) as Arc<dyn SessionEventStore>);
         let services = Arc::new(Services {
-            ingestor: Ingestor {
-                sink: app.needs::<dyn EventSink>(),
-                reads: app.needs::<dyn Reads>(),
-                dispatcher: app.needs::<dyn Dispatcher>(),
-                env: app.needs::<Env>(),
-            },
+            ingestor,
             sessions: app.needs::<dyn Sessions>(),
             settings: app.needs::<dyn SettingsReader>(),
             checkpoints: app.wants::<dyn CheckpointScopes>(),

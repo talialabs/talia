@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use talia_app::Need;
 use talia_contracts::{
     OrchestrationV2ExecutionNodeKind as NodeKind, OrchestrationV2NotificationSource as Source,
@@ -11,11 +12,11 @@ use talia_contracts::{
     OrchestrationV2RuntimeRequestResponseCapability as ResponseCapability,
     OrchestrationV2RuntimeRequestStatus as RequestStatus,
     OrchestrationV2TurnItemStatus as ItemStatus, ProviderOptionSelection,
-    ProviderOptionSelectionValue as OptionValue, ProviderOptionSelections as Options, lit,
+    ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, Guard, ReadError, Reads, RecordFilter, SinkError, Write,
-    cause,
+    Cause, Dispatcher, Env, EventSink, Guard, ReadError, Reads, RecordFilter, SessionEventStore,
+    SinkError, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, failure_item};
@@ -43,6 +44,14 @@ pub(crate) struct Origin {
     pub provider_thread: ProviderThreadId,
 }
 
+/// Where an event comes from: a run's turn, or a session outside of any.
+pub(crate) struct Reporter<'a> {
+    pub driver: &'a ProviderDriverKind,
+    pub instance: &'a ProviderInstanceId,
+    pub thread: &'a ThreadId,
+    pub turn: Option<&'a Origin>,
+}
+
 /// What must still hold when the events are committed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum While {
@@ -54,6 +63,15 @@ pub(crate) enum While {
 }
 
 impl Origin {
+    pub fn source(&self) -> Reporter<'_> {
+        Reporter {
+            driver: &self.driver,
+            instance: &self.instance,
+            thread: &self.thread,
+            turn: Some(self),
+        }
+    }
+
     pub fn running(&self) -> Guard {
         Guard::RunCurrent {
             thread_id: self.thread.clone(),
@@ -160,7 +178,7 @@ impl Ingestor {
     /// new, or when `condition` did not hold.
     pub async fn ingest(
         &self,
-        origin: &Origin,
+        origin: &Reporter<'_>,
         event: &AdapterEvent,
         condition: While,
     ) -> Result<Vec<Arc<StoredEvent>>, IngestError> {
@@ -169,7 +187,7 @@ impl Ingestor {
             AdapterEvent::AppThreadCreated { thread, .. } => Some(&thread.id),
             AdapterEvent::ModelSelectionUpdated { thread, .. } => Some(thread),
             AdapterEvent::RuntimeRequestUpdated { thread, request } if opens_question(request) => {
-                Some(thread.as_ref().unwrap_or(&origin.thread))
+                Some(thread.as_ref().unwrap_or(origin.thread))
             }
             _ => None,
         };
@@ -202,7 +220,9 @@ impl Ingestor {
         };
         let write = |events| Write {
             events,
-            guard: origin.guard(condition),
+            guard: origin
+                .turn
+                .map_or(Guard::None, |turn| turn.guard(condition)),
             guard_pending_request_cancellations: match event {
                 AdapterEvent::TurnTerminal { .. } | AdapterEvent::TurnUpdated { .. } => true,
                 AdapterEvent::RuntimeRequestUpdated { request, .. } => {
@@ -228,14 +248,18 @@ impl Ingestor {
             .map_err(|cause| IngestError::Publish { count, cause })
     }
 
-    async fn normalize(&self, origin: &Origin, event: &AdapterEvent) -> Result<Vec<Event>, Cause> {
+    async fn normalize(
+        &self,
+        origin: &Reporter<'_>,
+        event: &AdapterEvent,
+    ) -> Result<Vec<Event>, Cause> {
         let at = self.env.get().now();
         let draft = |thread: &ThreadId, run: Option<&RunId>, node: Option<&NodeId>, body| {
-            let draft = EventDraft::new(thread.clone(), at, body)
-                .run(run.unwrap_or(&origin.run).clone())
-                .node(node.unwrap_or(&origin.node).clone())
-                .instance(origin.instance.clone());
+            let turn = origin.turn;
+            let draft = EventDraft::new(thread.clone(), at, body).instance(origin.instance.clone());
             let draft = EventDraft {
+                run_id: run.or(turn.map(|turn| &turn.run)).cloned(),
+                node_id: node.or(turn.map(|turn| &turn.node)).cloned(),
                 driver: Some(origin.driver.clone()),
                 ..draft
             };
@@ -297,7 +321,7 @@ impl Ingestor {
             }
             AdapterEvent::SessionUpdated(session) => {
                 let body = EventBody::ProviderSessionUpdated(session.clone());
-                vec![draft(&origin.thread, None, None, body)]
+                vec![draft(origin.thread, None, None, body)]
             }
             AdapterEvent::ThreadUpdated {
                 thread,
@@ -307,7 +331,7 @@ impl Ingestor {
                 if retained_native_turn_ids.is_some() {
                     return Err(cause(NotBuilt("a conversation rewound by its agent")));
                 }
-                let app_thread = thread.app_thread_id.as_ref().unwrap_or(&origin.thread);
+                let app_thread = thread.app_thread_id.as_ref().unwrap_or(origin.thread);
                 let body = EventBody::ProviderThreadUpdated(thread.clone());
                 vec![draft(app_thread, None, None, body)]
             }
@@ -316,7 +340,7 @@ impl Ingestor {
                 turn,
                 retained_requests,
             } => {
-                let thread = thread.as_ref().unwrap_or(&origin.thread);
+                let thread = thread.as_ref().unwrap_or(origin.thread);
                 if self.repeats_ended_turn(thread, turn).await? {
                     return Ok(Vec::new());
                 }
@@ -355,7 +379,7 @@ impl Ingestor {
                 vec![item_event(&draft, item)]
             }
             AdapterEvent::RuntimeRequestUpdated { thread, request } => vec![draft(
-                thread.as_ref().unwrap_or(&origin.thread),
+                thread.as_ref().unwrap_or(origin.thread),
                 None,
                 Some(&request.node_id),
                 EventBody::RuntimeRequestUpdated(request.clone()),
@@ -365,7 +389,7 @@ impl Ingestor {
                 if let Plan::TodoList(list) = &mut *plan {
                     let previous = self.stored_plan(&list.thread_id, &list.id).await?;
                     with_step_durations(list, previous.as_ref(), at);
-                    list.reported_by_run_id = Some(Some(origin.run.clone()));
+                    list.reported_by_run_id = origin.turn.map(|turn| Some(turn.run.clone()));
                 }
                 let (thread, run, node) = match &*plan {
                     Plan::ProposedPlan(plan) => (&plan.thread_id, &plan.run_id, &plan.node_id),
@@ -407,7 +431,7 @@ impl Ingestor {
                 ..
             } => {
                 let kept = retained_requests.as_deref().unwrap_or_default();
-                let thread = &origin.thread;
+                let thread = origin.thread;
                 let mut events = self
                     .dismiss_requests(thread, turn, kept, at, &draft)
                     .await?;
@@ -422,8 +446,8 @@ impl Ingestor {
                         id: failed.item_id.clone(),
                         driver: origin.driver.clone(),
                         thread: thread.clone(),
-                        run: Some(origin.run.clone()),
-                        node: Some(origin.node.clone()),
+                        run: origin.turn.map(|turn| turn.run.clone()),
+                        node: origin.turn.map(|turn| turn.node.clone()),
                         provider_thread: provider_thread.clone(),
                         provider_turn: turn.clone(),
                         ordinal: failed.item_ordinal.unsigned_abs(),
@@ -696,10 +720,7 @@ fn steered(item: &TurnItem, run: &RunId, status: SteerStatus, at: Timestamp) -> 
 /// `modelSelectionsEqual`: the order of the options does not matter.
 fn same_selection(left: &ModelSelection, right: &ModelSelection) -> bool {
     fn options(selection: &ModelSelection) -> Vec<&ProviderOptionSelection> {
-        let mut options: Vec<_> = match &selection.options {
-            Some(Options::Array(options)) => options.iter().collect(),
-            _ => Vec::new(),
-        };
+        let mut options: Vec<_> = selection.options.iter().flat_map(|o| o.iter()).collect();
         options.sort_by(|a, b| a.id.encode_utf16().cmp(b.id.encode_utf16()));
         options
     }
@@ -720,8 +741,8 @@ fn changed_selection(
     {
         next.model = to.as_str().try_into().ok()?;
     }
-    if let Some(Options::Array(options)) = &mut next.options {
-        for option in options {
+    if let Some(options) = &mut next.options {
+        for option in options.iter_mut() {
             let change = changes.iter().find(|change| {
                 *change.id == *option.id
                     && matches!(&option.value, OptionValue::TrimmedNonEmptyString(value)
@@ -734,4 +755,23 @@ fn changed_selection(
         }
     }
     (next != *current).then_some(next)
+}
+
+#[async_trait]
+impl SessionEventStore for Ingestor {
+    async fn store(
+        &self,
+        session: &ProviderSession,
+        thread_id: &ThreadId,
+        event: AdapterEvent,
+    ) -> Result<(), Cause> {
+        let source = Reporter {
+            driver: &session.driver,
+            instance: &session.provider_instance_id,
+            thread: thread_id,
+            turn: None,
+        };
+        let stored = self.ingest(&source, &event, While::Always).await;
+        stored.map(drop).map_err(cause)
+    }
 }

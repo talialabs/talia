@@ -377,7 +377,7 @@ impl FailurePlace {
             provider_turn_id: Some(self.provider_turn),
             native_item_ref: None,
             parent_item_id: None,
-            ordinal: self.ordinal.into(),
+            ordinal: self.ordinal,
             status,
             title: Some(error_title(&failure).to_owned()),
             started_at: Some(updated_at),
