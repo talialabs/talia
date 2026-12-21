@@ -8,7 +8,7 @@ if [ $# -gt 0 ]; then
   files=("$1")
   shift
 else
-  files=(interrupt settle)
+  files=(interrupt settle respond)
   rm -rf "$here/expected"
 fi
 for file in "${files[@]}"; do

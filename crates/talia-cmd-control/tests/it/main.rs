@@ -3,6 +3,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod interrupt;
+mod message;
+mod respond;
 mod run;
 mod stopped;
 mod stored;
