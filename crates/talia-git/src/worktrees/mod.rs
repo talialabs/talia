@@ -11,6 +11,8 @@ mod remote;
 mod remove;
 mod submodules;
 
+pub(crate) use remote::parse_remote_ref;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, UNIX_EPOCH};
@@ -194,7 +196,7 @@ impl GitDriver {
 
     /// Runs a write that is safe to repeat, waiting out another git's lock on
     /// the shared config.
-    async fn retry_config_locked<'a>(&self, make: impl Fn() -> Exec<'a>) -> Result<()> {
+    pub(crate) async fn retry_config_locked<'a>(&self, make: impl Fn() -> Exec<'a>) -> Result<()> {
         let mut attempt = 0;
         loop {
             match self.run_git(make()).await {
@@ -210,7 +212,7 @@ impl GitDriver {
         }
     }
 
-    async fn read_config(&self, cwd: &Path, key: &str) -> Result<Option<String>> {
+    pub(crate) async fn read_config(&self, cwd: &Path, key: &str) -> Result<Option<String>> {
         let exec = Exec::new(
             "GitVcsDriver.readConfigValue",
             cwd,
@@ -230,7 +232,12 @@ impl GitDriver {
         .await
     }
 
-    async fn show_ref(&self, operation: &'static str, cwd: &Path, full_name: &str) -> Result<bool> {
+    pub(crate) async fn show_ref(
+        &self,
+        operation: &'static str,
+        cwd: &Path,
+        full_name: &str,
+    ) -> Result<bool> {
         let exec = Exec::new(
             operation,
             cwd,
@@ -241,7 +248,7 @@ impl GitDriver {
         Ok(self.run_git(exec).await?.exit_code == 0)
     }
 
-    async fn branch_exists(&self, cwd: &Path, name: &str) -> Result<bool> {
+    pub(crate) async fn branch_exists(&self, cwd: &Path, name: &str) -> Result<bool> {
         let full = format!("refs/heads/{name}");
         self.show_ref("GitVcsDriver.branchExists", cwd, &full).await
     }
@@ -476,6 +483,19 @@ impl GitDriver {
 
     /// Checks out `request` into a new worktree.
     pub async fn create_worktree(
+        &self,
+        request: &NewWorktree,
+        settings: &WorktreeSettings,
+        progress: Option<&WorktreeProgress>,
+    ) -> Result<Worktree> {
+        let done = self
+            .create_worktree_inner(request, settings, progress)
+            .await;
+        self.invalidate_refs(request.cwd.as_path()).await;
+        done
+    }
+
+    async fn create_worktree_inner(
         &self,
         request: &NewWorktree,
         settings: &WorktreeSettings,

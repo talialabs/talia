@@ -1,0 +1,232 @@
+[
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "both",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "changed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "mine",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/mine-elsewhere"
+    },
+    {
+     "name": "taken",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 5
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "remote-only"
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "remote-only",
+     "current": true,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/remote-only"
+    },
+    {
+     "name": "main",
+     "current": false,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "both",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "changed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "mine",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/mine-elsewhere"
+    },
+    {
+     "name": "taken",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 6
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD cd0f83a7650849647b4ba8fcfbcf03581e88fdf2\nbranch refs/heads/remote-only\n\n== refs\nrefs/heads/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/heads/changed c2b238add1d259c7962d7e15c6318bf64945371e \nrefs/heads/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/main\nrefs/heads/mine cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/mine-elsewhere\nrefs/heads/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/remote-only\nrefs/heads/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/mine-elsewhere cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/nested/name cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/mine-elsewhere cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/nested/name cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/tags/v1 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\nbranch.main.remote origin\nbranch.main.merge refs/heads/main\nbranch.mine.remote origin\nbranch.mine.merge refs/heads/mine-elsewhere\nbranch.remote-only.remote origin\nbranch.remote-only.merge refs/heads/remote-only\n== folders\n"
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "main"
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "remote-only"
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "nested/name"
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "mine"
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef.checkout ($ROOT/repo): git checkout failed (branch_already_exists)"
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef.checkout ($ROOT/repo): git checkout failed (branch_already_exists)"
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef.checkout ($ROOT/repo): git checkout failed (branch_already_exists)"
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef.checkout ($ROOT/repo): git checkout failed (branch_already_exists)"
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef.checkout ($ROOT/repo): git checkout failed (branch_already_exists)"
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef.checkout ($ROOT/repo): git checkout failed (ref_not_found)"
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": null
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "mine"
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": null
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "main"
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef ($ROOT/repo): Ref names cannot start with '-'."
+  }
+ },
+ {
+  "op": "switchRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.switchRef.checkout ($ROOT/repo): Your local changes would be overwritten by switching branches. Commit, stash, or discard them, then switch again."
+  }
+ },
+ {
+  "op": "switchRef",
+  "ok": {
+   "refName": "changed"
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD c2b238add1d259c7962d7e15c6318bf64945371e\nbranch refs/heads/changed\n\n== refs\nrefs/heads/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/heads/changed c2b238add1d259c7962d7e15c6318bf64945371e \nrefs/heads/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/main\nrefs/heads/mine cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/mine-elsewhere\nrefs/heads/nested/name cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/nested/name\nrefs/heads/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/remote-only\nrefs/heads/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/mine-elsewhere cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/nested/name cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/mine-elsewhere cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/nested/name cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/tags/v1 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\nbranch.main.remote origin\nbranch.main.merge refs/heads/main\nbranch.mine.remote origin\nbranch.mine.merge refs/heads/mine-elsewhere\nbranch.remote-only.remote origin\nbranch.remote-only.merge refs/heads/remote-only\nbranch.nested/name.remote origin\nbranch.nested/name.merge refs/heads/nested/name\n== folders\n"
+ }
+]
