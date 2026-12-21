@@ -25,11 +25,13 @@ export const onSide =
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     Effect.provideService(effect, CurrentSide, side);
 
-export type GateKind = "commit" | "commit.batch" | "output" | "harness" | "clock" | "end";
+export type GateKind = "look" | "commit" | "commit.batch" | "output" | "harness" | "clock" | "end";
 
 export interface Gate {
   readonly kind: GateKind;
   readonly order: number;
+  /** The core ran a child process on the way here: outside a test this comes late. */
+  readonly slow: boolean;
   /** What waits here, for matching it with a tape: plain data. */
   readonly what: any;
   readonly open: () => void;
@@ -39,8 +41,10 @@ export interface Driver {
   /**
    * The core is at rest. Opens one gate, or does something else that sets the core going, and
    * returns true; returns false when there is nothing to do until something changes.
+   * `lookers` counts the harness loops that wait to look at the core's state again; `look` lets
+   * them.
    */
-  readonly step: (gates: ReadonlyArray<Gate>) => boolean;
+  readonly step: (gates: ReadonlyArray<Gate>, lookers: number) => boolean;
 }
 
 let current: Sched | undefined;
@@ -53,14 +57,14 @@ export class Sched {
   /** Fibers that are not waiting for another part of the program. */
   private readonly busy = new Map<number, { fiber: Fiber.Fiber<unknown, unknown>; blocked: boolean }>();
   private processes = 0;
+  /** Whether a child process ran since the last step. */
+  private ranProcess = false;
   private epoch = 0;
   private scheduled = false;
-  private pollers: Array<{ readonly since: number; readonly wake: () => void }> = [];
+  private pollers: Array<{ readonly wake: () => void }> = [];
   private nextOrder = 0;
-  /** Counts the steps the driver made: a poll is worth repeating only after one. */
+  /** Counts the steps the driver made. */
   steps = 0;
-  /** The step after which the pollers last looked at a core at rest. */
-  private polledAt = -1;
 
   constructor() {
     if (current !== undefined) current.stop();
@@ -103,6 +107,7 @@ export class Sched {
 
   processStarted() {
     this.processes++;
+    this.ranProcess = true;
     this.epoch++;
   }
   processEnded() {
@@ -150,16 +155,9 @@ export class Sched {
     if (epoch !== this.epoch) return void setImmediate(() => this.check(this.epoch, 0));
     if (quiet < 2) return void setImmediate(() => this.check(epoch, quiet + 1));
     this.scheduled = false;
-    const due = this.pollers.filter((poller) => poller.since < this.steps);
-    if (due.length > 0) {
-      this.pollers = this.pollers.filter((poller) => poller.since >= this.steps);
-      this.polledAt = this.steps;
-      for (const poller of due) poller.wake();
-      this.touch();
-      return;
-    }
     this.steps++;
-    if (this.driver.step([...this.gates])) this.touch();
+    this.ranProcess = false;
+    if (this.driver.step([...this.gates], this.pollers.length)) this.touch();
     else this.steps--;
   }
 
@@ -194,6 +192,7 @@ export class Sched {
       kind,
       what,
       order: this.nextOrder++,
+      slow: this.ranProcess && kind !== "output",
       open: () => {
         const at = this.gates.indexOf(gate);
         if (at >= 0) this.gates.splice(at, 1);
@@ -212,15 +211,19 @@ export class Sched {
     };
   }
 
-  /** For a loop that polls the core's state: returns when the core rests after another step. */
+  /** Lets every waiting loop of the harness look at the core's state once. */
+  look() {
+    this.epoch++;
+    for (const poller of this.pollers.splice(0)) poller.wake();
+  }
+
+  /** For a loop that polls the core's state: returns when the driver lets it look again. */
   readonly nextRest: Effect.Effect<void> = Effect.suspend(() =>
     this.off
       ? Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)))
       : Effect.callback<void>(
           (resume) => {
-            // A look taken while the core was still moving does not count.
-            const since = this.polledAt === this.steps ? this.steps : this.steps - 1;
-            const poller = { since, wake: () => resume(Effect.void) };
+            const poller = { wake: () => resume(Effect.void) };
             this.pollers.push(poller);
             this.touch();
             return Effect.sync(() => {

@@ -33,6 +33,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -83,7 +84,7 @@ export interface Tape {
 }
 
 /** What makes the core move. Everything else on the tape is a consequence or a note. */
-const DECISIONS = new Set(["commit", "commit.batch", "command.begin", "clock", "gate.release", "end"]);
+const DECISIONS = new Set(["look", "commit", "commit.batch", "command.begin", "clock", "gate.release", "end"]);
 /** Done by the provider side: playback does it. */
 const OUTPUTS = new Set([
   "event",
@@ -408,6 +409,13 @@ export function endTape(outcome: { readonly failed: boolean }): void {
 // Hooks the harness calls
 // ---------------------------------------------------------------------------
 
+/**
+ * What the core draws its ids from. Upstream's runner gives it the generator that made the ids of
+ * the fixture, so that some ids of the two are equal by accident; here they are all different.
+ */
+export const CORE_SEED = 0x7a11_a001;
+const PROVIDER_SEED = 0x7a11_a002;
+
 const STALL_MILLIS = Number(process.env.TALIA_TAPE_STALL_MS ?? "20000");
 
 /** Runs the scenario one step at a time, and fails it when nothing more happens. */
@@ -567,7 +575,10 @@ export function wrapRegistryLayer<E>(
       Layer.provide(
         Layer.merge(
           Layer.succeed(Supervisor.Supervisor, undefined),
-          Layer.succeed(TaliaSched.CurrentSide, "provider"),
+          Layer.merge(
+            Layer.succeed(TaliaSched.CurrentSide, "provider"),
+            Layer.succeed(Random.Random, recorder.random),
+          ),
         ),
       ),
     );
@@ -592,6 +603,7 @@ export function wrapRegistryLayer<E>(
       ProviderAdapterRegistry.ProviderAdapterRegistryV2,
       Effect.gen(function* () {
         yield* recorder.captureClock;
+        yield* recorder.captureRandom;
         const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
         return yield* recorder.wrapRegistry(registry);
       }),
@@ -636,8 +648,10 @@ function seeded(text: string): () => number {
 export class Recorder {
   /**
    * Which of the things that wait goes first:
-   *   core-first      the core's own commits before anything new reaches it, else the one that
-   *                   has waited longest: a core that is much faster than its providers
+   *   core-first      the core's own commits before anything new reaches it, then the one that
+   *                   has waited longest, then a commit that had to wait for git, then the
+   *                   harness's look at the state. A core that is faster than its providers, and
+   *                   git and people that are slower than both.
    *   arrival         the one that has waited longest
    *   random:<seed>   any of them, drawn from a seeded generator
    * What the provider side hands over keeps its own order. The end of the scenario waits until
@@ -647,6 +661,8 @@ export class Recorder {
   private quietAt: number | undefined;
   private quietTicks = 0;
   private quietTimer: ReturnType<typeof setTimeout> | undefined;
+  /** How many entries the tape had when the harness last looked and found nothing. */
+  private lookedAt = -1;
 
   constructor(
     readonly sched: TaliaSched.Sched,
@@ -654,7 +670,7 @@ export class Recorder {
     name: string,
   ) {
     this.draw = policy.startsWith("random:") ? seeded(`${policy}/${name}`) : undefined;
-    sched.driver = { step: (gates) => this.step(gates) };
+    sched.driver = { step: (gates, lookers) => this.step(gates, lookers) };
     let commit: Record<string, any> | undefined;
     this.openCommit = (entry) => {
       commit = entry;
@@ -680,36 +696,59 @@ export class Recorder {
   /** Where on the tape each event object the core was handed is. */
   private readonly eventIndex = new WeakMap<object, number>();
 
-  private step(gates: ReadonlyArray<TaliaSched.Gate>): boolean {
+  /** Whether nothing has come from the provider side for a while. Looks again later if not. */
+  private quiet(ticks: number): boolean {
+    if (this.quietAt !== this.entries.length) {
+      this.quietAt = this.entries.length;
+      this.quietTicks = 0;
+    }
+    if (this.quietTicks >= ticks) return true;
+    this.quietTimer ??= setTimeout(() => {
+      this.quietTimer = undefined;
+      this.quietTicks++;
+      this.sched.touch();
+    }, 5);
+    return false;
+  }
+
+  private step(gates: ReadonlyArray<TaliaSched.Gate>, lookers: number): boolean {
+    // A look that changed nothing is not worth a line.
+    if (this.entries.at(-1)?.k === "look") {
+      if (gates.every((gate) => this.lookGates.has(gate)) && lookers > 0) this.entries.pop();
+      this.lookedAt = this.entries.length;
+    }
     const output = gates.find((gate) => gate.kind === "output");
     const ready = gates.filter((gate) => (gate.kind === "output" ? gate === output : gate.kind !== "end"));
+    if (lookers > 0 && this.lookedAt !== this.entries.length) {
+      ready.push({ kind: "look", what: { k: "look" }, order: Infinity, slow: true, open: () => this.look(gates) });
+    }
     if (ready.length === 0) {
       const end = gates.find((gate) => gate.kind === "end");
-      if (end === undefined) return false;
-      const quiet = this.entries.length;
-      if (this.quietAt !== quiet) {
-        this.quietAt = quiet;
-        this.quietTicks = 0;
-      }
-      if (this.quietTicks < 15) {
-        this.quietTimer ??= setTimeout(() => {
-          this.quietTimer = undefined;
-          this.quietTicks++;
-          this.sched.touch();
-        }, 10);
-        return false;
-      }
+      if (end === undefined || !this.quiet(30)) return false;
       end.open();
       return true;
     }
-    const own =
-      this.policy === "core-first"
-        ? ready.find((one) => one.kind === "commit" || one.kind === "commit.batch")
-        : undefined;
-    const gate =
-      this.draw === undefined ? (own ?? ready[0]!) : ready[Math.floor(this.draw() * ready.length)]!;
+    let gate: TaliaSched.Gate | undefined;
+    if (this.draw !== undefined) gate = ready[Math.floor(this.draw() * ready.length)]!;
+    else if (this.policy === "arrival") gate = ready[0]!;
+    else {
+      gate =
+        ready.find((one) => !one.slow && (one.kind === "commit" || one.kind === "commit.batch")) ??
+        ready.find((one) => !one.slow);
+      if (gate === undefined) {
+        // Only what takes a while is left: the provider side gets time to overtake it.
+        if (!this.quiet(2)) return false;
+        gate = ready[0]!;
+      }
+    }
     const others = ready.filter((other) => other !== gate).map((other) => other.what.k ?? other.kind);
     this.openCommit(undefined);
+    if (gate.kind === "commit") {
+      const what = stable(encodePlain(describeWrite(gate.what)));
+      if (ready.some((one) => one !== gate && one.kind === "commit" && stable(encodePlain(describeWrite(one.what))) === what)) {
+        this.anomaly(`two waiting commits look the same: ${what.slice(0, 300)}`);
+      }
+    }
     if (gate.kind === "commit" || gate.kind === "commit.batch") {
       const entry: Record<string, any> = {
         k: gate.kind,
@@ -728,6 +767,13 @@ export class Recorder {
     return true;
   }
 
+  private lookGates: ReadonlySet<TaliaSched.Gate> = new Set();
+  private look(gates: ReadonlyArray<TaliaSched.Gate>) {
+    this.lookGates = new Set(gates);
+    this.log({ k: "look" });
+    this.sched.look();
+  }
+
   log(entry: Record<string, unknown>): void {
     if (this.sched.off) return;
     this.entries.push({ ...entry, t: this.now() } as TapeEntry);
@@ -741,6 +787,7 @@ export class Recorder {
   /** Runs an effect of the provider side: its fibers are not the core's. */
   private provider<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
     return effect.pipe(
+      Effect.provideService(Random.Random, this.random),
       Effect.provideService(Supervisor.Supervisor, undefined),
       TaliaSched.onSide("provider"),
     );
@@ -748,7 +795,9 @@ export class Recorder {
 
   /** The other way round: an effect of the core that the provider side runs. */
   private core<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
-    return Effect.withSupervisor(TaliaSched.onSide("core")(effect), this.sched.supervisor);
+    return Effect.withSupervisor(TaliaSched.onSide("core")(effect), this.sched.supervisor).pipe(
+      Effect.provideService(Random.Random, this.coreRandom ?? this.random),
+    );
   }
 
   report(failed: boolean) {
@@ -776,6 +825,12 @@ export class Recorder {
       this.clock = clock as unknown as ClockLike;
     }),
   );
+  /** The provider side draws from its own generator: the core's ids do not depend on it. */
+  readonly random = Effect.runSync(Effect.service(Random.Random).pipe(Random.withSeed(PROVIDER_SEED)));
+  coreRandom: typeof this.random | undefined;
+  readonly captureRandom = Effect.map(Effect.service(Random.Random), (random) => {
+    this.coreRandom = random;
+  });
 
   private now(): number {
     return this.clock === undefined ? -1 : this.clock.currentTimeMillisUnsafe();
@@ -1423,6 +1478,9 @@ function describeWrite(what: { readonly method: string; readonly input?: any }):
     method,
     ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
     ...(input.commandType === undefined ? {} : { commandType: input.commandType }),
+    ...(input.activeAttemptId === undefined
+      ? {}
+      : { onlyIf: [input.activeAttemptId, input.expectedStatus ?? input.expectedLastRunOrdinal ?? null] }),
     events: (input.events ?? [input.event]).map(TaliaSched.describeEvent),
     ...(input.effects === undefined || input.effects.length === 0
       ? {}
@@ -1714,6 +1772,10 @@ class Player {
   }
 
   private take(index: number, entry: TapeEntry, gates: ReadonlyArray<TaliaSched.Gate>): void {
+    if (entry.k === "look") {
+      this.done[index] = true;
+      return this.sched.look();
+    }
     if (!DECISIONS.has(entry.k)) return this.perform(index, entry);
     const waiting = gates.filter((gate) =>
       entry.k === "commit" || entry.k === "commit.batch"
