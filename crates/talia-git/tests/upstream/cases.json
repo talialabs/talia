@@ -1,0 +1,3163 @@
+{
+ "gitconfig": [
+  "[user]",
+  "name = Test",
+  "email = test@example.com",
+  "[init]",
+  "defaultBranch = main",
+  "[protocol \"file\"]",
+  "allow = always",
+  "[advice]",
+  "detachedHead = false"
+ ],
+ "cases": [
+  {
+   "name": "clean",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "detectRepository",
+     "input": {}
+    },
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "checkpointRef",
+     "input": {
+      "scopeId": "checkpoint-scope:thread:1",
+      "ordinalWithinScope": 3
+     }
+    },
+    {
+     "op": "hasCheckpointRef",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "ignoreWhitespace": false
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "hasCheckpointRef",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "captureHeadCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
+      "head": "$HEAD"
+     }
+    },
+    {
+     "op": "copyCheckpointRef",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/9"
+     }
+    },
+    {
+     "op": "copyCheckpointRef",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/8",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/7"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "deleteCheckpointRefs",
+     "input": {
+      "checkpointRefs": [
+       "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+       "refs/t3/orchestration-v2/checkpoints/scope/ordinal/9",
+       "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+       "refs/t3/orchestration-v2/checkpoints/scope/ordinal/404"
+      ]
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "dirty",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "printf 'staged\\n' > s.txt && git add s.txt",
+    "printf 'unstaged\\n' >> a.txt",
+    "printf 'u\\n' > untracked.txt"
+   ],
+   "steps": [
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "printf 'one\\nTWO\\nthree\\nfour\\n' > a.txt",
+      "rm dir/b.txt",
+      "printf 'new\\n' > new.txt",
+      "printf 'noise\\n' > debug.log"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "untracked_and_ignored",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "mkdir ignored && echo keep > ignored/x",
+    "echo log > a.log",
+    "echo u > u.txt",
+    "echo forced > forced.log && git add -f forced.log",
+    "git rm -q --cached dir/b.txt"
+   ],
+   "steps": [
+    {
+     "op": "listWorkspaceFiles",
+     "input": {}
+    },
+    {
+     "op": "filterIgnoredPaths",
+     "input": {
+      "paths": [
+       "a.txt",
+       "a.log",
+       "ignored/x",
+       ":weird",
+       "nothing"
+      ]
+     }
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo changed > forced.log",
+      "echo more > ignored/y",
+      "rm u.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "no_commits",
+   "setup": [
+    "git init -q",
+    "echo first > a.txt",
+    "echo log > x.log",
+    "printf '*.log\\n' > .gitignore",
+    "echo f > f.log && git add -f f.log"
+   ],
+   "steps": [
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "ignoreWhitespace": false,
+      "fallbackFromToHead": true
+     }
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo second >> a.txt",
+      "echo b > b.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/404",
+      "fallbackToHead": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "detached_head",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -q --detach"
+   ],
+   "steps": [
+    {
+     "op": "detectRepository",
+     "input": {}
+    },
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "printf 'one\\nTWO\\nthree\\nfour\\n' > a.txt",
+      "rm dir/b.txt",
+      "printf 'new\\n' > new.txt",
+      "printf 'noise\\n' > debug.log"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "renames",
+   "setup": [
+    "git init -q",
+    "seq 1 200 > long.txt",
+    "seq 300 400 > other.txt",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "git mv long.txt moved.txt",
+      "mkdir d && mv other.txt d/other.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "non_ascii_names",
+   "setup": [
+    "git init -q",
+    "echo a > 'ünï code.txt'",
+    "echo b > 'tab\there'",
+    "echo c > 'quote\"d'",
+    "echo d > '日本.md'",
+    "echo z > Z.txt",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "listWorkspaceFiles",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo more >> 'ünï code.txt'",
+      "echo more >> 'tab\there'",
+      "echo more >> 'quote\"d'",
+      "mv '日本.md' 'back\\slash.md'",
+      "echo n > 'émoji 🎉.txt'",
+      "echo y >> Z.txt",
+      "echo k > a.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "large_and_binary",
+   "setup": [
+    "git init -q",
+    "seq 1 300000 > big.txt",
+    "printf 'a\\000b' > nul.bin",
+    "printf '%%PDF-1.7\\ntext\\n' > doc.pdf",
+    "printf '<svg/>\\n' > i.svg",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "sed -i '1000,1020s/7/seven/' big.txt",
+      "printf 'c\\000d' > nul.bin",
+      "printf 'more\\n' >> doc.pdf",
+      "printf '<g/>\\n' >> i.svg",
+      "printf 'x\\ny\\n' > new.png"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "ignoreWhitespace": false,
+      "maxOutputBytes": 5000
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "maxOutputBytes": 5
+     }
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "filePaths": [
+       "doc.pdf",
+       "i.svg"
+      ]
+     }
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "filePaths": []
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "merge_in_progress",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -qb side",
+    "echo side > a.txt",
+    "git commit -qam side",
+    "git checkout -q main",
+    "echo main > a.txt",
+    "git commit -qam main",
+    "git merge -q side >/dev/null || true"
+   ],
+   "steps": [
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo resolved > a.txt",
+      "git add a.txt && git commit -qm merged"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "submodule",
+   "setup": [
+    "git init -q ../lib && (cd ../lib && echo l > l.txt && git add -A && git commit -qm lib)",
+    "git init -q",
+    "echo a > a.txt",
+    "git submodule --quiet add ../lib lib >/dev/null 2>&1",
+    "git add -A && git commit -qm base",
+    "echo dirty > lib/dirty.txt"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo changed > lib/l.txt",
+      "echo a2 > a.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "copyCheckpointRef",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "snapshot",
+     "cwd": "repo/lib"
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "snapshot",
+     "cwd": "repo/lib"
+    },
+    {
+     "op": "deleteCheckpointRefs",
+     "input": {
+      "checkpointRefs": [
+       "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+       "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+      ]
+     }
+    },
+    {
+     "op": "snapshot",
+     "cwd": "repo/lib"
+    }
+   ]
+  },
+  {
+   "name": "branch_switch",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -qb other",
+    "echo other > other.txt",
+    "echo changed > a.txt",
+    "git add -A && git commit -qm other",
+    "git checkout -q main"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "export GIT_COMMITTER_DATE='1700000100 +0000'",
+      "git checkout -q other",
+      "echo turn > turn.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "sh": [
+      "export GIT_COMMITTER_DATE='1700000200 +0000'",
+      "git add -A",
+      "git commit -qm turn",
+      "git checkout -q main"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "turn_start_ref",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo between > between.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1-start"
+     }
+    },
+    {
+     "sh": [
+      "echo turn > turn.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "turnStartRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1-start",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "pulled_commits",
+   "setup": [
+    "git init -q ../origin && cd ../origin",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "cd ../repo",
+    "git clone -q ../origin .",
+    "(cd ../origin && export GIT_COMMITTER_DATE='1700000050 +0000' && echo theirs > theirs.txt && git add -A && git commit -qm theirs)"
+   ],
+   "steps": [
+    {
+     "op": "listRemotes",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "export GIT_COMMITTER_DATE='1700000100 +0000'",
+      "git pull -q",
+      "echo mine > mine.txt",
+      "git add -A",
+      "git commit -qm mine",
+      "echo loose > loose.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merged_during_turn",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -qb side",
+    "echo side > a.txt",
+    "git commit -qam side",
+    "git checkout -q main",
+    "echo main > a.txt",
+    "git commit -qam main"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "export GIT_COMMITTER_DATE='1700000100 +0000'",
+      "git merge -q side >/dev/null || true",
+      "echo both > a.txt",
+      "git add a.txt",
+      "git commit -qm merged"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    }
+   ]
+  },
+  {
+   "name": "subdirectory",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "echo top > top.txt"
+   ],
+   "steps": [
+    {
+     "op": "detectRepository",
+     "input": {}
+    },
+    {
+     "op": "listWorkspaceFiles",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo in > in.txt",
+      "echo out >> ../a.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ],
+   "cwd": "repo/dir"
+  },
+  {
+   "name": "ignored_workspace",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "mkdir ignored && echo x > ignored/x"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    }
+   ],
+   "cwd": "repo/ignored"
+  },
+  {
+   "name": "nested_and_unborn_repos",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git init -q nested && (cd nested && echo n > n && git add -A && git commit -qm n)",
+    "git init -q unborn && echo u > unborn/u",
+    "git init -q owned && (cd owned && echo o > o && git add -A && git commit -qm o)"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo changed > owned/o",
+      "echo c >> a.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
+      "excludePaths": [
+       "owned",
+       "unborn"
+      ]
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "ignoreWhitespace": false,
+      "excludePaths": [
+       "owned"
+      ]
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
+      "excludePaths": [
+       "owned",
+       "unborn"
+      ]
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "flagged_entries",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git update-index --assume-unchanged a.txt",
+    "git update-index --skip-worktree dir/b.txt",
+    "echo hidden > a.txt",
+    "echo hidden > dir/b.txt"
+   ],
+   "steps": [
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo again > a.txt",
+      "echo again > dir/b.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "sparse_checkout",
+   "setup": [
+    "git init -q",
+    "mkdir in out && echo i > in/i && echo o > out/o",
+    "echo r > root",
+    "git add -A && git commit -qm base",
+    "git sparse-checkout set --cone in >/dev/null"
+   ],
+   "steps": [
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "echo changed > in/i",
+      "echo n > in/n"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "crlf_and_symlinks",
+   "setup": [
+    "git init -q",
+    "git config core.autocrlf true",
+    "printf 'a\\r\\nb\\r\\n' > crlf.txt",
+    "ln -s crlf.txt link",
+    "echo x > run.sh",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "printf 'a\\nc\\n' > crlf.txt",
+      "rm link && ln -s run.sh link",
+      "chmod +x run.sh"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "linked_worktree",
+   "setup": [
+    "git init -q ../main && cd ../main",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git worktree add -q ../repo -b wt 2>/dev/null"
+   ],
+   "steps": [
+    {
+     "op": "detectRepository",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "printf 'one\\nTWO\\nthree\\nfour\\n' > a.txt",
+      "rm dir/b.txt",
+      "printf 'new\\n' > new.txt",
+      "printf 'noise\\n' > debug.log"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
+      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "patch",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": true,
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "diffCheckpoints",
+     "input": {
+      "ignoreWhitespace": false,
+      "format": "numstat",
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "listAuthoredPaths",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "turnFiles",
+     "input": {
+      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1",
+      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "restore_recreates",
+   "setup": [
+    "git init -q",
+    "mkdir only && echo a > only/a",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "sh": [
+      "rm a",
+      "printf 'x\\n' > .gitignore",
+      "echo x > x",
+      "mkdir deep && echo n > deep/n"
+     ]
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ],
+   "cwd": "repo/only"
+  },
+  {
+   "name": "index_locked",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "echo c >> a.txt",
+    "touch .git/index.lock"
+   ],
+   "steps": [
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "restoreCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "not_a_repository",
+   "setup": [],
+   "steps": [
+    {
+     "op": "detectRepository",
+     "input": {}
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "resolveCleanHead",
+     "input": {}
+    },
+    {
+     "op": "listWorkspaceFiles",
+     "input": {}
+    },
+    {
+     "op": "listRemotes",
+     "input": {}
+    },
+    {
+     "op": "hasCheckpointRef",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "initRepository",
+     "input": {}
+    },
+    {
+     "op": "detectRepository",
+     "input": {}
+    },
+    {
+     "op": "detectRepository",
+     "cwd": "repo/.git"
+    }
+   ]
+  },
+  {
+   "name": "bare_and_remotes",
+   "setup": [
+    "git init -q --bare ../bare.git",
+    "git init -q",
+    "git remote add origin ../bare.git",
+    "git remote add 'up stream' 'https://example.com/a b.git'",
+    "git remote set-url --push origin ssh://example.com/push.git",
+    "git config remote.filtered.url https://example.com/f.git",
+    "git config remote.filtered.promisor true",
+    "git config remote.filtered.partialclonefilter blob:none"
+   ],
+   "steps": [
+    {
+     "op": "listRemotes",
+     "input": {}
+    },
+    {
+     "op": "detectRepository",
+     "cwd": "bare.git"
+    },
+    {
+     "op": "detectRepository",
+     "cwd": "missing"
+    }
+   ]
+  },
+  {
+   "name": "worktree_new_branch",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "baseRefName": "main",
+      "newRefName": "t3/0a1b2c3d"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "baseRefName": "main",
+      "newRefName": "t3/0a1b2c3d"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "feature/x"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "HEAD~0",
+      "baseRefName": "HEAD",
+      "newRefName": "from-revision"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "nope",
+      "newRefName": "never"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "-x"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "--detach"
+     }
+    },
+    {
+     "op": "listWorktreePaths",
+     "input": {}
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_folder_names",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "feature/ünïcode-a-very-long-branch-name-€€€€"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "path": "../custom/here",
+      "newRefName": "relative"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "reused"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT3",
+      "force": true
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "reused",
+      "force": true
+     }
+    },
+    {
+     "sh": [
+      "mkdir -p \"$WT3\""
+     ]
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "reused"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_settings",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "$ROOT/elsewhere"
+      },
+      "newRefName": "elsewhere"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "~/trees"
+      },
+      "newRefName": "at-home"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "rel/trees"
+      },
+      "newRefName": "relative"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "/"
+      },
+      "newRefName": "at-root"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_subfolder",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "mkdir scratch && echo x > scratch/x.txt"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "cwd": "repo/scratch",
+     "input": {
+      "refName": "main",
+      "newRefName": "from-untracked"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "cwd": "repo/dir",
+     "input": {
+      "refName": "main",
+      "newRefName": "from-package"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_hooks",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "printf '#!/bin/sh\\necho hook >&2\\nexit 1\\n' > .git/hooks/post-checkout",
+    "chmod +x .git/hooks/post-checkout"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "hooked"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_sparse",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "mkdir big && echo big > big/file",
+    "printf '/*\\n!/big/\\n' > patterns",
+    "echo '// sparse\\n{ \"worktreeSparsePatternsPath\": \"./patterns\", }' > t3.json",
+    "git add -A && git commit -qm sparse",
+    "git checkout -q -b broken",
+    "echo '{ \"worktreeSparsePatternsPath\": \"gone\" }' > t3.json",
+    "git commit -qam broken",
+    "git checkout -q -b invalid",
+    "echo '{ \"worktreeSparsePatternsPath\": \"patterns\", \"scripts\": 1 }' > t3.json",
+    "git commit -qam invalid",
+    "git checkout -q main"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "sparse"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "broken",
+      "newRefName": "from-broken"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "invalid",
+      "newRefName": "from-invalid"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "-"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_remote",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git remote add origin ../origin.git",
+    "git push -q origin main",
+    "git push -q origin main:shared",
+    "git fetch -q origin",
+    "git branch -q --set-upstream-to=origin/main main",
+    "git branch local-only",
+    "git remote add fork ../origin.git",
+    "git fetch -q fork"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "origin/main",
+      "baseRefName": "origin/main",
+      "newRefName": "t3/aaaa1111"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "shared",
+      "baseRefName": "shared",
+      "newRefName": "from-short"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "fork/shared",
+      "baseRefName": "fork/shared",
+      "newRefName": "from-fork"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "local-only"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "fork/shared"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "HEAD"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "HEAD~1"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "origin/HEAD"
+     }
+    },
+    {
+     "sh": [
+      "git clone -q ../origin.git ../other",
+      "cd ../other && echo upstream > up.txt && git add -A && git commit -qm upstream",
+      "git push -q origin main"
+     ]
+    },
+    {
+     "op": "fetchWorktreeBaseCommit",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "fetchWorktreeBaseCommit",
+     "input": {
+      "refName": "never-pushed"
+     }
+    },
+    {
+     "op": "resolveRemoteTrackingCommit",
+     "input": {
+      "refName": "main",
+      "fallbackRemoteName": "origin"
+     }
+    },
+    {
+     "op": "resolveRemoteTrackingCommit",
+     "input": {
+      "refName": "fork/shared",
+      "fallbackRemoteName": "origin"
+     }
+    },
+    {
+     "op": "resolveRemoteTrackingCommit",
+     "input": {
+      "refName": "nope",
+      "fallbackRemoteName": "origin"
+     }
+    },
+    {
+     "sh": [
+      "git remote set-url origin ../nowhere.git"
+     ]
+    },
+    {
+     "op": "fetchWorktreeBaseCommit",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_remove",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "dirty"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "locked"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "gone"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "stale"
+     }
+    },
+    {
+     "sh": [
+      "echo change >> \"$WT0/a.txt\"",
+      "git worktree lock \"$WT1\"",
+      "rm -rf \"$WT2\"",
+      "rm -rf \"$WT3\"",
+      "mkdir ../plain && ln -s \"$WT0\" ../alias"
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1",
+      "force": true
+     }
+    },
+    {
+     "sh": [
+      "git worktree unlock \"$WT1\" && git worktree lock --reason 'keep me' \"$WT1\""
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1"
+     }
+    },
+    {
+     "sh": [
+      "git worktree unlock \"$WT1\"",
+      "git worktree lock --reason t3-create-0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f \"$WT1\""
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$ROOT/plain"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$ROOT/repo"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT2"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT2"
+     }
+    },
+    {
+     "op": "pruneWorktrees",
+     "input": {}
+    },
+    {
+     "sh": [
+      "echo new > \"$WT0/untracked.txt\" && git -C \"$WT0\" checkout -q a.txt"
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$ROOT/alias",
+      "allowUntracked": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_force_remove",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "dirty"
+     }
+    },
+    {
+     "sh": [
+      "echo change >> \"$WT0/a.txt\" && echo new > \"$WT0/new.txt\""
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0",
+      "force": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_submodules",
+   "setup": [
+    "git init -q ../inner && (cd ../inner && echo inner > inner.txt && git add -A && git commit -qm inner)",
+    "git init -q ../lib && (cd ../lib && echo lib > lib.txt && git add -A && git commit -qm lib)",
+    "(cd ../lib && git submodule --quiet add ../inner inner >/dev/null 2>&1 && git commit -qm nested)",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git submodule --quiet add ../lib lib >/dev/null 2>&1",
+    "git submodule --quiet add ../inner 'od[d]' >/dev/null 2>&1",
+    "git add -A && git commit -qm modules",
+    "git checkout -q -b off",
+    "echo '{ \"worktreeSubmodules\": \"none\" }' > t3.json",
+    "git add t3.json && git commit -qm off",
+    "git checkout -q main"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "recursive"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "submodules": "top-level"
+      },
+      "newRefName": "shallow"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "off",
+      "newRefName": "disabled"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "off",
+      "options": {
+       "submodules": "recursive"
+      },
+      "newRefName": "forced"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT2"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0",
+      "force": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_branches",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "git branch t3/0a1b2c3d",
+    "git branch t3-fix",
+    "git branch Taken",
+    "git branch nested/child",
+    "git branch merged",
+    "git checkout -q -b unmerged && git commit -q --allow-empty -m ahead && git checkout -q main",
+    "git branch t3/11111111 && git branch t3/22222222 && git branch t3/33333333",
+    "git branch t3/44444444 && git branch t3/55555555"
+   ],
+   "steps": [
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/11111111",
+      "newBranch": "t3-fix"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/22222222",
+      "newBranch": "taken"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/33333333",
+      "newBranch": "nested"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/44444444",
+      "newBranch": "feature/x/deeper"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/55555555",
+      "newBranch": "t3-fix",
+      "exactName": true
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "merged",
+      "newBranch": "merged"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "missing",
+      "newBranch": "other"
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "unmerged"
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "unmerged",
+      "force": true
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "merged"
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "main",
+      "force": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_no_repository",
+   "setup": [],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "nowhere"
+     }
+    },
+    {
+     "op": "listWorktreePaths",
+     "input": {}
+    },
+    {
+     "op": "pruneWorktrees",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "branch_names",
+   "setup": [],
+   "steps": [
+    {
+     "op": "naming",
+     "input": {
+      "names": [
+       "",
+       "  ",
+       "Fix the Login Bug",
+       "fix/the--login//bug",
+       "'quoted' \"name\" `tick`",
+       "...leading/_ and trailing-_./",
+       "Tìm kiếm Ünïcode Đường Łódź Øre straße ŉ Ŀ",
+       "日本語 branch",
+       "ßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßß",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b",
+       "UPPER/CASE Name",
+       "feat: add (parens) & stuff!",
+       "t3/0a1b2c3d",
+       "T3-0A1B2C3D",
+       "t3code/0a1b2c3d",
+       "t3code/0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f",
+       "t3/0a1b2c3",
+       "  t3/0a1b2c3d  ",
+       "origin/feature/x",
+       "/x",
+       "x/",
+       "İstanbul ﬁx",
+       " nbsp﻿",
+       "ΟΔΟΣ"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
