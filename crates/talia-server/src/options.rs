@@ -402,7 +402,7 @@ mod tests {
         );
         let error = |arguments: &str| read(arguments, &[]).unwrap_err();
         assert_eq!(error("--port"), "--port needs a value");
-        assert_eq!(error("--port x"), "--port: x is not a port");
+        assert_eq!(error("--base-dir t --port x"), "--port: x is not a port");
         assert_eq!(error("--nope"), "unknown option --nope");
         assert_eq!(
             error("--base-dir t --lan"),

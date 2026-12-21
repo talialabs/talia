@@ -25,13 +25,30 @@ serde_json.workspace = true
 subtle.workspace = true
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
+talia-claude = { path = "../talia-claude" }
+talia-cmd-control = { path = "../talia-cmd-control" }
+talia-cmd-message = { path = "../talia-cmd-message" }
+talia-cmd-thread = { path = "../talia-cmd-thread" }
 talia-contracts = { path = "../talia-contracts" }
+talia-engine = { path = "../talia-engine" }
+talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-log = { path = "../talia-log" }
 talia-prims = { path = "../talia-prims" }
+talia-projects = { path = "../talia-projects" }
+talia-providers = { path = "../talia-providers" }
+talia-reads = { path = "../talia-reads" }
 talia-rpc = { path = "../talia-rpc" }
+talia-run = { path = "../talia-run" }
 talia-schema = { path = "../talia-schema" }
+talia-session-effects = { path = "../talia-session-effects" }
+talia-sessions = { path = "../talia-sessions" }
+talia-settings = { path = "../talia-settings" }
+talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-thread-stream = { path = "../talia-thread-stream" }
+talia-turn-start = { path = "../talia-turn-start" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -43,6 +60,7 @@ url.workspace = true
 [dev-dependencies]
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
-talia-schema = { path = "../talia-schema" }
+talia-claude-cli = { path = "../talia-claude-cli" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-schema = { path = "../talia-schema" }
 tokio-tungstenite.workspace = true

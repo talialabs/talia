@@ -13,5 +13,5 @@ mod test_session;
 mod watch;
 mod ws;
 
-pub use features::FEATURES;
+pub use features::features;
 pub use run::{Error, run};
