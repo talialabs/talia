@@ -1,7 +1,6 @@
 //! Runs the handler on an answer's starting point, with its clock and its ids.
 
 use std::collections::VecDeque;
-use std::error::Error;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -172,9 +171,35 @@ pub struct Decided {
     pub own_reads: Vec<Value>,
 }
 
+/// `threadCreateInitialMessage`.
+fn first_message(create: &Value) -> Value {
+    let mut message = create["initialMessage"].clone();
+    let strategy = { message.as_object_mut().unwrap() }.remove("workspaceStrategy");
+    message["type"] = json!("message.dispatch");
+    message["dispatchMode"] = match strategy {
+        Some(strategy) => json!({ "type": "defer_start", "workspaceStrategy": strategy }),
+        None => json!({ "type": "start_immediately" }),
+    };
+    for key in [
+        "commandId",
+        "threadId",
+        "modelSelection",
+        "createdBy",
+        "creationSource",
+    ] {
+        message[key] = create[key].clone();
+    }
+    message
+}
+
 /// Decides `answer.command` where upstream decided it.
 pub async fn decide(answer: &Value, services: Services) -> Decided {
-    let command: ClientCommand = serde_json::from_value(answer["command"].clone()).unwrap();
+    let creates = answer["command"]["type"] == "thread.create";
+    let command = match creates {
+        true => first_message(&answer["command"]),
+        false => answer["command"].clone(),
+    };
+    let command: ClientCommand = serde_json::from_value(command).unwrap();
     let command = Command::from(command);
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
     let env = Env {
@@ -188,6 +213,14 @@ pub async fn decide(answer: &Value, services: Services) -> Decided {
     let locks = KeyedLocks::default();
     let lock = locks.thread(command.thread_id().clone()).await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
+    if creates {
+        // `thread.create` is another crate's; take what upstream planned for it.
+        let created = answer["plan"]["events"][0].clone();
+        cx.plan
+            .events
+            .push(serde_json::from_value(created).unwrap());
+        env.uuids.v7();
+    }
     let result = MessageDispatch::new(services)
         .decide(&mut cx, &command)
         .await;
@@ -224,14 +257,11 @@ pub fn error_json(error: &DispatchError) -> Value {
         DispatchError::Adapter { .. } => "OrchestratorProviderAdapterError",
         other => panic!("{other:?}"),
     };
-    let cause = error
-        .source()
-        .map(ToString::to_string)
-        .or_else(|| cause_of(error));
+    let cause = cause_of(error);
     json!({ "tag": tag, "message": error.to_string(), "cause": cause })
 }
 
-pub fn cause_of(error: &DispatchError) -> Option<String> {
+fn cause_of(error: &DispatchError) -> Option<String> {
     match error {
         DispatchError::Dispatch { cause, .. }
         | DispatchError::Rejected { cause, .. }

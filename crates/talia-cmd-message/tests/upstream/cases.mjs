@@ -70,6 +70,9 @@ const context = {
   records: [{ version: 1, contextId: "ctx_1", label: "main.rs", kind: "mention", path: "src/main.rs" }],
 };
 
+const firstMessage = { messageId: "message:1", text: "Message 1", attachments: [], titleSeed: "Message 1" };
+const worktree = { type: "worktree", baseRef: "main" };
+
 const start = [
   { name: "first", prepare: thread, command: message(1) },
   { name: "first-web", prepare: thread, command: message(1, { ...auto, titleSeed: "Message 1" }) },
@@ -77,6 +80,17 @@ const start = [
     name: "first-named-thread",
     prepare: [project, create({ title: "Chosen" })],
     command: message(1, { titleSeed: "Message 1" }),
+  },
+  // `thread.create` hands its first message to the same code.
+  {
+    name: "create-with-message",
+    prepare: [project],
+    command: create({ initialMessage: firstMessage }).dispatch,
+  },
+  {
+    name: "create-in-worktree",
+    prepare: [project],
+    command: create({ initialMessage: { ...firstMessage, workspaceStrategy: worktree } }).dispatch,
   },
   { name: "second", prepare: [...thread, ...finished(1)], command: message(2, auto) },
   {
@@ -300,6 +314,29 @@ const queued = [
       creationSource: "mcp",
       senderThreadId: "thread:other",
     }),
+  },
+  {
+    name: "queue-after-failed-setup",
+    prepare: [
+      ...thread,
+      send(1, { dispatchMode: { type: "defer_start", workspaceStrategy: worktree } }),
+      other("run.interrupt", { runId: run(1) }),
+      { advance: 1000 },
+    ],
+    command: message(2, auto),
+  },
+  {
+    name: "queue-held-idle",
+    prepare: [
+      ...thread,
+      ...running(1),
+      send(2, queue),
+      other("run.interrupt", { runId: run(1), holdQueue: true }),
+      { emit: ["turnInterrupted", threadId] },
+      { work: true },
+      { advance: 1000 },
+    ],
+    command: message(3, auto),
   },
   {
     name: "queue-unsupported",

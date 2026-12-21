@@ -2,5 +2,6 @@
 //! `tests/upstream/expected/`; `tests/upstream/regenerate.sh` makes them again.
 
 mod compare;
+mod refuse;
 mod run;
 mod stored;

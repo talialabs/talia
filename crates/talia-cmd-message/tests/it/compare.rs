@@ -70,6 +70,8 @@ cases! {
     first: "first",
     first_web: "first-web",
     first_named_thread: "first-named-thread",
+    create_with_message: "create-with-message",
+    create_in_worktree: "create-in-worktree",
     second: "second",
     second_capture_pending: "second-capture-pending",
     attachments: "attachments",
@@ -109,5 +111,7 @@ cases! {
     queue_held_released: "queue-held-released",
     queue_held_agent: "queue-held-agent",
     queue_agent_order: "queue-agent-order",
+    queue_after_failed_setup: "queue-after-failed-setup",
+    queue_held_idle: "queue-held-idle",
     queue_unsupported: "queue-unsupported",
 }
