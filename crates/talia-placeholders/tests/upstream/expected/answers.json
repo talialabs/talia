@@ -1,0 +1,741 @@
+{
+ "calls": {
+  "server.reportClientActivity": {
+   "payload": {
+    "environmentId": "environment",
+    "clientId": "client",
+    "clientKind": "web",
+    "visible": true,
+    "focused": true,
+    "recentlyInteracted": true,
+    "appState": "active",
+    "scopes": [],
+    "ttlMs": 120000,
+    "observedAt": "<time>"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": null
+   }
+  },
+  "server.refreshProviders": {
+   "payload": {
+    "omitProviders": true
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "providers": []
+    }
+   }
+  },
+  "server.discoverSourceControl": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "versionControlSystems": [
+      {
+       "kind": "git",
+       "implemented": true,
+       "label": "Git",
+       "executable": "git",
+       "status": "available",
+       "version": {
+        "_tag": "Some",
+        "value": "git version 2.43.0"
+       },
+       "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+       "detail": {
+        "_tag": "None"
+       }
+      },
+      {
+       "kind": "jj",
+       "implemented": false,
+       "label": "Jujutsu",
+       "executable": "jj",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+       "detail": {
+        "_tag": "None"
+       }
+      }
+     ],
+     "sourceControlProviders": [
+      {
+       "kind": "github",
+       "label": "GitHub",
+       "executable": "gh",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unknown",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "None"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`)."
+        }
+       }
+      },
+      {
+       "kind": "cursor-origin",
+       "label": "Cursor Origin",
+       "executable": "origin",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unknown",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "None"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`."
+        }
+       }
+      },
+      {
+       "kind": "gitlab",
+       "label": "GitLab",
+       "executable": "glab",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unknown",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "None"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`)."
+        }
+       }
+      },
+      {
+       "kind": "gitcafe",
+       "label": "GitCafe",
+       "executable": "cafe",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unknown",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "None"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server."
+        }
+       }
+      },
+      {
+       "kind": "tanstack-source",
+       "label": "TanStack Source",
+       "executable": "src",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unknown",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "None"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+        }
+       }
+      },
+      {
+       "kind": "forgejo",
+       "label": "Forgejo / Gitea",
+       "executable": "gt",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unknown",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "None"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server."
+        }
+       }
+      },
+      {
+       "kind": "bitbucket",
+       "label": "Bitbucket",
+       "status": "available",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unauthenticated",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "Some",
+         "value": "bitbucket.org"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+        }
+       }
+      },
+      {
+       "kind": "azure-devops",
+       "label": "Azure DevOps",
+       "executable": "az",
+       "status": "missing",
+       "version": {
+        "_tag": "None"
+       },
+       "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+       "detail": {
+        "_tag": "None"
+       },
+       "auth": {
+        "status": "unknown",
+        "account": {
+         "_tag": "None"
+        },
+        "host": {
+         "_tag": "None"
+        },
+        "detail": {
+         "_tag": "Some",
+         "value": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`."
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "server.getSettings": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "favorites": null,
+     "providerModelPreferences": null,
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": false,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": null,
+     "fallbackModelSelection": null,
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {},
+     "projectSettingsFolded": false,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       }
+      ]
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "t3",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": null,
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {},
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    }
+   }
+  },
+  "preview.reportProfiles": {
+   "payload": {
+    "profiles": [],
+    "defaultProfileId": "default",
+    "recordingFrameRate": 30
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": null
+   }
+  },
+  "preview.list": {
+   "payload": {
+    "threadId": "thread:none"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "sessions": [],
+     "serverEpoch": "<uuid-1>",
+     "revision": 0
+    }
+   }
+  },
+  "issueTrackers.list": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "trackers": [
+      {
+       "tracker": "linear",
+       "displayName": "Linear",
+       "host": "linear.app",
+       "scopeNoun": "team",
+       "credential": {
+        "label": "Personal API key",
+        "helpUrl": "https://linear.app/settings/account/security"
+       },
+       "connected": false,
+       "account": null,
+       "detail": null,
+       "scopes": []
+      },
+      {
+       "tracker": "jira",
+       "displayName": "Jira",
+       "host": "atlassian.net",
+       "scopeNoun": "project",
+       "credential": {
+        "label": "API token",
+        "helpUrl": "https://id.atlassian.com/manage-profile/security/api-tokens",
+        "fields": [
+         {
+          "key": "site",
+          "label": "Site",
+          "placeholder": "yourteam.atlassian.net"
+         },
+         {
+          "key": "email",
+          "label": "Account email",
+          "placeholder": "you@example.com"
+         }
+        ]
+       },
+       "connected": false,
+       "account": null,
+       "detail": null,
+       "scopes": []
+      }
+     ],
+     "accounts": [],
+     "bindings": {},
+     "accountBindings": {}
+    }
+   }
+  },
+  "issues.list": {
+   "payload": {
+    "state": "open",
+    "involvement": "all",
+    "limit": 50
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "viewers": {},
+     "trackers": [],
+     "entries": [],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": []
+    }
+   }
+  },
+  "peerLinks.list": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "links": []
+    }
+   }
+  },
+  "peerLinks.names": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "links": []
+    }
+   }
+  },
+  "mcpGateway.servers": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "enabled": false,
+     "servers": []
+    }
+   }
+  },
+  "tools.agentMcpServers": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "servers": []
+    }
+   }
+  },
+  "orchestration.getArchivedShellSnapshot": {
+   "payload": {},
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "schemaVersion": 2,
+     "snapshotSequence": 0,
+     "projects": [],
+     "threads": []
+    }
+   }
+  },
+  "orchestration.getOlderSettledThreads": {
+   "payload": {
+    "before": {
+     "settledAt": "<time>"
+    },
+    "limit": 0
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "snapshotSequence": 0,
+     "threads": [],
+     "counts": []
+    }
+   }
+  },
+  "orchestration.searchThreads": {
+   "payload": {
+    "query": "nothing",
+    "limit": 20
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "matches": []
+    }
+   }
+  },
+  "orchestration.getThreadTitles": {
+   "payload": {
+    "threadIds": [
+     "thread:none"
+    ]
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {}
+   }
+  }
+ },
+ "streams": {
+  "orchestration.subscribeShell": {
+   "payload": {
+    "requestCompletionMarker": true
+   },
+   "items": [
+    {
+     "kind": "snapshot",
+     "snapshot": {
+      "schemaVersion": 2,
+      "snapshotSequence": 0,
+      "threads": [],
+      "archivedThreads": [],
+      "projects": []
+     }
+    },
+    {
+     "kind": "synchronized"
+    }
+   ]
+  },
+  "subscribeAuthAccess": {
+   "payload": {},
+   "items": [
+    {
+     "version": 1,
+     "revision": 1,
+     "type": "snapshot",
+     "payload": {
+      "pairingLinks": [],
+      "clientSessions": [
+       {
+        "sessionId": "<uuid-2>",
+        "subject": "administrative-bootstrap",
+        "scopes": [
+         "orchestration:read",
+         "orchestration:operate",
+         "terminal:operate",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "orchestration:operate",
+         "settings:write",
+         "providers:manage",
+         "environment:maintain",
+         "preview:operate",
+         "diagnostics:read",
+         "terminal:read",
+         "terminal:operate",
+         "source-control:write",
+         "filesystem:read",
+         "filesystem:write",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write",
+         "relay:configure"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "userAgent": "node",
+         "deviceType": "desktop"
+        },
+        "issuedAt": "<time>",
+        "expiresAt": "<time>",
+        "lastConnectedAt": "<time>",
+        "connected": true,
+        "current": true
+       }
+      ],
+      "connectDevices": []
+     }
+    }
+   ]
+  },
+  "subscribeProjectClones": {
+   "payload": {},
+   "items": [
+    []
+   ]
+  },
+  "subscribeTerminalMetadata": {
+   "payload": {},
+   "items": [
+    {
+     "type": "snapshot",
+     "terminals": [],
+     "managerId": "<uuid-3>"
+    }
+   ]
+  },
+  "scheduledTasks.subscribe": {
+   "payload": {},
+   "items": [
+    {
+     "tasks": [],
+     "timeZone": "UTC"
+    }
+   ]
+  }
+ }
+}

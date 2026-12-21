@@ -22,24 +22,27 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   the CLI and the order of the events. The cases (`scenarios.mjs`): text turns, a
   tool call in `full-access`, a second turn on the same process, the runtime
   modes, plan mode, model options, launch arguments, workspace folders,
-  attachments, app context, and changes of model, effort, thinking and mode
-  between turns. One more turn runs over a real process.
+  attachments, app context, changes of model, effort, thinking and mode between
+  turns; an interrupt during text, during a tool and after the turn; a CLI that
+  dies before its first line, during text, during a tool, between turns, or ends
+  without a result; a restart with and without a transcript, and a turn that
+  resumes a cut-off one. `CASE="restart" cargo test …` runs one of them.
+- One more turn runs over a real process, and `examples/live.rs` runs one with
+  the installed `claude`. It worked with 2.1.353 on the first try; it
+  costs money, so it is not a test.
+- `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
+  and when the CLI must not repeat the last request by itself.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
 ## Written, not tested
 
-- Interrupt; the end and death of the process during a turn; resume after a
-  restart (`Transcripts::state`, then `--resume`).
 - `permissions.rs`: permission requests, questions, plan approval, the dialog
   before a costly resume.
 - Closing a session while a turn runs.
 
 ## What is missing
 
-- A resume turn (`StartTurn.resume`): the trimmed history and
-  `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`/`CLAUDE_CODE_RESUME_REASON`
-  (`for_resume_turn` returns the options unchanged).
 - Answered with a plain error: steer, compaction, rollback, fork, snapshots.
   Elicitations are cancelled.
 - Not there at all: MCP servers for the CLI, agent feedback and the hook for
@@ -67,6 +70,11 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - A custom model named like an alias (`opus`) takes it from the shipped model,
   and going to or from it needs a new process.
 - Removing an effort needs a new process, setting one does not.
+- A thread carries the title and the attachments its Claude session has
+  (`nativeMetadata`). After a restart they must be read from there before the
+  first turn, or the title is sent again.
+- Every turn publishes the thread once more after its prompt, even if the prompt
+  used nothing (`reserveClaudePdfBudget`).
 - While a CLI is replaced, upstream shows `launch` before `resume` only if the old
   one is gone early enough. The comparison leaves that event out.
 - The settings files are read by upstream (for the entrypoint and what is

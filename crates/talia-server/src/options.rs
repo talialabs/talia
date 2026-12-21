@@ -1,0 +1,419 @@
+//! The command line and environment, with upstream's names
+//! (`cli/serverFlags.ts`, `cli/config.ts`).
+
+use std::ffi::OsString;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::path::{Path, PathBuf, absolute};
+
+use talia_app::ServerOptions;
+use talia_store::StateDir;
+use tracing::Level;
+
+pub const DEFAULT_PORT: u16 = 3773;
+
+/// Gives every client that shows this secret a session with all rights. For
+/// tests of the server before and without real sign-in; loopback only.
+pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
+
+pub const USAGE: &str = "\
+Usage: talia [start|serve] --base-dir <dir> [options] [cwd]
+
+  start  (default) opens a browser; `serve` does not, and creates no project
+
+  --base-dir <dir>   data directory; state is stored under userdata
+  --port <port>      port to listen on (T3CODE_PORT). Default: 3773 or, when it
+                     is taken, a free one; 0 always takes a free one
+  --host <host>      address to listen on (T3CODE_HOST). Default: 127.0.0.1
+  --static-dir <dir> the built web app; without it only the API is served
+  --no-browser       do not open a browser (T3CODE_NO_BROWSER)
+  --auto-bootstrap-project-from-cwd
+                     create a project for cwd when missing. On by default
+                     (T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD)
+  --log-level <level>  T3CODE_LOG_LEVEL. Default: info
+  -h, --help
+
+Boolean options also take =true and =false.
+";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Port {
+    /// [`DEFAULT_PORT`], or a free one when it is taken.
+    Automatic,
+    /// 0 is a free one.
+    Fixed(u16),
+}
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    /// `port` is set once the listener has one.
+    pub server: ServerOptions,
+    pub port: Port,
+    /// Started with `serve`.
+    pub headless: bool,
+    pub log_level: Level,
+    /// The secret of [`TEST_SESSION`].
+    pub test_session: Option<String>,
+}
+
+#[derive(Debug)]
+pub enum Command {
+    Run(Box<Options>),
+    Help,
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct UsageError(String);
+
+/// What the command line is read against.
+pub struct Surroundings<'a> {
+    pub env: &'a dyn Fn(&str) -> Option<String>,
+    pub home: Option<PathBuf>,
+    pub cwd: PathBuf,
+}
+
+/// Options of upstream that would change what the server does and are not
+/// built. Ignoring one would be worse than refusing it.
+const UNBUILT: &[&str] = &[
+    "dev-url",
+    "bootstrap-fd",
+    "tailscale-serve",
+    "tailscale-serve-port",
+    "lan",
+    "log-websocket-events",
+    "log-ws-events",
+];
+
+fn boolean(name: &str, value: &str) -> Result<bool, UsageError> {
+    // The words of Effect's `Config.Boolean`.
+    match value {
+        "true" | "yes" | "on" | "1" | "y" => Ok(true),
+        "false" | "no" | "off" | "0" | "n" => Ok(false),
+        _ => Err(UsageError(format!("{name}: {value} is not true or false"))),
+    }
+}
+
+fn port(name: &str, value: &str) -> Result<Port, UsageError> {
+    value
+        .parse()
+        .map(Port::Fixed)
+        .map_err(|_| UsageError(format!("{name}: {value} is not a port")))
+}
+
+fn level(name: &str, value: &str) -> Result<Level, UsageError> {
+    Ok(match value.trim().to_ascii_lowercase().as_str() {
+        "all" | "trace" => Level::TRACE,
+        "debug" => Level::DEBUG,
+        "info" => Level::INFO,
+        "warn" | "warning" => Level::WARN,
+        "error" | "fatal" | "none" => Level::ERROR,
+        _ => return Err(UsageError(format!("{name}: {value} is not a log level"))),
+    })
+}
+
+/// `resolveServerConfig` binds and announces one address, so `localhost`,
+/// which may be either loopback family, becomes the IPv4 one.
+fn host(value: &str) -> String {
+    let bare = value
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or(value);
+    if bare.eq_ignore_ascii_case("localhost") {
+        return "127.0.0.1".to_owned();
+    }
+    bare.to_owned()
+}
+
+/// Whether only this machine can reach a server listening on `host`.
+pub(crate) fn is_loopback(host: Option<&str>) -> bool {
+    host.is_none_or(|host| {
+        host.parse::<IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
+    })
+}
+
+/// Whether `host` stands for every address of the machine.
+pub(crate) fn is_wildcard(host: &str) -> bool {
+    host.is_empty()
+        || host.parse::<IpAddr>().is_ok_and(|address| {
+            address == Ipv4Addr::UNSPECIFIED || address == Ipv6Addr::UNSPECIFIED
+        })
+}
+
+struct Flags {
+    command: Option<String>,
+    cwd: Option<String>,
+    help: bool,
+    values: Vec<(&'static str, String)>,
+}
+
+impl Flags {
+    fn read(arguments: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError> {
+        const VALUES: &[&str] = &[
+            "base-dir",
+            "port",
+            "host",
+            "static-dir",
+            "log-level",
+            "mode",
+        ];
+        const SWITCHES: &[&str] = &["no-browser", "auto-bootstrap-project-from-cwd"];
+        let mut flags = Self {
+            command: None,
+            cwd: None,
+            help: false,
+            values: Vec::new(),
+        };
+        let mut arguments = arguments.into_iter().map(|argument| {
+            argument
+                .into_string()
+                .map_err(|raw| UsageError(format!("{} is not UTF-8", raw.display())))
+        });
+        let mut only_cwd = false;
+        while let Some(argument) = arguments.next().transpose()? {
+            let option = argument.strip_prefix("--").filter(|_| !only_cwd);
+            let Some(option) = option else {
+                match argument.as_str() {
+                    "-h" if !only_cwd => flags.help = true,
+                    "start" | "serve"
+                        if !only_cwd && flags.command.is_none() && flags.cwd.is_none() =>
+                    {
+                        flags.command = Some(argument);
+                    }
+                    _ if flags.cwd.is_none() && (only_cwd || !argument.starts_with('-')) => {
+                        flags.cwd = Some(argument);
+                    }
+                    _ => return Err(UsageError(format!("unexpected argument {argument}"))),
+                }
+                continue;
+            };
+            let (name, inline) = match option.split_once('=') {
+                Some((name, value)) => (name, Some(value.to_owned())),
+                None => (option, None),
+            };
+            if let Some(name) = VALUES.iter().find(|known| **known == name) {
+                let value = match inline {
+                    Some(value) => value,
+                    None => arguments
+                        .next()
+                        .transpose()?
+                        .ok_or_else(|| UsageError(format!("--{name} needs a value")))?,
+                };
+                flags.values.push((name, value));
+            } else if let Some(name) = SWITCHES.iter().find(|known| **known == name) {
+                let value = inline.unwrap_or_else(|| "true".to_owned());
+                flags.values.push((name, value));
+            } else {
+                match name {
+                    "" => only_cwd = true,
+                    "help" => flags.help = true,
+                    _ if UNBUILT.contains(&name) => {
+                        return Err(UsageError(format!(
+                            "--{name} is not available on this server yet"
+                        )));
+                    }
+                    _ => return Err(UsageError(format!("unknown option --{name}"))),
+                }
+            }
+        }
+        Ok(flags)
+    }
+
+    fn get(&self, name: &str) -> Option<&str> {
+        self.values
+            .iter()
+            .rfind(|(known, _)| *known == name)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+pub fn parse(
+    arguments: impl IntoIterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    let flags = Flags::read(arguments)?;
+    if flags.help {
+        return Ok(Command::Help);
+    }
+    // The option, else the variable, and the name to blame for a bad value.
+    let given = |option: &str, variable: &str| {
+        flags
+            .get(option)
+            .map(|value| (format!("--{option}"), value.to_owned()))
+            .or_else(|| Some((variable.to_owned(), (around.env)(variable)?)))
+    };
+    let path = |value: &str| -> Result<PathBuf, UsageError> {
+        let expanded = match (value.strip_prefix('~'), &around.home) {
+            (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => {
+                home.join(rest.trim_start_matches('/'))
+            }
+            _ => around.cwd.join(value),
+        };
+        absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
+    };
+
+    if let Some((name, mode)) = given("mode", "T3CODE_MODE")
+        && mode != "web"
+    {
+        return Err(UsageError(format!(
+            "{name}: {mode} is not available on this server yet"
+        )));
+    }
+    // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent that
+    // T3 Code runs has the first set to the home of that live server, so while
+    // talia is unfinished the folder has to be named.
+    let base_dir = flags
+        .get("base-dir")
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            UsageError(
+                "--base-dir is needed: talia is not ready to work on your existing data, so it \
+                 does not choose ~/.t3 by itself"
+                    .to_owned(),
+            )
+        })?;
+    let base_dir = path(base_dir)?;
+
+    let headless = flags.command.as_deref() == Some("serve");
+    let switch = |option: &str, variable: &str, default: bool| match given(option, variable) {
+        Some((name, value)) => boolean(&name, &value),
+        None => Ok(default),
+    };
+    let no_browser = switch("no-browser", "T3CODE_NO_BROWSER", false)? || headless;
+    let auto_bootstrap_project_from_cwd = switch(
+        "auto-bootstrap-project-from-cwd",
+        "T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD",
+        true,
+    )? && !headless;
+
+    let host = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
+    let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
+    if test_session.is_some() && !is_loopback(host.as_deref()) {
+        return Err(UsageError(format!(
+            "{TEST_SESSION} is for tests and works only on a loopback host"
+        )));
+    }
+
+    Ok(Command::Run(Box::new(Options {
+        server: ServerOptions {
+            host,
+            port: 0,
+            state_dir: base_dir.join("userdata"),
+            base_dir,
+            cwd: match &flags.cwd {
+                Some(cwd) => path(cwd)?,
+                None => around.cwd.clone(),
+            },
+            static_dir: flags.get("static-dir").map(path).transpose()?,
+            no_browser,
+            auto_bootstrap_project_from_cwd,
+        },
+        port: match given("port", "T3CODE_PORT") {
+            Some((name, value)) => port(&name, &value)?,
+            None => Port::Automatic,
+        },
+        headless,
+        log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
+            Some((name, value)) => level(&name, &value)?,
+            None => Level::INFO,
+        },
+        test_session,
+    })))
+}
+
+/// The folders upstream makes before anything runs (`ensureServerDirectories`).
+pub(crate) fn create_folders(options: &ServerOptions) -> anyhow::Result<()> {
+    StateDir::new(&options.state_dir).create()?;
+    let make = |path: &Path| {
+        std::fs::create_dir_all(path)
+            .map_err(|error| anyhow::anyhow!("Could not create {}: {error}", path.display()))
+    };
+    make(&options.cwd)?;
+    for name in ["caches", "worktrees"] {
+        make(&options.base_dir.join(name))?;
+    }
+    for name in ["attachments", "logs/provider", "logs/terminals"] {
+        make(&options.state_dir.join(name))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(arguments: &str, env: &[(&str, &str)]) -> Result<Options, String> {
+        let around = Surroundings {
+            env: &|name| {
+                env.iter()
+                    .find(|(known, _)| *known == name)
+                    .map(|(_, value)| (*value).to_owned())
+            },
+            home: Some("/home/u".into()),
+            cwd: "/work".into(),
+        };
+        match parse(arguments.split_whitespace().map(OsString::from), &around) {
+            Ok(Command::Run(options)) => Ok(*options),
+            Ok(Command::Help) => Err("help".to_owned()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    #[test]
+    fn options_win_over_variables() {
+        let env = [("T3CODE_PORT", "4000"), ("T3CODE_HOST", "0.0.0.0")];
+        let options = read("--base-dir ~/t --port=5000 sub", &env).unwrap();
+        assert_eq!(options.port, Port::Fixed(5000));
+        assert_eq!(options.server.host.as_deref(), Some("0.0.0.0"));
+        assert_eq!(options.server.state_dir, Path::new("/home/u/t/userdata"));
+        assert_eq!(options.server.cwd, Path::new("/work/sub"));
+        assert!(options.server.auto_bootstrap_project_from_cwd);
+        assert!(!options.server.no_browser);
+        assert_eq!(read("--base-dir t", &env).unwrap().port, Port::Fixed(4000));
+        assert_eq!(read("--base-dir t", &[]).unwrap().port, Port::Automatic);
+    }
+
+    #[test]
+    fn serve_is_headless() {
+        let options = read(
+            "serve --base-dir t --auto-bootstrap-project-from-cwd --no-browser=false",
+            &[],
+        )
+        .unwrap();
+        assert!(options.server.no_browser);
+        assert!(!options.server.auto_bootstrap_project_from_cwd);
+    }
+
+    #[test]
+    fn hosts() {
+        let host = |value| read(&format!("--base-dir t --host {value}"), &[]).unwrap();
+        assert_eq!(host("localhost").server.host.as_deref(), Some("127.0.0.1"));
+        assert_eq!(host("[::1]").server.host.as_deref(), Some("::1"));
+        assert!(is_loopback(Some("::1")) && is_loopback(None) && !is_loopback(Some("")));
+        assert!(is_wildcard("") && is_wildcard("::") && !is_wildcard("127.0.0.1"));
+    }
+
+    #[test]
+    fn refusals() {
+        // The home of the live server an agent's shell points at.
+        let home = [("T3CODE_HOME", "/home/u/.t3")];
+        assert!(
+            read("", &home)
+                .unwrap_err()
+                .starts_with("--base-dir is needed")
+        );
+        let error = |arguments: &str| read(arguments, &[]).unwrap_err();
+        assert_eq!(error("--port"), "--port needs a value");
+        assert_eq!(error("--base-dir t --port x"), "--port: x is not a port");
+        assert_eq!(error("--nope"), "unknown option --nope");
+        assert_eq!(
+            error("--base-dir t --lan"),
+            "--lan is not available on this server yet"
+        );
+        assert_eq!(error("a b"), "unexpected argument b");
+        let test = [(TEST_SESSION, "secret")];
+        assert!(read("--base-dir t --host 0.0.0.0", &test).is_err());
+        assert!(read("--base-dir t", &test).unwrap().test_session.is_some());
+    }
+}

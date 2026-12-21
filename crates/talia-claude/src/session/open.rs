@@ -12,7 +12,7 @@ use talia_provider::{AdapterError, RuntimePolicy, StartTurn};
 use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
-use super::{Live, Shared, TEN_SECONDS, required_native_id};
+use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
 use crate::adapter::driver;
 use crate::background::Background;
 use crate::catalog::Selection;
@@ -123,8 +123,7 @@ impl Shared {
         };
 
         let ready = self.process_for(input, &native, policy, selection).await?;
-        self.apply_title(&ready.query, &ready.native, input.app_thread.title.as_str())
-            .await;
+        self.apply_title(&ready, input).await;
         let window = {
             let instance = Arc::clone(&self.adapter.instance);
             let selection = input.model_selection.clone();
@@ -167,27 +166,31 @@ impl Shared {
         })
         .map_err(cause)?;
 
-        let Some(uuid) = prompt_uuid else {
-            return Ok(());
-        };
         let (message, spent) = match prompt {
-            Some(prompt) => (prompt.message, Some((prompt.budget, prompt.delivered))),
-            None => (resume_message(), None),
+            Some(prompt) => (
+                Some(prompt.message),
+                Some((prompt.budget, prompt.delivered)),
+            ),
+            None => (prompt_uuid.as_ref().map(|_| resume_message()), None),
         };
-        // A CLI that ended meanwhile ends the turn with its reason.
-        if ready.query.send(message.uuid(uuid)).is_err() {
-            return Ok(());
+        let mut sent = false;
+        if let (Some(message), Some(uuid)) = (message, prompt_uuid) {
+            // A CLI that ended meanwhile ends the turn with its reason.
+            sent = ready.query.send(message.uuid(uuid)).is_ok();
         }
-        if let Some((budget, delivered)) = spent {
-            self.update(|state, now| {
+        self.update(|state, now| {
+            let mut used = state.events.attachments_used(&ready.native);
+            if let Some((budget, delivered)) = spent.filter(|_| sent) {
+                used = (budget.bytes, budget.pages);
                 if let Some(digests) = delivered {
                     state.events.app_context_offered(digests);
                 }
-                state
-                    .events
-                    .set_attachments_used(&ready.native, budget.bytes, budget.pages, now)
-            });
-        }
+            }
+            // Every turn publishes this, also one that used nothing.
+            state
+                .events
+                .set_attachments_used(&ready.native, used.0, used.1, now)
+        });
         Ok(())
     }
 
@@ -268,8 +271,18 @@ impl Shared {
     }
 
     /// `applySessionTitle`. A title that did not take is tried again next turn.
-    async fn apply_title(self: &Arc<Self>, query: &Query, native: &str, title: &str) {
-        if self.lock().events.applied_title(native) == Some(title) {
+    async fn apply_title(self: &Arc<Self>, ready: &Ready, input: &StartTurn) {
+        let (query, native) = (&ready.query, ready.native.as_str());
+        let title = input.app_thread.title.as_str();
+        // A session of before a restart left it on the thread.
+        let recorded = input.provider_thread.native_metadata.as_ref();
+        let recorded = recorded.and_then(|metadata| metadata.title.as_ref()?.as_ref());
+        let applied = {
+            let state = self.lock();
+            let applied = state.events.applied_title(native);
+            applied.or(recorded.map(|title| title.as_str())) == Some(title)
+        };
+        if applied {
             return;
         }
         let clock = &self.adapter.host.env.clock;
@@ -564,8 +577,32 @@ impl Shared {
     }
 
     /// What only a turn that continues a cut-off one gets.
-    async fn for_resume_turn(&self, input: &StartTurn, native: &str, options: Options) -> Options {
-        let _ = (input, native);
+    async fn for_resume_turn(
+        &self,
+        input: &StartTurn,
+        native: &str,
+        mut options: Options,
+    ) -> Options {
+        if !input.resume {
+            return options;
+        }
+        let mut failed = false;
+        if options.resume.is_some() {
+            let dir = options.cwd.as_deref();
+            let messages = self.transcripts.session_messages(native, dir).await;
+            let history = history::until(&messages, options.resume_session_at.as_deref());
+            failed = history::ends_on_failed_request(history);
+            if let Some(at) = history::resume_at(history) {
+                options.resume_session_at = Some(at.to_owned());
+            }
+        }
+        // After a failed request the CLI would send it again by itself, and
+        // then take the prompt as a second turn.
+        if !failed {
+            let env = options.env.get_or_insert_default();
+            set(env, "CLAUDE_CODE_RESUME_INTERRUPTED_TURN", "1");
+            set(env, "CLAUDE_CODE_RESUME_REASON", "user_resume");
+        }
         options
     }
 }

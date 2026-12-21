@@ -1,0 +1,273 @@
+//! The descriptor, an upload and the URLs that serve it back, replayed step by
+//! step against the recording of upstream's server.
+
+use std::collections::{BTreeMap, HashMap};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use talia_app::{RpcError, RpcRequest};
+
+use crate::support::{Answer, Server};
+
+/// What steps have answered so far, and which of talia's ids stand where the
+/// recording has `<uuid-N>`.
+#[derive(Default)]
+struct Replay {
+    saved: HashMap<String, Value>,
+    ids: HashMap<String, String>,
+}
+
+impl Replay {
+    fn resolve(&self, value: &Value) -> Value {
+        match value {
+            Value::Object(object) => match object.get("$ref").and_then(Value::as_str) {
+                Some(reference) => {
+                    let mut path = reference.split('.');
+                    let step = path.next().expect("a step");
+                    let found = path.fold(&self.saved[step], |from, key| &from[key]);
+                    let part = |key| object.get(key).and_then(Value::as_str).unwrap_or_default();
+                    json!(format!(
+                        "{}{}{}",
+                        part("prefix"),
+                        found.as_str().expect("a string"),
+                        part("suffix")
+                    ))
+                }
+                None => object
+                    .iter()
+                    .map(|(key, value)| (key.clone(), self.resolve(value)))
+                    .collect(),
+            },
+            Value::Array(array) => array.iter().map(|value| self.resolve(value)).collect(),
+            other => other.clone(),
+        }
+    }
+
+    /// Whether `actual` is `expected`, where the recording's ids, tokens and
+    /// times stand for talia's own.
+    fn matches(&mut self, expected: &Value, actual: &Value, key: &str) -> bool {
+        if expected == actual {
+            return true;
+        }
+        match (expected, actual) {
+            (Value::Object(a), Value::Object(b)) => {
+                a.keys().eq(b.keys()) && a.iter().all(|(k, v)| self.matches(v, &b[k], k))
+            }
+            (Value::Array(a), Value::Array(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| self.matches(a, b, key))
+            }
+            (Value::Number(_), Value::Number(n)) if key == "expiresAt" => n.is_i64(),
+            (Value::String(a), Value::String(b)) => self.text(a, b),
+            (a, b) => a == b,
+        }
+    }
+
+    fn text(&mut self, expected: &str, actual: &str) -> bool {
+        let Some((head, rest)) = expected.split_once('<') else {
+            return expected == actual;
+        };
+        let Some((name, tail)) = rest.split_once('>') else {
+            return expected == actual;
+        };
+        let Some(actual) = actual.strip_prefix(head) else {
+            return false;
+        };
+        let length = if name == "token" {
+            actual.find('/').unwrap_or(actual.len())
+        } else {
+            36
+        };
+        let Some(found) = actual.get(..length) else {
+            return false;
+        };
+        if name != "token" {
+            let known = self
+                .ids
+                .entry(name.to_owned())
+                .or_insert_with(|| found.to_owned());
+            if known != found {
+                return false;
+            }
+        }
+        self.text(tail, &actual[length..])
+    }
+}
+
+async fn call(server: &Server, method: &str, payload: Value) -> Value {
+    match server
+        .app
+        .rpc
+        .call(RpcRequest::local(method, payload))
+        .await
+    {
+        Ok(value) => json!({ "_tag": "Success", "value": value }),
+        Err(error) => {
+            let cause = match error {
+                RpcError::Fail(error) => json!({ "_tag": "Fail", "error": error }),
+                RpcError::Die(defect) => json!({ "_tag": "Die", "defect": defect }),
+                RpcError::Interrupted => json!({ "_tag": "Interrupt" }),
+            };
+            json!({ "_tag": "Failure", "cause": [cause] })
+        }
+    }
+}
+
+/// Headers that depend on the file's own time or the host's name.
+fn comparable(headers: &BTreeMap<String, String>, step: &str) -> BTreeMap<String, String> {
+    let mut headers = headers.clone();
+    if let Some(etag) = headers.get_mut("etag") {
+        *etag = etag.split('-').next().unwrap_or_default().to_owned();
+    }
+    if let Some(modified) = headers.get_mut("last-modified") {
+        modified.clear();
+    }
+    if headers.contains_key("content-encoding") {
+        headers.remove("content-length");
+    }
+    // talia advertises less, so its descriptor is under the size that is
+    // compressed; `static_files` covers compression.
+    if step.starts_with("descriptor") {
+        headers.remove("content-length");
+        headers.remove("content-encoding");
+    }
+    headers
+}
+
+#[tokio::test]
+async fn every_recorded_step() {
+    let steps: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/server.json")).expect("JSON");
+    let server = Server::start(None).await;
+    let mut replay = Replay::default();
+    let mut wrong = Vec::new();
+
+    for step in &steps {
+        let name = step["step"].as_str().expect("a name");
+        if name == "persist-ids" {
+            // Derived from the content, so both servers must reach the same.
+            let ids: Vec<String> = replay.saved["persist"]["value"]["attachments"]
+                .as_array()
+                .expect("attachments")
+                .iter()
+                .map(|a| a["id"].as_str().expect("an id").replace('-', "_"))
+                .collect();
+            assert_eq!(json!(ids), step["ids"]);
+            continue;
+        }
+        // The placeholders' route.
+        if name == "traces" {
+            continue;
+        }
+        if let Some(method) = step["rpc"].as_str() {
+            let payload = replay.resolve(&step["payload"]);
+            let exit = call(&server, method, payload).await;
+            if !replay.matches(&step["exit"], &exit, "") {
+                wrong.push(format!(
+                    "{name}\n  talia    {exit}\n  upstream {}",
+                    step["exit"]
+                ));
+            }
+            replay.saved.insert(name.to_owned(), exit);
+            continue;
+        }
+
+        let request = &step["http"];
+        let method = request["method"].as_str().unwrap_or("GET");
+        let path = replay.resolve(&request["path"]);
+        let path = path.as_str().expect("a path");
+        let headers: Vec<(String, String)> = replay
+            .resolve(&request["headers"])
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(name, value)| (name.clone(), value.as_str().unwrap_or_default().to_owned()))
+            .collect();
+        let body = request["body"]
+            .as_str()
+            .map(|body| STANDARD.decode(body).expect("base64"))
+            .unwrap_or_default();
+        let chunked = request["chunked"].as_bool().unwrap_or(false);
+        let answer: Answer = server.send(method, path, &headers, body, chunked).await;
+
+        let expected = &step["response"];
+        let expected_headers: BTreeMap<String, String> =
+            serde_json::from_value(expected["headers"].clone()).expect("headers");
+        let mut theirs = comparable(&expected_headers, name);
+        let mut ours = comparable(&answer.headers, name);
+        // An empty answer may or may not say that it is empty.
+        if answer.body.is_empty() && method != "HEAD" {
+            theirs.remove("content-length");
+            ours.remove("content-length");
+        }
+        let text: String = answer.body.iter().map(|&b| char::from(b)).collect();
+        let body_differs = expected["body"]
+            .as_str()
+            .is_some_and(|body| body != text && !name.starts_with("descriptor"));
+        if answer.status != expected["status"] || ours != theirs || body_differs {
+            wrong.push(format!(
+                "{name}\n  talia    {} {ours:?} {:?}\n  upstream {} {theirs:?} {:?}",
+                answer.status,
+                text.chars().take(90).collect::<String>(),
+                expected["status"],
+                expected["body"],
+            ));
+        }
+        replay.saved.insert(
+            name.to_owned(),
+            json!({ "headers": answer.headers, "status": answer.status }),
+        );
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[tokio::test]
+async fn the_descriptor_names_this_server() {
+    let server = Server::start(None).await;
+    let answer = server.get("/.well-known/t3/environment").await;
+    let descriptor: Value = serde_json::from_slice(&answer.body).expect("JSON");
+    let id = std::fs::read_to_string(server.state_dir.join("environment-id")).expect("kept");
+    assert_eq!(
+        String::from_utf8_lossy(&answer.body),
+        format!(
+            concat!(
+                r#"{{"environmentId":"{}","label":"test-host","#,
+                r#""platform":{{"os":"linux","arch":"x64","machine":"server"}},"#,
+                r#""serverVersion":"0.1.17","orchestrationProtocolVersion":2,"#,
+                r#""capabilities":{{"repositoryIdentity":false,"attachmentUploads":true,"#,
+                r#""fileAttachments":{{"maxUploadBytes":52428800}},"wsAckWindow":4}}}}"#
+            ),
+            id.trim()
+        )
+    );
+    assert_eq!(descriptor["environmentId"], id.trim());
+}
+
+#[tokio::test]
+async fn an_upload_url_expires() {
+    let server = Server::start(None).await;
+    let input = json!({ "name": "a.png", "mimeType": "image/png", "sizeBytes": 1 });
+    let issued = call(&server, "attachments.createUploadUrl", input).await;
+    let url = issued["value"]["relativeUrl"].as_str().expect("a URL");
+    server.clock.set_millis(crate::support::NOW + 600_000).await;
+    let answer = server.send("POST", url, &[], vec![1], false).await;
+    assert_eq!(answer.status, 404);
+}
+
+#[tokio::test]
+async fn old_pending_uploads_are_swept() {
+    let server = Server::start(None).await;
+    let directory = server.state_dir.join("attachments");
+    std::fs::create_dir_all(&directory).expect("a folder");
+    let pending = directory.join("pending-00000000-0000-4000-8000-000000000001.png");
+    let claimed = directory.join("thread-00000000-0000-4000-8000-000000000001.png");
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
+    for path in [&pending, &claimed] {
+        let file = std::fs::File::create(path).expect("a file");
+        file.set_modified(old).expect("dated");
+    }
+    let input = json!({ "name": "a.png", "mimeType": "image/png", "sizeBytes": 1 });
+    call(&server, "attachments.createUploadUrl", input).await;
+    assert!(!pending.exists());
+    assert!(claimed.exists());
+}

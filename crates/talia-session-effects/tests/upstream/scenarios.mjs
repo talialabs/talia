@@ -84,6 +84,41 @@ const runAttempt = (patch = {}) => ({
   ...patch,
 });
 
+const storedRun = (patch = {}) => ({
+  id: run,
+  threadId: thread,
+  ordinal: 1,
+  providerInstanceId: instance,
+  modelSelection: model,
+  providerThreadId: main,
+  userMessageId: "message:first",
+  rootNodeId: "node:root:1",
+  activeAttemptId: attempt,
+  status: "running",
+  requestedAt: at(0),
+  startedAt: at(1),
+  completedAt: null,
+  checkpointId: null,
+  contextHandoffId: null,
+  ...patch,
+});
+
+const message = (patch = {}) => ({
+  createdBy: "user",
+  creationSource: "web",
+  id: "message:steer",
+  threadId: thread,
+  runId: run,
+  nodeId: "node:root:1",
+  role: "user",
+  text: "Also add a test.",
+  attachments: [],
+  streaming: false,
+  createdAt: at(4),
+  updatedAt: at(4),
+  ...patch,
+});
+
 const runtimeRequest = (patch = {}) => ({
   id: request,
   nodeId: "node:request:1",
@@ -233,7 +268,230 @@ const answers = [
   { name: "answer: agent refuses, command too", agent: { respond: "no" }, dispatchFails: true },
 ].map((scenario) => ({ request: answer({ decision: "accept" }), records: asked(), ...scenario }));
 
-export const scenarios = [...interrupts, ...subagents, ...answers].map((scenario) => ({
+const live = { runs: [storedRun()], messages: [message()] };
+const steer = {
+  type: "provider-turn.steer",
+  providerSessionId: session,
+  providerThreadId: main,
+  providerTurnId: turn,
+  messageId: "message:steer",
+  steerFollowUpAfterRunOrdinal: 1,
+};
+const other = { instanceId: instance, model: "claude-other", options: [{ id: "effort", value: "high" }] };
+const sent = (patch) => records({ ...live, messages: [message(patch)] });
+const nextAttempt = "run-attempt:1:2";
+const betweenTurns = records({ ...live, providerTurns: [providerTurn(over)] });
+const runOver = records({
+  messages: [message()],
+  runs: [storedRun(over)],
+  providerTurns: [providerTurn(over)],
+});
+
+const completion = { parentRunId: run, generation: 2, taskIds: ["node:task:1", "node:task:2"] };
+const delivery = { generation: 2, messageId: "message:steer", taskIds: completion.taskIds };
+const cohort = (patch = {}) => ({ disposition: "open", nextGeneration: 3, delivery, ...patch });
+const tasks = (delegatedCompletion, patch = {}) =>
+  records({
+    messages: [
+      message({
+        createdBy: "agent",
+        creationSource: "server",
+        text: "Two tasks finished, with this long result.",
+        delegatedCompletion: completion,
+      }),
+    ],
+    runs: [storedRun({ delegatedCompletion })],
+    ...patch,
+  });
+const launched = {
+  outcome: "completed",
+  summary: "The thread finished",
+  source: { kind: "system", launchedThreadId: "thread:9" },
+};
+const long = "Please look at the failing check of the other branch. ".repeat(6);
+
+const steers = [
+  { name: "steer" },
+  { name: "steer with a model", request: { ...steer, modelSelection: other } },
+  {
+    name: "steer with a file",
+    records: sent({
+      attachments: [
+        { type: "file", id: "attachment-1", name: "a.txt", mimeType: "text/plain", sizeBytes: 3 },
+      ],
+    }),
+  },
+  {
+    name: "steer from another thread",
+    records: sent({ createdBy: "agent", creationSource: "mcp", senderThreadId: "thread:2" }),
+  },
+  {
+    name: "steer from another thread, as a reference",
+    agent: { references: true },
+    records: sent({ createdBy: "agent", creationSource: "mcp", senderThreadId: "thread:2", text: long }),
+  },
+  {
+    name: "steer from a schedule",
+    records: sent({ creationSource: "server", scheduledTaskId: "schedule:1" }),
+  },
+  {
+    name: "steer: a launched thread finished",
+    records: sent({ createdBy: "agent", creationSource: "server", notification: launched }),
+  },
+  { name: "steer between two turns", records: betweenTurns },
+  {
+    name: "steer, agent asked for a pending turn",
+    records: records({ ...live, providerTurns: [providerTurn({ status: "pending" })] }),
+  },
+  { name: "steer, run over", records: runOver },
+  {
+    name: "steer, run over, with a model",
+    request: { ...steer, modelSelection: other },
+    records: runOver,
+  },
+  { name: "steer, run over, agent disabled", records: runOver, disabled: true },
+  { name: "steer, run over, command refused", records: runOver, dispatchFails: true },
+  {
+    name: "steer, run interrupted",
+    records: records({
+      messages: [message()],
+      runs: [storedRun({ status: "interrupted", completedAt: at(5) })],
+      providerTurns: [providerTurn({ status: "interrupted", completedAt: at(5) })],
+    }),
+  },
+  {
+    name: "steer, a new attempt runs",
+    records: records({
+      messages: [message()],
+      runs: [storedRun({ activeAttemptId: nextAttempt })],
+      attempts: [runAttempt(over), runAttempt({ id: nextAttempt, attemptOrdinal: 2 })],
+      providerTurns: [providerTurn(over)],
+    }),
+  },
+  {
+    name: "steer, a new attempt runs beside the turn",
+    records: records({
+      messages: [message()],
+      runs: [storedRun({ activeAttemptId: nextAttempt })],
+      attempts: [runAttempt(), runAttempt({ id: nextAttempt, attemptOrdinal: 2 })],
+    }),
+  },
+  { name: "steer, session gone", live: false, records: records(live) },
+  { name: "steer, session gone, run over", live: false, records: runOver },
+  { name: "steer, no message", records: records({ ...live, messages: [] }) },
+  { name: "steer, run over, no message", records: { ...runOver, messages: [] } },
+  { name: "steer, no turn", records: records({ ...live, providerTurns: [] }) },
+  {
+    name: "steer, other session",
+    records: records({
+      ...live,
+      providerThreads: [providerThread({ providerSessionId: "provider-session:2" })],
+    }),
+  },
+  { name: "steer, declined", agent: { steer: "declined" } },
+  {
+    name: "steer, declined, everything the message has",
+    agent: { steer: "declined" },
+    request: { ...steer, modelSelection: other, steerFollowUpAfterRunOrdinal: 4 },
+    records: sent({
+      createdBy: "agent",
+      creationSource: "mcp",
+      senderThreadId: "thread:2",
+      linkedSender: { environmentId: "environment:2", threadId: "thread:2", title: "A linked thread" },
+      scheduledTaskId: "schedule:1",
+      notification: launched,
+      context: { version: 1, records: [] },
+    }),
+  },
+  {
+    name: "steer, declined, without an ordinal",
+    agent: { steer: "declined" },
+    request: { ...steer, steerFollowUpAfterRunOrdinal: undefined },
+  },
+  { name: "steer, declined, message without a run", agent: { steer: "declined" }, records: sent({ runId: null }) },
+  { name: "steer, refused", agent: { steer: "the agent said no" } },
+  { name: "steer, not supported", agent: { steer: "unsupported" } },
+  { name: "steer, turn completed meanwhile", agent: { steer: "too late", turn: "completed" } },
+  { name: "steer, turn stopped meanwhile", agent: { steer: "too late", turn: "interrupted" } },
+  { name: "steer, task results", records: tasks(cohort()) },
+  { name: "steer, task results as a reference", agent: { references: true }, records: tasks(cohort()) },
+  { name: "steer, task results, command refused", records: tasks(cohort()), dispatchFails: true },
+  { name: "steer, task results, run over", records: tasks(cohort(), { providerTurns: [providerTurn(over)], runs: [storedRun({ ...over, delegatedCompletion: cohort() })] }) },
+  { name: "steer, task results, stopped", records: tasks(cohort({ disposition: "stopped" })) },
+  { name: "steer, task results, no cohort", records: tasks(undefined) },
+  { name: "steer, task results, delivered", records: tasks(cohort({ delivery: null })) },
+  {
+    name: "steer, task results, older generation",
+    records: tasks(cohort({ delivery: { ...delivery, generation: 3 } })),
+  },
+  {
+    name: "steer, task results, other message",
+    records: tasks(cohort({ delivery: { ...delivery, messageId: "message:other" } })),
+  },
+  {
+    name: "steer, task results, no tasks",
+    records: tasks(cohort({ delivery: { ...delivery, taskIds: [] } })),
+  },
+].map((scenario) => ({ request: steer, records: records(live), ...scenario }));
+
+const applyModel = {
+  type: "provider-session.apply-model-selection",
+  providerSessionId: session,
+  providerThreadId: main,
+  modelSelection: other,
+};
+const models = [
+  { name: "model" },
+  { name: "model, session cannot", agent: { applies: false } },
+  { name: "model, session gone", live: false },
+  { name: "model, refused", agent: { apply: "the agent said no" } },
+  { name: "model, no run", records: records() },
+  { name: "model, run over", records: runOver },
+  { name: "model, between two turns", records: betweenTurns },
+  {
+    name: "model, other provider thread",
+    request: { ...applyModel, providerThreadId: "provider-thread:2" },
+  },
+  {
+    name: "model, other session",
+    records: records({
+      ...live,
+      providerThreads: [providerThread({ providerSessionId: "provider-session:2" })],
+    }),
+  },
+  {
+    name: "model, turn of another node",
+    records: records({ ...live, providerTurns: [providerTurn({ nodeId: "node:2" })] }),
+  },
+  {
+    name: "model, turn of an older attempt",
+    records: records({ ...live, runs: [storedRun({ activeAttemptId: nextAttempt })] }),
+  },
+].map((scenario) => ({ request: applyModel, records: records(live), ...scenario }));
+
+const titles = [
+  { name: "title" },
+  { name: "title, turn over", records: records({ providerTurns: [providerTurn(over)] }) },
+  { name: "title, session cannot", agent: { applies: false } },
+  { name: "title, session gone", live: false },
+  { name: "title, refused", agent: { apply: "the agent said no" } },
+  {
+    name: "title, no session",
+    records: records({ providerThreads: [providerThread({ providerSessionId: null })] }),
+  },
+  { name: "title, no provider thread", records: records({ providerThreads: [] }) },
+  {
+    name: "title, only another provider thread",
+    records: records({ providerThreads: [providerThread({ id: "provider-thread:2" })] }),
+  },
+].map((scenario) => ({
+  request: { type: "provider-session.apply-thread-title", title: "A better title" },
+  ...scenario,
+}));
+
+const all = [...interrupts, ...subagents, ...answers, ...steers, ...models, ...titles].map((scenario) => ({
   records: records(),
   ...scenario,
 }));
+// As JSON, so that an absent field is not one that is `undefined`.
+export const scenarios = JSON.parse(JSON.stringify(all));

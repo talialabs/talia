@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use talia_fold::Placement;
 use talia_kernel::{
     CancelEffects, CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard, Lane,
     PendingEffect, ReceiptStatus, RejectedCommand, SinkError, Subscription, Write, Written, cause,
@@ -45,6 +46,7 @@ impl Announcement {
             if !self.cancelled.is_empty() {
                 shared.cancellations.signal(&self.cancelled);
                 shared.lanes.wake(&Lane::ALL, self.cancelled.len());
+                shared.settled.announce();
             }
             shared.lanes.wake(&self.lanes, self.effects);
             shared.publisher.publish(&self.events);
@@ -149,10 +151,14 @@ fn commit_command(
         events,
         &mut announcement,
     )?;
-    // A stop that changes nothing can still queue the stop of its delegated tasks.
+    // A stop that changes nothing can still queue the stop of its delegated
+    // tasks. A plan with nothing in it is stored as well: the engine sends one
+    // for a command that may change nothing (`Orchestrator.ts:19568-19589`).
     receipt.result_sequence = match stored.last() {
         Some(last) => last.sequence,
-        None if !commit.effects.is_empty() => events::latest_sequence(tx, Some(&commit.thread_id))?,
+        None if !commit.effects.is_empty() || commit.cancel_effects.is_none() => {
+            events::latest_sequence(tx, Some(&commit.thread_id))?
+        }
         None => return Err(Failure::NoEvents(commit.command_id)),
     };
     effects(
@@ -249,6 +255,10 @@ fn write_events(
         rewrite::drop_stale_cancellations(tx, &mut events)?;
     }
     rewrite::keep_recorded(tx, &mut events, write.keep_stored_context_usage)?;
+    if let (Some((run, item)), Some(event)) = (&write.turn_item_at_run_start, events.first()) {
+        let thread = &event.thread_id;
+        fold::reserve(tx, thread, item, Some(run), Placement::RunStart).map_err(Failure::Fold)?;
+    }
     place(
         shared,
         tx,
@@ -334,7 +344,8 @@ impl EventSink for Log {
         let run_id = run_id.cloned();
         self.store()
             .write(move |tx| {
-                fold::reserve(tx, &thread_id, &item_id, run_id.as_ref()).map_err(Failure::Fold)
+                fold::reserve(tx, &thread_id, &item_id, run_id.as_ref(), Placement::Append)
+                    .map_err(Failure::Fold)
             })
             .await
             .map_err(write_error(0))
