@@ -819,7 +819,13 @@ function objectShape(ast, context) {
     if (!encodedOptional) {
       required.push(property.name);
     } else {
-      Object.assign(final, probeAbsent(property, context));
+      const probed = probeAbsent(property, context);
+      Object.assign(final, probed);
+      // Whoever builds the value may leave such a key unset, and the encoder
+      // then writes no key; after any decode it holds the default.
+      if ("default" in probed && SchemaAST.toType(property.type).context?.isOptional === true) {
+        final["x-talia-may-be-unset"] = true;
+      }
     }
     properties[property.name] = final;
   }

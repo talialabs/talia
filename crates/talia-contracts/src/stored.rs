@@ -1,4 +1,7 @@
-//! The form upstream stores a value in, where it differs from the one it sends.
+//! The form upstream stores a value in, where it differs from the one it sends,
+//! and what a stored text says beyond the value upstream reads from it.
+//!
+//! # Writing
 //!
 //! A `Schema.optional` key may hold `undefined`. Upstream's JSON codec, which
 //! writes the wire, turns that into `null`; `JSON.stringify`, which writes
@@ -14,37 +17,60 @@
 //! written. Where `null` is a value (`optional(NullOr(X))`, untyped values),
 //! `Some(None)` is `null` in both forms: the type cannot say the value was
 //! `undefined`, and a writer that must leave such a key out does so itself.
+//! [`to_value`] and [`with`] write the stored form.
 //!
-//! [`to_value`] and [`with`] write the stored form. Reading is the same for
-//! both.
+//! # Keys that were never set
+//!
+//! Upstream's encoder writes the keys the value in memory has. Some keys with a
+//! decoding default are optional in the writer's type, so a record built from
+//! scratch can lack them, while one that has been through the decoder holds
+//! their defaults and is written with them. Such a field is an `Option` here:
+//!
+//! | The field is | when | written |
+//! |---|---|---|
+//! | `None` | a writer never set it | no key |
+//! | `Some(default)` | it was set, or read back | the key |
+//!
+//! Reading fills the default, as upstream's decoder does, so code that reads a
+//! record and writes it again matches upstream without doing anything. Inside
+//! [`as_written`] an absent key reads as `None` instead, so that a stored text
+//! comes out again unchanged.
 
 use std::cell::Cell;
+use std::thread::LocalKey;
 
 use serde::Serialize;
 use serde_json::Value;
+
+type Flag = LocalKey<Cell<bool>>;
 
 thread_local! {
     /// Set while this thread is writing the stored form. A `skip_serializing_if`
     /// function takes no other argument.
     static STORING: Cell<bool> = const { Cell::new(false) };
+    /// Set while this thread reads without filling defaults, for the same
+    /// reason: a `default` function takes no argument.
+    static AS_WRITTEN: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Sets the flag until dropped, so that an early return or a panic restores it.
-struct StoredForm {
-    was_storing: bool,
+/// Sets a flag until dropped, so that an early return or a panic restores it.
+struct Raised {
+    flag: &'static Flag,
+    before: bool,
 }
 
-impl StoredForm {
-    fn enter() -> Self {
+impl Raised {
+    fn new(flag: &'static Flag) -> Self {
         Self {
-            was_storing: STORING.replace(true),
+            flag,
+            before: flag.replace(true),
         }
     }
 }
 
-impl Drop for StoredForm {
+impl Drop for Raised {
     fn drop(&mut self) {
-        STORING.set(self.was_storing);
+        self.flag.set(self.before);
     }
 }
 
@@ -59,8 +85,21 @@ pub fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<Value, serde_json::E
 
 /// Runs `write`, in which this thread serializes the stored form.
 pub fn with<T>(write: impl FnOnce() -> T) -> T {
-    let _form = StoredForm::enter();
+    let _raised = Raised::new(&STORING);
     write()
+}
+
+/// Runs `read`, in which this thread deserializes without filling in the keys
+/// that a writer may leave unset: they read as `None`.
+pub fn as_written<T>(read: impl FnOnce() -> T) -> T {
+    let _raised = Raised::new(&AS_WRITTEN);
+    read()
+}
+
+/// `default` for a key that a writer may leave unset.
+#[doc(hidden)]
+pub fn on_decode<T>(default: impl FnOnce() -> T) -> Option<T> {
+    (!AS_WRITTEN.get()).then(default)
 }
 
 /// `skip_serializing_if` for a key whose `Some(None)` is `undefined`.

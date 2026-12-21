@@ -1,7 +1,11 @@
-//! Every contract value of the answer key (`verifier/expected`, recorded from
-//! an older upstream) that the pinned upstream still accepts has to come out of
-//! the Rust types as upstream's codec writes it: unchanged, apart from the few
-//! `tests/fixtures/answer-key.json` lists.
+//! Every contract value of the answer key (`verifier/expected`) that the pinned
+//! upstream accepts is read twice by the Rust types:
+//!
+//! - as upstream's decoder reads it, and then has to come out as upstream's
+//!   codec writes it: unchanged, apart from what
+//!   `tests/fixtures/answer-key.json` lists (mostly defaults that upstream's
+//!   decoder fills in);
+//! - `stored::as_written`, and then has to come out as the recorded text.
 //!
 //! `TALIA_ANSWER_KEY` and `TALIA_ANSWER_KEY_EXPECT` point it at another answer
 //! key; write the second with
@@ -15,7 +19,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use talia_contracts::{
     OrchestrationV2Command, OrchestrationV2StoredEvent, OrchestrationV2ThreadProjection,
-    OrchestrationV2ThreadShellSnapshot,
+    OrchestrationV2ThreadShellSnapshot, stored,
 };
 
 fn path_from(variable: &str, default: &str) -> PathBuf {
@@ -155,6 +159,22 @@ fn the_answer_key_survives_a_round_trip() {
     files.sort();
     let mut counts = BTreeMap::<&str, u64>::new();
     let mut failures = Vec::new();
+    let read = |kind: &str, input: &Value| match kind {
+        "command" => round_trip::<OrchestrationV2Command>(input),
+        "projection" => round_trip::<OrchestrationV2ThreadProjection>(input),
+        "shellSnapshot" => round_trip::<OrchestrationV2ThreadShellSnapshot>(input),
+        _ => round_trip::<OrchestrationV2StoredEvent>(input),
+    };
+    let compare = |place: &str, expected: &Value, got: Result<String, String>| match got {
+        Ok(got) if got == expected.to_string() => None,
+        Ok(got) => {
+            let got: Value = serde_json::from_str(&got).unwrap();
+            let found =
+                difference(expected, &got, "").unwrap_or_else(|| "number spelling".to_owned());
+            Some(format!("{place}: {found}"))
+        }
+        Err(error) => Some(format!("{place}: does not read: {error}")),
+    };
     for file in files {
         let document: Value =
             serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
@@ -167,12 +187,7 @@ fn the_answer_key_survives_a_round_trip() {
             let input = document.pointer(&pointer).unwrap();
             let key = (name.clone(), pointer.clone());
             *counts.entry(kind).or_default() += 1;
-            let got = match kind {
-                "command" => round_trip::<OrchestrationV2Command>(input),
-                "projection" => round_trip::<OrchestrationV2ThreadProjection>(input),
-                "shellSnapshot" => round_trip::<OrchestrationV2ThreadShellSnapshot>(input),
-                _ => round_trip::<OrchestrationV2StoredEvent>(input),
-            };
+            let got = read(kind, input);
             if rejected.contains_key(&key) {
                 if got.is_ok() {
                     failures.push(format!(
@@ -182,17 +197,13 @@ fn the_answer_key_survives_a_round_trip() {
                 continue;
             }
             let expected = changed.get(&key).unwrap_or(input);
-            let wanted = expected.to_string();
-            match got {
-                Ok(got) if got == wanted => {}
-                Ok(got) => {
-                    let got: Value = serde_json::from_str(&got).unwrap();
-                    let found = difference(expected, &got, "")
-                        .unwrap_or_else(|| "number spelling".to_owned());
-                    failures.push(format!("{name}{pointer}: {found}"));
-                }
-                Err(error) => failures.push(format!("{name}{pointer}: does not read: {error}")),
-            }
+            failures.extend(compare(&format!("{name}{pointer}"), expected, got));
+            let kept = stored::as_written(|| read(kind, input));
+            failures.extend(compare(
+                &format!("{name}{pointer} as written"),
+                input,
+                kept,
+            ));
         }
     }
     assert!(
