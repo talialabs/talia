@@ -59,4 +59,6 @@ pub use rpc::{
     BoxFuture, ClientSession, MethodKind, Placeholder, RpcError, RpcRequest, RpcSink, RpcTable,
     SinkClosed, Streaming, Unary,
 };
-pub use server::{ConfigPart, ConfigParts, ServerOptions};
+pub use server::{
+    ConfigPart, ConfigParts, Environment, EnvironmentCapabilities, ServerOptions, WelcomeTargets,
+};
