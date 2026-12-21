@@ -2290,6 +2290,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-settings"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-schema",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-shell"
 version = "0.0.0"
 dependencies = [
