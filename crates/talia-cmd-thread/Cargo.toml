@@ -1,0 +1,29 @@
+[package]
+name = "talia-cmd-thread"
+version = "0.0.0"
+description = "The thread commands: create, visit, modes, metadata, settle, snooze, pin, archive, delete"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+icu_normalizer.workspace = true
+icu_properties.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
+
+[dev-dependencies]
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tokio.workspace = true
