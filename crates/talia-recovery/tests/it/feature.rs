@@ -79,7 +79,7 @@ async fn recovers_in_its_phase_and_stops_in_order() {
     let world = Arc::new(World::of(&case, &case["shutdown"]["before"]));
     let stops = Arc::new(Stops(world.clone(), Mutex::default()));
     let feature = RecoveryFeature {
-        env: testing::env(),
+        env: world.env.clone(),
     };
     let app = assemble(&[&feature, &Fakes(world.clone(), stops.clone())]).expect("fits");
     let phases: Vec<Phase> = app.start.iter().map(|hook| hook.0).collect();

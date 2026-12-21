@@ -14,7 +14,8 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks
-  its own. Events that belong to the session and to no turn go to `SessionEventStore`.
+  its own. Events that belong to the session and to no turn go to `SessionEventStore` (`talia-run`).
+  Without one, such an event ends the session with an error, as a failed write does upstream.
 - `released.rs`: what a release writes: the session's end, unanswered questions, and the tool calls,
   subagents and background tasks the process took with it, plus the note and effect that wake the run.
 - `retry.rs`: stops a turn whose agent announced a retry and then said nothing for 15 minutes.
@@ -40,18 +41,26 @@ failing store.
 
 ## Missing
 
-- **`SessionEventStore` has no implementation yet.** It belongs in `talia-run`, next to its ingestor.
-  Without it, an event that belongs to the session and to no turn ends the session with an error, as a
-  failed write does upstream.
 - Idle release (T26). A session lives until something releases it. `hold_for_turn` and the busy turns are
   counted already.
-- Unloading one thread of a shared session. Detaching the last thread of a shared session leaves the
-  process running.
+- Unloading one thread of a shared session, which upstream does when the thread is detached or idle.
 - MCP credentials, agent scopes, the port check for agent servers.
 - Live command output and suggested prompts: these events are dropped.
 - Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
   show. `talia-provider` is getting that list; then this function should go.
+
+## Tests
+
+- `upstream.rs`: 21 cases run on upstream's own manager (`tests/upstream/record.sh`); what is written is
+  compared one by one, in memory and on the real log and read tables.
+- `server.rs`: the real crates from `message.dispatch` to the database, only the agent is played: a turn,
+  an interrupt, a process that dies, a restart.
+
+## Different from upstream
+
+- Detaching the last thread of a shared session ends its process at once. Upstream unloads the thread and
+  leaves the process to its idle timer. What is stored is the same.
 
 ## What surprised me
 

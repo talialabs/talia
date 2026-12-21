@@ -45,6 +45,7 @@ pub struct World {
     settings: Arc<ServerSettings>,
     /// The ids upstream's recovery reads, to answer `recovery_records` with.
     selection: Option<Value>,
+    detached: Vec<ProviderSession>,
     pub state: Mutex<State>,
 }
 
@@ -109,6 +110,7 @@ impl World {
             to_recover: state.threads.keys().cloned().collect(),
             settings: Arc::new(read(&case["settings"])),
             selection: None,
+            detached: Vec::new(),
             state: Mutex::new(state),
         }
     }
@@ -127,6 +129,7 @@ impl World {
     /// Answers `recovery_records` instead of leaving it unbuilt.
     pub fn with_selection(mut self, snapshot: &Value) -> Self {
         self.selection = Some(snapshot["recovery"].clone());
+        self.detached = read(&snapshot["detached"]);
         self
     }
 
@@ -360,7 +363,9 @@ impl Reads for World {
             None => Err(ReadError::NotBuilt("recovery_records")),
             Some(ids) => {
                 let state = self.state();
-                Ok(select(&state.threads[thread_id], &ids[thread_id.as_str()]))
+                let mut all = state.threads[thread_id].clone();
+                all.provider_sessions.extend(self.detached.iter().cloned());
+                Ok(select(&all, &ids[thread_id.as_str()]))
             }
         }
     }

@@ -195,8 +195,7 @@ pub fn select_older(
     let mut raw_turns = 0;
     for (index, row) in candidates.iter().enumerate().rev() {
         let turns_full = has_user_turns
-            && (user_turns >= policy.max_user_turns
-                || raw_turns >= policy.max_raw_turns);
+            && (user_turns >= policy.max_user_turns || raw_turns >= policy.max_raw_turns);
         if !selected.is_empty() && (selected.len() as i64 >= max_items || turns_full) {
             break;
         }

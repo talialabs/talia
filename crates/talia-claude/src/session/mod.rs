@@ -5,6 +5,7 @@
 //! does what they ask for. A session runs at most one CLI at a time; its lines
 //! are read by a task of their own ([`Shared::pump`]).
 
+mod history;
 mod open;
 mod permissions;
 mod runtime;
