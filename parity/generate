@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Writes parity/list.tsv from the pinned upstream. Takes a few minutes and
+# about 4 GB of memory: run it as `scripts/heavy parity/generate`.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/../scripts/upstream-env.sh"
+# Upstream's modules are loaded to reflect on them; give them nowhere to write.
+home="$(mktemp -d)"
+trap 'rm -rf "$home"' EXIT
+env -u XDG_RUNTIME_DIR HOME="$home" node --max-old-space-size=8000 "$here/generate.mjs" "$@"
