@@ -8,6 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use talia_app::ClientSession;
+use futures_util::stream::BoxStream;
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
@@ -92,6 +93,10 @@ pub trait CommandIntake: Send + Sync {
 /// The server settings as they are now. `talia-settings`.
 pub trait SettingsReader: Send + Sync {
     fn current(&self) -> Arc<ServerSettings>;
+    /// Tells each time the settings may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// Project folders. `talia-projects`.
@@ -100,6 +105,14 @@ pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
 }
+
+/// The thread's mode is above what the organisation allows
+/// (`RuntimePolicyAboveCeilingError`). Trying again cannot help, so
+/// [`PolicyResolver::resolve`] puts this at the top of its [`Cause`]. The
+/// message is shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct PolicyAboveCeiling(pub String);
 
 /// The project settings of the server settings, which clients resolve a
 /// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
@@ -131,14 +144,6 @@ pub struct ProjectSettingsChange {
     /// `defaultAutoPull`.
     pub auto_pull: Option<bool>,
 }
-
-/// The thread's mode is above what the organisation allows
-/// (`RuntimePolicyAboveCeilingError`). Trying again cannot help, so
-/// [`PolicyResolver::resolve`] puts this at the top of its [`Cause`]. The
-/// message is shown to the user.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct PolicyAboveCeiling(pub String);
 
 /// Mode, folder and environment a thread's turns run with
 /// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
@@ -211,12 +216,6 @@ pub trait QueueControl: Send + Sync {
     /// started.
     async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError>;
 
-    /// The queued run that starts once a rewind of this thread is done
-    /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
-    fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
-        None
-    }
-
     /// The same with upstream's options. The engine calls it around commands
     /// that move the queue.
     async fn start_next_with(
@@ -231,6 +230,12 @@ pub trait QueueControl: Send + Sync {
     /// of its own (`requeueUnreadSteers` without run ids).
     async fn requeue_all_unread_steers(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
         Ok(())
+    }
+
+    /// The queued run that starts once a rewind of this thread is done
+    /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
+    fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
+        None
     }
 }
 
@@ -435,7 +440,6 @@ pub trait Sessions: Send + Sync {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError>;
-
     /// [`Sessions::detach`] for a thread that another session is about to take
     /// over (`handoffProviderThread`): fails unless this one has let go of the
     /// native thread, because two agents must not write to it.
@@ -452,7 +456,6 @@ pub trait Sessions: Send + Sync {
             cause: None,
         })
     }
-
     /// The session must load this native thread again before its next turn, not
     /// assume that it still has it (`forgetLoadedProviderThread`). Does nothing
     /// when the session has loaded another one for the thread since.

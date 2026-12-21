@@ -13,6 +13,7 @@ pub mod approvals;
 mod background;
 pub mod catalog;
 mod exit;
+mod feature;
 mod host;
 pub mod instructions;
 pub mod launch;
@@ -24,4 +25,5 @@ mod session;
 pub mod settings;
 
 pub use adapter::{ClaudeFactory, capabilities};
+pub use feature::ClaudeFeature;
 pub use host::{Host, Spawners};

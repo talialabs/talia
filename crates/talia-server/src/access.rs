@@ -1,0 +1,111 @@
+//! How the person who started the server gets in: upstream's `startupAccess.ts`
+//! and `openStartupBrowser`. The token goes to standard output and nowhere
+//! else.
+
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+use std::process::Stdio;
+
+use talia_app::HookError;
+use talia_auth::StartupPairing;
+use tokio::process::Command;
+
+use crate::front;
+use crate::options::{is_loopback, is_wildcard};
+
+/// The address another device uses, for a listener on `host`.
+fn connection_string(host: Option<&str>, port: u16) -> String {
+    match host {
+        Some(host) if is_wildcard(host) => {
+            let address = outward_address().map(|address| address.to_string());
+            front::origin(address.as_deref(), port)
+        }
+        _ => front::origin(host, port),
+    }
+}
+
+/// The address of the network this machine reaches others by. Connecting a
+/// datagram socket sends nothing; it only picks the route.
+fn outward_address() -> Option<IpAddr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    // An address reserved for documentation: nobody has it.
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    Some(socket.local_addr().ok()?.ip())
+}
+
+fn headless_text(host: Option<&str>, address: &str, pairing_url: &str) -> Option<String> {
+    let (_, fragment) = pairing_url.split_once('#')?;
+    let (_, token) =
+        url::form_urlencoded::parse(fragment.as_bytes()).find(|(name, _)| name == "token")?;
+    let mut text = format!(
+        "talia server is ready.\n\
+         Connection string: {address}\n\
+         Token: {token}\n\
+         Pairing URL: {pairing_url}\n"
+    );
+    if !is_loopback(host) {
+        text.push_str(
+            "\nWarning: this address uses plain HTTP. Anyone on the same network can read the\n\
+             token and control this machine. Use it over a VPN or tailnet you trust.\n",
+        );
+    }
+    Some(text)
+}
+
+/// Prints the way in for `serve`.
+pub async fn print_details(
+    pairing: &dyn StartupPairing,
+    host: Option<&str>,
+    port: u16,
+) -> Result<(), HookError> {
+    let address = connection_string(host, port);
+    let url = pairing.pairing_url(&address).await?;
+    let text = headless_text(host, &address, &url).ok_or("the pairing address has no token")?;
+    println!("{text}");
+    Ok(())
+}
+
+/// Prints the way in and opens a browser, without the token: other accounts of
+/// this machine can read a command line.
+pub async fn open(
+    pairing: &dyn StartupPairing,
+    origin: &str,
+    browser: bool,
+) -> Result<(), HookError> {
+    let url = pairing.pairing_url(origin).await?;
+    tracing::info!("Authentication required. Open talia using the pairing URL.");
+    println!("  pairingUrl: {url}");
+    if browser {
+        let program = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        let opened = Command::new(program)
+            .arg(origin)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        if opened.is_err() {
+            tracing::info!("No browser could be opened. Open the pairing URL above.");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn details_hold_the_token_and_warn_only_when_others_can_listen() {
+        let url = "http://10.0.0.2:1/pair#token=AB%2BC";
+        let text = headless_text(Some("10.0.0.2"), "http://10.0.0.2:1", url).unwrap();
+        assert!(text.contains("\nToken: AB+C\n"), "{text}");
+        assert!(text.contains(&format!("\nPairing URL: {url}\n")));
+        assert!(text.contains("Warning"));
+        let text = headless_text(None, "http://127.0.0.1:1", url).unwrap();
+        assert!(!text.contains("Warning"));
+        assert_eq!(headless_text(None, "x", "http://x/pair"), None);
+    }
+}
