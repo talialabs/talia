@@ -111,7 +111,14 @@ pub struct Decided {
 }
 
 pub fn command_of(answer: &Value) -> Command {
-    Command::from(serde_json::from_value::<ClientCommand>(answer["command"].clone()).unwrap())
+    let sent = answer["command"].clone();
+    match serde_json::from_value::<ClientCommand>(sent.clone()) {
+        Ok(command) => Command::from(command),
+        // The server's own commands are no client's.
+        Err(client) => serde_json::from_value::<InternalCommand>(sent)
+            .map(Command::from)
+            .unwrap_or_else(|internal| panic!("{client}; {internal}")),
+    }
 }
 
 /// Decides `command` where upstream decided the answer's.
@@ -193,23 +200,46 @@ fn error_json(error: &DispatchError) -> Value {
 /// Decides the case and checks it is what upstream did: the same events and
 /// effects in the same order, or the same refusal.
 pub async fn matches_upstream(name: &str) {
+    matches_upstream_composing(name, &[]).await;
+}
+
+/// The same, where upstream has a query of its own that is made here of reads of
+/// the `composed` lists.
+pub async fn matches_upstream_composing(name: &str, composed: &[&str]) {
     let answer = answer(name);
     let decided = decide(&answer).await;
     let expected = &answer["result"];
     match decided.outcome {
+        Ok(plan) if expected["error"]["cause"] == "Command produced no domain events." => {
+            assert_eq!(
+                plan_json(&plan),
+                json!({ "events": [], "effects": [] }),
+                "{name}"
+            );
+        }
         Ok(plan) => {
             assert!(
                 expected.get("ok").is_some(),
                 "{name}: upstream refused: {expected}"
             );
             let mine = plan_json(&plan);
-            let theirs = &answer["plan"];
+            // Nothing was committed: upstream took the command and changed nothing.
+            let nothing = json!({ "events": [], "effects": [] });
+            let theirs = match &answer["plan"] {
+                Value::Null => &nothing,
+                plan => plan,
+            };
             let events = mine["events"].as_array().unwrap();
             let upstream = theirs["events"].as_array().unwrap();
             for (index, (mine, theirs)) in events.iter().zip(upstream).enumerate() {
                 assert_eq!(mine, theirs, "{name}: event {index}");
             }
             assert_eq!(&mine, theirs, "{name}");
+        }
+        // Upstream's store refuses a command that changes nothing; ours is
+        // the engine's to refuse, so the decision is an empty plan.
+        Err(error) if expected["error"]["cause"] == "Command produced no domain events." => {
+            panic!("{name}: upstream changed nothing, but: {error:?}")
         }
         Err(error) => {
             let mut upstream = expected["error"].clone();
@@ -221,5 +251,10 @@ pub async fn matches_upstream(name: &str) {
             assert_eq!(error_json(&error), upstream, "{name}");
         }
     }
-    assert_eq!(decided.own_reads, Vec::<Value>::new(), "{name}: own reads");
+    let mut own = decided.own_reads;
+    own.retain(|read| {
+        let lists = read[0].as_array().unwrap();
+        !(lists.iter()).all(|list| composed.iter().any(|name| list == name))
+    });
+    assert_eq!(own, Vec::<Value>::new(), "{name}: own reads");
 }

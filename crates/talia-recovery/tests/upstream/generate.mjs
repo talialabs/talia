@@ -2,6 +2,9 @@
 // upstream's own recovery does about it. run.sh feeds this file to Node on
 // stdin from upstream's server package; cases.mjs has the cases.
 //
+// A step is `{ kind: input }` with a kind of `steps` below; an input that is a
+// function gets the records of thread:one as they are then.
+//
 // A case is prepared on an in-memory database, with the layers of upstream's
 // story tests and a stub for the agent. `kill` copies the database there, as
 // a dead process leaves it. `orderly` first does what the server's finalizer
@@ -163,6 +166,8 @@ const boot = Effect.fn("boot")(function* (testCase, database) {
     );
     const threads = {};
     const recovery = {};
+    /** Sessions their thread detached from: only the recovery's read finds them. */
+    const detached = [];
     for (const { thread_id: threadId } of rows) {
       const { visibleTurnItems: _v, updatedAt: _u, ...records } =
         yield* orchestrator.getThreadProjection(threadId);
@@ -171,11 +176,14 @@ const boot = Effect.fn("boot")(function* (testCase, database) {
       recovery[threadId] = Object.fromEntries(
         LISTS.map((list) => [list, state[list].map(({ id }) => id)]),
       );
+      const bound = new Set(records.providerSessions.map(({ id }) => id));
+      detached.push(...plain(state.providerSessions.filter(({ id }) => !bound.has(id))));
     }
     return {
       now: yield* nowIso,
       threads,
       recovery,
+      detached,
       toRecover: plain(yield* store.getRecoveryThreadIds("runtime")),
       effects: yield* effectRows,
     };
@@ -277,7 +285,11 @@ const prepare = Effect.fn("prepare")(function* (server, testCase) {
   `;
   for (const [index, step] of testCase.prepare.entries()) {
     const [kind] = Object.keys(step);
-    yield* Effect.suspend(() => steps[kind](step[kind])).pipe(
+    yield* Effect.gen(function* () {
+      const input = step[kind];
+      if (typeof input !== "function") return yield* steps[kind](input);
+      yield* steps[kind](input(plain(yield* orchestrator.getThreadProjection("thread:one"))));
+    }).pipe(
       Effect.andThen(settle),
       Effect.raceFirst(
         TestClock.withLive(Effect.sleep("20 seconds")).pipe(
@@ -372,7 +384,8 @@ for (const testCase of loaded) {
     );
     NodeFS.writeFileSync(
       NodePath.join(outDir, `${testCase.name}.json`),
-      `${JSON.stringify(output, null, 1)}\n`,
+      // The sessions' folder is the only thing with a random name.
+      `${JSON.stringify(output).replace(/"[^"]*\/t3-orchestrator-v2-[^"\/]*/g, '"/workspace')}\n`,
     );
     const count = (step) => (step?.writes ?? []).flatMap(({ events }) => events ?? []).length;
     console.log(

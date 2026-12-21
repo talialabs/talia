@@ -152,13 +152,15 @@ mod erased {
     }
 }
 
-/// Upstream's records narrowed by us, then narrowed by upstream.
-fn worlds(case: &Value, before: &Value) -> [Arc<World>; 2] {
-    [
-        World::of(case, before),
-        World::of(case, before).with_selection(before),
-    ]
-    .map(Arc::new)
+/// The state read by a store that has upstream's read for recovery, and by one
+/// that leaves the choice to us. The second cannot see a session its thread
+/// detached from.
+fn worlds(case: &Value, before: &Value) -> Vec<Arc<World>> {
+    let mut worlds = vec![World::of(case, before).with_selection(before)];
+    if before["detached"] == serde_json::json!([]) {
+        worlds.push(World::of(case, before));
+    }
+    worlds.into_iter().map(Arc::new).collect()
 }
 
 #[tokio::test]

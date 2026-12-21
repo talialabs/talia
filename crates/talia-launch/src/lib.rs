@@ -1,0 +1,55 @@
+//! What the web app calls when the user sends the first message of a new
+//! thread: upstream's `ThreadLaunchService` for a thread in the project's own
+//! folder. New worktrees are refused.
+
+mod error;
+mod launch;
+mod prepare;
+mod prepared_run;
+mod projection;
+mod rpc;
+
+use talia_app::{Feature, Registry};
+use talia_kernel::{CommandGate, OrchestrationRegistry};
+
+pub use error::{LaunchError, Underlying};
+pub use launch::{Launcher, Services};
+pub use prepared_run::PreparedRuns;
+
+pub struct LaunchFeature;
+
+impl Feature for LaunchFeature {
+    fn name(&self) -> &'static str {
+        "launch"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let services = Services {
+            dispatcher: app.needs(),
+            sink: app.needs(),
+            reads: app.needs(),
+            env: app.needs(),
+            options: app.needs(),
+            projects: app.wants(),
+            settings: app.wants(),
+            policy: app.wants(),
+            scopes: app.wants(),
+        };
+        let launcher = Launcher::new(services.clone());
+        let gate = app.wants::<dyn CommandGate>();
+        let handler = PreparedRuns::handler(services);
+        app.command("prepared-run.release", handler.clone());
+        app.command("prepared-run.fail", handler);
+        let rpc_launcher = launcher.clone();
+        app.unary("orchestration.launchThread", move |request| {
+            rpc::launch_thread(rpc_launcher.clone(), gate.clone(), request)
+        });
+        app.on_stop(move || {
+            let launcher = launcher.clone();
+            async move {
+                launcher.shutdown().await;
+                Ok(())
+            }
+        });
+    }
+}

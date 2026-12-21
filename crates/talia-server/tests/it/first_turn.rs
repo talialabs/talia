@@ -17,27 +17,29 @@ use crate::server::{Home, Server};
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
 
+/// How an answer says that nobody has built it.
+const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
+
+/// What is allowed to go wrong until its owner has built it.
+const KNOWN_GAPS: &[&str] = &["thread.background-work.settle"];
+
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
 
-/// Built here when the run was limited to this test, which leaves the examples
-/// out.
+/// Built here, because a run limited to this test leaves the examples out or
+/// uses old ones.
 fn fake_claude() -> PathBuf {
+    let built = std::process::Command::new(env!("CARGO"))
+        .args(["build", "--quiet", "--example", "fake-claude"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .status();
+    assert!(built.is_ok_and(|status| status.success()), "it builds");
     let test = std::env::current_exe().expect("a path");
-    let find = || {
-        // Cargo has moved the test binaries before, so this looks upwards.
-        test.ancestors()
-            .map(|folder| folder.join("examples/fake-claude"))
-            .find(|path| path.exists())
-    };
-    find().unwrap_or_else(|| {
-        let built = std::process::Command::new(env!("CARGO"))
-            .args(["build", "--quiet", "--example", "fake-claude"])
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
-            .status();
-        assert!(built.is_ok_and(|status| status.success()), "it builds");
-        find().expect("the example")
-    })
+    // Cargo has moved the test binaries before, so this looks upwards.
+    test.ancestors()
+        .map(|folder| folder.join("examples/fake-claude"))
+        .find(|path| path.exists())
+        .expect("the example")
 }
 
 /// The settings that make the server run the scripted `claude`.
@@ -57,6 +59,8 @@ struct Stored {
     events: Vec<(String, Value)>,
     /// Type, status and error.
     effects: Vec<(String, String, Option<String>)>,
+    /// Commands that were refused: type and reason.
+    refused: Vec<(String, Option<String>)>,
 }
 
 impl Stored {
@@ -90,7 +94,52 @@ impl Stored {
             .expect("the effects")
             .map(|row| row.expect("an effect"))
             .collect();
-        Self { events, effects }
+        let mut refused = database
+            .prepare(
+                "SELECT command_type, error FROM orchestration_command_receipts \
+                 WHERE status = 'rejected'",
+            )
+            .expect("the receipts");
+        let refused = refused
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("the receipts")
+            .map(|row| row.expect("a receipt"))
+            .collect();
+        Self {
+            events,
+            effects,
+            refused,
+        }
+    }
+
+    /// Everything that failed or was not there, except [`KNOWN_GAPS`].
+    fn problems(&self, log: &str) -> Vec<String> {
+        let events = self
+            .events
+            .iter()
+            .map(|(kind, payload)| format!("{kind} {}", talia_json::stringify(payload)))
+            .filter(|line| UNBUILT.iter().any(|sign| line.contains(sign)));
+        let effects = self
+            .effects
+            .iter()
+            .filter(|(_, status, _)| status != "succeeded")
+            .map(|(kind, status, error)| format!("effect {kind} {status} {error:?}"));
+        let refused = self
+            .refused
+            .iter()
+            .map(|(kind, why)| format!("refused {kind} {why:?}"));
+        let log = log
+            .lines()
+            .filter(|line| {
+                line.contains(" WARN ")
+                    || line.contains(" ERROR ")
+                    || UNBUILT.iter().any(|sign| line.contains(sign))
+            })
+            .filter(|line| !line.contains("this server has a test session"))
+            .map(str::to_owned);
+        let all = events.chain(effects).chain(refused).chain(log);
+        all.filter(|line| !KNOWN_GAPS.iter().any(|gap| line.contains(gap)))
+            .collect()
     }
 
     /// The statuses a run went through.
@@ -352,14 +401,14 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     let end = watch.ended(&mut path.client, &after).await;
     assert_eq!(end, "completed", "{}", path.trouble());
 
-    let trouble = path.trouble();
-    let problems = server.log.method_problems();
-    assert!(problems.is_empty(), "{problems:#?}\n{trouble}");
+    let log = server.log.clone();
     drop(path);
     server.stop().await;
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
 
     let first = Stored::read(&home);
+    let none = Vec::<String>::new();
+    assert_eq!(first.problems(&log.text()), none, "{}", log.text());
     for run in [&hello, &tool, &after] {
         assert_eq!(first.run(run).last().map(String::as_str), Some("completed"));
     }
@@ -385,9 +434,12 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     assert_eq!(end, "completed", "{}", path.trouble());
     let shown = talia_json::stringify(&json!(watch.items));
     assert!(shown.contains("You said: After the restart"), "{shown}");
+    let log = server.log.clone();
     drop(path);
     server.stop().await;
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, none, "{}", log.text());
 }
 
 #[tokio::test]

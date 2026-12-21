@@ -613,6 +613,12 @@ async fn detaching_a_thread_stops_its_turn_and_keeps_the_others() {
         "{calls:?}"
     );
     assert!(world.is_live(S).await);
+
+    // Nobody is left to use the process.
+    let last = crate::support::id("thread:2");
+    world.manager.detach(&session, &last, None).await.unwrap();
+    assert!(!world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 1);
 }
 
 #[tokio::test]
