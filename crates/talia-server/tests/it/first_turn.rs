@@ -4,6 +4,7 @@
 //! same thread after a restart.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
@@ -11,7 +12,10 @@ use talia_contracts_rpc::{OrchestrationDispatchCommandRpc, ProjectsMutateRpc};
 use talia_store::rusqlite::{Connection, OpenFlags};
 
 use crate::client::Client;
-use crate::server::{Home, PATIENCE, Server};
+use crate::server::{Home, Server};
+
+/// Shorter than the client's patience, to say what is stored instead.
+const LONGEST_WAIT: Duration = Duration::from_secs(15);
 
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
@@ -58,7 +62,7 @@ struct Stored {
 impl Stored {
     fn read(home: &Home) -> Self {
         let database = Connection::open_with_flags(
-            home.state_dir().join("state.sqlite"),
+            home.state_dir().join("statev2.sqlite"),
             OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .expect("the database");
@@ -120,14 +124,15 @@ impl Stored {
 }
 
 /// One subscription to the thread, and what it has shown.
-struct Watch {
+struct Watch<'a> {
+    home: &'a Home,
     id: String,
     items: Vec<Value>,
 }
 
-impl Watch {
+impl<'a> Watch<'a> {
     /// Opens the thread and reads up to the end of what is stored.
-    async fn open(client: &mut Client) -> Self {
+    async fn open(home: &'a Home, client: &mut Client) -> Self {
         let id = client
             .request(
                 "orchestration.subscribeThread",
@@ -135,6 +140,7 @@ impl Watch {
             )
             .await;
         let mut watch = Self {
+            home,
             id,
             items: Vec::new(),
         };
@@ -163,8 +169,12 @@ impl Watch {
                 }
             }
         };
-        if tokio::time::timeout(PATIENCE, wait).await.is_err() {
-            panic!("no {what}");
+        if tokio::time::timeout(LONGEST_WAIT, wait).await.is_err() {
+            panic!(
+                "no {what}:\n{}\n--- the server's log\n{}",
+                Stored::read(self.home).describe(),
+                client.log.text()
+            );
         }
     }
 
@@ -258,7 +268,7 @@ impl Steps<'_> {
             "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
             "commandId": format!("command-{name}"), "threadId": THREAD,
             "messageId": format!("message-{name}"), "text": text, "attachments": [],
-            "dispatchMode": {"type": "start-immediately"},
+            "dispatchMode": {"type": "start_immediately"},
         }))
         .await;
         let stored = Stored::read(self.home);
@@ -305,7 +315,7 @@ async fn a_thread_from_the_first_message_to_a_restart() {
         server: &server,
     };
     path.create_project_and_thread().await;
-    let mut watch = Watch::open(&mut path.client).await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
 
     let hello = path.send("hello", "Hello").await;
     let end = watch.ended(&mut path.client, &hello).await;
@@ -361,7 +371,7 @@ async fn a_thread_from_the_first_message_to_a_restart() {
         home: &home,
         server: &server,
     };
-    let mut watch = Watch::open(&mut path.client).await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
     let shown = talia_json::stringify(&json!(watch.items));
     for text in ["You said: Hello", "It said hi.", "You said: Are you there?"] {
         assert!(shown.contains(text), "{text} is not in {shown}");

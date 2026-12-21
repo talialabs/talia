@@ -33,7 +33,7 @@ pub enum Outcome {
 
 pub struct Client {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
-    log: Log,
+    pub log: Log,
     next_id: u64,
     parts: String,
     /// Messages that came while waiting for another request's.
