@@ -63,6 +63,7 @@ pub struct World {
     background: bool,
     pub refuse: Notify,
     session: ProviderSession,
+    outside: Mutex<Option<Need<dyn SessionEventStore>>>,
 }
 
 /// The type and id under which an event's payload is kept.
@@ -109,6 +110,7 @@ impl World {
             background,
             refuse: Notify::new(),
             session: serde_json::from_value(session).unwrap(),
+            outside: Mutex::default(),
         });
         world.store(seed);
         world
@@ -186,6 +188,17 @@ impl World {
     /// Lets every task run until it waits, and time pass.
     pub async fn pass(&self, millis: u64) {
         self.clock.advance(Duration::from_millis(millis)).await;
+    }
+
+    /// Stores an event as the session manager does when no run listens.
+    pub async fn outside(&self, event: AdapterEvent) {
+        let store = {
+            let store = self.outside.lock().unwrap();
+            Arc::clone(store.as_ref().unwrap().get())
+        };
+        let thread = THREAD.parse().unwrap();
+        let stored = store.store(&self.session, &thread, event).await;
+        self.log(json!({ "outside": stored.is_ok() }));
     }
 
     /// Opens the agent's stream; the run follows it.
@@ -739,6 +752,7 @@ impl RunControls for World {
 struct Rest {
     world: Arc<World>,
     executor: Mutex<Option<Need<dyn RunExecutor>>>,
+    outside: Mutex<Option<Need<dyn SessionEventStore>>>,
 }
 
 impl Feature for Rest {
@@ -758,6 +772,7 @@ impl Feature for Rest {
             uuids: Arc::new(CountingUuids::default()),
         }));
         *self.executor.lock().unwrap() = Some(app.needs::<dyn RunExecutor>());
+        *self.outside.lock().unwrap() = Some(app.needs::<dyn SessionEventStore>());
     }
 }
 
@@ -765,8 +780,10 @@ pub fn executor(world: &Arc<World>) -> (App, Arc<dyn RunExecutor>) {
     let rest = Rest {
         world: Arc::clone(world),
         executor: Mutex::default(),
+        outside: Mutex::default(),
     };
     let app = assemble(&[&rest, &talia_run::RunFeature]).unwrap();
+    *world.outside.lock().unwrap() = rest.outside.lock().unwrap().take();
     let executor = rest.executor.lock().unwrap().take().unwrap();
     let executor = Arc::clone(executor.get());
     (app, executor)

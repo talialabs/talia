@@ -460,6 +460,12 @@ const delegates = [
   { emit: subagentItem(START, "running") },
   { emit: childCommand(START, "running") },
 ];
+// What a session reports between turns belongs to no run.
+const withoutRun = (event) => {
+  const field = { "node.updated": "node", "turn_item.updated": "turnItem" }[event.type];
+  if (field === undefined) return event;
+  return { ...event, [field]: { ...event[field], runId: null } };
+};
 const failure = {
   class: "provider_error",
   message: "The model is overloaded.",
@@ -684,6 +690,26 @@ const scenarios = [
     ],
   },
   { name: "stream-ended", steps: [...begins, { close: true }] },
+  // --- outside of any turn, as the session manager stores what no run listens to
+  {
+    name: "outside-a-turn",
+    steps: [
+      ...begins,
+      ...ends(START),
+      { advance: 100 },
+      { outside: threadUpdated(START + 100, "active") },
+      ...asks(START + 100, "pending").map(({ emit }) => ({ outside: withoutRun(emit) })),
+      ...asks(START + 200, "resolved", "accept").map(({ emit }) => ({ outside: withoutRun(emit) })),
+      ...command("tool-1", 104, START + 200, "completed", "a").map(({ emit }) => ({
+        outside: withoutRun(emit),
+      })),
+      ...delegates.map(({ emit }) => ({ outside: emit })),
+      { outside: subagent(START + 300, "completed") },
+      { outside: threadUpdated(START + 300, "idle") },
+      { failWrites: 1 },
+      { outside: threadUpdated(START + 400, "active") },
+    ],
+  },
   // --- the store
   {
     name: "write-fails",
@@ -763,6 +789,7 @@ const recordingSink = (sink, state) => {
 const play = (scenario, state) =>
   Effect.gen(function* () {
     const service = yield* RunExecutionService.RunExecutionServiceV2;
+    const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const ids = yield* IdAllocator.IdAllocatorV2;
     const events = yield* Queue.unbounded();
@@ -888,7 +915,17 @@ const play = (scenario, state) =>
     for (const [index, step] of scenario.steps.entries()) {
       log.push({ step: index });
       if (step.emit) yield* Queue.offer(events, decodeAdapterEvent(step.emit));
-      else if (step.advance) yield* TestClock.adjust(Duration.millis(step.advance));
+      else if (step.outside) {
+        const exit = yield* Effect.exit(
+          ingestor.ingestNormalized({
+            providerSessionId: session,
+            providerInstanceId,
+            threadId: thread,
+            event: decodeAdapterEvent(step.outside),
+          }),
+        );
+        log.push({ outside: Exit.isSuccess(exit) });
+      } else if (step.advance) yield* TestClock.adjust(Duration.millis(step.advance));
       else if (step.store) yield* store(step.store);
       else if (step.failWrites) state.failWrites = step.failWrites;
       else if (step.refuse) release();
@@ -977,6 +1014,7 @@ const layerOf = (scenario, state) => {
         }),
       ),
     ),
+    Layer.provideMerge(ingestor),
     Layer.provideMerge(shared),
   );
 };
@@ -1005,6 +1043,9 @@ for (const scenario of done) {
   scenario.steps = scenario.steps.map((step) => ({
     ...step,
     ...(step.store ? { store: filled(step.store) } : {}),
+    ...(step.outside
+      ? { outside: encodeAdapterEvent(decodeAdapterEvent(step.outside)) }
+      : {}),
     ...(step.emit ? { emit: encodeAdapterEvent(decodeAdapterEvent(step.emit)) } : {}),
   }));
 }
