@@ -111,16 +111,13 @@ fn cancelled_of(plan: &Plan) -> Value {
 /// The first place two values differ.
 fn difference(path: &str, ours: &Value, theirs: &Value) -> Option<String> {
     match (ours, theirs) {
-        (Value::Object(a), Value::Object(b)) => a
-            .keys()
-            .chain(b.keys())
-            .find_map(|key| {
-                let path = format!("{path}.{key}");
-                match (a.get(key), b.get(key)) {
-                    (Some(a), Some(b)) => difference(&path, a, b),
-                    (a, b) => Some(format!("{path}: ours {a:?}, upstream {b:?}")),
-                }
-            }),
+        (Value::Object(a), Value::Object(b)) => a.keys().chain(b.keys()).find_map(|key| {
+            let path = format!("{path}.{key}");
+            match (a.get(key), b.get(key)) {
+                (Some(a), Some(b)) => difference(&path, a, b),
+                (a, b) => Some(format!("{path}: ours {a:?}, upstream {b:?}")),
+            }
+        }),
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
             .iter()
             .zip(b)
@@ -181,7 +178,9 @@ async fn check(name: &str, answer: &Value) -> Option<String> {
     }
 
     let empty = json!({ "events": [], "effects": [] });
-    let theirs = Some(&answer["plan"]).filter(|plan| !plan.is_null()).unwrap_or(&empty);
+    let theirs = Some(&answer["plan"])
+        .filter(|plan| !plan.is_null())
+        .unwrap_or(&empty);
     let mut ours = json!({ "events": events_of(&plan), "effects": effects_of(&plan) });
     let mut theirs = json!({
         "events": theirs["events"],
@@ -245,12 +244,21 @@ async fn decides_as_upstream_does() {
 
     let mut wrong = Vec::new();
     for path in files {
-        let name = path.file_stem().expect("a name").to_string_lossy().into_owned();
+        let name = path
+            .file_stem()
+            .expect("a name")
+            .to_string_lossy()
+            .into_owned();
         let text = std::fs::read_to_string(&path).expect("an answer");
         let answer: Value = serde_json::from_str(&text).expect("JSON");
         if let Some(why) = check(&name, &answer).await {
             wrong.push(format!("{name}: {why}"));
         }
     }
-    assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }

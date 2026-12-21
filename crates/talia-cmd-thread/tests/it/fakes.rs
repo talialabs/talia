@@ -82,12 +82,7 @@ impl Reads for TestReads {
                 let nested = lineage["relationshipToParent"] == "subagent"
                     || lineage["sideChat"] == Value::Bool(true);
                 let parent = lineage["parentThreadId"].as_str()?;
-                nested.then(|| {
-                    (
-                        records.thread.id.clone(),
-                        talia_kernel::testing::id(parent),
-                    )
-                })
+                nested.then(|| (records.thread.id.clone(), talia_kernel::testing::id(parent)))
             })
             .collect();
         nested.sort();
@@ -244,10 +239,7 @@ impl LiveSessions {
 
 #[async_trait]
 impl Sessions for LiveSessions {
-    async fn open(
-        &self,
-        _: OpenSession,
-    ) -> Result<Arc<dyn SessionRuntime>, SessionError> {
+    async fn open(&self, _: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         unreachable!()
     }
     async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
