@@ -46,8 +46,8 @@ The test includes talia-store's `tests/it/dump.rs` by path, and the script its
 
 ## Surprises
 
-- The two folds differ on purpose or not; the differences are kept. Notes 16
-  section 5 lists them.
+- The two folds differ in places, and the differences are kept. Notes 16,
+  section 5, lists them.
 - Triggers count and index what the statements touch, so the shape of the
   upsert matters, not only the row it leaves.
 - A linked pull request is equal to another by what its URL means on each
