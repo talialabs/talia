@@ -19,8 +19,8 @@ pub trait EventSink: Send + Sync {
     /// command id with its events (`committed: false`). The engine also reads a
     /// replay this way.
     ///
-    /// A plan without events and effects is stored too: its receipt has the
-    /// thread's last sequence (upstream's `insertIfAbsent` beside the sink).
+    /// A plan with nothing in it is stored too: its receipt has the thread's last
+    /// sequence (upstream's `insertIfAbsent` beside the sink).
     async fn commit_command(&self, commit: CommandCommit) -> Result<Committed, SinkError>;
 
     /// Records that a command was refused, so a retry gets the same answer.

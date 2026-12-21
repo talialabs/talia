@@ -32,6 +32,8 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 - Stop hooks run in reverse feature order. `talia-recovery` must come before
   the engine in `FEATURES`, so that it reconciles after the workers stopped. The
   log must be readable when the engine's `Configure` hook runs.
+- `tests/it/with_log.rs` runs the engine over the real `talia-log`; everything
+  else in its tests uses fakes.
 - The engine never calls `reconcile_after_process_loss`; recovery does.
 - `EffectHandler`: end soon after `cancelled`. After 5 s, and at the server's
   stop, the call is dropped, so what must not leak needs a drop guard.
@@ -40,8 +42,8 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   `starting`.
 - `Outbox`: a lane waits before it claims, so `wait_available` may wake too
   often but must not miss an effect added after its first poll.
-- `commit_command` with an empty plan stores a receipt with the thread's last
-  sequence, and for a known id returns the stored events.
+- `commit_command` with a plan that has nothing in it stores a receipt with the
+  thread's last sequence, and for a known id returns the stored events.
 
 ## What is missing
 

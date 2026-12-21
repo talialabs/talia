@@ -148,10 +148,14 @@ fn commit_command(
         events,
         &mut announcement,
     )?;
-    // A stop that changes nothing can still queue the stop of its delegated tasks.
+    // A stop that changes nothing can still queue the stop of its delegated
+    // tasks. A plan with nothing in it is stored as well: the engine sends one
+    // for a command that may change nothing (`Orchestrator.ts:19568-19589`).
     receipt.result_sequence = match stored.last() {
         Some(last) => last.sequence,
-        None if !commit.effects.is_empty() => events::latest_sequence(tx, Some(&commit.thread_id))?,
+        None if !commit.effects.is_empty() || commit.cancel_effects.is_none() => {
+            events::latest_sequence(tx, Some(&commit.thread_id))?
+        }
         None => return Err(Failure::NoEvents(commit.command_id)),
     };
     effects(
