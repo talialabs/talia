@@ -91,8 +91,36 @@ const answer = Effect.fn("answer")(function* (store, sql, call, strings) {
       const records = yield* store.getThreadRecords(call.threadId, call.fields, call.filter);
       return encodeRecords(records, strings);
     }
+    case "messageCount":
+      return yield* store.getMessageCount(call.threadId);
+    // What `EffectOutbox.get` and `listByCommandId` are asked for. Their rows
+    // carry payloads this database does not have, so the SQL is repeated here.
+    case "effectIsUnsettled": {
+      const rows = yield* sql`
+        SELECT 1 FROM orchestration_v2_effect_outbox
+        WHERE effect_id = ${call.effectId} AND status IN ('pending', 'running')
+      `;
+      return rows.length > 0;
+    }
+    case "commandHasUnsettledEffects": {
+      const rows = yield* sql`
+        SELECT 1 FROM orchestration_v2_effect_outbox
+        WHERE command_id = ${call.commandId} AND status IN ('pending', 'running')
+      `;
+      return rows.length > 0;
+    }
     case "findThread":
       return record("thread")(yield* store.findThread(call.threadId));
+    case "turnStart": {
+      const { omittedCompletedRuns, hasConversation, routableSubagents, ...records } =
+        yield* store.getTurnStartContext(call.threadId, call.runId);
+      return {
+        omittedCompletedRuns,
+        hasConversation,
+        routableSubagents,
+        records: encodeRecords(records, strings),
+      };
+    }
     case "turnItem":
       return record("turnItems")(
         yield* store.getTurnItem({ threadId: call.threadId, itemId: call.itemId }),

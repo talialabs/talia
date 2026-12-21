@@ -238,3 +238,17 @@ impl Streaming for Access {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn both_sides_see_upstreams_verification_code() {
+        let recorded: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/functions.json"))
+                .unwrap();
+        for pair in recorded["verificationCodes"].as_array().unwrap() {
+            let code = super::verification_code(pair[0].as_str().unwrap());
+            assert_eq!(code, pair[1], "{pair}");
+        }
+    }
+}

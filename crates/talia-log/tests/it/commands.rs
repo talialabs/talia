@@ -259,3 +259,27 @@ async fn an_effect_stored_twice_is_one_row() {
     let mut stream = harness.log.subscribe(Subscription::default());
     assert_eq!(take(&mut stream, 2).await.len(), 2);
 }
+
+#[tokio::test]
+async fn an_item_keeps_the_place_reserved_for_it() {
+    let h = Harness::new().await;
+    let reserve = |item: &str| {
+        let (thread, item) = (id("thread:a"), id(item));
+        let log = h.log.clone();
+        async move { log.reserve_turn_item(&thread, &item, None).await.unwrap() }
+    };
+    let places = "SELECT turn_item_id || ' ' || ordinal \
+        FROM orchestration_v2_turn_item_positions ORDER BY ordinal";
+
+    reserve("item:text").await;
+    reserve("item:tool").await;
+    reserve("item:text").await;
+
+    let rows = h.column(places).await;
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].starts_with("item:text ") && rows[1].starts_with("item:tool "));
+    assert_eq!(
+        h.column("SELECT COUNT(*) FROM orchestration_events").await,
+        ["0"]
+    );
+}

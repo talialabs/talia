@@ -352,9 +352,9 @@ impl Projects {
         let new: Vec<_> = tracking
             .into_iter()
             .filter(|folder| {
-                !kept.iter().any(|entry| {
-                    folders::absolute(&entry.path) == folders::absolute(&folder.path)
-                })
+                !kept
+                    .iter()
+                    .any(|entry| folders::absolute(&entry.path) == folders::absolute(&folder.path))
             })
             .collect();
         kept.extend(new);
@@ -428,14 +428,14 @@ impl Projects {
         let root = self
             .normalize_root(None, &input.workspace_root, false)
             .await?;
-        let existing = self
-            .active_by_root(&root)
-            .await
-            .map_err(|error| ProjectError::Operation {
-                operation: Operation::ListProjects,
-                project_id: None,
-                cause: Defect::of(&error),
-            })?;
+        let existing =
+            self.active_by_root(&root)
+                .await
+                .map_err(|error| ProjectError::Operation {
+                    operation: Operation::ListProjects,
+                    project_id: None,
+                    cause: Defect::of(&error),
+                })?;
         if let Some(project) = existing {
             return Ok(Bootstrapped {
                 project,
@@ -516,27 +516,25 @@ impl Projects {
             return Ok(());
         }
         let project_id = project_id.to_owned();
-        Err(
-            match receipt.error.as_deref().and_then(Rejection::decode) {
-                Some(Rejection::WorkspaceConflict {
-                    workspace_root,
-                    conflicting_project_id,
-                }) => ProjectError::Conflict {
-                    project_id,
-                    workspace_root,
-                    conflicting_project_id,
-                },
-                Some(Rejection::MissingProject { .. }) => ProjectError::NotFound { project_id },
-                Some(Rejection::Invariant { detail, .. }) => {
-                    ProjectError::Invalid { project_id, detail }
-                }
-                None => failed(Defect::text(
-                    receipt
-                        .error
-                        .unwrap_or_else(|| "The command was previously rejected.".to_owned()),
-                )),
+        Err(match receipt.error.as_deref().and_then(Rejection::decode) {
+            Some(Rejection::WorkspaceConflict {
+                workspace_root,
+                conflicting_project_id,
+            }) => ProjectError::Conflict {
+                project_id,
+                workspace_root,
+                conflicting_project_id,
             },
-        )
+            Some(Rejection::MissingProject { .. }) => ProjectError::NotFound { project_id },
+            Some(Rejection::Invariant { detail, .. }) => {
+                ProjectError::Invalid { project_id, detail }
+            }
+            None => {
+                failed(Defect::text(receipt.error.unwrap_or_else(|| {
+                    "The command was previously rejected.".to_owned()
+                })))
+            }
+        })
     }
 
     /// The command's receipt, written now or before.
@@ -561,11 +559,7 @@ impl Projects {
         // A retry of a committed command leaves the settings alone, and so does
         // a command that is going to be refused.
         let _one = self.before_commit.lock().await;
-        if let Some(receipt) = self
-            .project_receipt(command_id)
-            .await
-            .map_err(defect)?
-        {
+        if let Some(receipt) = self.project_receipt(command_id).await.map_err(defect)? {
             return Ok(receipt);
         }
         let planned = self

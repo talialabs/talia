@@ -8,7 +8,8 @@ use regex::Regex;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 const TAI_THAM_CONSONANT: &str = r"[\x{1A20}-\x{1A54}]";
-const TAI_THAM_EXTEND: &str = r"[\x{1A56}\x{1A58}-\x{1A5E}\x{1A62}\x{1A65}-\x{1A6C}\x{1A73}-\x{1A7C}\x{1A7F}\x{200D}]";
+const TAI_THAM_EXTEND: &str =
+    r"[\x{1A56}\x{1A58}-\x{1A5E}\x{1A62}\x{1A65}-\x{1A6C}\x{1A73}-\x{1A7C}\x{1A7F}\x{200D}]";
 
 /// Anchored at the position asked about. One per script, then Khmer, then the
 /// scripts whose next consonant stacks.
@@ -92,7 +93,10 @@ fn conjunct_at(text: &str, at: usize) -> Option<usize> {
 }
 
 fn mark_end(text: &str, at: usize) -> Option<usize> {
-    PATTERNS.mark.find(&text[at..]).map(|found| at + found.end())
+    PATTERNS
+        .mark
+        .find(&text[at..])
+        .map(|found| at + found.end())
 }
 
 /// Reduces `letter + marks + (conjunct + marks)+` to `letter + marks`. Upstream
@@ -149,4 +153,28 @@ pub(crate) fn count_graphemes(text: &str) -> usize {
         })
         .collect();
     normalized.graphemes(true).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_as_upstream_does() {
+        let cases: Vec<(String, usize)> =
+            serde_json::from_str(include_str!("../tests/fixtures/monogram.json"))
+                .expect("the fixtures are pairs");
+        let wrong: Vec<_> = cases
+            .iter()
+            .filter(|(text, count)| count_graphemes(text) != *count)
+            .map(|(text, count)| (text.escape_unicode().to_string(), *count))
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "{} of {}: {:?}",
+            wrong.len(),
+            cases.len(),
+            &wrong[..wrong.len().min(12)]
+        );
+    }
 }

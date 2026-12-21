@@ -5,9 +5,9 @@
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 
-import { commandReads, edgeFilterReads } from "./filters.mjs";
+import { commandReads, edgeFilterReads, stopReads } from "./filters.mjs";
 import { FIELDS, run } from "./oracle.mjs";
-import { edgeEvents, edgeOutbox, recording } from "./scenarios.mjs";
+import { edgeEvents, edgeOutbox, recording, turnStartScenario } from "./scenarios.mjs";
 
 const read = (name, rest) => ({ read: name, ...rest });
 const records = (threadId, fields, filter) => read("threadRecords", { threadId, fields, filter });
@@ -24,6 +24,7 @@ function plainReads(threadId) {
     read("nextTurnItemOrdinal", { threadId }),
     read("appOwnedChildren", { threadId }),
     read("hasUnsettledCapture", { threadId }),
+    read("messageCount", { threadId }),
   ];
 }
 
@@ -38,9 +39,11 @@ const threadsOf = (events) => [
 
 function scenario(name, events, outbox, more = () => []) {
   const calls = [
+    ...turnStarts(events),
     ...threadsOf(events).flatMap((threadId) => [
       ...plainReads(threadId),
       ...commandReads(threadId, runsOf(events, threadId)),
+      ...stopReads(events, threadId),
     ]),
     ...plainReads("thread:none"),
     ...more(),
@@ -56,7 +59,22 @@ const edgeReads = () => [
   read("turnItem", { threadId: "thread:other", itemId: "item:u1" }),
   read("turnItem", { threadId: "thread:main", itemId: "item:none" }),
   ...edgeFilterReads(),
+  ...[...edgeOutbox.map((effect) => effect.effectId), "effect:none"].flatMap((effectId) => [
+    read("effectIsUnsettled", { threadId: "thread:main", effectId }),
+    read("commandHasUnsettledEffects", {
+      threadId: "thread:main",
+      commandId: `command:${effectId}`,
+    }),
+  ]),
 ];
+
+/** The turn start of each run of every thread. */
+const turnStarts = (events) =>
+  threadsOf(events).flatMap((threadId) =>
+    runsOf(events, threadId).map((runId) => read("turnStart", { threadId, runId })),
+  );
+
+const turnStart = turnStartScenario();
 
 const scenarios = [
   scenario("edges", edgeEvents(), edgeOutbox, edgeReads),
@@ -66,12 +84,15 @@ const scenarios = [
     ["rollback", "claudeAgent/thread_rollback.json"],
     ["fork", "kiro/kiro_fork_from_turn.json"],
   ].map(([name, path]) => scenario(name, recording(path), [])),
+  { name: "turn-start", events: turnStart.events, calls: turnStart.calls },
 ];
 
 const directory = NodeURL.fileURLToPath(new URL("../tests/fixtures/", import.meta.url));
 NodeFS.mkdirSync(directory, { recursive: true });
 for (const each of scenarios) {
-  const result = await run(each);
+  // The reads of two runs are often the same one.
+  const calls = [...new Map(each.calls.map((call) => [JSON.stringify(call), call])).values()];
+  const result = await run({ ...each, calls });
   // One row, one string and one call to a line, so that a change reads as one.
   const lines = (values) => values.map((value) => JSON.stringify(value)).join(",\n");
   const tables = Object.entries(result.tables)

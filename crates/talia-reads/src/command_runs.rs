@@ -270,7 +270,7 @@ pub(crate) fn completed_floor(
 }
 
 /// The prompts of these runs (`readCommandPrompts`).
-fn command_prompts(
+pub(crate) fn command_prompts(
     conn: &Connection,
     thread_id: &str,
     run_ids: &[String],

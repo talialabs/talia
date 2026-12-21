@@ -54,14 +54,10 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("has_unsettled_capture"))
     }
 
-    /// Subagent threads and side chats of this thread's family that are not
-    /// deleted, each with its parent, ordered by thread id
-    /// (`listLiveNestedThreads`, by lineage).
-    async fn live_nested_threads(
-        &self,
-        _thread_id: &ThreadId,
-    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
-        Err(ReadError::NotBuilt("live_nested_threads"))
+    /// When this effect was stored. A stop of a subagent must not end one that
+    /// started later.
+    async fn effect_created_at(&self, _effect_id: &str) -> Result<Timestamp, ReadError> {
+        Err(ReadError::NotBuilt("effect_created_at"))
     }
 
     /// What starting a run needs, in one read (`getTurnStartContext`,
@@ -90,6 +86,16 @@ pub trait Reads: Send + Sync {
         _command_id: &CommandId,
     ) -> Result<bool, ReadError> {
         Err(ReadError::NotBuilt("command_has_unsettled_effects"))
+    }
+
+    /// Subagent threads and side chats of this thread's family that are not
+    /// deleted, each with its parent, ordered by thread id
+    /// (`listLiveNestedThreads`, by lineage).
+    async fn live_nested_threads(
+        &self,
+        _thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        Err(ReadError::NotBuilt("live_nested_threads"))
     }
 
     /// Threads with a run that is not over, for startup recovery.
@@ -123,10 +129,7 @@ pub enum ReadError {
     #[error("Orchestration thread {0} was not found.")]
     NotFound(ThreadId),
     #[error("Failed to read orchestration records.")]
-    Failed {
-        #[source]
-        cause: Cause,
-    },
+    Failed { cause: Cause },
     #[error("the read {0} is not built yet")]
     NotBuilt(&'static str),
 }

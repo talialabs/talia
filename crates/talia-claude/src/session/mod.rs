@@ -340,10 +340,10 @@ impl Shared {
             tracing::warn!(error = %exit, "Claude's process ended with a failure");
         }
         self.update(|state, now| {
-            if let Some(live) = state.live.take_if(|live| live.process == process) {
-                if matches!(exit, Some(Exit::ConversationNotFound)) {
-                    state.missing.insert(live.native);
-                }
+            if let Some(live) = state.live.take_if(|live| live.process == process)
+                && matches!(exit, Some(Exit::ConversationNotFound))
+            {
+                state.missing.insert(live.native);
             }
             let failure = exit.as_ref().map(Exit::failure);
             if let Some(exit) = exit {
@@ -378,10 +378,11 @@ impl Live {
         if let Some(mode) = mode {
             self.mode = mode.to_owned();
         }
-        if subtype == Some("init") && !std::mem::replace(&mut self.initialized, true) {
-            if let Some(mode) = mode {
-                self.opened_mode = mode.to_owned();
-            }
+        if subtype == Some("init")
+            && !std::mem::replace(&mut self.initialized, true)
+            && let Some(mode) = mode
+        {
+            self.opened_mode = mode.to_owned();
         }
     }
 }

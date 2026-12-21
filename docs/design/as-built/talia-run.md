@@ -1,7 +1,9 @@
 # talia-run
 
 One turn, from the prompt to the end of the run (upstream: `RunExecutionService.ts` 703-2778,
-`ProviderEventIngestor.ts` 1-541, `assistantStreaming.ts`). It provides `RunExecutor`.
+`ProviderEventIngestor.ts` 1-541, `assistantStreaming.ts`). It provides `RunExecutor`,
+and `SessionEventStore` for what a session reports while no run listens: the same conversion, without
+a guard, and with a run or node only where the record names one.
 
 ## The rule
 

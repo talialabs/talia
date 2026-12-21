@@ -8,7 +8,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Deserializer, Serialize, de};
 use sha2::Sha256;
 use talia_contracts::TrimmedNonEmptyString;
-use talia_contracts::{AuthEnvironmentScope as Scope, ServerAuthSessionMethod};
+use talia_contracts::{AuthEnvironmentScope as Scope, RuntimeMode, ServerAuthSessionMethod};
 
 use crate::check::TicketUse;
 use crate::error::{AuthError, Result};
@@ -44,8 +44,15 @@ pub(crate) struct SessionClaims {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jkt: Option<String>,
     /// 1 for a peer link, whose row holds the deadline.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "one_if_present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub plk: Option<u8>,
+    /// How far an agent's session may go. talia makes none and accepts none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtc: Option<RuntimeMode>,
     pub iat: f64,
     pub exp: f64,
 }
@@ -76,6 +83,10 @@ fn version<'de, D: Deserializer<'de>>(from: D, allowed: &[u8]) -> Result<u8, D::
 
 fn one<'de, D: Deserializer<'de>>(from: D) -> Result<u8, D::Error> {
     version(from, &[1])
+}
+
+fn one_if_present<'de, D: Deserializer<'de>>(from: D) -> Result<Option<u8>, D::Error> {
+    one(from).map(Some)
 }
 
 fn one_or_two<'de, D: Deserializer<'de>>(from: D) -> Result<u8, D::Error> {
@@ -144,5 +155,122 @@ fn valid_date(millis: f64) -> Result<()> {
         Ok(())
     } else {
         Err(AuthError::Invalid("invalid `exp` claim"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn signer() -> Signer {
+        Signer::new(b"one key").unwrap()
+    }
+
+    fn session() -> Value {
+        json!({
+            "v": 1, "kind": "session", "sid": "s", "sub": "one-time-token",
+            "scopes": ["access:read"], "method": "bearer-access-token", "iat": 1, "exp": 2,
+        })
+    }
+
+    fn ticket() -> Value {
+        json!({ "v": 1, "kind": "websocket", "sid": "s", "iat": 1, "exp": 2 })
+    }
+
+    fn with(mut claims: Value, key: &str, value: Value) -> Value {
+        claims[key] = value;
+        claims
+    }
+
+    fn why<T>(result: Result<T>) -> &'static str {
+        match result {
+            Err(AuthError::Invalid(why)) => why,
+            _ => panic!("the token was accepted"),
+        }
+    }
+
+    #[test]
+    fn a_signed_token_is_read_back() {
+        let claims = signer()
+            .session(&signer().sign(&session()).unwrap())
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(claims).unwrap()["scopes"],
+            json!(["access:read"])
+        );
+        let claims = signer().ticket(&signer().sign(&ticket()).unwrap()).unwrap();
+        assert_eq!(claims.aud, None);
+    }
+
+    #[test]
+    fn a_token_changed_anywhere_is_refused() {
+        let token = signer().sign(&session()).unwrap();
+        for at in 0..token.len() {
+            for other in ['A', 'B', '.', '=', '\u{e9}'] {
+                let mut changed: Vec<char> = token.chars().collect();
+                if changed[at] == other {
+                    continue;
+                }
+                changed[at] = other;
+                let changed: String = changed.into_iter().collect();
+                assert!(signer().session(&changed).is_err(), "{at} {other}");
+            }
+        }
+        for changed in [
+            format!("{token}A"),
+            format!("{token}="),
+            format!("{token}."),
+            format!("{token}.{token}"),
+            format!(" {token}"),
+            token[..token.len() - 1].to_owned(),
+            token.split('.').next().unwrap().to_owned(),
+            format!("{}.", token.split('.').next().unwrap()),
+            format!(".{}", token.split('.').nth(1).unwrap()),
+            String::new(),
+            ".".to_owned(),
+        ] {
+            assert!(signer().session(&changed).is_err(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn another_key_is_refused() {
+        let token = Signer::new(b"other key").unwrap().sign(&session()).unwrap();
+        assert_eq!(why(signer().session(&token)), "invalid token signature");
+    }
+
+    #[test]
+    fn a_ticket_is_no_session_and_a_session_no_ticket() {
+        let ticket = signer().sign(&ticket()).unwrap();
+        assert_eq!(why(signer().session(&ticket)), "invalid token payload");
+        let session = signer().sign(&session()).unwrap();
+        assert_eq!(why(signer().ticket(&session)), "invalid token payload");
+        // Even with every claim of the other.
+        let both = signer().sign(&with(self::session(), "kind", json!("websocket")));
+        assert_eq!(
+            why(signer().session(&both.unwrap())),
+            "invalid token payload"
+        );
+    }
+
+    #[test]
+    fn signed_claims_that_make_no_sense_are_refused() {
+        for claims in [
+            with(session(), "v", json!(3)),
+            with(session(), "sid", json!(" ")),
+            with(session(), "scopes", json!(["everything"])),
+            with(session(), "method", json!("password")),
+            with(session(), "exp", json!("tomorrow")),
+            with(session(), "exp", json!(1e300)),
+            json!([]),
+            json!(null),
+        ] {
+            let token = signer().sign(&claims).unwrap();
+            assert!(signer().session(&token).is_err(), "{claims}");
+        }
+        let token = signer().sign(&with(ticket(), "aud", json!("mcp"))).unwrap();
+        assert!(signer().ticket(&token).is_err());
     }
 }

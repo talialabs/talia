@@ -143,7 +143,11 @@ fn column<T: serde::Serialize>(value: &T) -> Result<String, rusqlite::Error> {
 
 /// `upsertRow`: a custom title survives a write that has none.
 pub(crate) fn upsert(conn: &Connection, row: &ProjectRow) -> talia_store::Result<()> {
-    let model = row.default_model_selection.as_ref().map(column).transpose()?;
+    let model = row
+        .default_model_selection
+        .as_ref()
+        .map(column)
+        .transpose()?;
     let icon = row.project_icon.as_ref().map(column).transpose()?;
     let env_mode = row.default_thread_env_mode.map(|mode| mode.as_str());
     conn.run(

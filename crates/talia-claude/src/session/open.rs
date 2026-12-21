@@ -298,10 +298,10 @@ impl Shared {
 
         // The CLI of this native thread, if it is not on its way out.
         let mine = |live: &&mut Live| live.native == native && !live.stopping;
-        if is_continuation(input) {
-            if let Some(live) = self.lock().live.as_mut().filter(mine) {
-                return Ok(live.ready());
-            }
+        if is_continuation(input)
+            && let Some(live) = self.lock().live.as_mut().filter(mine)
+        {
+            return Ok(live.ready());
         }
         let reusable = {
             let mut state = self.lock();

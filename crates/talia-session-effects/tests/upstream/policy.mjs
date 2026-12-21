@@ -5,6 +5,7 @@ import { contracts as C, dep, fake, server, v2 } from "./upstream.mjs";
 const Effect = await dep("effect/Effect");
 const Layer = await dep("effect/Layer");
 const Option = await dep("effect/Option");
+const { MinimumLogLevel } = await dep("effect/References");
 const Redacted = await dep("effect/Redacted");
 const RuntimePolicy = await v2("RuntimePolicy");
 const { ProjectStoreV2 } = await v2("ProjectStore");
@@ -152,7 +153,10 @@ async function run(input) {
           ...(input.bare ? { includeWorkspace: false } : {}),
         }),
       );
-    }).pipe(Effect.provide(RuntimePolicy.layerFromProjectStore.pipe(Layer.provide(fakes)))),
+    }).pipe(
+      Effect.provide(RuntimePolicy.layerFromProjectStore.pipe(Layer.provide(fakes))),
+      Effect.provideService(MinimumLogLevel, "None"),
+    ),
   );
   if (result._tag === "Failure")
     return {

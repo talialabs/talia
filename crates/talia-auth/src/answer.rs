@@ -220,7 +220,7 @@ pub(crate) fn refusal(random: &dyn Random, error: &AuthError, internal: &str) ->
             );
             return json(StatusCode::FORBIDDEN, &refusal);
         }
-        AuthError::Store(_) | AuthError::Starting | AuthError::Claims | AuthError::ApprovalCode => {
+        AuthError::Store(_) | AuthError::Starting | AuthError::Claims | AuthError::Unsupported => {
             let refusal = Refusal::new(
                 random,
                 "EnvironmentInternalError",

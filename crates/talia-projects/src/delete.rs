@@ -150,11 +150,8 @@ impl Projects {
         let invalid = |error: talia_contracts::BlankStringError| failed(Defect::of(&error));
         let command = OrchestrationV2CommandThreadDelete {
             r#type: lit::ThreadDelete,
-            command_id: CommandId::new(format!(
-                "{}:delete-thread:{thread_id}",
-                input.command_id
-            ))
-            .map_err(invalid)?,
+            command_id: CommandId::new(format!("{}:delete-thread:{thread_id}", input.command_id))
+                .map_err(invalid)?,
             thread_id: ThreadId::new(thread_id).map_err(invalid)?,
             only_if_unused: None,
         };

@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::finish::Finish;
 use crate::ingest::{While, end_of};
-use crate::items::{Active, End, ItemFields, given, is_ended_turn};
+use crate::items::{Active, End, ItemFields, is_ended_turn};
 use crate::job::{Fault, Job, server_failure};
 use crate::routing::Routing;
 use crate::streaming::{Filtered, Streaming};
@@ -293,7 +293,7 @@ impl Turn {
             (true, true) => While::OwnsThread,
         };
         let ingestor = &self.job.services.ingestor;
-        let stored = ingestor.ingest(origin, event, condition).await;
+        let stored = ingestor.ingest(&origin.source(), event, condition).await;
         let stored = !stored.map_err(cause)?.is_empty();
         self.owner_lost |= condition == While::OwnsThread && !stored;
         Ok(stored)

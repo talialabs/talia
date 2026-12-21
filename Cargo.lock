@@ -1687,6 +1687,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-store",
  "tempfile",
  "thiserror",
@@ -1725,6 +1726,7 @@ dependencies = [
  "serde_json",
  "talia-contracts",
  "talia-json",
+ "talia-kernel",
  "talia-model",
  "talia-prims",
  "thiserror",
@@ -1823,14 +1825,18 @@ name = "talia-session-effects"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "talia-app",
+ "talia-contracts",
  "talia-kernel",
  "talia-model",
+ "talia-prims",
  "talia-provider",
  "thiserror",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 

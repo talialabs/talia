@@ -104,6 +104,8 @@ impl Play {
             if let Some(events) = &self.events {
                 let _ = events.send(sent).await;
             }
+        } else if let Some(event) = step.get("outside") {
+            world.outside(adapter_event(event)).await;
         } else if let Some(millis) = step["advance"].as_u64() {
             world.pass(millis).await;
         } else if let Some(stored) = step["store"].as_array() {
@@ -181,6 +183,7 @@ scenarios! {
     failed: "failure", "failure-broken-thread", "failure-children-continue", "refused-prompt",
         "refused-resume", "refused-compact", "refused-late", "write-fails", "last-write-fails";
     permission_requests: "approval", "approval-never-answered";
+    outside_a_turn: "outside-a-turn";
     process_death: "died", "died-before-the-turn", "died-after-the-end", "session-closed",
         "stream-ended";
 }
