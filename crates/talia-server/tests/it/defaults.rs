@@ -14,8 +14,6 @@ const KNOWN: &[&str] = &[
     // talia-reads, for talia-recovery, archive and delete.
     "Reads::command_effects",
     "Reads::effect_created_at",
-    "Reads::has_provider_thread",
-    "Reads::live_nested_threads",
     "Reads::recovery_records",
     "Reads::stored_effect",
     "Reads::threads_to_recover",
