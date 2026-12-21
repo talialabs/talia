@@ -1,14 +1,23 @@
 //! Rust versions of the functions upstream's transformations run, named by
 //! `tools/schema-ast/lib/functions.mjs`.
 
-use serde::Deserialize;
-use serde_json::Value as Json;
+use serde::{Deserialize, Deserializer};
 
 use crate::ast::{Literal, NodeId};
 use crate::issue::Issue;
 use crate::value::{Map, Value};
 use crate::wire::{CompactShell, RecordIds};
 use crate::{base64, date, js, settings};
+
+/// A transformation of a link between two nodes.
+#[derive(Deserialize)]
+pub(crate) struct Getter {
+    /// Whether the transformation is run for a missing value.
+    #[serde(default)]
+    pub(crate) m: u8,
+    #[serde(flatten)]
+    pub(crate) transform: Transform,
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "f", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -34,6 +43,7 @@ pub(crate) enum Transform {
     /// `catchDecoding` and `catchEncoding`: what a failure turns into, or
     /// nothing. The parser applies it, to the outcome rather than the input.
     Catch {
+        #[serde(default, deserialize_with = "present")]
         v: Option<Literal>,
     },
     ToNumber,
@@ -112,6 +122,11 @@ pub(crate) enum Transform {
     },
     HydrateSettings(settings::Hydrate),
     StripSettings(settings::Strip),
+}
+
+/// Tells a `null` constant from none at all.
+fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Literal>, D::Error> {
+    Literal::deserialize(deserializer).map(Some)
 }
 
 fn invalid(expected: &str) -> Issue {
@@ -629,7 +644,7 @@ impl Transform {
             ),
             Self::ParseJson => value
                 .as_str()
-                .and_then(|text| serde_json::from_str::<Json>(text).ok())
+                .and_then(|text| talia_json::parse(text).ok())
                 .map(|json| Value::from_json(&json))
                 .ok_or_else(|| invalid("a valid JSON string"))?,
             Self::StringifyJson => js::stringify(&value)

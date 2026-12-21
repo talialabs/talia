@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value as Json;
 
 use crate::check::Predicate;
-use crate::transform::Transform;
+use crate::transform::Getter;
 use crate::union::CandidateIndex;
 use crate::value::{Map, Value};
 
@@ -137,15 +137,6 @@ pub(crate) struct IndexSignature {
 pub(crate) enum TemplatePart {
     Literal { l: String },
     Node { n: NodeId },
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Getter {
-    /// Whether the transformation is run for a missing value.
-    #[serde(default)]
-    pub(crate) m: u8,
-    #[serde(flatten)]
-    pub(crate) transform: Transform,
 }
 
 #[derive(Deserialize)]

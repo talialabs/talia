@@ -14,6 +14,8 @@ indexmap.workspace = true
 regress.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+talia-json = { path = "../talia-json" }
+talia-prims = { path = "../talia-prims" }
 thiserror.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
