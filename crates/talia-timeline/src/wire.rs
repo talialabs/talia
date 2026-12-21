@@ -228,13 +228,11 @@ fn settled_previews(
     progress: Option<&str>,
     result: Option<&str>,
 ) -> (Option<String>, Option<String>) {
-    let has_fallback =
-        result.is_some_and(non_blank) || progress.is_some_and(non_blank);
+    let has_fallback = result.is_some_and(non_blank) || progress.is_some_and(non_blank);
     let next_prompt = if title.is_some_and(non_blank) && has_fallback {
         (!prompt.is_empty()).then(String::new)
     } else {
-        (utf16_len(prompt) > PROMPT_PREVIEW)
-            .then(|| single_line_preview(prompt, PROMPT_PREVIEW))
+        (utf16_len(prompt) > PROMPT_PREVIEW).then(|| single_line_preview(prompt, PROMPT_PREVIEW))
     };
     // A failed subagent carries its diagnostics in `result`.
     let next_result = result
@@ -469,9 +467,11 @@ fn compact_subagents(subagents: &mut [Subagent]) {
 /// `compactProjectionItemBodiesForWire`.
 pub fn compact_projection(projection: &mut Projection) {
     compact_subagents(&mut projection.subagents);
-    map_items(projection, false, address, |item| match compact_item(item) {
-        Some(next) => Arc::new(next),
-        None => Arc::clone(item),
+    map_items(projection, false, address, |item| {
+        match compact_item(item) {
+            Some(next) => Arc::new(next),
+            None => Arc::clone(item),
+        }
     });
 }
 

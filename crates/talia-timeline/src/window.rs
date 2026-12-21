@@ -173,9 +173,7 @@ pub fn retained_rows(
         ),
         (
             ":user_turn_limit",
-            window
-                .user_turn_limit
-                .map_or(Value::Null, Value::Integer),
+            window.user_turn_limit.map_or(Value::Null, Value::Integer),
         ),
         (
             ":user_anchor_limit",

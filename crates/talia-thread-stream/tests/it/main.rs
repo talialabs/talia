@@ -54,7 +54,9 @@ impl EventSink for Recorded {
         let starts = self.1.clone();
         futures_util::stream::iter(events)
             .then(move |stored| {
-                let new_batch = starts.iter().any(|start| *start == stored.sequence as usize);
+                let new_batch = starts
+                    .iter()
+                    .any(|start| *start == stored.sequence as usize);
                 async move {
                     // Longer than the coalescing window.
                     if new_batch {
@@ -138,7 +140,10 @@ fn difference(expected: &Value, actual: &Value, path: &str) -> Option<String> {
                 }
             }
             if let Some(extra) = right.keys().find(|key| !left.contains_key(*key)) {
-                return Some(format!("{path}.{extra}: unexpected {}", short(&right[extra])));
+                return Some(format!(
+                    "{path}.{extra}: unexpected {}",
+                    short(&right[extra])
+                ));
             }
             (!left.keys().eq(right.keys())).then(|| {
                 format!(
@@ -154,9 +159,8 @@ fn difference(expected: &Value, actual: &Value, path: &str) -> Option<String> {
                     return Some(found);
                 }
             }
-            (left.len() != right.len()).then(|| {
-                format!("{path}: {} entries, expected {}", right.len(), left.len())
-            })
+            (left.len() != right.len())
+                .then(|| format!("{path}: {} entries, expected {}", right.len(), left.len()))
         }
         _ => (expected != actual)
             .then(|| format!("{path}: {}, expected {}", short(actual), short(expected))),
