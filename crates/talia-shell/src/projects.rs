@@ -1,0 +1,27 @@
+//! What the shell needs of the projects.
+
+use async_trait::async_trait;
+use futures_util::stream::BoxStream;
+use talia_contracts::OrchestrationProjectShell;
+use talia_kernel::Cause;
+
+/// The projects the sidebar groups threads by. `talia-projects` holds them;
+/// the server hands them on.
+#[async_trait]
+pub trait ProjectShells: Send + Sync {
+    /// Every project the sidebar lists, in upstream's order
+    /// (`ProjectStore.listShells`), with its repository identity.
+    async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause>;
+
+    /// Each project event after `after_sequence`, in order and without end.
+    fn changes(&self, after_sequence: i64) -> BoxStream<'static, Result<ProjectChange, Cause>>;
+}
+
+#[derive(Clone, Debug)]
+pub struct ProjectChange {
+    /// The event's sequence in the log.
+    pub sequence: i64,
+    pub project_id: String,
+    /// The project as it is now; `None` once it is deleted.
+    pub project: Option<OrchestrationProjectShell>,
+}
