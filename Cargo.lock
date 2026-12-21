@@ -1343,6 +1343,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cmd-thread"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "icu_normalizer",
+ "icu_properties",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "tokio",
+]
+
+[[package]]
 name = "talia-contracts"
 version = "0.0.0"
 dependencies = [
