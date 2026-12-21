@@ -12,11 +12,7 @@ use crate::fixture::{Server, recorded};
 /// The rows of a query as `node:sqlite` returns them.
 fn table(conn: &Connection, sql: &str) -> rusqlite::Result<Vec<Value>> {
     let mut statement = conn.prepare(sql)?;
-    let names: Vec<String> = statement
-        .column_names()
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
     let rows = statement.query_map([], |row| {
         let mut object = serde_json::Map::new();
         for (index, name) in names.iter().enumerate() {

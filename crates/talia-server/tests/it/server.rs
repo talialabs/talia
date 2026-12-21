@@ -29,6 +29,11 @@ impl Home {
         Self { dir }
     }
 
+    /// The folder that holds all the others.
+    pub fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
     pub fn base_dir(&self) -> PathBuf {
         self.dir.path().join("base")
     }

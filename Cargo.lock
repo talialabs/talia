@@ -1388,6 +1388,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-app",
  "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",
@@ -1541,6 +1542,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-engine"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-fold"
 version = "0.0.0"
 dependencies = [
@@ -1644,6 +1664,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-placeholders"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde_json",
+ "talia-app",
+ "talia-config",
+ "talia-contracts",
+ "talia-json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "talia-prims"
 version = "0.1.0"
 dependencies = [
@@ -1703,6 +1738,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-providers"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-reads"
 version = "0.0.0"
 dependencies = [
@@ -1723,6 +1783,26 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "talia-recovery"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -1815,22 +1895,33 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-claude",
+ "talia-claude-cli",
  "talia-cmd-control",
  "talia-cmd-message",
+ "talia-cmd-thread",
  "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-engine",
  "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-log",
  "talia-prims",
  "talia-projects",
+ "talia-providers",
+ "talia-reads",
  "talia-rpc",
+ "talia-run",
  "talia-schema",
+ "talia-session-effects",
+ "talia-sessions",
  "talia-settings",
  "talia-shell",
  "talia-store",
+ "talia-thread-stream",
+ "talia-turn-start",
  "talia-web",
  "tempfile",
  "thiserror",
@@ -1945,6 +2036,48 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "talia-thread-stream"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "talia-timeline",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "talia-timeline"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-contracts",
+ "talia-json",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "unicode-segmentation",
 ]
 
 [[package]]

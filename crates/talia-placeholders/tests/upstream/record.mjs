@@ -1,0 +1,67 @@
+// Records upstream's answers, on a server with nothing in it, to every method
+// talia-placeholders answers for. Started by record.sh.
+//
+// Payloads are the ones the web app sends, without the flags that only change
+// the form of an answer (compact rows), so a static answer is upstream's own
+// answer to a client that did not ask for them.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { withUpstream } from "../../../talia-web/tests/upstream/upstream.mjs";
+
+const expected = join(dirname(fileURLToPath(import.meta.url)), "expected");
+mkdirSync(expected, { recursive: true });
+
+const calls = {
+  "server.reportClientActivity": {
+    environmentId: "environment",
+    clientId: "client",
+    clientKind: "web",
+    visible: true,
+    focused: true,
+    recentlyInteracted: true,
+    appState: "active",
+    scopes: [],
+    ttlMs: 120000,
+    observedAt: "2026-01-02T03:04:05.000Z",
+  },
+  "server.refreshProviders": { omitProviders: true },
+  "server.discoverSourceControl": {},
+  "server.getSettings": {},
+  "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
+  "preview.list": { threadId: "thread:none" },
+  "issueTrackers.list": {},
+  "issues.list": { state: "open", involvement: "all", limit: 50 },
+  "peerLinks.list": {},
+  "peerLinks.names": {},
+  "mcpGateway.servers": {},
+  "tools.agentMcpServers": {},
+  "orchestration.getArchivedShellSnapshot": {},
+  "orchestration.getOlderSettledThreads": {
+    before: { settledAt: "2026-01-02T03:04:05.000Z" },
+    limit: 0,
+  },
+  "orchestration.searchThreads": { query: "nothing", limit: 20 },
+  "orchestration.getThreadTitles": { threadIds: ["thread:none"] },
+};
+
+const streams = {
+  "orchestration.subscribeShell": { requestCompletionMarker: true },
+  subscribeAuthAccess: {},
+  subscribeProjectClones: {},
+  subscribeTerminalMetadata: {},
+  "scheduledTasks.subscribe": {},
+};
+
+await withUpstream(async ({ connect, scrub }) => {
+  const client = await connect();
+  const answers = { calls: {}, streams: {} };
+  for (const [tag, payload] of Object.entries(calls)) {
+    answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
+  }
+  for (const [tag, payload] of Object.entries(streams)) {
+    answers.streams[tag] = { payload, ...(await client.stream(tag, payload)) };
+  }
+  writeFileSync(join(expected, "answers.json"), `${JSON.stringify(scrub(answers), null, 1)}\n`);
+});
