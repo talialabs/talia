@@ -653,6 +653,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
+ "futures-util",
  "serde_json",
  "thiserror",
  "tokio",

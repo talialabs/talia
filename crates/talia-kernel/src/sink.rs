@@ -9,7 +9,7 @@ use crate::error::Cause;
 
 /// Appends events. Every write is one transaction that also updates the read
 /// tables and the effect rows; its events are published after the commit, in
-/// commit order. Implemented by `talia-engine` (`EventSink.ts:95-330`).
+/// commit order. Implemented by `talia-log` (`EventSink.ts:95-330`).
 ///
 /// The caller must not hold anything a reader of the published events waits
 /// for: publishing is part of the call.

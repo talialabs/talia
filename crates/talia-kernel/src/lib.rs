@@ -22,6 +22,7 @@ mod effect;
 mod env;
 mod error;
 mod lock;
+mod outbox;
 mod ports;
 mod reactor;
 mod reads;
@@ -38,6 +39,7 @@ pub use effect::{
 pub use env::{Clock, Env, Ids};
 pub use error::{Cause, DispatchError, cause};
 pub use lock::{KeyedLocks, ThreadGuard};
+pub use outbox::{ClaimedEffect, Outbox};
 pub use ports::*;
 pub use reactor::{EventFilter, Reactor};
 pub use reads::{ReadError, Reads, RecentRuns, RecordFilter, SettledSubagents};
