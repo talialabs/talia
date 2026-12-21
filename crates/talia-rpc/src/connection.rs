@@ -461,6 +461,7 @@ impl Connection {
                 generation,
                 wake,
                 silent: request.discard || request.notification,
+                unanswered: false,
             },
             discard: request.discard && !request.notification,
         };
@@ -545,7 +546,8 @@ pub struct Sink(Feed);
 impl Sink {
     /// Sends one chunk, whose values reach the client together, and returns
     /// once the client has room for the next. Cancelling it after it has
-    /// started does not take the chunk back.
+    /// started does not take the chunk back; the next `send` waits for that
+    /// room before it sends.
     ///
     /// # Errors
     ///
@@ -578,10 +580,12 @@ struct Feed {
     wake: Arc<Notify>,
     /// Nobody reads the values of its stream.
     silent: bool,
+    /// A chunk was written and the wait for room after it given up.
+    unanswered: bool,
 }
 
 impl Feed {
-    async fn send(&self, values: &[Value]) -> Result<(), Closed> {
+    async fn send(&mut self, values: &[Value]) -> Result<(), Closed> {
         if values.is_empty() || self.silent {
             // Nothing here waits for the client.
             tokio::task::consume_budget().await;
@@ -590,11 +594,18 @@ impl Feed {
                 None => Err(Closed),
             };
         }
-        if self.write(values) && self.opened().await {
-            Ok(())
-        } else {
-            Err(Closed)
+        if self.unanswered && !self.opened().await {
+            return Err(Closed);
         }
+        if !self.write(values) {
+            return Err(Closed);
+        }
+        self.unanswered = true;
+        if !self.opened().await {
+            return Err(Closed);
+        }
+        self.unanswered = false;
+        Ok(())
     }
 
     /// This request's entry, while it has one.
@@ -692,12 +703,13 @@ impl Task {
                     Ok(stream) => stream,
                     Err(failure) => return Exit::Failure(failure),
                 };
+                let mut feed = self.feed.clone();
                 while let Some(item) = stream.next().await {
                     let values = match item {
                         Ok(Chunk(values)) => values,
                         Err(failure) => return Exit::Failure(failure),
                     };
-                    if let Err(closed) = self.feed.send(&values).await {
+                    if let Err(closed) = feed.send(&values).await {
                         return Exit::Failure(closed.into());
                     }
                 }

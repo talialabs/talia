@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use futures_util::FutureExt;
 use futures_util::stream::{self, StreamExt};
 use serde_json::{Value, json};
 use talia_rpc::{
@@ -232,6 +233,32 @@ async fn a_pushing_handler_waits_for_the_client_and_hears_that_it_left() {
         { "_tag": "Interrupt", "fiberId": 0 }
     ] } });
     assert_eq!(session.messages().await, [interrupted]);
+}
+
+#[tokio::test]
+async fn a_send_given_up_on_does_not_let_the_next_one_overtake() {
+    let (moved, mut sinks) = mpsc::unbounded_channel();
+    let mut router = Router::new();
+    router.push("moved", move |_, _, sink| {
+        let _ = moved.send(sink);
+        std::future::pending()
+    });
+    let mut session = session(router);
+    session.send(&request(0, "moved", &json!(null)));
+    let mut sink = sinks.recv().await.expect("a sink");
+
+    // Written at once, then dropped while waiting for the client.
+    assert_eq!(sink.send(json!("a")).now_or_never(), None);
+    assert_eq!(session.messages().await.len(), 1);
+    assert_eq!(sink.send(json!("b")).now_or_never(), None);
+    assert_eq!(session.messages().await, [] as [Value; 0]);
+
+    let second = tokio::spawn(async move { sink.send(json!("b")).await });
+    session.send(&json!({ "_tag": "Ack", "requestId": 0 }));
+    let chunk = json!({ "_tag": "Chunk", "requestId": 0, "values": ["b"] });
+    assert_eq!(session.messages().await, [chunk]);
+    session.send(&json!({ "_tag": "Ack", "requestId": 0 }));
+    assert_eq!(second.await.expect("the task ends"), Ok(()));
 }
 
 #[tokio::test]
