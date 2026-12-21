@@ -7,6 +7,22 @@
 #[allow(unused_imports)]
 use super::prelude::*;
 
+/// Default of `DeviceServiceState.easHosts`.
+pub(crate) fn device_service_state__eas_hosts() -> Vec<DeviceServiceStateEasHostsItem> {
+    talia_contracts::serde_util::decoding_default("DeviceServiceState.easHosts", r#"[]"#)
+}
+pub(crate) fn device_service_state__eas_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<DeviceServiceStateEasHostsItem>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(device_service_state__eas_hosts))
+}
+
+/// Default of `DeviceServiceState.simlockHosts`.
+pub(crate) fn device_service_state__simlock_hosts() -> Vec<DeviceServiceStateSimlockHostsItem> {
+    talia_contracts::serde_util::decoding_default("DeviceServiceState.simlockHosts", r#"[]"#)
+}
+pub(crate) fn device_service_state__simlock_hosts_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<DeviceServiceStateSimlockHostsItem>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(device_service_state__simlock_hosts))
+}
+
 /// Default of `GitPreparePullRequestThreadResult.isOnPullRequestHead`.
 pub(crate) fn git_prepare_pull_request_thread_result__is_on_pull_request_head() -> bool {
     talia_contracts::serde_util::decoding_default("GitPreparePullRequestThreadResult.isOnPullRequestHead", r#"true"#)
@@ -21,10 +37,10 @@ pub(crate) fn pull_request_change_breakdown_value__docs_or_null<'de, D: Deserial
 }
 
 /// Default of `PullRequestFilterOptions.references`.
-pub(crate) fn pull_request_filter_options__references() -> Vec<PullRequestFilterOptionsReferencesItem> {
+pub(crate) fn pull_request_filter_options__references() -> Vec<PullRequestReferenceCandidate> {
     talia_contracts::serde_util::decoding_default("PullRequestFilterOptions.references", r#"[]"#)
 }
-pub(crate) fn pull_request_filter_options__references_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<PullRequestFilterOptionsReferencesItem>, D::Error> {
+pub(crate) fn pull_request_filter_options__references_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<PullRequestReferenceCandidate>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(pull_request_filter_options__references))
 }
 
@@ -40,14 +56,24 @@ pub(crate) fn scheduled_task__send_mode_or_null<'de, D: Deserializer<'de>>(deser
 pub(crate) fn storage_cleanup_report__bytes_freed() -> Number {
     talia_contracts::serde_util::decoding_default("StorageCleanupReport.bytesFreed", r#"0"#)
 }
+pub(crate) fn storage_cleanup_report__bytes_freed_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(storage_cleanup_report__bytes_freed))
+}
+
+/// `OrchestrationV2ThreadHistoryPage.items`, without the elements whose tag is unknown.
+pub(crate) fn orchestration_v2_thread_history_page__items__known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<OrchestrationV2ThreadHistoryPageItemsItem>, D::Error> {
+    talia_contracts::forward::known_elements(deserializer, &["item", "type"], &["notification", "user_message", "assistant_message", "reasoning", "proposed_plan", "todo_list", "user_input_request", "file_change", "command_execution", "file_search", "web_search", "approval_request", "checkpoint", "run_interrupt_request", "run_interrupt_result", "system_notice", "error", "compaction", "handoff", "fork", "thread_created", "secret_request", "link_request", "feedback_request", "handoff_request", "subagent", "dynamic_tool"])
+}
 
 /// Evaluates every default, so that a test can prove they all decode.
 #[cfg(test)]
 pub(crate) fn evaluate_all() -> usize {
+    let _ = device_service_state__eas_hosts();
+    let _ = device_service_state__simlock_hosts();
     let _ = git_prepare_pull_request_thread_result__is_on_pull_request_head();
     let _ = pull_request_change_breakdown_value__docs();
     let _ = pull_request_filter_options__references();
     let _ = scheduled_task__send_mode();
     let _ = storage_cleanup_report__bytes_freed();
-    5
+    7
 }
