@@ -255,4 +255,110 @@ add("recovery", limited, command("thread.metadata.update", recover(true)));
 add("recovery-stale", finished, command("thread.metadata.update", recover(false)));
 add("recovery-off", [...limited, step("thread.metadata.update", recover(true)), later], command("thread.metadata.update", recover(false)));
 
+// The turn's root node, whose id upstream derives from the run's.
+const root = "node:run:nO89HduUj5eJiNGYTHDJuT";
+const delegate = {
+  dispatch: {
+    type: "delegated_task.request",
+    commandId: "command:delegate",
+    parentThreadId: threadId,
+    parentRunId: run(1),
+    parentNodeId: root,
+    task: "Count the files",
+    modelSelection: model,
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    createdBy: "agent",
+    creationSource: "mcp",
+  },
+};
+const delegated = [...turn, delegate, later];
+const nativeChild = (status) => [
+  ...turn,
+  { emit: ["nativeChild", threadId, { child: "thread:native", status }] },
+  { emit: ["turnCompleted", threadId] },
+  { work: true },
+  later,
+];
+for (const [kind, type, extra] of [
+  ["archive", "thread.archive", {}],
+  ["settle", "thread.settle", {}],
+  ["snooze", "thread.snooze", { snoozedUntil: tomorrow }],
+  ["delete", "thread.delete", {}],
+]) {
+  add(`${kind}-delegated`, delegated, command(type, extra));
+  add(`${kind}-native-running`, nativeChild("running"), command(type, extra));
+  add(`${kind}-native-done`, nativeChild("completed"), command(type, extra));
+}
+
+const behindLimit = [...limited, { dispatch: message(2, { dispatchMode: { type: "queue_after_active" } }) }, later];
+add("snooze-behind-limit", behindLimit, command("thread.snooze", { snoozedUntil: tomorrow }));
+add("settle-behind-limit", behindLimit, command("thread.settle"));
+add("mark-unread-behind-limit", behindLimit, command("thread.mark-unread"));
+add("recovery-past", [...limited, { advance: 7_200_000 }], command("thread.metadata.update", recover(true)));
+add("recovery-settled", [...limited, step("thread.settle"), later], command("thread.metadata.update", recover(false)));
+add("recovery-archived", [...limited, step("thread.archive"), later], command("thread.metadata.update", recover(false)));
+add("snooze-recovery", [...limited, step("thread.metadata.update", recover(true)), later], command("thread.snooze", { snoozedUntil: tomorrow }));
+add("settle-recovery", [...limited, step("thread.metadata.update", recover(true)), later], command("thread.settle"));
+add("recovery-clear", [...limited, step("thread.metadata.update", recover(true)), later], command("thread.metadata.update", { limitRecovery: null }));
+
+const backgroundOf = (kind, awaited) => [
+  ...turn,
+  {
+    emit: [
+      "backgroundTasks",
+      threadId,
+      [{ taskId: "task:one", kind, description: "Waiting", ...(awaited ? { awaited: true } : {}) }],
+    ],
+  },
+  { emit: ["turnCompleted", threadId] },
+  { work: true },
+  later,
+];
+add("settle-command", backgroundOf("command", false), command("thread.settle"));
+add("settle-command-awaited", backgroundOf("command", true), command("thread.settle"));
+
+const attached = [
+  ...fresh,
+  {
+    dispatch: message(1, {
+      attachments: [{ type: "image", id: "attachment-one", name: "a.png", mimeType: "image/png", sizeBytes: 3 }],
+    }),
+  },
+  later,
+];
+add("delete-attachment", attached, command("thread.delete"));
+add("delete-twice", deleted, command("thread.delete"));
+
+const preparing = [
+  ...fresh,
+  {
+    dispatch: message(1, {
+      dispatchMode: { type: "defer_start", workspaceStrategy: { type: "worktree", baseRef: "main" } },
+    }),
+  },
+  later,
+];
+add("archive-preparing", preparing, command("thread.archive"));
+add("settle-preparing", preparing, command("thread.settle"));
+add("delete-preparing", preparing, command("thread.delete"));
+add("archive-question", question, command("thread.archive"));
+add("archive-twice-queued", [...queued, step("thread.archive"), later], command("thread.unarchive"));
+
+const linkRequest = [
+  ...turn,
+  {
+    emit: [
+      "turnItem",
+      threadId,
+      { type: "link_request", id: "item:link", status: "waiting", title: null, reason: "To read the logs", linkStatus: "pending" },
+    ],
+  },
+  { emit: ["turnCompleted", threadId] },
+  { work: true },
+  later,
+];
+add("archive-link-request", linkRequest, command("thread.archive"));
+add("settle-link-request", linkRequest, command("thread.settle"));
+
 export default cases;

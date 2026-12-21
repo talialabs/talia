@@ -111,16 +111,13 @@ fn cancelled_of(plan: &Plan) -> Value {
 /// The first place two values differ.
 fn difference(path: &str, ours: &Value, theirs: &Value) -> Option<String> {
     match (ours, theirs) {
-        (Value::Object(a), Value::Object(b)) => a
-            .keys()
-            .chain(b.keys())
-            .find_map(|key| {
-                let path = format!("{path}.{key}");
-                match (a.get(key), b.get(key)) {
-                    (Some(a), Some(b)) => difference(&path, a, b),
-                    (a, b) => Some(format!("{path}: ours {a:?}, upstream {b:?}")),
-                }
-            }),
+        (Value::Object(a), Value::Object(b)) => a.keys().chain(b.keys()).find_map(|key| {
+            let path = format!("{path}.{key}");
+            match (a.get(key), b.get(key)) {
+                (Some(a), Some(b)) => difference(&path, a, b),
+                (a, b) => Some(format!("{path}: ours {a:?}, upstream {b:?}")),
+            }
+        }),
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
             .iter()
             .zip(b)
@@ -131,7 +128,14 @@ fn difference(path: &str, ours: &Value, theirs: &Value) -> Option<String> {
     }
 }
 
-async fn check(name: &str, answer: &Value) -> Option<String> {
+struct Decided {
+    result: Result<(), DispatchError>,
+    plan: Plan,
+    nested: Vec<Value>,
+}
+
+/// Decides the command of an answer on the records of that answer.
+async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).expect("a time");
     let env = Env {
         clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -143,10 +147,12 @@ async fn check(name: &str, answer: &Value) -> Option<String> {
         let records = records(value);
         fake.threads.insert(records.thread.id.clone(), records);
     }
+    let mut sessions = LiveSessions::from_threads(fake.threads.values());
+    sessions.busy = busy;
     let services = Services {
         settings: Want::absent(),
         adapters: Want::ready(Arc::new(Adapters::from_answer(&answer["providers"]))),
-        sessions: Want::ready(Arc::new(LiveSessions::from_threads(fake.threads.values()))),
+        sessions: Want::ready(Arc::new(sessions)),
     };
     let command: ClientCommand =
         serde_json::from_value(answer["command"].clone()).expect("a command");
@@ -165,10 +171,25 @@ async fn check(name: &str, answer: &Value) -> Option<String> {
         .thread(command.thread_id().clone())
         .await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &table);
-    let decided = ThreadCommands::new(services)
+    let result = ThreadCommands::new(services)
         .decide(&mut cx, &command)
         .await;
     let plan = std::mem::take(&mut cx.plan);
+    let nested = recorder.0.lock().expect("the lock").clone();
+    Decided {
+        result,
+        plan,
+        nested,
+    }
+}
+
+async fn check(name: &str, answer: &Value) -> Option<String> {
+    let Decided {
+        result: decided,
+        plan,
+        nested: asked,
+    } = decide(name, answer, false).await;
+    let nested = NESTED.iter().find(|(case, ..)| *case == name);
 
     if let Some(error) = answer["result"].get("error") {
         let Err(ours) = decided else {
@@ -181,7 +202,9 @@ async fn check(name: &str, answer: &Value) -> Option<String> {
     }
 
     let empty = json!({ "events": [], "effects": [] });
-    let theirs = Some(&answer["plan"]).filter(|plan| !plan.is_null()).unwrap_or(&empty);
+    let theirs = Some(&answer["plan"])
+        .filter(|plan| !plan.is_null())
+        .unwrap_or(&empty);
     let mut ours = json!({ "events": events_of(&plan), "effects": effects_of(&plan) });
     let mut theirs = json!({
         "events": theirs["events"],
@@ -190,7 +213,6 @@ async fn check(name: &str, answer: &Value) -> Option<String> {
     });
     ours["cancel"] = cancelled_of(&plan);
     if let Some((_, kind, end)) = nested {
-        let asked = recorder.0.lock().expect("the lock");
         if asked.len() != 1 || asked[0]["type"] != *kind {
             return Some(format!("expected one nested {kind}: {asked:?}"));
         }
@@ -233,6 +255,30 @@ fn refusal(ours: &DispatchError, theirs: &Value) -> Option<String> {
     (!tagged || !said).then(|| format!("ours {text}, upstream {theirs}"))
 }
 
+fn answer(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/expected")
+        .join(format!("{name}.json"));
+    let text = std::fs::read_to_string(path).expect("an answer");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+/// Upstream's stub agent is never busy, so these have no recorded answer.
+#[tokio::test]
+async fn a_change_that_would_end_background_work_is_refused() {
+    for name in ["model-restart", "runtime-mode-finished", "worktree-ran"] {
+        let decided = decide(name, &answer(name), true).await;
+        let said = format!("{:?}", decided.result);
+        assert!(
+            said.contains("still running background agents or commands"),
+            "{name}: {said}"
+        );
+    }
+    // Archiving ends the sessions whatever they are doing.
+    let decided = decide("archive-finished", &answer("archive-finished"), true).await;
+    assert!(decided.result.is_ok(), "{:?}", decided.result);
+}
+
 #[tokio::test]
 async fn decides_as_upstream_does() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/expected");
@@ -245,12 +291,21 @@ async fn decides_as_upstream_does() {
 
     let mut wrong = Vec::new();
     for path in files {
-        let name = path.file_stem().expect("a name").to_string_lossy().into_owned();
+        let name = path
+            .file_stem()
+            .expect("a name")
+            .to_string_lossy()
+            .into_owned();
         let text = std::fs::read_to_string(&path).expect("an answer");
         let answer: Value = serde_json::from_str(&text).expect("JSON");
         if let Some(why) = check(&name, &answer).await {
             wrong.push(format!("{name}: {why}"));
         }
     }
-    assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
