@@ -10,7 +10,8 @@ use talia_contracts::{
 };
 use talia_kernel::{ReadError, cause};
 use talia_model::*;
-use talia_store::rusqlite::Connection;
+use talia_store::FromRow;
+use talia_store::rusqlite::{self, Connection};
 
 use crate::error::Failure;
 use crate::query::Sql;
@@ -18,6 +19,81 @@ use crate::query::Sql;
 /// `JAVASCRIPT_TRIM_WHITESPACE` (`deferredCommandMessage.ts:2`): what SQLite's
 /// `trim` has to be told to take off to match JavaScript's.
 pub(crate) const TRIM_WHITESPACE: &str = " \t\n\r\u{b}\u{c}\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
+
+/// `hasProviderThread`. Upstream asks for the id alone: a deleted thread's
+/// provider records stay, and the new thread of an import may not exist yet.
+pub(crate) fn has_provider_thread(
+    conn: &Connection,
+    provider_thread_id: &ProviderThreadId,
+) -> Result<bool, Failure> {
+    let mut sql = Sql::new(
+        "SELECT 1 FROM orchestration_v2_projection_provider_threads WHERE provider_thread_id =",
+    );
+    sql.bind(provider_thread_id.as_str());
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
+/// `listLiveNestedThreads`: subagents and side chats share their parent's
+/// root, so the root index bounds the read.
+pub(crate) fn live_nested_threads(
+    conn: &Connection,
+    thread_id: &ThreadId,
+) -> Result<Vec<(ThreadId, ThreadId)>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT t.thread_id, json_extract(t.payload_json, '$.lineage.parentThreadId')
+        FROM orchestration_v2_projection_threads t
+        WHERE CASE WHEN json_valid(t.payload_json)
+            THEN json_extract(t.payload_json, '$.lineage.rootThreadId') END = (
+            SELECT json_extract(member.payload_json, '$.lineage.rootThreadId')
+            FROM orchestration_v2_projection_threads member
+            WHERE member.thread_id =",
+    );
+    sql.bind(thread_id.as_str()).push(
+        ")
+          AND t.deleted_at IS NULL
+          AND json_extract(t.payload_json, '$.lineage.parentThreadId') IS NOT NULL
+          AND (json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+            OR json_extract(t.payload_json, '$.lineage.sideChat') = 1)
+        ORDER BY t.thread_id",
+    );
+    sql.rows::<Pair>(conn)?
+        .into_iter()
+        .map(|Pair(child, parent)| Ok((thread(child)?, thread(parent)?)))
+        .collect()
+}
+
+struct Pair(String, String);
+
+impl FromRow for Pair {
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?, row.get(1)?))
+    }
+}
+
+fn thread(id: String) -> Result<ThreadId, Failure> {
+    ThreadId::new(id).map_err(|error| failed(error).into())
+}
+
+fn failed(error: impl std::error::Error + Send + Sync + 'static) -> ReadError {
+    ReadError::Failed {
+        cause: cause(error),
+    }
+}
+
+/// When the outbox stored the effect.
+pub(crate) fn effect_created_at(conn: &Connection, effect_id: &str) -> Result<Timestamp, Failure> {
+    let mut sql =
+        Sql::new("SELECT created_at FROM orchestration_v2_effect_outbox WHERE effect_id =");
+    sql.bind(effect_id);
+    let Some(created_at) = sql.column::<String>(conn)?.into_iter().next() else {
+        return Err(failed(MissingEffect(effect_id.to_owned())).into());
+    };
+    Ok(Timestamp::parse(&created_at).map_err(failed)?)
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("Effect {0} is not stored.")]
+struct MissingEffect(String);
 
 /// `getMessageCount`: messages of any role.
 pub(crate) fn message_count(conn: &Connection, thread_id: &ThreadId) -> Result<u64, Failure> {
