@@ -659,7 +659,7 @@ pub struct PullRequestFilterOptions {
     pub authors: Vec<IssueActor>,
     /// Absent on the wire decodes to `[]`.
     #[serde(default = "defaults::pull_request_filter_options__references", deserialize_with = "defaults::pull_request_filter_options__references_or_null")]
-    pub references: Vec<PullRequestFilterOptionsReferencesItem>,
+    pub references: Vec<PullRequestReferenceCandidate>,
     pub truncated: bool,
 }
 
@@ -677,57 +677,6 @@ pub struct PullRequestFilterOptionsInput {
     pub query: Option<Option<TrimmedNonEmptyString>>,
     #[serde(default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
     pub sigil: Option<Option<PullRequestReferenceSigil>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/pullRequest.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PullRequestFilterOptionsReferencesItem {
-    pub reference: String,
-    pub kind: PullRequestFilterOptionsReferencesItemKind,
-    pub number: PositiveInt,
-    pub title: String,
-    pub state: PullRequestFilterOptionsReferencesItemState,
-}
-
-/// Written inline upstream, in `packages/contracts/src/pullRequest.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum PullRequestFilterOptionsReferencesItemKind {
-    #[serde(rename = "issue")]
-    Issue,
-    #[serde(rename = "change-request")]
-    ChangeRequest,
-}
-impl PullRequestFilterOptionsReferencesItemKind {
-    /// The value as upstream writes it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Issue => "issue",
-            Self::ChangeRequest => "change-request",
-        }
-    }
-}
-
-/// Written inline upstream, in `packages/contracts/src/pullRequest.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum PullRequestFilterOptionsReferencesItemState {
-    #[serde(rename = "open")]
-    Open,
-    #[serde(rename = "closed")]
-    Closed,
-    #[serde(rename = "merged")]
-    Merged,
-}
-impl PullRequestFilterOptionsReferencesItemState {
-    /// The value as upstream writes it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Closed => "closed",
-            Self::Merged => "merged",
-        }
-    }
 }
 
 /// Upstream `PullRequestInvalidateInput`, `packages/contracts/src/pullRequest.ts`.
@@ -1193,6 +1142,57 @@ pub struct PullRequestRef {
 
 /// Upstream `WorkflowPullRequestAddress`: the same schema as [`PullRequestRef`].
 pub type WorkflowPullRequestAddress = PullRequestRef;
+
+/// Upstream `PullRequestReferenceCandidate`, `packages/contracts/src/pullRequest.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PullRequestReferenceCandidate {
+    pub reference: TrimmedNonEmptyString,
+    pub kind: PullRequestReferenceCandidateKind,
+    pub number: PositiveInt,
+    pub title: String,
+    pub state: PullRequestReferenceCandidateState,
+}
+
+/// Written inline upstream, in `packages/contracts/src/pullRequest.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum PullRequestReferenceCandidateKind {
+    #[serde(rename = "issue")]
+    Issue,
+    #[serde(rename = "change-request")]
+    ChangeRequest,
+}
+impl PullRequestReferenceCandidateKind {
+    /// The value as upstream writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Issue => "issue",
+            Self::ChangeRequest => "change-request",
+        }
+    }
+}
+
+/// Written inline upstream, in `packages/contracts/src/pullRequest.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum PullRequestReferenceCandidateState {
+    #[serde(rename = "open")]
+    Open,
+    #[serde(rename = "closed")]
+    Closed,
+    #[serde(rename = "merged")]
+    Merged,
+}
+impl PullRequestReferenceCandidateState {
+    /// The value as upstream writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Merged => "merged",
+        }
+    }
+}
 
 /// Upstream `PullRequestReferenceSigil`, `packages/contracts/src/pullRequest.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
