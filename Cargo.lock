@@ -1421,8 +1421,11 @@ dependencies = [
 name = "talia-rules"
 version = "0.0.0"
 dependencies = [
+ "regex",
+ "serde",
  "serde_json",
  "talia-contracts",
+ "talia-json",
  "talia-model",
  "talia-prims",
  "thiserror",
