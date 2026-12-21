@@ -148,7 +148,7 @@ pub struct ResourceTelemetryHealth {
     pub native: ResourceTelemetrySourceHealth,
     pub desktop: ResourceTelemetrySourceHealth,
     #[serde(rename = "sidecarVersion")]
-    pub sidecar_version: EffectOption<String>,
+    pub sidecar_version: EffectOption<TrimmedNonEmptyString>,
     #[serde(rename = "sidecarPid")]
     pub sidecar_pid: EffectOption<PositiveInt>,
     #[serde(rename = "restartCount")]
@@ -403,7 +403,7 @@ pub struct ResourceTelemetrySourceHealth {
     #[serde(rename = "lastSampleAt")]
     pub last_sample_at: EffectOption<DateTimeUtc>,
     #[serde(rename = "lastError")]
-    pub last_error: EffectOption<String>,
+    pub last_error: EffectOption<TrimmedNonEmptyString>,
 }
 
 /// Upstream `ResourceTelemetrySourceStatus`, `packages/contracts/src/resourceTelemetry.ts`.

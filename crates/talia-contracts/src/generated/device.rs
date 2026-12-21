@@ -16,7 +16,7 @@ pub struct EasDeviceHostConfig {
     pub app_id: Option<Option<TrimmedNonEmptyString>>,
     /// Absent on the wire decodes to `""`.
     #[serde(rename = "accessToken", default = "defaults::eas_device_host_config__access_token")]
-    pub access_token: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
+    pub access_token: EasDeviceHostConfigAccessToken,
     /// Absent on the wire decodes to `30`.
     #[serde(rename = "maxSessionMinutes", default = "defaults::eas_device_host_config__max_session_minutes")]
     pub max_session_minutes: u64,
@@ -26,6 +26,14 @@ pub struct EasDeviceHostConfig {
     /// Absent on the wire decodes to `2`.
     #[serde(rename = "maxConcurrentSessions", default = "defaults::eas_device_host_config__max_concurrent_sessions")]
     pub max_concurrent_sessions: u64,
+}
+
+/// Written inline upstream, in `packages/contracts/src/device.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum EasDeviceHostConfigAccessToken {
+    TrimmedString(TrimmedString),
+    SecretReference(SecretReference),
 }
 
 /// Upstream `EasDeviceHostConfigs`, `packages/contracts/src/device.ts`.
@@ -41,13 +49,21 @@ pub struct SimlockDeviceHostConfig {
     pub gateway_url: TrimmedNonEmptyString,
     /// Absent on the wire decodes to `""`.
     #[serde(rename = "agentToken", default = "defaults::simlock_device_host_config__agent_token")]
-    pub agent_token: ServerSettingsFullWireCloudSpeechCredentialsOpenai,
+    pub agent_token: SimlockDeviceHostConfigAgentToken,
     /// Absent on the wire decodes to `2`.
     #[serde(rename = "maxLeases", default = "defaults::simlock_device_host_config__max_leases")]
     pub max_leases: u64,
     /// Absent on the wire decodes to `60`.
     #[serde(rename = "maxLeaseMinutes", default = "defaults::simlock_device_host_config__max_lease_minutes")]
     pub max_lease_minutes: u64,
+}
+
+/// Written inline upstream, in `packages/contracts/src/device.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SimlockDeviceHostConfigAgentToken {
+    TrimmedString(TrimmedString),
+    SecretReference(SecretReference),
 }
 
 /// Upstream `SimlockDeviceHostConfigs`, `packages/contracts/src/device.ts`.
