@@ -6,6 +6,52 @@
 #[allow(unused_imports)]
 use super::prelude::*;
 
+/// Upstream `ThreadTokenUsageSnapshot`, `packages/contracts/src/providerRuntime.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThreadTokenUsageSnapshot {
+    #[serde(rename = "usedTokens")]
+    pub used_tokens: NonNegativeInt,
+    #[serde(rename = "totalProcessedTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub total_processed_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "maxTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub max_tokens: Option<Option<PositiveInt>>,
+    #[serde(rename = "inputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub input_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "cachedInputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub cached_input_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "outputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub output_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "reasoningOutputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub reasoning_output_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "lastUsedTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub last_used_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "lastInputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub last_input_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "lastCachedInputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub last_cached_input_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "lastOutputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub last_output_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "lastReasoningOutputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub last_reasoning_output_tokens: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "toolUses", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub tool_uses: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "durationMs", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub duration_ms: Option<Option<NonNegativeInt>>,
+    #[serde(rename = "compactsAutomatically", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub compacts_automatically: Option<Option<bool>>,
+    #[serde(rename = "autoCompactThreshold", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub auto_compact_threshold: Option<Option<PositiveInt>>,
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub cost: Option<Option<ThreadTokenUsageSnapshotCost>>,
+}
+
+/// Written inline upstream, in `packages/contracts/src/providerRuntime.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThreadTokenUsageSnapshotCost {
+    pub amount: Number,
+    pub currency: TrimmedNonEmptyString,
+}
+
 /// Upstream `ToolActivityIcon`, `packages/contracts/src/providerRuntime.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
