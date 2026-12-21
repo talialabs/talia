@@ -1396,6 +1396,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-providers"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-provider",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-rpc"
 version = "0.1.0"
 dependencies = [
