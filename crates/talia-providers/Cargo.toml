@@ -1,0 +1,29 @@
+[package]
+name = "talia-providers"
+version = "0.0.0"
+description = "The configured provider instances: their adapters and what the web app is told about them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-provider = { path = "../talia-provider" }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dev-dependencies]
+anyhow.workspace = true
+talia-model = { path = "../talia-model" }
