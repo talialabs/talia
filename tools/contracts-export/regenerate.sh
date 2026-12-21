@@ -10,7 +10,8 @@
 # Rust can be regenerated without upstream:
 #
 #   node tools/contracts-export/generate.mjs crates/talia-contracts/schema \
-#     crates/talia-contracts/src/generated crates/talia-contracts-rpc/src/generated
+#     crates/talia-contracts/src/generated crates/talia-contracts-rpc/src/generated \
+#     crates/talia-contracts-rpc/tests/it/registry.rs
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,14 +24,17 @@ if [ "${1:-}" = "--check" ]; then
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' EXIT
   node "$here/export.mjs" "$TALIA_UPSTREAM" "$scratch/schema"
-  node "$here/generate.mjs" "$scratch/schema" "$scratch/core" "$scratch/rpc"
+  node "$here/generate.mjs" "$scratch/schema" "$scratch/core" "$scratch/rpc" "$scratch/registry.rs"
   diff -r "$core/schema" "$scratch/schema"
   diff -r "$core/src/generated" "$scratch/core"
   diff -r "$rpc/src/generated" "$scratch/rpc"
+  diff "$rpc/tests/it/registry.rs" "$scratch/registry.rs"
   echo "contracts: the committed schema and generated code are up to date"
 else
   # Files for upstream modules that no longer exist must not be left behind.
   rm -rf "$core/schema"
   node "$here/export.mjs" "$TALIA_UPSTREAM" "$core/schema"
-  node "$here/generate.mjs" "$core/schema" "$core/src/generated" "$rpc/src/generated"
+  node "$here/generate.mjs" "$core/schema" "$core/src/generated" "$rpc/src/generated" "$rpc/tests/it/registry.rs"
+  # What upstream makes of the sample values and of the answer key.
+  node "$here/expect.mjs" "$TALIA_UPSTREAM"
 fi
