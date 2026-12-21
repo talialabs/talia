@@ -6,10 +6,12 @@ use std::collections::VecDeque;
 use serde_json::{Map, Value};
 use talia_contracts::OrchestrationV2CheckpointFileSummary as FileSummary;
 use talia_model::{CheckpointId, EventBody, MessageId, NodeId};
+use talia_prims::js::utf16_len;
 use talia_timeline::dedupe::{self, Records, SubagentBodies};
 use talia_timeline::{Projection, wire};
 
 use crate::Live;
+use crate::delta::{Deltas, Out, TextDelta};
 use crate::input::Input;
 
 const MEMORY: usize = 32;
@@ -92,6 +94,22 @@ impl LiveDedupe {
         }
     }
 
+    fn delta(&mut self, delta: &TextDelta) {
+        if delta.target != "message" {
+            return;
+        }
+        let Ok(id) = MessageId::try_from(delta.id.clone()) else {
+            return;
+        };
+        match self.messages.get(&id) {
+            Some(held) if utf16_len(held) == delta.offset => {
+                let next = format!("{held}{}", delta.chunk);
+                self.messages.remember(id, next);
+            }
+            _ => self.messages.remove(&id),
+        }
+    }
+
     fn event(&mut self, body: &mut EventBody) {
         match body {
             EventBody::MessageUpdated(message) => self
@@ -122,6 +140,7 @@ impl LiveDedupe {
 }
 
 pub(crate) struct Encoder {
+    deltas: Option<Deltas>,
     compact_item_bodies: bool,
     dedupe: Option<LiveDedupe>,
 }
@@ -129,6 +148,7 @@ pub(crate) struct Encoder {
 impl Encoder {
     pub fn new(input: &Input) -> Self {
         Self {
+            deltas: input.accept_text_deltas.then(Deltas::default),
             compact_item_bodies: input.accept_compact_item_bodies,
             dedupe: input.accept_deduped_bodies.then(LiveDedupe::default),
         }
@@ -137,6 +157,9 @@ impl Encoder {
     /// The snapshot item, from the fields after `kind` and the records in
     /// them.
     pub fn snapshot(&mut self, fields: Map<String, Value>, records: &Projection) -> Value {
+        if let Some(deltas) = &mut self.deltas {
+            deltas.snapshot(records, fields.contains_key("turnItemsOmitLocalVisible"));
+        }
         if let Some(dedupe) = &mut self.dedupe {
             dedupe.snapshot(records);
         }
@@ -146,19 +169,35 @@ impl Encoder {
         item.into()
     }
 
-    /// Events pulled together go out together.
+    /// Events pulled together go out together. Bodies are compacted after the
+    /// deltas: a settling item's last chunk must match its full text.
     pub fn events(&mut self, events: Vec<Live>) -> Result<Vec<Value>, serde_json::Error> {
+        let events = match &mut self.deltas {
+            Some(deltas) => deltas.encode(events),
+            None => events
+                .into_iter()
+                .map(|live| Out::Event(Box::new(live)))
+                .collect(),
+        };
         events
             .into_iter()
-            .map(|mut live| {
-                let body = &mut live.event.draft.body;
-                if self.compact_item_bodies {
-                    wire::compact_event(body);
+            .map(|out| match out {
+                Out::Delta(delta) => {
+                    if let Some(dedupe) = &mut self.dedupe {
+                        dedupe.delta(&delta);
+                    }
+                    serde_json::to_value(delta)
                 }
-                if let Some(dedupe) = &mut self.dedupe {
-                    dedupe.event(body);
+                Out::Event(mut live) => {
+                    let body = &mut live.event.draft.body;
+                    if self.compact_item_bodies {
+                        wire::compact_event(body);
+                    }
+                    if let Some(dedupe) = &mut self.dedupe {
+                        dedupe.event(body);
+                    }
+                    serde_json::to_value(live.item())
                 }
-                serde_json::to_value(live.item())
             })
             .collect()
     }

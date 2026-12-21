@@ -25,6 +25,8 @@ pub(crate) struct Input {
     #[serde(default)]
     pub accept_compact_item_bodies: bool,
     #[serde(default)]
+    pub accept_text_deltas: bool,
+    #[serde(default)]
     pub accept_pruned_off_window_messages: bool,
     #[serde(default)]
     pub accept_history_gap: bool,
