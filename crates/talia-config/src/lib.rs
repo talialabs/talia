@@ -18,6 +18,7 @@ use talia_app::{
 use talia_kernel::Env;
 use talia_prims::DateTimeUtc;
 
+pub use crate::config::default_settings;
 use crate::config::{Config, ConfigStream};
 use crate::lifecycle::{Lifecycle, LifecycleStream};
 
@@ -85,7 +86,7 @@ impl Feature for ConfigFeature {
             env: env.clone(),
             environment: app.needs::<dyn Environment>(),
             parts: app.needs::<ConfigParts>(),
-            host: self.host.clone().unwrap_or_else(Host::default),
+            host: self.host.clone().unwrap_or_default(),
             read_host: self.host.is_none(),
             found: tokio::sync::OnceCell::new(),
         });

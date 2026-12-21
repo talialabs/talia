@@ -28,7 +28,7 @@ pub(crate) struct Config {
 
 /// The settings of a server nobody has configured, as upstream has them after
 /// its first start (`serverSettings.ts:1155-1170` adds these two).
-fn default_settings() -> Result<Value, serde_json::Error> {
+pub fn default_settings() -> Result<Value, serde_json::Error> {
     let settings: ServerSettings = serde_json::from_value(json!({
         "idleCompaction": "onReturn",
         "providerDisplayNamesMigrated": true,
