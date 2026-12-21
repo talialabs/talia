@@ -1,10 +1,13 @@
 //! Whole turns, compared with `tests/fixtures/turns.json`: how the CLI is
 //! started, every line it is sent, and the order of the events.
 
+use std::path::Path;
+
 use serde_json::{Map, Value, json};
 use talia_claude_cli::fake::{Script, Step};
+use talia_provider::AdapterError;
 
-use crate::session::{Scripts, Session, Setup, summaries};
+use crate::session::{Scripts, Session, Setup, summaries, summary};
 
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
@@ -85,6 +88,17 @@ fn readable(run: &Value) -> String {
     format!("{text}cwd {}\nenv {:#}\n", run["cwd"], run["env"])
 }
 
+fn events_of(outcome: &Value) -> String {
+    let mut text = String::new();
+    for (at, step) in outcome.as_array().unwrap().iter().enumerate() {
+        for event in step["events"].as_array().unwrap() {
+            text += &format!("step {at} {event}\n");
+        }
+        text += &format!("step {at} error {}\n", step["error"]);
+    }
+    text
+}
+
 async fn play(case: &Value) -> Result<(), String> {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().canonicalize().unwrap();
@@ -106,16 +120,73 @@ async fn play(case: &Value) -> Result<(), String> {
         policy: case["policy"].clone(),
         title: case["title"].as_str().unwrap().to_owned(),
     };
-    let mut session = Session::open(&dir, setup, scripts).await;
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    let expected = case["outcome"].as_array().unwrap();
+    let mut outcome = Vec::new();
     for step in case["steps"].as_array().unwrap() {
-        session.start(&step["turn"]).await;
-        session.terminal().await;
+        if let Some(restart) = step.get("restart") {
+            let transcript = restart.get("transcript").and_then(Value::as_array);
+            match session.restart(transcript.map(Vec::as_slice)).await {
+                Ok(next) => session = next,
+                Err(error) => {
+                    outcome.push(json!({"events": [], "error": reason(&error)}));
+                    return compare(case, &dir, &scripts, &outcome);
+                }
+            }
+            continue;
+        }
+        let from = session.events.len();
+        let result = if let Some(turn) = step.get("turn") {
+            turn_of(&mut session, turn, from).await
+        } else {
+            act(&mut session, step).await
+        };
+        let count = expected
+            .get(outcome.len())
+            .map_or(0, |step| step["events"].as_array().unwrap().len());
+        session.settle(from, count).await;
+        let mut done = json!({"events": summaries(&session.events[from..])});
+        if let Err(error) = result {
+            done["error"] = json!(reason(&error));
+        }
+        outcome.push(done);
     }
-    let events = summaries(&session.events);
     session.runtime.close().await;
     session.rest().await;
+    compare(case, &dir, &scripts, &outcome)
+}
 
-    let played = &session.scripts.played;
+/// The innermost reason, as the oracle takes it.
+fn reason(error: &dyn std::error::Error) -> String {
+    match error.source() {
+        Some(source) => reason(source),
+        None => error.to_string(),
+    }
+}
+
+async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
+    let interrupt = step.get("interrupt").unwrap();
+    session.interrupt(interrupt["restart"] == true).await
+}
+
+async fn turn_of(session: &mut Session, turn: &Value, from: usize) -> Result<(), AdapterError> {
+    session.try_start(turn).await?;
+    let mut result = Ok(());
+    for action in turn["during"].as_array().into_iter().flatten() {
+        let after = &action["after"];
+        let seen = |event: &Value| *after == summary(event);
+        if !session.events[from..].iter().any(seen) {
+            session.until(seen).await;
+        }
+        result = result.and(act(session, action).await);
+    }
+    session.terminal().await;
+    result
+}
+
+fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Result<(), String> {
+    let runs = case["runs"].as_array().unwrap();
+    let played = &scripts.played;
     let commands = played.commands();
     let mut lines = played.lines().into_iter();
     let mut stable = Stable {
@@ -159,9 +230,15 @@ async fn play(case: &Value) -> Result<(), String> {
     ours += &lines
         .map(|line| format!("extra {line}\n"))
         .collect::<String>();
-    ours += &events.join("\n");
-    let expected: Vec<String> = serde_json::from_value(case["events"].clone()).unwrap();
-    theirs += &expected.join("\n");
+    ours += &events_of(&stable.walk(&json!(outcome)));
+    theirs += &events_of(&case["outcome"]);
+    if case["anyOrder"] == true {
+        for text in [&mut ours, &mut theirs] {
+            let mut sorted: Vec<&str> = text.lines().collect();
+            sorted.sort_unstable();
+            *text = sorted.join("\n");
+        }
+    }
     if ours == theirs {
         return Ok(());
     }
@@ -262,4 +339,34 @@ async fn a_tool_call_shows_its_command_and_output() {
     assert_eq!(command["input"], "echo hi");
     assert_eq!(command["output"], "hi");
     assert!(!session.runtime.has_background_work(None).await);
+}
+
+/// A CLI that does not answer an interrupt is closed after ten seconds.
+#[tokio::test]
+async fn an_interrupt_that_is_not_answered() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let script = Script::new().initialize().expect_user().send(init);
+    scripts.push(script.expect_request("interrupt", "interrupt"));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    let running = "provider_session.updated ready";
+    session.until(|event| summary(event) == running).await;
+    let clock = session.clock.clone();
+    let scripts = session.scripts.clone();
+    let time = async {
+        while !scripts
+            .played
+            .lines()
+            .iter()
+            .any(|line| line.contains("interrupt"))
+        {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(std::time::Duration::from_secs(10)).await;
+    };
+    let (interrupted, ()) = tokio::join!(session.interrupt(false), time);
+    interrupted.unwrap();
+    assert_eq!(session.terminal().await["status"], "interrupted");
 }
