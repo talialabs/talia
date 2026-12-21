@@ -1,7 +1,7 @@
 //! What both of upstream's folds do to a record before storing it.
 
-use talia_contracts::OrchestrationV2ProviderThreadPendingBackgroundTasksItem as Task;
-use talia_model::{Event, ProviderThread, ProviderTurn, Thread, ThreadVisit};
+use talia_contracts::OrchestrationV2PendingBackgroundTask as Task;
+use talia_model::{Event, ProviderThread, ProviderTurn, RunId, Thread, ThreadVisit};
 
 macro_rules! each_task {
     ($task:expr, $inner:ident => $body:expr) => {
@@ -10,17 +10,16 @@ macro_rules! each_task {
             Task::Command($inner) => $body,
             Task::Monitor($inner) => $body,
             Task::BackgroundTask($inner) => $body,
-            Task::Variant4($inner) => $body,
         }
     };
 }
 
 fn task_id(task: &Task) -> &str {
-    each_task!(task, task => &task.task_id)
+    each_task!(task, task => task.task_id.as_str())
 }
 
-fn run_of(task: &Task) -> Option<&str> {
-    each_task!(task, task => task.run_id.as_ref().and_then(|run| run.as_deref()))
+fn run_of(task: &Task) -> Option<&RunId> {
+    each_task!(task, task => task.run_id.as_ref().and_then(Option::as_ref))
 }
 
 fn needs_user(task: &Task) -> bool {
@@ -29,13 +28,6 @@ fn needs_user(task: &Task) -> bool {
 
 fn marked_at(task: &Task) -> Option<&String> {
     each_task!(task, task => task.needs_user_action_at.as_ref().and_then(Option::as_ref))
-}
-
-fn tasks_of(thread: &ProviderThread) -> &[Task] {
-    match &thread.pending_background_tasks {
-        Some(Some(tasks)) => tasks,
-        _ => &[],
-    }
 }
 
 fn lacks_stamps(task: &Task) -> bool {
@@ -51,7 +43,7 @@ pub(crate) fn moves_thread(event: &Event) -> bool {
 
 /// Whether storing this thread needs the tasks it had before.
 pub(crate) fn needs_stamps(thread: &ProviderThread) -> bool {
-    tasks_of(thread).iter().any(lacks_stamps)
+    thread.pending_background_tasks.iter().any(lacks_stamps)
 }
 
 /// Adapters resend whole rosters without runs, so a task keeps the run it
@@ -65,11 +57,8 @@ pub(crate) fn attribute_tasks(
     if !needs_stamps(next) {
         return;
     }
-    let known = previous.map(tasks_of).unwrap_or_default();
-    let Some(Some(tasks)) = &mut next.pending_background_tasks else {
-        return;
-    };
-    for task in tasks {
+    let known = previous.map_or(&[][..], |thread| &thread.pending_background_tasks);
+    for task in &mut next.pending_background_tasks {
         // A `Map` keeps the last of two tasks with one id.
         let prior = known
             .iter()
@@ -77,10 +66,10 @@ pub(crate) fn attribute_tasks(
             .find(|prior| task_id(prior) == task_id(task));
         let owner = run_of(task)
             .or_else(|| match prior {
-                None => event.run_id.as_ref().map(|id| id.as_str()),
+                None => event.run_id.as_ref(),
                 Some(prior) => run_of(prior),
             })
-            .map(str::to_owned);
+            .cloned();
         let marked = needs_user(task).then(|| {
             marked_at(task)
                 .or_else(|| prior.filter(|prior| needs_user(prior)).and_then(marked_at))
