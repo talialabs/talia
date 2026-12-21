@@ -36,7 +36,6 @@ struct Services {
     dispatcher: Need<dyn Dispatcher>,
     sink: Need<dyn EventSink>,
     reads: Need<dyn Reads>,
-    sessions: Need<dyn Sessions>,
 }
 
 struct Defaults;
@@ -68,43 +67,6 @@ impl UuidSource for Named {
     }
 }
 
-/// Passes an interrupt to the live session, until a crate handles this effect.
-struct Interrupt(Need<dyn Sessions>, Need<dyn Reads>);
-
-#[async_trait]
-impl EffectHandler for Interrupt {
-    async fn execute(
-        &self,
-        effect: &PendingEffect,
-        _will_retry: bool,
-        _cancelled: CancellationToken,
-    ) -> Result<(), EffectError> {
-        let EffectRequest::TurnInterrupt {
-            provider_session_id,
-            provider_thread_id,
-            provider_turn_id,
-            ..
-        } = &effect.request
-        else {
-            panic!("another effect: {:?}", effect.request);
-        };
-        let records = all_records(&**self.1.get(), &effect.thread_id).await;
-        let threads = records.provider_threads.into_iter();
-        let session = self.0.get().get(provider_session_id).await;
-        let session = session.expect("a live session");
-        let interrupt = InterruptTurn {
-            provider_thread: { threads }
-                .find(|thread| thread.id == *provider_thread_id)
-                .expect("the thread"),
-            provider_turn_id: provider_turn_id.clone(),
-            request_runtime_restart: false,
-        };
-        let interrupted = session.interrupt_turn(interrupt);
-        interrupted.await.expect("the agent hears it");
-        Ok(())
-    }
-}
-
 impl Feature for Rest {
     fn name(&self) -> &'static str {
         "rest"
@@ -120,10 +82,7 @@ impl Feature for Rest {
             dispatcher: app.needs(),
             sink: app.needs(),
             reads: app.needs(),
-            sessions: app.needs(),
         };
-        let interrupt = Interrupt(services.sessions.clone(), services.reads.clone());
-        app.effect("provider-turn.interrupt", Arc::new(interrupt));
         assert!(self.services.set(services).is_ok(), "registered once");
     }
 }
@@ -368,6 +327,11 @@ impl Turn {
     }
 
     async fn item(&self, name: &str, status: &str, own: Value) {
+        self.emit_item(name, status, own, false).await;
+    }
+
+    /// `session_scoped` is what an agent does outside a turn.
+    async fn emit_item(&self, name: &str, status: &str, own: Value, session_scoped: bool) {
         let asked = &self.asked;
         let mut item = json!({
             "id": format!("item:{}:{name}", asked.run_ordinal), "threadId": asked.thread_id,
@@ -383,7 +347,7 @@ impl Turn {
             item: Box::new(parsed(item)),
             rate_limited: None,
             retry_model: None,
-            session_scoped: false,
+            session_scoped,
         };
         self.agent.emit(item).await;
     }
@@ -451,6 +415,16 @@ async fn a_turn_and_an_interrupted_one_in_one_session() {
         ]
     );
     assert_eq!(session_statuses(&records), ["ready"]);
+
+    // What the agent does between two turns belongs to the session.
+    let late = json!({ "type": "command_execution", "input": "npm run late" });
+    turn.emit_item("late", "completed", late, true).await;
+    server
+        .until("late command", |records| {
+            let mut items = records.turn_items.iter().map(|item| json!(item));
+            items.any(|item| item["input"] == "npm run late")
+        })
+        .await;
 
     server.send(2).await;
     let turn = Turn::begin(server.asked(0, 2).await).await;
