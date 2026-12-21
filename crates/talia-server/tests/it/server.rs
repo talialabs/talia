@@ -79,7 +79,7 @@ impl Log {
 
     /// The server's own list of what clients did not get: see `methods.rs`.
     pub fn method_problems(&self) -> Vec<String> {
-        const MARKS: [&str; 3] = ["missing  ", "failed   ", "defect   "];
+        const MARKS: [&str; 4] = ["missing  ", "refused  ", "failed   ", "defect   "];
         self.0
             .borrow()
             .iter()

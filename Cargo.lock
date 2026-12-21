@@ -1724,6 +1724,7 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-rpc",
+ "talia-schema",
  "talia-store",
  "tempfile",
  "thiserror",

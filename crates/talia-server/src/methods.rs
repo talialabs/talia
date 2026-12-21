@@ -10,6 +10,7 @@ use serde_json::Value;
 use talia_app::{ClientSession, MethodKind, RpcError, RpcRequest, RpcSink, RpcTable, SinkClosed};
 use talia_auth::SessionCheck;
 use talia_rpc::{Chunk, Failure, RequestContext, Router, Sink};
+use talia_schema::{Schema, schema};
 use tokio_util::sync::CancellationToken;
 
 /// The target of every line below: `RUST_LOG=methods=debug` shows all calls.
@@ -90,80 +91,114 @@ impl RpcSink for ToClient {
     }
 }
 
-/// `ws.rs` puts the session into every connection's context.
-fn session(context: &RequestContext) -> Result<Arc<ClientSession>, RpcError> {
-    context
-        .get::<Arc<ClientSession>>()
-        .cloned()
-        .ok_or_else(|| RpcError::Die("The connection has no session".to_owned()))
+/// What stands before every handler.
+struct Bridge {
+    table: RpcTable,
+    sessions: Arc<dyn SessionCheck>,
+    log: Arc<MethodLog>,
 }
 
-fn request(
-    payload: Value,
-    context: &RequestContext,
-    cancelled: CancellationToken,
-) -> Result<RpcRequest, RpcError> {
-    Ok(RpcRequest {
-        method: context.method().to_owned(),
-        payload,
-        session: session(context)?,
-        cancelled,
-    })
+impl Bridge {
+    /// Decodes the payload, then asks whether the session may do this, in
+    /// upstream's order. The handler gets the decoded payload: defaults filled
+    /// in, unknown keys gone, plain JSON.
+    fn admit(
+        &self,
+        schema: Schema,
+        payload: &Value,
+        context: &RequestContext,
+        cancelled: CancellationToken,
+    ) -> Result<RpcRequest, RpcError> {
+        let method = context.method();
+        // `ws.rs` puts it into every connection's context.
+        let session = context
+            .get::<Arc<ClientSession>>()
+            .cloned()
+            .ok_or_else(|| RpcError::Die("The connection has no session".to_owned()))
+            .and_then(|session| {
+                let payload = schema
+                    .decode(payload)
+                    .map_err(|error| RpcError::Die(error.message()))?;
+                self.sessions.authorize(&session, method, &payload)?;
+                Ok((session, payload))
+            });
+        let (session, payload) = session.inspect_err(|error| {
+            let error = match error {
+                RpcError::Fail(error) => talia_json::stringify(error),
+                other => other.to_string(),
+            };
+            tracing::warn!(target: TARGET, "refused  {method}: {error}");
+        })?;
+        self.log.called(&self.table, method);
+        Ok(RpcRequest {
+            method: method.to_owned(),
+            payload,
+            session,
+            cancelled,
+        })
+    }
+
+    fn ended<T>(&self, method: &str, result: Result<T, RpcError>) -> Result<T, Failure> {
+        result.map_err(|error| {
+            MethodLog::failed(&self.table, method, &error);
+            failure(error)
+        })
+    }
 }
 
-pub fn router(table: RpcTable, sessions: Arc<dyn SessionCheck>, log: Arc<MethodLog>) -> Router {
-    let table = Arc::new(table);
-    let mut router = Router::new();
-
-    router.guard({
-        let table = Arc::clone(&table);
-        move |context, payload| {
-            session(context)
-                .and_then(|session| sessions.authorize(&session, context.method(), payload))
-                .map_err(|error| {
-                    MethodLog::failed(&table, context.method(), &error);
-                    failure(error)
-                })
-        }
+/// The router of `table`, or the methods upstream has no payload schema for.
+pub fn router(
+    table: RpcTable,
+    sessions: Arc<dyn SessionCheck>,
+    log: Arc<MethodLog>,
+) -> Result<Router, Vec<String>> {
+    let methods = table.methods();
+    let bridge = Arc::new(Bridge {
+        table,
+        sessions,
+        log,
     });
-
-    for (method, kind) in table.methods() {
-        let (table, log) = (Arc::clone(&table), Arc::clone(&log));
+    let mut router = Router::new();
+    let mut without_schema = Vec::new();
+    for (method, kind) in methods {
+        let Some(schema) = schema(&format!("rpc:{method}:payload")) else {
+            without_schema.push(method);
+            continue;
+        };
+        let bridge = Arc::clone(&bridge);
         match kind {
             MethodKind::Unary => router.unary(method, move |payload, context| {
-                let (table, log) = (Arc::clone(&table), Arc::clone(&log));
+                let bridge = Arc::clone(&bridge);
                 async move {
                     // The router drops this future when the client goes away.
                     let cancelled = CancellationToken::new();
                     let _cancel = cancelled.clone().drop_guard();
-                    log.called(&table, context.method());
-                    let answer = match request(payload, &context, cancelled) {
-                        Ok(request) => table.call(request).await,
-                        Err(error) => Err(error),
-                    };
-                    answer.map_err(|error| {
-                        MethodLog::failed(&table, context.method(), &error);
-                        failure(error)
-                    })
+                    let request = bridge
+                        .admit(schema, &payload, &context, cancelled)
+                        .map_err(failure)?;
+                    bridge.ended(context.method(), bridge.table.call(request).await)
                 }
             }),
             MethodKind::Stream => router.push(method, move |payload, context, sink| {
-                let (table, log) = (Arc::clone(&table), Arc::clone(&log));
+                let bridge = Arc::clone(&bridge);
                 async move {
                     let cancelled = CancellationToken::new();
                     let _cancel = cancelled.clone().drop_guard();
-                    log.called(&table, context.method());
-                    let end = match request(payload, &context, cancelled) {
-                        Ok(request) => table.stream(request, &mut ToClient(sink)).await,
-                        Err(error) => Err(error),
-                    };
-                    end.map_err(|error| {
-                        MethodLog::failed(&table, context.method(), &error);
-                        failure(error)
-                    })
+                    let request = bridge
+                        .admit(schema, &payload, &context, cancelled)
+                        .map_err(failure)?;
+                    let mut sink = ToClient(sink);
+                    bridge.ended(
+                        context.method(),
+                        bridge.table.stream(request, &mut sink).await,
+                    )
                 }
             }),
         }
     }
-    router
+    if without_schema.is_empty() {
+        Ok(router)
+    } else {
+        Err(without_schema)
+    }
 }
