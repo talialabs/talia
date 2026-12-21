@@ -1,0 +1,1001 @@
+{
+ "host": null,
+ "cookieName": "t3_session_3773_000000000000",
+ "steps": [
+  {
+   "kind": "startup",
+   "at": 1767323045678,
+   "origin": "http://localhost:3773",
+   "uuids": [
+    "7a7ebcb8-70b9-4213-890d-6650a18dee85"
+   ],
+   "bytes": [
+    "23937290296e3908b94a1191"
+   ],
+   "url": "http://localhost:3773/pair#token=5MLJBGTATCKK"
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/browser-session",
+    "headers": {
+     "content-type": "application/json",
+     "content-length": "29"
+    },
+    "body": "{\"credential\":\"5MLJBGTATCKK\"}"
+   },
+   "uuids": [
+    "186ddc6d-c220-4899-b12a-965f26cb1204"
+   ],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "set-cookie": [
+      "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw; Path=/; Expires=Sun, 01 Feb 2026 03:04:05 GMT; HttpOnly; SameSite=Lax"
+     ],
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"2026-02-01T03:04:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "GET",
+    "path": "/api/auth/session",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"authenticated\":true,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"t3_session_3773_000000000000\",\"serverUpdateScope\":\"environment:maintain\"},\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"],\"sessionMethod\":\"browser-session-cookie\",\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"expiresAt\":\"2026-02-01T03:04:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "no such use",
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/other",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.MCz-yraD9zO5g26VnbbJqOHhKGd79HM8RRoOUz5OSCc\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.MCz-yraD9zO5g26VnbbJqOHhKGd79HM8RRoOUz5OSCc",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.MCz-yraD9zO5g26VnbbJqOHhKGd79HM8RRoOUz5OSCc\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "the bare path makes tickets for both",
+   "request": {
+    "method": "GET",
+    "path": "/probe/media?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.MCz-yraD9zO5g26VnbbJqOHhKGd79HM8RRoOUz5OSCc",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/media",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoibWVkaWEiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2NzMyMzM0NTY3OH0.KFMVA4IFFDNlAGMMlh3-0xMehtC-Icb4dyxidWXcAYQ\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "wrong route",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoibWVkaWEiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2NzMyMzM0NTY3OH0.KFMVA4IFFDNlAGMMlh3-0xMehtC-Icb4dyxidWXcAYQ",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "wrong route",
+   "request": {
+    "method": "GET",
+    "path": "/probe/media?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/media",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoibWVkaWEiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2NzMyMzM0NTY3OH0.KFMVA4IFFDNlAGMMlh3-0xMehtC-Icb4dyxidWXcAYQ\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "GET",
+    "path": "/probe/media?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoibWVkaWEiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2NzMyMzM0NTY3OH0.KFMVA4IFFDNlAGMMlh3-0xMehtC-Icb4dyxidWXcAYQ",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "media tickets are shared by several requests",
+   "request": {
+    "method": "GET",
+    "path": "/probe/media?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoibWVkaWEiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2NzMyMzM0NTY3OH0.KFMVA4IFFDNlAGMMlh3-0xMehtC-Icb4dyxidWXcAYQ",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "a ticket has no origin check",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k",
+    "headers": {
+     "origin": "https://evil.example"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "a broken ticket does not fall back to the cookie",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=garbage",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "a blank ticket does",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=%20%20%20",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "the last one counts",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=garbage&wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "the last one counts",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k&wsTicket=garbage",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "a session token is not a ticket",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "a ticket is not a session",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "a ticket is not a session",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc",
+    "headers": {
+     "authorization": "Bearer eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "only sockets and media read it",
+   "request": {
+    "method": "GET",
+    "path": "/api/auth/session?wsTicket=x",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"authenticated\":true,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"t3_session_3773_000000000000\",\"serverUpdateScope\":\"environment:maintain\"},\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"],\"sessionMethod\":\"browser-session-cookie\",\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"expiresAt\":\"2026-02-01T03:04:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "another key",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMwNDY2Nzh9.Vbp4LV3sQGzjq3PUGdi7SqnYCReNPwM21X0ZCl47w14",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "three parts",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMwNDY2Nzh9.4Ovqn1W_Pp_DV-mFvjGD-hYadFB7nbgw2d34pWK91BQ.x",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "version 2",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoyLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMwNDY2Nzh9.VSRCrS6roqCqr5Jk0-mUMlJgJ11Y6k1_teR1ZHuaUx0",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "unknown use",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoic2hlbGwiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2NzMyMzA0NjY3OH0.GLBksiGgCFH1GLfqZv17L1D7wJrDJVMUS53lhriwZZ0",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "not JSON",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=ew.fwIaXhEnM1HEHd6AWMfKuu2gsAzlm9SRTT1KWK0iIDQ",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "expiry out of range",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjkwMDAwMDAwMDAwMDAwMDB9.d3tFIpWA43C0GLaS8ElxguftNSKtD89u_sIg301bnpY",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "unknown session",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoibm9ib2R5IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMwNDY2Nzh9.IYFl00X6AhCU2Ad75orCYTBGjL30-t_L5qYN9caEfds",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "development session",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiZGV2LWF1dGgteCIsImF1ZCI6InJwYyIsImlhdCI6MTc2NzMyMzA0NTY3OCwiZXhwIjoxNzY3MzIzMDQ2Njc4fQ.oOlEF6dcrJ8gjO3G5L6phUWjnx6sOQDY9C6yp0mWsnY",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "bound to a key",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMwNDY2NzgsImprdCI6InRodW1icHJpbnQifQ.bpCWlrwbRq3vI96WaEkn9artHYLXKSw2MCFPBOQNXu4",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"dpopFailureReason\":\"invalid_proof\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "note": "as upstream makes them",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMwNDY2Nzh9.4Ovqn1W_Pp_DV-mFvjGD-hYadFB7nbgw2d34pWK91BQ",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "advance",
+   "ms": 299999
+  },
+  {
+   "kind": "http",
+   "at": 1767323345677,
+   "note": "one millisecond left",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"scopes\":[\"access:read\",\"access:write\",\"diagnostics:read\",\"environment:maintain\",\"filesystem:read\",\"filesystem:write\",\"orchestration:operate\",\"orchestration:read\",\"preview:operate\",\"providers:manage\",\"relay:configure\",\"relay:read\",\"relay:write\",\"settings:write\",\"source-control:write\",\"terminal:operate\",\"terminal:read\"]}"
+   }
+  },
+  {
+   "kind": "advance",
+   "ms": 1
+  },
+  {
+   "kind": "http",
+   "at": 1767323345678,
+   "note": "expired",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY3MzIzMDQ1Njc4LCJleHAiOjE3NjczMjMzNDU2Nzh9.f9S6qrb-0Jo5uyjivbYMBZyNnJi1NxJN4Dz5fsGBw-k",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+   }
+  },
+  {
+   "kind": "advance",
+   "ms": 2591699990
+  },
+  {
+   "kind": "http",
+   "at": 1769915045668,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/websocket-ticket/rpc",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-length": "0"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"ticket\":\"eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY5OTE1MDQ1NjY4LCJleHAiOjE3Njk5MTUzNDU2Njh9.ct4J4MnyIKqFXTYUukIh26ZmOIQgI_HkXdycVU5zvFw\",\"expiresAt\":\"2026-02-01T03:09:05.668Z\"}"
+   }
+  },
+  {
+   "kind": "advance",
+   "ms": 10
+  },
+  {
+   "kind": "http",
+   "at": 1769915045678,
+   "note": "the session expired before the ticket",
+   "request": {
+    "method": "GET",
+    "path": "/probe/rpc?wsTicket=eyJ2IjoxLCJraW5kIjoid2Vic29ja2V0Iiwic2lkIjoiMTg2ZGRjNmQtYzIyMC00ODk5LWIxMmEtOTY1ZjI2Y2IxMjA0IiwiYXVkIjoicnBjIiwiaWF0IjoxNzY5OTE1MDQ1NjY4LCJleHAiOjE3Njk5MTUzNDU2Njh9.ct4J4MnyIKqFXTYUukIh26ZmOIQgI_HkXdycVU5zvFw",
+    "headers": {}
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"credentialFailureReason\":\"session_expired\",\"traceId\":\"<trace>\"}"
+   }
+  }
+ ],
+ "rows": {
+  "auth_sessions": [
+   {
+    "session_id": "186ddc6d-c220-4899-b12a-965f26cb1204",
+    "subject": "administrative-bootstrap",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"]",
+    "method": "browser-session-cookie",
+    "client_label": null,
+    "client_ip_address": "127.0.0.1",
+    "client_user_agent": null,
+    "client_device_type": "unknown",
+    "client_os": null,
+    "client_browser": null,
+    "issued_at": "2026-01-02T03:04:05.678Z",
+    "expires_at": "2026-02-01T03:04:05.678Z",
+    "last_connected_at": null,
+    "revoked_at": null,
+    "client_surface": null,
+    "client_app_version": null,
+    "proof_key_thumbprint": null
+   }
+  ],
+  "auth_pairing_links": [
+   {
+    "id": "7a7ebcb8-70b9-4213-890d-6650a18dee85",
+    "credential": "5MLJBGTATCKK",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"]",
+    "subject": "administrative-bootstrap",
+    "label": null,
+    "created_at": "2026-01-02T03:04:05.678Z",
+    "expires_at": "2026-01-02T03:09:05.678Z",
+    "consumed_at": "2026-01-02T03:04:05.678Z",
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   }
+  ],
+  "auth_connect_devices": []
+ }
+}
