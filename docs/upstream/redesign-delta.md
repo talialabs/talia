@@ -92,6 +92,10 @@ stored (`EventSink.ts`, `ProjectionStore.carryProviderTurnContextUsage`):
 4. Otherwise drop `messages`, add up the rest, and append `messages = usedTokens - rest`. If the rest is
    more than `usedTokens`, the breakdown is `[]`.
 
+This reads the projection, so such an event cannot take the short path that nightly has for progress
+events (`EventSink.write` skips the normal checks for a single usage update). The merged tree sends
+`claudeAgent` usage through the normal path. A test for the merge caught this; it is easy to miss.
+
 ### What the wire projection derives
 
 `WireProjection.ts` moved to `packages/shared/src/wireProjection.ts`. It is otherwise unchanged; byte
