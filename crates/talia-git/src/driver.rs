@@ -201,6 +201,32 @@ impl GitDriver {
         ))
     }
 
+    /// The checked-out branch, or `None` outside a work tree or on a detached
+    /// head (`GitWorkflowService.currentBranch`).
+    pub async fn current_branch(&self, cwd: &Path) -> Result<Option<String>> {
+        if !self.is_inside_work_tree(cwd).await? {
+            return Ok(None);
+        }
+        let done = self
+            .vcs
+            .run(
+                Invoke::new(
+                    "GitWorkflowService.currentBranch",
+                    cwd,
+                    ["symbolic-ref", "--quiet", "HEAD"],
+                )
+                .allow_failure()
+                .timeout(Duration::from_secs(5)),
+            )
+            .await?;
+        if done.exit_code != 0 {
+            return Ok(None);
+        }
+        let name = done.stdout.trim_ascii();
+        let name = name.strip_prefix("refs/heads/").unwrap_or(name);
+        Ok((!name.is_empty()).then(|| name.to_owned()))
+    }
+
     pub async fn init_repository(&self, cwd: &Path) -> Result<()> {
         self.vcs
             .run(
