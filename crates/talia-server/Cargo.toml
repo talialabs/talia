@@ -25,6 +25,7 @@ serde_json.workspace = true
 subtle.workspace = true
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
+talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-message = { path = "../talia-cmd-message" }
 talia-contracts = { path = "../talia-contracts" }
 talia-fold = { path = "../talia-fold" }
@@ -32,11 +33,13 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-log = { path = "../talia-log" }
 talia-prims = { path = "../talia-prims" }
+talia-projects = { path = "../talia-projects" }
 talia-rpc = { path = "../talia-rpc" }
 talia-schema = { path = "../talia-schema" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-web = { path = "../talia-web" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

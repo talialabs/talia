@@ -130,11 +130,15 @@ pub fn routes(app: &mut App, socket: MethodRouter) -> MethodRouter {
     for route in std::mem::take(&mut app.http) {
         router = router.route(&route.path, route.handler);
     }
+    // Upstream's router knows no 405. Its CORS answers `OPTIONS` before that;
+    // the fallback, which is the web feature's, does so itself.
+    router = router
+        .method_not_allowed_fallback(|| async { StatusCode::NOT_FOUND })
+        .layer(axum::middleware::from_fn(talia_web::cors));
     if let Some(fallback) = app.fallback.take() {
         router = router.fallback_service(fallback);
     }
-    // Upstream's router knows no 405.
-    any_service(router.method_not_allowed_fallback(|| async { StatusCode::NOT_FOUND }))
+    any_service(router)
 }
 
 /// The address a client on this machine uses, for a listener on `host`.
