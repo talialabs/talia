@@ -113,7 +113,7 @@ fn write_field_values(original: &Value, values: Vec<(Option<String>, String)>) -
 fn map_fields(
     fields: &mut Object,
     secret_fields: &[&str],
-    name: &dyn Fn(&str, Option<&str>) -> String,
+    name: &SecretName<'_>,
     map: &mut dyn FnMut(SecretSlot) -> Mapped,
 ) {
     for field in secret_fields {
@@ -178,16 +178,22 @@ fn map_environment(
     }
 }
 
+/// The secret name of a field, or of one host's entry under it.
+type SecretName<'a> = dyn Fn(&str, Option<&str>) -> String + 'a;
+
 /// Fields of one settings object that may hold secrets, with the secret name
 /// each would have.
-type FieldGroup<'a> = dyn FnMut(&mut Object, &[&str], &dyn Fn(&str, Option<&str>) -> String) + 'a;
+type FieldGroup<'a> = dyn FnMut(&mut Object, &[&str], &SecretName<'_>) + 'a;
+
+/// The environment variables of one provider instance.
+type EnvironmentGroup<'a> = dyn FnMut(&str, &mut [Value]) + 'a;
 
 /// `mapSecretFieldGroups`: every place settings hold secrets, in upstream's
 /// order.
 fn for_each_group(
     settings: &mut Value,
     fields_of: &mut FieldGroup<'_>,
-    mut environment_of: Option<&mut dyn FnMut(&str, &mut [Value])>,
+    mut environment_of: Option<&mut EnvironmentGroup<'_>>,
     voice_of: &mut FieldGroup<'_>,
 ) {
     for (id, instance) in object_mut(settings, "providerInstances")
@@ -289,14 +295,10 @@ fn suffixed(base: String, host: Option<&str>) -> String {
 pub(crate) fn map_secrets(settings: &mut Value, map: &mut dyn FnMut(SecretSlot) -> Mapped) {
     // Two borrows of `map`, never at once.
     let map = std::cell::RefCell::new(map);
-    let mut fields = |fields: &mut Object,
-                      secret_fields: &[&str],
-                      name: &dyn Fn(&str, Option<&str>) -> String| {
+    let mut fields = |fields: &mut Object, secret_fields: &[&str], name: &SecretName<'_>| {
         map_fields(fields, secret_fields, name, &mut **map.borrow_mut());
     };
-    let mut voice = |fields: &mut Object,
-                     secret_fields: &[&str],
-                     name: &dyn Fn(&str, Option<&str>) -> String| {
+    let mut voice = |fields: &mut Object, secret_fields: &[&str], name: &SecretName<'_>| {
         map_fields(fields, secret_fields, name, &mut **map.borrow_mut());
     };
     let mut environment = |instance: &str, variables: &mut [Value]| {
@@ -315,9 +317,7 @@ pub(crate) fn map_secret_values(settings: &mut Value, map: &mut dyn FnMut(&Value
             *value = (map.borrow_mut())(value, &name);
         }
     };
-    let visit = |fields: &mut Object,
-                 secret_fields: &[&str],
-                 name: &dyn Fn(&str, Option<&str>) -> String| {
+    let visit = |fields: &mut Object, secret_fields: &[&str], name: &SecretName<'_>| {
         for field in secret_fields {
             let Some(value) = fields.get_mut(*field) else {
                 continue;
