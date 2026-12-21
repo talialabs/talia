@@ -1,0 +1,42 @@
+// Every upstream module the cases run, each with the functions it keeps to
+// itself: name a new private one here. The names are registered before anything
+// is imported, because one module loads another.
+import { expose, upstream } from "./harness.mjs";
+
+const v2 = (file) => `apps/server/src/orchestration-v2/${file}.ts`;
+
+expose(v2("Orchestrator"), [
+  "nextRunOrdinal",
+  "isLiveRun",
+  "hasLiveRun",
+  "latestStartedRun",
+  "latestStableRun",
+  "isHandoffSourceRun",
+  "threadHasUnfinishedWork",
+  "worktreeSetupPending",
+  "delegatedTaskTerminalStatus",
+  "isTerminalDelegatedTaskStatus",
+  "providerThreadForRun",
+  "providerTurnForRun",
+  "sessionsReleasedByFreshContext",
+  "uniqueSessions",
+  "hasTitleSetBeforeFirstMessage",
+]);
+expose(v2("CommandPolicy"), [
+  "ensureQueuedMessages",
+  "decideSteeringExecution",
+  "ensureInterrupt",
+  "ensureNativeFork",
+  "ensureRollback",
+  "ensureContextHandoff",
+  "decideForkExecution",
+]);
+
+export const orchestrator = await upstream(v2("Orchestrator"));
+export const policy = await upstream(v2("CommandPolicy"));
+export const restart = await upstream(v2("RestartBackgroundNote"));
+export const placeholder = await upstream(v2("placeholderThreadTitle"));
+export const errors = await upstream("packages/shared/src/orchestrationV2ThreadError.ts");
+export const composer = await upstream("packages/shared/src/composerTrigger.ts");
+export const model = await upstream("packages/shared/src/model.ts");
+export const subagents = await upstream("packages/provider-core/src/server/subagentProjection.ts");
