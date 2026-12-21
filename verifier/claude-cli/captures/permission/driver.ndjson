@@ -1,0 +1,245 @@
+{"t": 0, "kind": "note", "text": "capture permission", "sdkVersion": null}
+{"t": 3, "kind": "call", "name": "query.open", "args": {"model": "claude-haiku-5-5", "title": "wire capture", "tools": {"type": "preset", "preset": "claude_code"}, "permissionMode": "default", "includePartialMessages": true, "promptSuggestions": false, "sessionId": "00000000-0000-4000-8000-000000000001", "canUseTool": "<function>", "thinking": {"type": "adaptive", "display": "summarized"}, "settings": {"showThinkingSummaries": true}, "onUserDialog": "<function>", "onElicitation": "<function>", "supportedDialogKinds": ["resume_return"], "pathToClaudeCodeExecutable": "/talia/verifier/claude-cli/tools/record-claude", "env": "<see launch file>", "systemPrompt": {"type": "preset", "preset": "claude_code", "append": "This session is a protocol capture. Follow each instruction literally and briefly."}, "hooks": {"Stop": [{"hooks": ["<function>"]}]}, "extraArgs": {"thinking-display": "summarized"}, "additionalDirectories": ["/work/permission"], "cwd": "/work/permission", "stderr": "<function>"}}
+{"t": 20, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Use the Write tool to create the file a.txt containing the word ok. If it is refused, do not try anything else. Then reply with the word done."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-000000000002"}]}
+{"t": 913, "kind": "sdk_message", "type": "system", "subtype": "session_title_changed", "uuid": "00000000-0000-4000-8000-000000000003"}
+{"t": 991, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000005"}
+{"t": 1000, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000006"}
+{"t": 1327, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-000000000007"}
+{"t": 1339, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000008"}
+{"t": 1907, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000a", "event": "message_start"}
+{"t": 1909, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000c", "event": "content_block_start"}
+{"t": 1909, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000d", "event": "content_block_delta"}
+{"t": 2059, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000e", "event": "content_block_delta"}
+{"t": 2059, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000f", "event": "content_block_delta"}
+{"t": 2060, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000010", "event": "content_block_delta"}
+{"t": 2060, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000011", "event": "content_block_delta"}
+{"t": 2060, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000012", "event": "content_block_delta"}
+{"t": 2061, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000013", "event": "content_block_delta"}
+{"t": 2066, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000014", "event": "content_block_delta"}
+{"t": 2093, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000015", "event": "content_block_delta"}
+{"t": 2122, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000016", "event": "content_block_delta"}
+{"t": 2131, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000017", "event": "content_block_delta"}
+{"t": 2149, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000018", "event": "content_block_delta"}
+{"t": 2170, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000019", "event": "content_block_delta"}
+{"t": 2246, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001a", "event": "content_block_delta"}
+{"t": 2246, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001b", "event": "content_block_delta"}
+{"t": 2246, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001c", "event": "content_block_delta"}
+{"t": 2263, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001d", "event": "content_block_delta"}
+{"t": 2276, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001e", "event": "content_block_delta"}
+{"t": 2340, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001f", "event": "content_block_delta"}
+{"t": 2363, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000020", "event": "content_block_delta"}
+{"t": 2405, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000021", "event": "content_block_delta"}
+{"t": 2411, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000022"}
+{"t": 2417, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000024", "event": "content_block_stop"}
+{"t": 2463, "kind": "callback", "name": "canUseTool", "args": ["Write", {"file_path": "/work/permission/a.txt", "content": "ok\n"}, {"suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}], "displayName": "Write", "description": "a.txt", "toolUseID": "toolu_0011", "requestId": "00000000-0000-4000-8000-000000000026"}]}
+{"t": 2464, "kind": "callback_return", "name": "canUseTool", "result": {"behavior": "allow", "updatedInput": {"file_path": "/work/permission/a.txt", "content": "ok\n"}, "toolUseID": "toolu_0011", "decisionClassification": "user_temporary"}}
+{"t": 2466, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000027", "event": "message_delta"}
+{"t": 2467, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000028", "event": "message_stop"}
+{"t": 2469, "kind": "sdk_message", "type": "rate_limit_event", "uuid": "00000000-0000-4000-8000-000000000029"}
+{"t": 2526, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-00000000002b"}
+{"t": 2556, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-00000000002c"}
+{"t": 2939, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002e", "event": "message_start"}
+{"t": 2939, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002f", "event": "content_block_start"}
+{"t": 2939, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000030", "event": "content_block_delta"}
+{"t": 2939, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000031"}
+{"t": 2939, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000033", "event": "content_block_stop"}
+{"t": 2944, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000034", "event": "message_delta"}
+{"t": 2944, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000035", "event": "message_stop"}
+{"t": 2961, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-permission/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/permission", "scratchpad_dir": "/tmp/claude-1000/-work-permission/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-000000000037", "permission_mode": "default", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "done", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-000000000038", {}]}
+{"t": 2961, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 2978, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-000000000039"}
+{"t": 2981, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Use the Write tool to create the file b.txt containing the word ok. If it is refused, do not try anything else. Then reply with the word done."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-00000000003a"}]}
+{"t": 2982, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000003b"}
+{"t": 2989, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000003e"}
+{"t": 2998, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000003f"}
+{"t": 3040, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-000000000040"}
+{"t": 3047, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000041"}
+{"t": 3443, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000043", "event": "message_start"}
+{"t": 3443, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000045", "event": "content_block_start"}
+{"t": 3444, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000046", "event": "content_block_delta"}
+{"t": 3593, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000047", "event": "content_block_delta"}
+{"t": 3593, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000048", "event": "content_block_delta"}
+{"t": 3593, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000049", "event": "content_block_delta"}
+{"t": 3593, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004a", "event": "content_block_delta"}
+{"t": 3593, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004b", "event": "content_block_delta"}
+{"t": 3593, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004c", "event": "content_block_delta"}
+{"t": 3603, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004d", "event": "content_block_delta"}
+{"t": 3625, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004e", "event": "content_block_delta"}
+{"t": 3646, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004f", "event": "content_block_delta"}
+{"t": 3669, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000050", "event": "content_block_delta"}
+{"t": 3691, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000051", "event": "content_block_delta"}
+{"t": 3709, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000052", "event": "content_block_delta"}
+{"t": 3784, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000053", "event": "content_block_delta"}
+{"t": 3784, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000054", "event": "content_block_delta"}
+{"t": 3784, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000055", "event": "content_block_delta"}
+{"t": 3789, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000056", "event": "content_block_delta"}
+{"t": 3811, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000057", "event": "content_block_delta"}
+{"t": 3834, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000058", "event": "content_block_delta"}
+{"t": 3856, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000059", "event": "content_block_delta"}
+{"t": 3926, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000005a", "event": "content_block_delta"}
+{"t": 3968, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000005b", "event": "content_block_delta"}
+{"t": 3969, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-00000000005c"}
+{"t": 3971, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000005e", "event": "content_block_stop"}
+{"t": 3992, "kind": "callback", "name": "canUseTool", "args": ["Write", {"file_path": "/work/permission/b.txt", "content": "ok\n"}, {"suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}], "displayName": "Write", "description": "b.txt", "toolUseID": "toolu_0068", "requestId": "00000000-0000-4000-8000-000000000060"}]}
+{"t": 3993, "kind": "callback_return", "name": "canUseTool", "result": {"behavior": "deny", "message": "User declined tool execution.", "toolUseID": "toolu_0068", "decisionClassification": "user_reject"}}
+{"t": 4000, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000061", "event": "message_delta"}
+{"t": 4000, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000062", "event": "message_stop"}
+{"t": 4024, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-000000000064"}
+{"t": 4035, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000065"}
+{"t": 4446, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000067", "event": "message_start"}
+{"t": 4446, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000068", "event": "content_block_start"}
+{"t": 4446, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000069", "event": "content_block_delta"}
+{"t": 4503, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000006a", "event": "content_block_delta"}
+{"t": 4516, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000006b", "event": "content_block_delta"}
+{"t": 4537, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000006c", "event": "content_block_delta"}
+{"t": 4559, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000006d", "event": "content_block_delta"}
+{"t": 4581, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000006e", "event": "content_block_delta"}
+{"t": 4583, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-00000000006f"}
+{"t": 4583, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000071", "event": "content_block_stop"}
+{"t": 4594, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000072", "event": "message_delta"}
+{"t": 4598, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000073", "event": "message_stop"}
+{"t": 4617, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-permission/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/permission", "scratchpad_dir": "/tmp/claude-1000/-work-permission/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-000000000075", "permission_mode": "default", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "The Write call for b.txt was declined, so I stopped there as instructed.\n\ndone", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-000000000076", {}]}
+{"t": 4617, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 4632, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-000000000077"}
+{"t": 4632, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Use the Write tool to create the file c.txt containing the word ok. If it is refused, do not try anything else. Then reply with the word done."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-000000000078"}]}
+{"t": 4636, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000079"}
+{"t": 4637, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000007c"}
+{"t": 4643, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000007d"}
+{"t": 4676, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-00000000007e"}
+{"t": 4678, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-00000000007f"}
+{"t": 5075, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000081", "event": "message_start"}
+{"t": 5076, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000083", "event": "content_block_start"}
+{"t": 5076, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000084", "event": "content_block_delta"}
+{"t": 5198, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000085", "event": "content_block_delta"}
+{"t": 5198, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000086", "event": "content_block_delta"}
+{"t": 5198, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000087", "event": "content_block_delta"}
+{"t": 5198, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000088", "event": "content_block_delta"}
+{"t": 5199, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000089", "event": "content_block_delta"}
+{"t": 5223, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000008a", "event": "content_block_delta"}
+{"t": 5241, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000008b", "event": "content_block_delta"}
+{"t": 5266, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000008c", "event": "content_block_delta"}
+{"t": 5286, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000008d", "event": "content_block_delta"}
+{"t": 5306, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000008e", "event": "content_block_delta"}
+{"t": 5327, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000008f", "event": "content_block_delta"}
+{"t": 5347, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000090", "event": "content_block_delta"}
+{"t": 5368, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000091", "event": "content_block_delta"}
+{"t": 5388, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000092", "event": "content_block_delta"}
+{"t": 5409, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000093", "event": "content_block_delta"}
+{"t": 5431, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000094", "event": "content_block_delta"}
+{"t": 5458, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000095", "event": "content_block_delta"}
+{"t": 5519, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000096", "event": "content_block_delta"}
+{"t": 5587, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000097", "event": "content_block_delta"}
+{"t": 5587, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000098"}
+{"t": 5588, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000009a", "event": "content_block_stop"}
+{"t": 5615, "kind": "callback", "name": "canUseTool", "args": ["Write", {"file_path": "/work/permission/c.txt", "content": "ok\n"}, {"suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}], "displayName": "Write", "description": "c.txt", "toolUseID": "toolu_0130", "requestId": "00000000-0000-4000-8000-00000000009c"}]}
+{"t": 5615, "kind": "callback_return", "name": "canUseTool", "result": {"behavior": "deny", "message": "User declined tool execution.", "toolUseID": "toolu_0130", "decisionClassification": "user_reject", "interrupt": true}}
+{"t": 5618, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000009d", "event": "message_delta"}
+{"t": 5619, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000009e", "event": "message_stop"}
+{"t": 5648, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-0000000000a0"}
+{"t": 5651, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-0000000000a1"}
+{"t": 5657, "kind": "sdk_message", "type": "result", "subtype": "error_during_execution", "uuid": "00000000-0000-4000-8000-0000000000a2"}
+{"t": 5657, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Use the Write tool to create the file d.txt containing the word ok. If it is refused, do not try anything else. Then reply with the word done."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-0000000000a3"}]}
+{"t": 5662, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-0000000000a4"}
+{"t": 5664, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-0000000000a7"}
+{"t": 5670, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-0000000000a8"}
+{"t": 5703, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-0000000000a9"}
+{"t": 5706, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-0000000000aa"}
+{"t": 6092, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000ac", "event": "message_start"}
+{"t": 6092, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000ad", "event": "content_block_start"}
+{"t": 7163, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000ae"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000af", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000b0"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000b1", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000b2"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000b3", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000b4"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000b5", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000b6"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000b7", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000b8"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000b9", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000ba"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000bb", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000bc"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000bd", "event": "content_block_delta"}
+{"t": 7166, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000be"}
+{"t": 7166, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000bf", "event": "content_block_delta"}
+{"t": 7167, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000c0"}
+{"t": 7167, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000c1", "event": "content_block_delta"}
+{"t": 7167, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000c2"}
+{"t": 7167, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000c3", "event": "content_block_delta"}
+{"t": 7168, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000c4"}
+{"t": 7168, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000c5", "event": "content_block_delta"}
+{"t": 7168, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000c6"}
+{"t": 7169, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000c7", "event": "content_block_delta"}
+{"t": 7169, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000c8"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000c9", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000ca"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000cb", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000cc"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000cd", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000ce"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000cf", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000d0"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000d1", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000d2"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000d3", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000d4"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000d5", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000d6"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000d7", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000d8"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000d9", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000da"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000db", "event": "content_block_delta"}
+{"t": 7172, "kind": "sdk_message", "type": "system", "subtype": "thinking_tokens", "uuid": "00000000-0000-4000-8000-0000000000dc"}
+{"t": 7172, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000dd", "event": "content_block_delta"}
+{"t": 7174, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-0000000000de"}
+{"t": 7176, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e0", "event": "content_block_stop"}
+{"t": 7176, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e2", "event": "content_block_start"}
+{"t": 7176, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e3", "event": "content_block_delta"}
+{"t": 7177, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e4", "event": "content_block_delta"}
+{"t": 7177, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e5", "event": "content_block_delta"}
+{"t": 7177, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e6", "event": "content_block_delta"}
+{"t": 7178, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e7", "event": "content_block_delta"}
+{"t": 7178, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e8", "event": "content_block_delta"}
+{"t": 7178, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000e9", "event": "content_block_delta"}
+{"t": 7178, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000ea", "event": "content_block_delta"}
+{"t": 7179, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000eb", "event": "content_block_delta"}
+{"t": 7181, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000ec", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000ed", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000ee", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000ef", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f0", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f1", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f2", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f3", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f4", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f5", "event": "content_block_delta"}
+{"t": 7182, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f6", "event": "content_block_delta"}
+{"t": 7183, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-0000000000f7"}
+{"t": 7191, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f8", "event": "content_block_stop"}
+{"t": 7192, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000f9", "event": "message_delta"}
+{"t": 7193, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-0000000000fa", "event": "message_stop"}
+{"t": 7221, "kind": "callback", "name": "canUseTool", "args": ["Write", {"file_path": "/work/permission/d.txt", "content": "ok\n"}, {"suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}], "displayName": "Write", "description": "d.txt", "toolUseID": "toolu_0225", "requestId": "00000000-0000-4000-8000-0000000000fc"}]}
+{"t": 7221, "kind": "callback_return", "name": "canUseTool", "result": {"behavior": "allow", "updatedInput": {"file_path": "/work/permission/d.txt", "content": "ok\n"}, "updatedPermissions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}], "toolUseID": "toolu_0225", "decisionClassification": "user_permanent"}}
+{"t": 7229, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-0000000000fd"}
+{"t": 7260, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-0000000000ff"}
+{"t": 7275, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000100"}
+{"t": 7664, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000102", "event": "message_start"}
+{"t": 7664, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000103", "event": "content_block_start"}
+{"t": 7664, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000104", "event": "content_block_delta"}
+{"t": 7666, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000105"}
+{"t": 7666, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000107", "event": "content_block_stop"}
+{"t": 7671, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000108", "event": "message_delta"}
+{"t": 7672, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000109", "event": "message_stop"}
+{"t": 7681, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-permission/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/permission", "scratchpad_dir": "/tmp/claude-1000/-work-permission/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-00000000010b", "permission_mode": "acceptEdits", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "done", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-00000000010c", {}]}
+{"t": 7681, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 7693, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-00000000010d"}
+{"t": 7694, "kind": "call", "name": "query.request", "args": [{"subtype": "list_permission_rules"}]}
+{"t": 7695, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000010e"}
+{"t": 7700, "kind": "return", "name": "query.request", "value": {"subtype": "success", "request_id": "9mzdy99l6o8", "response": {"state": {"rules": [], "workspaceDirectories": [], "originalCwd": "/work/permission", "managedOnly": false, "fileReach": {"userSettings": ["every_project"], "projectSettings": ["shared_with_project"]}}}}}
+{"t": 7701, "kind": "call", "name": "query.close"}
+{"t": 8509, "kind": "stream_end"}
+{"t": 8509, "kind": "return", "name": "query.close"}
+{"t": 8509, "kind": "note", "text": "scenario finished"}
