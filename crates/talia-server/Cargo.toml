@@ -48,6 +48,5 @@ url.workspace = true
 [dev-dependencies]
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
-talia-schema = { path = "../talia-schema" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 tokio-tungstenite.workspace = true
