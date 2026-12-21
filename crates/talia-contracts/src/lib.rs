@@ -33,6 +33,7 @@ pub use generated::*;
 pub use legacy::ProviderOptionSelections;
 pub use number::Number;
 pub use option::EffectOption;
+pub use stored::Defaulted;
 pub use strings::{
     BlankStringError, CliArgsString, GitRefName, NonBlankString, TrimmedNonEmptyString,
     TrimmedString,

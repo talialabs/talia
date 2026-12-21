@@ -140,50 +140,50 @@ pub(crate) fn orchestration_v2_provider_capabilities__runtime_policy_or_null<'de
 }
 
 /// Default of `OrchestrationV2ProviderSession.extensionStatuses`.
-pub(crate) fn orchestration_v2_provider_session__extension_statuses() -> Option<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>> {
-    crate::stored::on_decode(|| crate::serde_util::decoding_default("OrchestrationV2ProviderSession.extensionStatuses", r#"[]"#))
+pub(crate) fn orchestration_v2_provider_session__extension_statuses() -> Defaulted<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>> {
+    Defaulted::absent(crate::serde_util::decoding_default("OrchestrationV2ProviderSession.extensionStatuses", r#"[]"#))
 }
-pub(crate) fn orchestration_v2_provider_session__extension_statuses_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>>, D::Error> {
-    Ok(Some(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ProviderSession.extensionStatuses", r#"[]"#))))
+pub(crate) fn orchestration_v2_provider_session__extension_statuses_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Defaulted<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>>, D::Error> {
+    Ok(Defaulted::new(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ProviderSession.extensionStatuses", r#"[]"#))))
 }
 
 /// Default of `OrchestrationV2ProviderThread.pendingBackgroundTasks`.
-pub(crate) fn orchestration_v2_provider_thread__pending_background_tasks() -> Option<Vec<OrchestrationV2PendingBackgroundTask>> {
-    crate::stored::on_decode(|| crate::serde_util::decoding_default("OrchestrationV2ProviderThread.pendingBackgroundTasks", r#"[]"#))
+pub(crate) fn orchestration_v2_provider_thread__pending_background_tasks() -> Defaulted<Vec<OrchestrationV2PendingBackgroundTask>> {
+    Defaulted::absent(crate::serde_util::decoding_default("OrchestrationV2ProviderThread.pendingBackgroundTasks", r#"[]"#))
 }
-pub(crate) fn orchestration_v2_provider_thread__pending_background_tasks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<OrchestrationV2PendingBackgroundTask>>, D::Error> {
-    Ok(Some(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ProviderThread.pendingBackgroundTasks", r#"[]"#))))
+pub(crate) fn orchestration_v2_provider_thread__pending_background_tasks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Defaulted<Vec<OrchestrationV2PendingBackgroundTask>>, D::Error> {
+    Ok(Defaulted::new(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ProviderThread.pendingBackgroundTasks", r#"[]"#))))
 }
 
 /// Default of `OrchestrationV2ProviderThread.contextUsage`.
-pub(crate) fn orchestration_v2_provider_thread__context_usage() -> Option<Option<ThreadTokenUsageSnapshot>> {
-    crate::stored::on_decode(|| crate::serde_util::decoding_default("OrchestrationV2ProviderThread.contextUsage", r#"null"#))
+pub(crate) fn orchestration_v2_provider_thread__context_usage() -> Defaulted<Option<ThreadTokenUsageSnapshot>> {
+    Defaulted::absent(crate::serde_util::decoding_default("OrchestrationV2ProviderThread.contextUsage", r#"null"#))
 }
 
 /// Default of `OrchestrationV2ProviderThread.nativeMetadata`.
-pub(crate) fn orchestration_v2_provider_thread__native_metadata() -> Option<Option<OrchestrationV2ProviderThreadNativeMetadata>> {
-    crate::stored::on_decode(|| crate::serde_util::decoding_default("OrchestrationV2ProviderThread.nativeMetadata", r#"null"#))
+pub(crate) fn orchestration_v2_provider_thread__native_metadata() -> Defaulted<Option<OrchestrationV2ProviderThreadNativeMetadata>> {
+    Defaulted::absent(crate::serde_util::decoding_default("OrchestrationV2ProviderThread.nativeMetadata", r#"null"#))
 }
 
 /// Default of `OrchestrationV2ProviderThread.goal`.
-pub(crate) fn orchestration_v2_provider_thread__goal() -> Option<Option<OrchestrationV2ProviderGoal>> {
-    crate::stored::on_decode(|| crate::serde_util::decoding_default("OrchestrationV2ProviderThread.goal", r#"null"#))
+pub(crate) fn orchestration_v2_provider_thread__goal() -> Defaulted<Option<OrchestrationV2ProviderGoal>> {
+    Defaulted::absent(crate::serde_util::decoding_default("OrchestrationV2ProviderThread.goal", r#"null"#))
 }
 
 /// Default of `OrchestrationV2ThreadShell.pendingBackgroundTasks`.
-pub(crate) fn orchestration_v2_thread_shell__pending_background_tasks() -> Option<Vec<OrchestrationV2PendingBackgroundTask>> {
-    crate::stored::on_decode(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShell.pendingBackgroundTasks", r#"[]"#))
+pub(crate) fn orchestration_v2_thread_shell__pending_background_tasks() -> Defaulted<Vec<OrchestrationV2PendingBackgroundTask>> {
+    Defaulted::absent(crate::serde_util::decoding_default("OrchestrationV2ThreadShell.pendingBackgroundTasks", r#"[]"#))
 }
-pub(crate) fn orchestration_v2_thread_shell__pending_background_tasks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<OrchestrationV2PendingBackgroundTask>>, D::Error> {
-    Ok(Some(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShell.pendingBackgroundTasks", r#"[]"#))))
+pub(crate) fn orchestration_v2_thread_shell__pending_background_tasks_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Defaulted<Vec<OrchestrationV2PendingBackgroundTask>>, D::Error> {
+    Ok(Defaulted::new(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShell.pendingBackgroundTasks", r#"[]"#))))
 }
 
 /// Default of `OrchestrationV2ThreadShell.providerInstanceHistory`.
-pub(crate) fn orchestration_v2_thread_shell__provider_instance_history() -> Option<Vec<ProviderInstanceId>> {
-    crate::stored::on_decode(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShell.providerInstanceHistory", r#"[]"#))
+pub(crate) fn orchestration_v2_thread_shell__provider_instance_history() -> Defaulted<Vec<ProviderInstanceId>> {
+    Defaulted::absent(crate::serde_util::decoding_default("OrchestrationV2ThreadShell.providerInstanceHistory", r#"[]"#))
 }
-pub(crate) fn orchestration_v2_thread_shell__provider_instance_history_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<ProviderInstanceId>>, D::Error> {
-    Ok(Some(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShell.providerInstanceHistory", r#"[]"#))))
+pub(crate) fn orchestration_v2_thread_shell__provider_instance_history_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Defaulted<Vec<ProviderInstanceId>>, D::Error> {
+    Ok(Defaulted::new(Option::deserialize(deserializer)?.unwrap_or_else(|| crate::serde_util::decoding_default("OrchestrationV2ThreadShell.providerInstanceHistory", r#"[]"#))))
 }
 
 /// Default of `ProviderInstanceEnvironmentVariable.value`.

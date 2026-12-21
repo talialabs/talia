@@ -5504,9 +5504,9 @@ pub struct OrchestrationV2ProviderSession {
     pub cwd: TrimmedNonEmptyString,
     pub model: Option<TrimmedNonEmptyString>,
     pub capabilities: OrchestrationV2ProviderCapabilities,
-    /// `None` writes no key. Reading an absent key gives `[]`, as upstream's decoder does.
-    #[serde(rename = "extensionStatuses", default = "defaults::orchestration_v2_provider_session__extension_statuses", skip_serializing_if = "Option::is_none", deserialize_with = "defaults::orchestration_v2_provider_session__extension_statuses_or_null")]
-    pub extension_statuses: Option<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>>,
+    /// Reading an absent key gives `[]`, as upstream's decoder does.
+    #[serde(rename = "extensionStatuses", default = "defaults::orchestration_v2_provider_session__extension_statuses", skip_serializing_if = "crate::stored::Defaulted::is_unset", deserialize_with = "defaults::orchestration_v2_provider_session__extension_statuses_or_null")]
+    pub extension_statuses: Defaulted<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>>,
     #[serde(rename = "startupPhase", default, skip_serializing_if = "Option::is_none")]
     pub startup_phase: Option<TrimmedNonEmptyString>,
     #[serde(rename = "startupPhaseThreadId", default, skip_serializing_if = "Option::is_none")]
@@ -5594,18 +5594,18 @@ pub struct OrchestrationV2ProviderThread {
     pub handoff_ids: Vec<ContextHandoffId>,
     #[serde(rename = "forkedFrom")]
     pub forked_from: Option<OrchestrationV2ProviderThreadForkedFrom>,
-    /// `None` writes no key. Reading an absent key gives `[]`, as upstream's decoder does.
-    #[serde(rename = "pendingBackgroundTasks", default = "defaults::orchestration_v2_provider_thread__pending_background_tasks", skip_serializing_if = "Option::is_none", deserialize_with = "defaults::orchestration_v2_provider_thread__pending_background_tasks_or_null")]
-    pub pending_background_tasks: Option<Vec<OrchestrationV2PendingBackgroundTask>>,
-    /// `None` writes no key. Reading an absent key gives `null`, as upstream's decoder does.
-    #[serde(rename = "contextUsage", default = "defaults::orchestration_v2_provider_thread__context_usage", skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub context_usage: Option<Option<ThreadTokenUsageSnapshot>>,
-    /// `None` writes no key. Reading an absent key gives `null`, as upstream's decoder does.
-    #[serde(rename = "nativeMetadata", default = "defaults::orchestration_v2_provider_thread__native_metadata", skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub native_metadata: Option<Option<OrchestrationV2ProviderThreadNativeMetadata>>,
-    /// `None` writes no key. Reading an absent key gives `null`, as upstream's decoder does.
-    #[serde(default = "defaults::orchestration_v2_provider_thread__goal", skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub goal: Option<Option<OrchestrationV2ProviderGoal>>,
+    /// Reading an absent key gives `[]`, as upstream's decoder does.
+    #[serde(rename = "pendingBackgroundTasks", default = "defaults::orchestration_v2_provider_thread__pending_background_tasks", skip_serializing_if = "crate::stored::Defaulted::is_unset", deserialize_with = "defaults::orchestration_v2_provider_thread__pending_background_tasks_or_null")]
+    pub pending_background_tasks: Defaulted<Vec<OrchestrationV2PendingBackgroundTask>>,
+    /// Reading an absent key gives `null`, as upstream's decoder does.
+    #[serde(rename = "contextUsage", default = "defaults::orchestration_v2_provider_thread__context_usage", skip_serializing_if = "crate::stored::Defaulted::is_unset")]
+    pub context_usage: Defaulted<Option<ThreadTokenUsageSnapshot>>,
+    /// Reading an absent key gives `null`, as upstream's decoder does.
+    #[serde(rename = "nativeMetadata", default = "defaults::orchestration_v2_provider_thread__native_metadata", skip_serializing_if = "crate::stored::Defaulted::is_unset")]
+    pub native_metadata: Defaulted<Option<OrchestrationV2ProviderThreadNativeMetadata>>,
+    /// Reading an absent key gives `null`, as upstream's decoder does.
+    #[serde(default = "defaults::orchestration_v2_provider_thread__goal", skip_serializing_if = "crate::stored::Defaulted::is_unset")]
+    pub goal: Defaulted<Option<OrchestrationV2ProviderGoal>>,
     #[serde(rename = "createdAt")]
     pub created_at: DateTimeUtc,
     #[serde(rename = "updatedAt")]
@@ -7608,14 +7608,14 @@ pub struct OrchestrationV2ThreadShell {
     pub latest_user_authored_message_at: Option<Option<DateTimeUtc>>,
     #[serde(rename = "hasActionableProposedPlan")]
     pub has_actionable_proposed_plan: bool,
-    /// `None` writes no key. Reading an absent key gives `[]`, as upstream's decoder does.
-    #[serde(rename = "pendingBackgroundTasks", default = "defaults::orchestration_v2_thread_shell__pending_background_tasks", skip_serializing_if = "Option::is_none", deserialize_with = "defaults::orchestration_v2_thread_shell__pending_background_tasks_or_null")]
-    pub pending_background_tasks: Option<Vec<OrchestrationV2PendingBackgroundTask>>,
+    /// Reading an absent key gives `[]`, as upstream's decoder does.
+    #[serde(rename = "pendingBackgroundTasks", default = "defaults::orchestration_v2_thread_shell__pending_background_tasks", skip_serializing_if = "crate::stored::Defaulted::is_unset", deserialize_with = "defaults::orchestration_v2_thread_shell__pending_background_tasks_or_null")]
+    pub pending_background_tasks: Defaulted<Vec<OrchestrationV2PendingBackgroundTask>>,
     #[serde(rename = "runningSubagentCount", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub running_subagent_count: Option<Option<NonNegativeInt>>,
-    /// `None` writes no key. Reading an absent key gives `[]`, as upstream's decoder does.
-    #[serde(rename = "providerInstanceHistory", default = "defaults::orchestration_v2_thread_shell__provider_instance_history", skip_serializing_if = "Option::is_none", deserialize_with = "defaults::orchestration_v2_thread_shell__provider_instance_history_or_null")]
-    pub provider_instance_history: Option<Vec<ProviderInstanceId>>,
+    /// Reading an absent key gives `[]`, as upstream's decoder does.
+    #[serde(rename = "providerInstanceHistory", default = "defaults::orchestration_v2_thread_shell__provider_instance_history", skip_serializing_if = "crate::stored::Defaulted::is_unset", deserialize_with = "defaults::orchestration_v2_thread_shell__provider_instance_history_or_null")]
+    pub provider_instance_history: Defaulted<Vec<ProviderInstanceId>>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub goal: Option<Option<OrchestrationV2ProviderGoal>>,
     #[serde(rename = "itemCount")]

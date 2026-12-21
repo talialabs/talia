@@ -417,16 +417,16 @@ function structFields(name, def) {
       if (nullable) type = `Option<${type}>`;
     } else if (hasDefault && schema["x-talia-may-be-unset"] === true) {
       // Upstream's writer may leave this key unset, and its encoder then writes no key; its
-      // decoder fills the default. `stored::as_written` reads without filling.
+      // decoder fills the default (see `stored.rs`).
       if ("x-talia-null-reads" in schema) throw new Error(`generate: ${where} may be unset and also reads null as a value`);
-      type = `Option<${nullable ? `Option<${type}>` : type}>`;
+      const inner = nullable ? `Option<${type}>` : type;
+      type = `Defaulted<${inner}>`;
       const fn = `${snake(name)}__${ident}`;
       const acceptNull = schema["x-talia-null-as-default"] === true;
-      current.defaults.push({ fn, type: boxRecursive(type, schema, name), json: JSON.stringify(schema.default), acceptNull, onDecode: true, where });
-      attributes.push(`default = "defaults::${fn}"`, `skip_serializing_if = "Option::is_none"`);
-      if (nullable) attributes.push(`with = "${current.root}::serde_util::double_option"`);
+      current.defaults.push({ fn, type: boxRecursive(type, schema, name), json: JSON.stringify(schema.default), acceptNull, defaulted: true, where });
+      attributes.push(`default = "defaults::${fn}"`, `skip_serializing_if = "${current.root}::stored::Defaulted::is_unset"`);
       if (acceptNull) attributes.push(`deserialize_with = "defaults::${fn}_or_null"`);
-      notes.push(`\`None\` writes no key. Reading an absent key gives \`${JSON.stringify(schema.default)}\`, as upstream's decoder does.`);
+      notes.push(`Reading an absent key gives \`${JSON.stringify(schema.default)}\`, as upstream's decoder does.`);
     } else if (hasDefault) {
       // Optional on the wire, always present after decoding.
       const value = schema.default;
@@ -905,14 +905,14 @@ function writeCrate(crate, isCore) {
   }
 
   const defaultLines = [HEADER, "//! What an absent key decodes to, for keys upstream gives a decoding default.", "//! The values were read from upstream's decoder by the exporter.", "", "#[allow(unused_imports)]", "use super::prelude::*;", ""];
-  for (const { fn, type, json, acceptNull, onDecode, where } of crate.defaults) {
+  for (const { fn, type, json, acceptNull, defaulted, where } of crate.defaults) {
     defaultLines.push(docLine(`Default of \`${where}\`.`));
     const value = `${crate.root}::serde_util::decoding_default(${rustString(where)}, ${rawString(json)})`;
-    defaultLines.push(`pub(crate) fn ${fn}() -> ${type} {`, `    ${onDecode === true ? `${crate.root}::stored::on_decode(|| ${value})` : value}`, `}`);
+    defaultLines.push(`pub(crate) fn ${fn}() -> ${type} {`, `    ${defaulted === true ? `Defaulted::absent(${value})` : value}`, `}`);
     if (acceptNull) {
       defaultLines.push(`pub(crate) fn ${fn}_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<${type}, D::Error> {`);
-      // A null is a key that is there, so it reads as the default in every mode.
-      const read = onDecode === true ? `Ok(Some(Option::deserialize(deserializer)?.unwrap_or_else(|| ${value})))` : `Ok(Option::deserialize(deserializer)?.unwrap_or_else(${fn}))`;
+      // A null is a key that is there, so it is set in every mode.
+      const read = defaulted === true ? `Ok(Defaulted::new(Option::deserialize(deserializer)?.unwrap_or_else(|| ${value})))` : `Ok(Option::deserialize(deserializer)?.unwrap_or_else(${fn}))`;
       defaultLines.push(`    ${read}`, `}`);
     }
     defaultLines.push("");
@@ -974,6 +974,8 @@ function writeCrate(crate, isCore) {
     `    pub use ${root}::number::Number;`,
     "    #[allow(unused_imports)]",
     `    pub use ${root}::option::EffectOption;`,
+    "    #[allow(unused_imports)]",
+    `    pub use ${root}::stored::Defaulted;`,
     "    #[allow(unused_imports)]",
     `    pub use ${root}::ProviderOptionSelections;`,
     "    #[allow(unused_imports)]",
