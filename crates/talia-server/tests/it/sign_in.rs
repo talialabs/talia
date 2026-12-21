@@ -1,0 +1,128 @@
+//! The way in with real sign-in, as the web app takes it: the printed code, a
+//! cookie, a ticket for the socket, and the cookie again after a restart.
+
+use std::process::Stdio;
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpStream;
+
+use crate::client::Client;
+use crate::server::{Home, PATIENCE, Server, command_on};
+
+struct Answer {
+    status: u16,
+    head: String,
+    body: Value,
+}
+
+async fn http(server: &Server, line: &str, cookie: Option<&str>, body: &Value) -> Answer {
+    let host = server.origin.strip_prefix("http://").expect("an origin");
+    let body = talia_json::stringify(body);
+    let cookie = cookie.map_or_else(String::new, |cookie| format!("Cookie: {cookie}\r\n"));
+    let request = format!(
+        "{line} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{cookie}\
+         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut socket = TcpStream::connect(host).await.expect("the server listens");
+    socket
+        .write_all(request.as_bytes())
+        .await
+        .expect("it reads");
+    let mut answer = String::new();
+    let read = socket.read_to_string(&mut answer);
+    tokio::time::timeout(PATIENCE, read)
+        .await
+        .expect("an answer")
+        .expect("text");
+    let (head, body) = answer.split_once("\r\n\r\n").expect("a head");
+    let status = head
+        .split(' ')
+        .nth(1)
+        .and_then(|status| status.parse().ok());
+    Answer {
+        status: status.expect("a status"),
+        head: head.to_owned(),
+        body: talia_json::parse(body).unwrap_or(Value::Null),
+    }
+}
+
+/// Starts a server with real sign-in; also gives the code it prints.
+async fn start(home: &Home, port: &str) -> (Server, String) {
+    let mut command = command_on(home, port);
+    command
+        .env_remove("TALIA_TEST_SESSION")
+        .stdout(Stdio::piped());
+    let mut server = Server::spawn(command).await;
+    let mut lines = BufReader::new(server.take_stdout()).lines();
+    let token = async {
+        while let Some(line) = lines.next_line().await.expect("text") {
+            if let Some(token) = line.strip_prefix("Token: ") {
+                return token.to_owned();
+            }
+        }
+        panic!("the server prints no token");
+    };
+    let token = tokio::time::timeout(PATIENCE, token)
+        .await
+        .expect("a token");
+    (server, token)
+}
+
+/// What the config stream says about sign-in, over a socket with a ticket.
+async fn auth_of_config(server: &Server, cookie: &str) -> Value {
+    let ticket = http(
+        server,
+        "POST /api/auth/websocket-ticket",
+        Some(cookie),
+        &json!({}),
+    )
+    .await;
+    assert_eq!(ticket.status, 200, "{}", ticket.head);
+    let ticket = ticket.body["ticket"].as_str().expect("a ticket").to_owned();
+    let mut client = Client::connect_with_ticket(server, &ticket).await;
+    let id = client.request("subscribeServerConfig", json!({})).await;
+    client.next(&id).await["values"][0]["config"]["auth"].take()
+}
+
+#[tokio::test]
+async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
+    let home = Home::new();
+    let (server, token) = start(&home, "0").await;
+    let credential = json!({ "credential": token });
+
+    let paired = http(&server, "POST /api/auth/browser-session", None, &credential).await;
+    assert_eq!(paired.status, 200, "{}", paired.head);
+    let cookie = paired
+        .head
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(": ")?;
+            let cookie = name.eq_ignore_ascii_case("set-cookie").then_some(value)?;
+            Some(cookie.split(';').next()?.to_owned())
+        })
+        .expect("a cookie");
+    let again = http(&server, "POST /api/auth/browser-session", None, &credential).await;
+    assert_eq!(again.status, 401, "the code works once");
+
+    let session = http(&server, "GET /api/auth/session", Some(&cookie), &json!({})).await;
+    assert_eq!(session.body["authenticated"], true);
+    let auth = auth_of_config(&server, &cookie).await;
+    assert_eq!(auth, session.body["auth"]);
+    let (name, secret) = cookie.split_once('=').expect("a cookie");
+    assert_eq!(auth["sessionCookieName"], name);
+
+    let (_, port) = server.origin.rsplit_once(':').expect("a port");
+    let port = port.to_owned();
+    let log = server.log.clone();
+    server.stop().await;
+    assert!(!log.text().contains(&token), "the code is in the log");
+    assert!(!log.text().contains(secret), "the session is in the log");
+
+    // On the same port, which the cookie's name contains.
+    let (server, _) = start(&home, &port).await;
+    let session = http(&server, "GET /api/auth/session", Some(&cookie), &json!({})).await;
+    assert_eq!(session.body["authenticated"], true, "after a restart");
+    server.stop().await;
+}
