@@ -163,12 +163,13 @@ So the answer key does not depend on these files. A real server does, for:
 
 ## 6. What talia ports
 
-`talia_claude::transcripts::FileTranscripts` implements `TranscriptStore` from sections 1 to 4: the resume history, the fork with its head, and both subagent questions. `tests/it/transcripts.rs` compares it with the SDK under Node on written transcripts; a fork's copy is compared byte for byte, with the fresh uuids and the fork's time replaced by placeholders.
+`talia_claude_cli::Transcripts` does sections 1 to 4: `session_messages`, `subagent_messages` and `fork_session`. `tests/it/transcripts.rs` compares it with what the SDK under Node made of written transcripts (`tests/oracle/transcripts.mjs`); a fork's copy is compared byte for byte, with the fresh uuids and the fork's time replaced by placeholders.
+
+At the pin (`e6cb4d2b65`) the adapter is `ClaudeAdapter.ts`, and `resumeThread` does not use the SDK to learn whether a session can be resumed: `claudeTranscriptState` looks for `<id>.jsonl` in every project folder and for one `user` or `assistant` line in it (`Transcripts::state`).
 
 Not ported:
 
 - the session-store paths, which need `be()` (above);
-- Windows path forms (`SC`, the case-insensitive comparisons);
-- the worker's error text: a fork that fails in the worker gives upstream the worker's stderr, while talia gives the SDK's message.
+- Windows path forms (`SC`, the case-insensitive comparisons).
 
 The macOS-only NFC step (`Ze`) is ported but cannot be compared with the SDK on Linux.
