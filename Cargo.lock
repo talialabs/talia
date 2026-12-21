@@ -1563,10 +1563,16 @@ name = "talia-provider"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "regex",
+ "serde",
  "serde_json",
+ "talia-contracts",
  "talia-model",
+ "talia-prims",
  "thiserror",
  "tokio",
+ "unicode-segmentation",
+ "url",
 ]
 
 [[package]]
@@ -1606,6 +1612,28 @@ dependencies = [
  "talia-prims",
  "thiserror",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "talia-run"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "indexmap",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
