@@ -1342,6 +1342,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-fold"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "talia-git"
 version = "0.0.0"
 dependencies = [
