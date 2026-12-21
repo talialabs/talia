@@ -1,7 +1,7 @@
 // parity/run: plays scenarios against upstream and against a target, compares
 // what each did, and writes the statuses into list.tsv. See README.md.
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { UPSTREAM } from "./lib/upstream.mjs";
@@ -18,10 +18,11 @@ const UPSTREAM_COMMAND = "node {upstream}/apps/server/src/bin.ts serve --port {p
 const usage = `usage: parity/run <scenario>... | --priority N | --all
   --against <command>  the server under test; default "upstream". Placeholders:
                        {port} {base_dir} {project} {upstream}
+  --talia <binary>     the same, for a binary that takes upstream's arguments
   --write, --no-write  whether to write statuses into list.tsv; the default is
                        to write, except against "upstream"
   --serial             start the two servers one after the other
-  --verbose            every failing step, not only the first
+  --verbose            every step, not only the first that failed
   --keep               keep the sandboxes (their paths are printed)
   --dump <directory>   write both sides' records there, as JSON
   --list               name the scenarios and stop`;
@@ -32,6 +33,7 @@ try {
     allowPositionals: true,
     options: {
       against: { type: "string", default: "upstream" },
+      talia: { type: "string" },
       priority: { type: "string" },
       all: { type: "boolean" },
       write: { type: "boolean" },
@@ -77,8 +79,15 @@ if (unknown.length > 0 || selected.length === 0) {
   process.exit(2);
 }
 
-const command = values.against === "upstream" ? UPSTREAM_COMMAND : values.against;
-const write = values.write ?? (values["no-write"] ? false : values.against !== "upstream");
+// The server runs in the scenario's project, so the binary's path is made absolute.
+const talia =
+  values.talia && `'${resolve(values.talia)}' serve --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}`;
+if (values.talia && !existsSync(values.talia)) {
+  console.error(`no such binary: ${values.talia}`);
+  process.exit(2);
+}
+const command = talia || (values.against === "upstream" ? UPSTREAM_COMMAND : values.against);
+const write = values.write ?? (values["no-write"] ? false : command !== UPSTREAM_COMMAND);
 const ignored = readIgnored();
 const list = readList();
 const route = httpRouter(list.rows);
@@ -159,7 +168,9 @@ for (const scenario of selected) {
   );
   if (values.verbose) {
     if (outcome.error) console.log(outcome.error.replaceAll(/^/gm, "    "));
-    for (const step of bad) console.log(`    ${step.status.padEnd(9)} ${step.label}: ${step.detail}`);
+    for (const step of outcome.steps) {
+      console.log(`    ${step.status.padEnd(9)} ${step.label}${step.detail ? `: ${step.detail}` : ""}`);
+    }
   }
   collect(statuses, { steps: outcome.steps, covers: scenario.covers, passed, route });
 }

@@ -5,7 +5,8 @@
 //
 //   PARITY HOLD    say something, then wait to be interrupted
 //   PARITY TOOL    ask permission to run a command, then report the answer
-//   PARITY WRITE   write parity.txt in the working directory
+//   PARITY WRITE   write parity.txt in the working directory; with `PARITY
+//                  HOLD` as well, then wait to be interrupted
 //   PARITY PLAN    write a two-step to-do list
 //   anything else  answer in two paragraphs
 //
@@ -95,9 +96,19 @@ const transcripts = join(
   "projects",
   process.cwd().replaceAll(/[^a-zA-Z0-9]/g, "-"),
 );
+let lastLine = null;
 function remember(type, message) {
   mkdirSync(transcripts, { recursive: true });
-  const line = { type, message, sessionId: session, cwd: process.cwd(), uuid: randomUUID(), timestamp: new Date().toISOString() };
+  const line = {
+    type,
+    message,
+    parentUuid: lastLine,
+    isSidechain: false,
+    sessionId: session,
+    cwd: process.cwd(),
+    uuid: (lastLine = randomUUID()),
+    timestamp: new Date().toISOString(),
+  };
   appendFileSync(join(transcripts, `${session}.jsonl`), `${JSON.stringify(line)}\n`);
 }
 const system = (subtype, fields) => envelope({ type: "system", subtype, ...fields });
@@ -240,6 +251,11 @@ async function turn(prompt) {
     writeFileSync(input.file_path, input.content);
     toolResult(id, "File created successfully", false);
     await beat();
+    if (/PARITY HOLD\b/.test(prompt)) {
+      await text("Holding until interrupted.");
+      held = true;
+      return;
+    }
     await text("Wrote parity.txt.");
     await finish("Wrote parity.txt.");
   } else if (word === "PLAN") {

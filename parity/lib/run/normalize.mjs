@@ -9,6 +9,8 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const ISO = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})";
 // How SQLite writes `CURRENT_TIMESTAMP`, in UTC.
 const SQL_TIME = "\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}(?![\\d.])";
+// Cookie expiry and the date headers.
+const HTTP_DATE = "(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2} GMT";
 const HEX = "(?<![0-9a-zA-Z])[0-9a-f]{32,}(?![0-9a-zA-Z])";
 // A JWT, or the two long base64url parts of a signed session token.
 const SIGNED = "(?<![\\w.-])(?:eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+|[A-Za-z0-9_-]{40,}\\.[A-Za-z0-9_-]{32,})(?![\\w-])";
@@ -34,6 +36,7 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       `(?<signed>${SIGNED})`,
       `(?<time>${ISO})`,
       `(?<sqltime>${SQL_TIME})`,
+      `(?<httptime>${HTTP_DATE})`,
       // Upstream names the session cookie after the port and a hash of the state directory.
       `(?<cookie>t3_session_${port}_[0-9a-f]{12})`,
       `(?<uuid>${UUID})`,
@@ -67,6 +70,10 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       if (groups.uuid !== undefined) return hole("uuid", match.toLowerCase());
       if (groups.hex !== undefined) return literals.has(match) ? match : hole(`hex${match.length}`, match);
       if (groups.cookie !== undefined) return `t3_session_<port>_${hole("hex12", match.slice(-12))}`;
+      if (groups.httptime !== undefined) {
+        const when = relative(Date.parse(match));
+        return when ? `<time ${when} http>` : match;
+      }
       if (groups.sqltime !== undefined) {
         const when = relative(Date.parse(`${match.replace(" ", "T")}Z`));
         return when ? `<time ${when} sql>` : match;

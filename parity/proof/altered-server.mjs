@@ -13,6 +13,7 @@ import { createServer, request } from "node:http";
 import { createRequire } from "node:module";
 import { createServer as createSocket } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
 const [upstream, port, baseDir, project, change] = process.argv.slice(2);
 const [from, to] = change?.split("=>") ?? [];
@@ -37,6 +38,13 @@ const child = spawn(
 );
 child.on("exit", (code) => process.exit(code ?? 0));
 
+// Larger bodies come compressed; they are opened and closed again the same way.
+const CODECS = {
+  gzip: [gunzipSync, gzipSync],
+  br: [brotliDecompressSync, brotliCompressSync],
+  zstd: [zstdDecompressSync, zstdCompressSync],
+};
+
 const outwards = (text) => text.replaceAll(`t3_session_${inner}_`, `t3_session_${port}_`);
 const inwards = (text) => text.replaceAll(`t3_session_${port}_`, `t3_session_${inner}_`);
 const headersIn = (headers) => ({ ...headers, ...(headers.cookie ? { cookie: inwards(headers.cookie) } : {}) });
@@ -48,7 +56,10 @@ const proxy = createServer((incoming, outgoing) => {
       const chunks = [];
       response.on("data", (chunk) => chunks.push(chunk));
       response.on("end", () => {
-        const body = Buffer.from(outwards(Buffer.concat(chunks).toString("latin1")).replaceAll(from, to), "latin1");
+        const [open, close] = CODECS[response.headers["content-encoding"]] ?? [(raw) => raw, (raw) => raw];
+        const raw = Buffer.concat(chunks);
+        const text = raw.length > 0 ? open(raw).toString("latin1") : "";
+        const body = text ? close(Buffer.from(outwards(text).replaceAll(from, to), "latin1")) : raw;
         const headers = { ...response.headers };
         if (headers["set-cookie"]) headers["set-cookie"] = headers["set-cookie"].map(outwards);
         if (headers["content-length"] !== undefined) headers["content-length"] = String(body.length);

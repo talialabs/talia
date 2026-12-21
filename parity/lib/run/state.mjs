@@ -46,10 +46,15 @@ function databaseRecords(file, commands) {
     const events = [];
     for (const { name } of tables) {
       if (shadow(name) || name === "sqlite_sequence") continue;
-      if (EVENT_TABLES.includes(name)) {
-        events.push(...readRows(db, name, "order by sequence").map((row) => ({ table: name, ...row })));
-      } else {
-        records.push({ label: `db ${name}`, kind: "db", scope: `db:${name}`, value: readRows(db, name, ""), unordered: true });
+      try {
+        if (EVENT_TABLES.includes(name)) {
+          events.push(...readRows(db, name, "order by sequence").map((row) => ({ table: name, ...row })));
+        } else {
+          records.push({ label: `db ${name}`, kind: "db", scope: `db:${name}`, value: readRows(db, name, ""), unordered: true });
+        }
+      } catch (error) {
+        // A target's table of another shape is a difference, not the end of the run.
+        records.push({ label: `db ${name}`, kind: "db", scope: `db:${name}`, value: `unreadable: ${error.message}` });
       }
     }
     events.sort((a, b) => a.sequence - b.sequence);

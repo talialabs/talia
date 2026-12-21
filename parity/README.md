@@ -5,10 +5,21 @@ scenarios against upstream and against another server, compares what each did,
 and fills in the list's status column.
 
 ```sh
+scripts/heavy parity/smoke target/debug/<talia binary>        # the first path a server has to carry
 scripts/heavy parity/run --priority 1 --against "<command>"   # or --all, or scenario names
 scripts/heavy parity/generate                                 # after moving the upstream pin
 parity/run --list                                             # the scenarios
 ```
+
+## Smoke
+
+`parity/smoke <binary>` plays one scenario (`scenarios/00-smoke.mjs`) and prints
+every step: sign in with the pairing token, create a project and a thread, send
+a message, one tool call by the scripted `claude`, Stop, restart the server,
+read the thread again. The binary is started with upstream's arguments,
+`serve --port P --host 127.0.0.1 --base-dir D <project>`; for any other command
+line use `parity/run 00-smoke --against "<command>"`. It takes the options of
+`parity/run`; `--no-write` leaves `list.tsv` alone.
 
 ## The list
 
@@ -26,7 +37,8 @@ Status: `untested` (no scenario touched it), `pass`, `fail`, `missing` (the
 target says it has no such method, answers 404 where upstream does not, or
 stores no event of a type upstream stores). A row passes only if every step
 that touched it passed. A run updates the rows it exercised; `--all` also resets
-the others to `untested`. Against `upstream` itself nothing is written.
+the others to `untested`. Against `upstream` itself nothing is written. `--serial` starts the two servers
+one after the other, for a busy machine.
 
 ## The target
 
@@ -73,7 +85,7 @@ their ids in the same places, and a time is compared by how far from the run it
 lies. What is not compared at all is in `ignored.tsv`, one reason per line.
 
 `--dump <directory>` writes both sides' records as JSON, `--verbose` prints
-every failing step, `--keep` leaves the sandboxes and the server logs.
+every step, `--keep` leaves the sandboxes and the server logs.
 
 ## Adding a scenario
 
