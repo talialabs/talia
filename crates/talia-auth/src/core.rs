@@ -278,6 +278,7 @@ impl Core {
             method,
             jkt: None,
             plk: None,
+            rtc: None,
             iat: claim(now),
             exp: claim(session.expires_at),
         })?;

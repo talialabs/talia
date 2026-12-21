@@ -271,6 +271,7 @@
    "kind": "subscribe",
    "at": 1767323047678,
    "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "watcher": 0,
    "uuids": [],
    "bytes": [],
    "events": [
@@ -431,6 +432,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -490,6 +492,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -549,6 +552,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -662,6 +666,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -771,6 +776,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -888,6 +894,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -995,6 +1002,7 @@
    "kind": "subscribe",
    "at": 1767323048678,
    "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+   "watcher": 1,
    "uuids": [],
    "bytes": [],
    "events": [
@@ -1182,6 +1190,7 @@
    "kind": "subscribe",
    "at": 1769915048678,
    "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+   "watcher": 2,
    "uuids": [],
    "bytes": [],
    "events": [
@@ -1265,6 +1274,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": []
   },
   {
@@ -1283,6 +1293,7 @@
   },
   {
    "kind": "events",
+   "watcher": 0,
    "events": [
     {
      "version": 1,
@@ -1306,6 +1317,7 @@
    "kind": "subscribe",
    "at": 1769915048678,
    "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "watcher": 3,
    "uuids": [],
    "bytes": [],
    "events": [

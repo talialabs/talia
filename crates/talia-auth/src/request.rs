@@ -343,3 +343,113 @@ pub fn local_origin(host: Option<&str>, port: u16) -> String {
         format!("http://{host}:{port}")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde::Deserialize;
+    use serde_json::Value;
+
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Recorded {
+        hosts: Vec<Host>,
+        agents: Vec<Agent>,
+        addresses: Vec<Address>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Host {
+        host: Option<String>,
+        remote: bool,
+        cookie: String,
+        legacy_cookie: Option<String>,
+        origin: String,
+    }
+
+    #[derive(Deserialize)]
+    struct Agent {
+        agent: Option<String>,
+        client: Value,
+    }
+
+    #[derive(Deserialize)]
+    struct Address {
+        peer: Option<String>,
+        forwarded: Option<String>,
+        address: Option<String>,
+    }
+
+    fn recorded() -> Recorded {
+        serde_json::from_str(include_str!("../tests/upstream/expected/functions.json")).unwrap()
+    }
+
+    fn parts(headers: &[(&str, &str)], peer: Option<&str>) -> Parts {
+        let mut request = axum::http::Request::get("/");
+        for (name, value) in headers {
+            request = request.header(*name, value.as_bytes());
+        }
+        if let Some(peer) = peer {
+            let peer = SocketAddr::new(peer.parse().unwrap(), 50_000);
+            request = request.extension(ConnectInfo(peer));
+        }
+        request.body(()).unwrap().into_parts().0
+    }
+
+    #[test]
+    fn hosts_decide_as_upstream_who_can_reach_the_server() {
+        for host in recorded().hosts {
+            let name = host.host.as_deref();
+            assert_eq!(is_remote_reachable(name), host.remote, "{name:?}");
+            assert_eq!(local_origin(name, 3773), host.origin, "{name:?}");
+            let options = ServerOptions {
+                host: host.host.clone(),
+                port: 3773,
+                base_dir: "/base".into(),
+                state_dir: "/srv/state".into(),
+                cwd: "/".into(),
+                static_dir: None,
+                no_browser: true,
+                auto_bootstrap_project_from_cwd: false,
+            };
+            let names = CookieNames::new(&options, "7a11a000-0000-4000-8000-000000000001");
+            let expected = CookieNames {
+                name: host.cookie,
+                legacy: host.legacy_cookie,
+            };
+            assert_eq!(names, expected, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_client_is_described_as_upstream_does() {
+        for agent in recorded().agents {
+            let headers: Vec<_> = agent
+                .agent
+                .iter()
+                .map(|a| ("user-agent", a.as_str()))
+                .collect();
+            let got = client(&parts(&headers, Some("10.0.0.1")));
+            let got = serde_json::to_value(got).unwrap();
+            assert_eq!(got, agent.client, "{:?}", agent.agent);
+        }
+    }
+
+    #[test]
+    fn a_forwarded_address_is_believed_as_upstream_does() {
+        for address in recorded().addresses {
+            let Address {
+                peer,
+                forwarded,
+                address: expected,
+            } = address;
+            let headers: Vec<_> = forwarded
+                .iter()
+                .map(|list| ("x-forwarded-for", list.as_str()))
+                .collect();
+            let got = super::address(&parts(&headers, peer.as_deref()));
+            assert_eq!(got, expected, "{peer:?} {forwarded:?}");
+        }
+    }
+}
