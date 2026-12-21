@@ -871,10 +871,12 @@ pub struct DeviceServiceState {
     pub hub_base_path: String,
     pub revision: i64,
     pub hosts: Vec<DeviceServiceStateHostsItem>,
-    #[serde(rename = "easHosts", default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
-    pub eas_hosts: Option<Option<Vec<DeviceServiceStateEasHostsItem>>>,
-    #[serde(rename = "simlockHosts", default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
-    pub simlock_hosts: Option<Option<Vec<DeviceServiceStateSimlockHostsItem>>>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "easHosts", default = "defaults::device_service_state__eas_hosts", deserialize_with = "defaults::device_service_state__eas_hosts_or_null")]
+    pub eas_hosts: Vec<DeviceServiceStateEasHostsItem>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "simlockHosts", default = "defaults::device_service_state__simlock_hosts", deserialize_with = "defaults::device_service_state__simlock_hosts_or_null")]
+    pub simlock_hosts: Vec<DeviceServiceStateSimlockHostsItem>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/device.ts`; the name comes from where it sits.
