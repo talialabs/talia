@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Recording wrapper for the `claude` CLI.
+
+Stands between the Agent SDK and the real CLI. Pass its path as the SDK's
+`pathToClaudeCodeExecutable`. It starts the real CLI with the same arguments,
+passes stdin, stdout and stderr through unchanged, and writes what went by:
+
+  $CLAUDE_WIRE_DIR/launch-<n>.json   argv, cwd and the relevant environment
+  $CLAUDE_WIRE_DIR/wire-<n>.ndjson   every line in both directions, in the
+                                     order this process saw it, with the wall
+                                     clock time in milliseconds
+  $CLAUDE_WIRE_DIR/stderr-<n>.txt    the CLI's stderr
+
+<n> counts the CLI processes started for one capture directory, from 1.
+
+Environment:
+  CLAUDE_WIRE_DIR    where to write (required)
+  CLAUDE_WIRE_REAL   the real executable (default: `claude` on PATH)
+
+The file name has no script extension on purpose: the SDK runs a path ending in
+.js, .mjs, .ts, .tsx or .jsx through `node`, and anything else directly, so
+this wrapper is launched exactly as a native `claude` binary is.
+"""
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+# Environment variables whose values are worth recording. Everything else is
+# recorded by name only.
+RECORDED_PREFIXES = ("CLAUDE", "ANTHROPIC", "MCP_", "ENABLE_", "T3CODE_", "DISABLE_")
+RECORDED_NAMES = ("DEBUG", "NODE_OPTIONS", "AI_AGENT")
+SECRET_WORDS = ("TOKEN", "KEY", "SECRET", "PASSWORD", "AUTH")
+OWN_VARIABLES = ("CLAUDE_WIRE_DIR", "CLAUDE_WIRE_REAL")
+
+
+def main() -> int:
+    out_dir = os.environ.get("CLAUDE_WIRE_DIR")
+    if not out_dir:
+        sys.stderr.write("record-claude: CLAUDE_WIRE_DIR is not set\n")
+        return 2
+    os.makedirs(out_dir, exist_ok=True)
+    real = os.environ.get("CLAUDE_WIRE_REAL") or shutil.which("claude")
+    if not real:
+        sys.stderr.write("record-claude: no claude executable found\n")
+        return 2
+
+    n = 1
+    while True:
+        try:
+            fd = os.open(
+                os.path.join(out_dir, f"launch-{n}.json"),
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o644,
+            )
+            break
+        except FileExistsError:
+            n += 1
+
+    child_env = {k: v for k, v in os.environ.items() if k not in OWN_VARIABLES}
+    recorded = {}
+    for name, value in sorted(child_env.items()):
+        if name.startswith(RECORDED_PREFIXES) or name in RECORDED_NAMES:
+            secret = any(word in name for word in SECRET_WORDS)
+            recorded[name] = "<redacted>" if secret else value
+    with os.fdopen(fd, "w") as f:
+        json.dump(
+            {
+                "argv": sys.argv[1:],
+                "cwd": os.getcwd(),
+                "env": recorded,
+                "envNames": sorted(child_env),
+                "real": real,
+            },
+            f,
+            indent=2,
+        )
+        f.write("\n")
+
+    wire = open(os.path.join(out_dir, f"wire-{n}.ndjson"), "w")
+    stderr_log = open(os.path.join(out_dir, f"stderr-{n}.txt"), "wb")
+    lock = threading.Lock()
+
+    def log(record: dict) -> None:
+        record = {"t": round(time.time() * 1000), **record}
+        with lock:
+            wire.write(json.dumps(record, ensure_ascii=False) + "\n")
+            wire.flush()
+
+    def log_line(direction: str, line: bytes) -> None:
+        text = line.decode("utf-8", "replace").rstrip("\n")
+        if not text.strip():
+            return
+        try:
+            log({"dir": direction, "msg": json.loads(text)})
+        except ValueError:
+            log({"dir": direction, "raw": text})
+
+    child = subprocess.Popen(
+        [real, *sys.argv[1:]],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=child_env,
+    )
+
+    def forward(signum, _frame) -> None:
+        log({"event": "signal", "signal": signal.Signals(signum).name})
+        try:
+            child.send_signal(signum)
+        except ProcessLookupError:
+            pass
+
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(signum, forward)
+
+    def pump_stdin() -> None:
+        source = sys.stdin.buffer
+        try:
+            while True:
+                line = source.readline()
+                if not line:
+                    break
+                log_line("stdin", line)
+                child.stdin.write(line)
+                child.stdin.flush()
+        except (BrokenPipeError, ValueError, OSError):
+            pass
+        log({"event": "stdin_eof"})
+        try:
+            child.stdin.close()
+        except OSError:
+            pass
+
+    def pump_stdout() -> None:
+        sink = sys.stdout.buffer
+        while True:
+            line = child.stdout.readline()
+            if not line:
+                break
+            log_line("stdout", line)
+            try:
+                sink.write(line)
+                sink.flush()
+            except (BrokenPipeError, ValueError, OSError):
+                pass
+        log({"event": "stdout_eof"})
+
+    def pump_stderr() -> None:
+        sink = sys.stderr.buffer
+        while True:
+            chunk = child.stderr.read1(65536)
+            if not chunk:
+                break
+            stderr_log.write(chunk)
+            stderr_log.flush()
+            try:
+                sink.write(chunk)
+                sink.flush()
+            except (BrokenPipeError, ValueError, OSError):
+                pass
+
+    threading.Thread(target=pump_stdin, daemon=True).start()
+    out_thread = threading.Thread(target=pump_stdout)
+    err_thread = threading.Thread(target=pump_stderr)
+    out_thread.start()
+    err_thread.start()
+
+    code = child.wait()
+    out_thread.join(timeout=5)
+    err_thread.join(timeout=5)
+    if code < 0:
+        log({"event": "exit", "signal": signal.Signals(-code).name})
+    else:
+        log({"event": "exit", "code": code})
+    wire.close()
+    stderr_log.close()
+    if code < 0:
+        signal.signal(-code, signal.SIG_DFL)
+        os.kill(os.getpid(), -code)
+        time.sleep(1)
+        return 128 - code
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

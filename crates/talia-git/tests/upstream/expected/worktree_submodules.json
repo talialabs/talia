@@ -1,0 +1,53 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/recursive-<hash>",
+   "refName": "recursive"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/shallow-<hash>",
+   "refName": "shallow"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/disabled-<hash>",
+   "refName": "disabled"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/forced-<hash>",
+   "refName": "forced"
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 63a31384d9e2d1bf4916aa452ac4283170f1e336\nbranch refs/heads/main\n\nworktree $ROOT/t3/worktrees/repo/disabled-<hash>\nHEAD d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7\nbranch refs/heads/disabled\n\nworktree $ROOT/t3/worktrees/repo/forced-<hash>\nHEAD d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7\nbranch refs/heads/forced\n\nworktree $ROOT/t3/worktrees/repo/recursive-<hash>\nHEAD 63a31384d9e2d1bf4916aa452ac4283170f1e336\nbranch refs/heads/recursive\n\nworktree $ROOT/t3/worktrees/repo/shallow-<hash>\nHEAD 63a31384d9e2d1bf4916aa452ac4283170f1e336\nbranch refs/heads/shallow\n\n== refs\nrefs/heads/disabled d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7 \nrefs/heads/forced d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7 \nrefs/heads/main 63a31384d9e2d1bf4916aa452ac4283170f1e336 \nrefs/heads/off d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7 \nrefs/heads/recursive 63a31384d9e2d1bf4916aa452ac4283170f1e336 \nrefs/heads/shallow 63a31384d9e2d1bf4916aa452ac4283170f1e336 \n== config\nsubmodule.lib.url $ROOT/lib\nsubmodule.lib.active true\nsubmodule.od[d].url $ROOT/inner\nsubmodule.od[d].active true\n== worktree $ROOT/t3/worktrees/repo/disabled-<hash>\nrefs/heads/disabled\nd852e04c4c6332392a0187d9c0b5cd6e8ef74ea7\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 ee47fe76b8e18f335a81c92ada88e6080b4d9b1a 0\t.gitmodules\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 160000 cac20a6df1076488437772f2facba495c715d934 0\tlib\nH 160000 a662c573018148ce6ae9a6d624d340d86138df8f 0\tod[d]\nH 100644 cb18280548105fc4fb7c63908ed1ff13a0f89579 0\tt3.json\n32b19f3f92910718  ./.gitignore\n7de404706ae5b826  ./.gitmodules\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n0104b3bbc930af49  ./t3.json\n== worktree $ROOT/t3/worktrees/repo/forced-<hash>\nrefs/heads/forced\nd852e04c4c6332392a0187d9c0b5cd6e8ef74ea7\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 ee47fe76b8e18f335a81c92ada88e6080b4d9b1a 0\t.gitmodules\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 160000 cac20a6df1076488437772f2facba495c715d934 0\tlib\nH 160000 a662c573018148ce6ae9a6d624d340d86138df8f 0\tod[d]\nH 100644 cb18280548105fc4fb7c63908ed1ff13a0f89579 0\tt3.json\n32b19f3f92910718  ./.gitignore\n7de404706ae5b826  ./.gitmodules\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\na4c5c7d84a26410d  ./lib/.gitmodules\n940a68104d3b6904  ./lib/inner/inner.txt\na325dcacb80b202a  ./lib/lib.txt\n940a68104d3b6904  ./od[d]/inner.txt\n0104b3bbc930af49  ./t3.json\n== worktree $ROOT/t3/worktrees/repo/recursive-<hash>\nrefs/heads/recursive\n63a31384d9e2d1bf4916aa452ac4283170f1e336\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 ee47fe76b8e18f335a81c92ada88e6080b4d9b1a 0\t.gitmodules\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 160000 cac20a6df1076488437772f2facba495c715d934 0\tlib\nH 160000 a662c573018148ce6ae9a6d624d340d86138df8f 0\tod[d]\n32b19f3f92910718  ./.gitignore\n7de404706ae5b826  ./.gitmodules\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\na4c5c7d84a26410d  ./lib/.gitmodules\n940a68104d3b6904  ./lib/inner/inner.txt\na325dcacb80b202a  ./lib/lib.txt\n940a68104d3b6904  ./od[d]/inner.txt\n== worktree $ROOT/t3/worktrees/repo/shallow-<hash>\nrefs/heads/shallow\n63a31384d9e2d1bf4916aa452ac4283170f1e336\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 ee47fe76b8e18f335a81c92ada88e6080b4d9b1a 0\t.gitmodules\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 160000 cac20a6df1076488437772f2facba495c715d934 0\tlib\nH 160000 a662c573018148ce6ae9a6d624d340d86138df8f 0\tod[d]\n32b19f3f92910718  ./.gitignore\n7de404706ae5b826  ./.gitmodules\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\na4c5c7d84a26410d  ./lib/.gitmodules\na325dcacb80b202a  ./lib/lib.txt\n940a68104d3b6904  ./od[d]/inner.txt\n== folders\n../t3/worktrees/repo\n../t3/worktrees/repo/disabled-<hash>\n../t3/worktrees/repo/forced-<hash>\n../t3/worktrees/repo/recursive-<hash>\n../t3/worktrees/repo/shallow-<hash>\n"
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: working trees containing submodules cannot be moved or removed"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 63a31384d9e2d1bf4916aa452ac4283170f1e336\nbranch refs/heads/main\n\nworktree $ROOT/t3/worktrees/repo/forced-<hash>\nHEAD d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7\nbranch refs/heads/forced\n\nworktree $ROOT/t3/worktrees/repo/shallow-<hash>\nHEAD 63a31384d9e2d1bf4916aa452ac4283170f1e336\nbranch refs/heads/shallow\n\n== refs\nrefs/heads/disabled d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7 \nrefs/heads/forced d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7 \nrefs/heads/main 63a31384d9e2d1bf4916aa452ac4283170f1e336 \nrefs/heads/off d852e04c4c6332392a0187d9c0b5cd6e8ef74ea7 \nrefs/heads/recursive 63a31384d9e2d1bf4916aa452ac4283170f1e336 \nrefs/heads/shallow 63a31384d9e2d1bf4916aa452ac4283170f1e336 \n== config\nsubmodule.lib.url $ROOT/lib\nsubmodule.lib.active true\nsubmodule.od[d].url $ROOT/inner\nsubmodule.od[d].active true\n== worktree $ROOT/t3/worktrees/repo/forced-<hash>\nrefs/heads/forced\nd852e04c4c6332392a0187d9c0b5cd6e8ef74ea7\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 ee47fe76b8e18f335a81c92ada88e6080b4d9b1a 0\t.gitmodules\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 160000 cac20a6df1076488437772f2facba495c715d934 0\tlib\nH 160000 a662c573018148ce6ae9a6d624d340d86138df8f 0\tod[d]\nH 100644 cb18280548105fc4fb7c63908ed1ff13a0f89579 0\tt3.json\n32b19f3f92910718  ./.gitignore\n7de404706ae5b826  ./.gitmodules\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\na4c5c7d84a26410d  ./lib/.gitmodules\n940a68104d3b6904  ./lib/inner/inner.txt\na325dcacb80b202a  ./lib/lib.txt\n940a68104d3b6904  ./od[d]/inner.txt\n0104b3bbc930af49  ./t3.json\n== worktree $ROOT/t3/worktrees/repo/shallow-<hash>\nrefs/heads/shallow\n63a31384d9e2d1bf4916aa452ac4283170f1e336\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 ee47fe76b8e18f335a81c92ada88e6080b4d9b1a 0\t.gitmodules\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 160000 cac20a6df1076488437772f2facba495c715d934 0\tlib\nH 160000 a662c573018148ce6ae9a6d624d340d86138df8f 0\tod[d]\n32b19f3f92910718  ./.gitignore\n7de404706ae5b826  ./.gitmodules\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\na4c5c7d84a26410d  ./lib/.gitmodules\na325dcacb80b202a  ./lib/lib.txt\n940a68104d3b6904  ./od[d]/inner.txt\n== folders\n../t3/worktrees/repo\n../t3/worktrees/repo/forced-<hash>\n../t3/worktrees/repo/shallow-<hash>\n"
+ }
+]

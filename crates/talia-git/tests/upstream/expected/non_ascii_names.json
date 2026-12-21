@@ -1,0 +1,107 @@
+[
+ {
+  "op": "listWorkspaceFiles",
+  "ok": {
+   "paths": [
+    "Z.txt",
+    "quote\"d",
+    "tab\there",
+    "ünï code.txt",
+    "日本.md"
+   ],
+   "truncated": false
+  }
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": null
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": {
+   "from": "801cf994bd28e17bf238d81989f2f1981c4ed63c",
+   "to": "aaf05f626554598908696c92eead673084832ac5",
+   "fromCapturedAt": "1700000000",
+   "startHead": "2f856c8354efde15f9c72c8f3fb013130b86e2ba",
+   "endHead": "2f856c8354efde15f9c72c8f3fb013130b86e2ba",
+   "unchanged": false
+  }
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n2f856c8354efde15f9c72c8f3fb013130b86e2ba\n== refs\nrefs/heads/main 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 801cf994bd28e17bf238d81989f2f1981c4ed63c\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 aaf05f626554598908696c92eead673084832ac5\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 608f8a7e63b661fccd489766a4833efb8778d6ed\nparent 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob b68025345d5301abad4d9ec9166f455243a0d746\tZ.txt\n100644 blob f2ad6c76f0115a6ba5b00456a849810e7ec0af20\t\"quote\\\"d\"\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\t\"tab\\there\"\n100644 blob 78981922613b2afb6025042ff6bd878ac1994e85\t\"\\303\\274n\\303\\257 code.txt\"\n100644 blob 4bcfe98e640c8284511312660fb8709b0afa888e\t\"\\346\\227\\245\\346\\234\\254.md\"\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree b825016a957da4ffe05fb04966dd876cf3cb6ee2\nparent 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 17a892119f75be12b544eee86a9fbc022b247b26\tZ.txt\n100644 blob b68fde2a051d9af2fe3ff4c96c0898e5a3212e4d\ta.txt\n100644 blob 4bcfe98e640c8284511312660fb8709b0afa888e\t\"back\\\\slash.md\"\n100644 blob fcfcb6951794d32a501226b5eff692d86508bb18\t\"quote\\\"d\"\n100644 blob 71838d1defd92a89201e95a87fd5374bac035dcb\t\"tab\\there\"\n100644 blob 8ba3a16384aacc37d01564b28401755ce8053f51\t\"\\303\\251moji \\360\\237\\216\\211.txt\"\n100644 blob d49c2e721b44b101b9b65c1e2847063a0f0c53b9\t\"\\303\\274n\\303\\257 code.txt\"\n== status\n1 .M N... 100644 100644 100644 b68025345d5301abad4d9ec9166f455243a0d746 b68025345d5301abad4d9ec9166f455243a0d746 Z.txt\n1 .M N... 100644 100644 100644 f2ad6c76f0115a6ba5b00456a849810e7ec0af20 f2ad6c76f0115a6ba5b00456a849810e7ec0af20 \"quote\\\"d\"\n1 .M N... 100644 100644 100644 61780798228d17af2d34fce4cfbdf35556832472 61780798228d17af2d34fce4cfbdf35556832472 \"tab\\there\"\n1 .M N... 100644 100644 100644 78981922613b2afb6025042ff6bd878ac1994e85 78981922613b2afb6025042ff6bd878ac1994e85 \"\\303\\274n\\303\\257 code.txt\"\n1 .D N... 100644 100644 000000 4bcfe98e640c8284511312660fb8709b0afa888e 4bcfe98e640c8284511312660fb8709b0afa888e \"\\346\\227\\245\\346\\234\\254.md\"\n? a.txt\n? \"back\\\\slash.md\"\n? \"\\303\\251moji \\360\\237\\216\\211.txt\"\n== index\nH 100644 b68025345d5301abad4d9ec9166f455243a0d746 0\tZ.txt\nH 100644 f2ad6c76f0115a6ba5b00456a849810e7ec0af20 0\t\"quote\\\"d\"\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\t\"tab\\there\"\nH 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\t\"\\303\\274n\\303\\257 code.txt\"\nH 100644 4bcfe98e640c8284511312660fb8709b0afa888e 0\t\"\\346\\227\\245\\346\\234\\254.md\"\n== files\nf4ae6b76e38fc5af  ./Z.txt\n19732980d68fbd00  ./a.txt\n\\8d74beec1be9963e  ./back\\\\slash.md\n1f12f68e5c8676cd  ./quote\"d\needa4c42547d163a  ./tab\there\na4fb621495a01224  ./émoji 🎉.txt\nec5ec276a5cc8352  ./ünï code.txt\n== leftovers\n== fsck\n"
+ },
+ {
+  "op": "patch",
+  "ok": "diff --git a/Z.txt b/Z.txt\nindex b680253..17a8921 100644\n--- a/Z.txt\n+++ b/Z.txt\n@@ -1 +1,2 @@\n z\n+y\ndiff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..b68fde2\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+k\ndiff --git \"a/\\346\\227\\245\\346\\234\\254.md\" \"b/back\\\\slash.md\"\nsimilarity index 100%\nrename from \"\\346\\227\\245\\346\\234\\254.md\"\nrename to \"back\\\\slash.md\"\ndiff --git \"a/quote\\\"d\" \"b/quote\\\"d\"\nindex f2ad6c7..fcfcb69 100644\n--- \"a/quote\\\"d\"\n+++ \"b/quote\\\"d\"\n@@ -1 +1,2 @@\n c\n+more\ndiff --git \"a/tab\\there\" \"b/tab\\there\"\nindex 6178079..71838d1 100644\n--- \"a/tab\\there\"\n+++ \"b/tab\\there\"\n@@ -1 +1,2 @@\n b\n+more\ndiff --git \"a/\\303\\251moji \\360\\237\\216\\211.txt\" \"b/\\303\\251moji \\360\\237\\216\\211.txt\"\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ \"b/\\303\\251moji \\360\\237\\216\\211.txt\"\t\n@@ -0,0 +1 @@\n+n\ndiff --git \"a/\\303\\274n\\303\\257 code.txt\" \"b/\\303\\274n\\303\\257 code.txt\"\nindex 7898192..d49c2e7 100644\n--- \"a/\\303\\274n\\303\\257 code.txt\"\t\n+++ \"b/\\303\\274n\\303\\257 code.txt\"\t\n@@ -1 +1,2 @@\n a\n+more\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "diff --git a/Z.txt b/Z.txt\nindex b680253..17a8921 100644\n--- a/Z.txt\n+++ b/Z.txt\n@@ -1 +1,2 @@\n z\n+y\ndiff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..b68fde2\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+k\ndiff --git \"a/\\346\\227\\245\\346\\234\\254.md\" \"b/back\\\\slash.md\"\nsimilarity index 100%\nrename from \"\\346\\227\\245\\346\\234\\254.md\"\nrename to \"back\\\\slash.md\"\ndiff --git \"a/quote\\\"d\" \"b/quote\\\"d\"\nindex f2ad6c7..fcfcb69 100644\n--- \"a/quote\\\"d\"\n+++ \"b/quote\\\"d\"\n@@ -1 +1,2 @@\n c\n+more\ndiff --git \"a/tab\\there\" \"b/tab\\there\"\nindex 6178079..71838d1 100644\n--- \"a/tab\\there\"\n+++ \"b/tab\\there\"\n@@ -1 +1,2 @@\n b\n+more\ndiff --git \"a/\\303\\251moji \\360\\237\\216\\211.txt\" \"b/\\303\\251moji \\360\\237\\216\\211.txt\"\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ \"b/\\303\\251moji \\360\\237\\216\\211.txt\"\t\n@@ -0,0 +1 @@\n+n\ndiff --git \"a/\\303\\274n\\303\\257 code.txt\" \"b/\\303\\274n\\303\\257 code.txt\"\nindex 7898192..d49c2e7 100644\n--- \"a/\\303\\274n\\303\\257 code.txt\"\t\n+++ \"b/\\303\\274n\\303\\257 code.txt\"\t\n@@ -1 +1,2 @@\n a\n+more\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "1\t0\tZ.txt\u00001\t0\ta.txt\u00000\t0\t\u0000日本.md\u0000back\\slash.md\u00001\t0\tquote\"d\u00001\t0\ttab\there\u00001\t0\témoji 🎉.txt\u00001\t0\tünï code.txt\u0000"
+ },
+ {
+  "op": "listAuthoredPaths",
+  "ok": null
+ },
+ {
+  "op": "turnFiles",
+  "ok": [
+   {
+    "path": "a.txt",
+    "additions": 1,
+    "deletions": 0
+   },
+   {
+    "path": "back\\slash.md",
+    "previousPath": "日本.md",
+    "additions": 0,
+    "deletions": 0
+   },
+   {
+    "path": "émoji 🎉.txt",
+    "additions": 1,
+    "deletions": 0
+   },
+   {
+    "path": "quote\"d",
+    "additions": 1,
+    "deletions": 0
+   },
+   {
+    "path": "tab\there",
+    "additions": 1,
+    "deletions": 0
+   },
+   {
+    "path": "ünï code.txt",
+    "additions": 1,
+    "deletions": 0
+   },
+   {
+    "path": "Z.txt",
+    "additions": 1,
+    "deletions": 0
+   }
+  ]
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": true
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n2f856c8354efde15f9c72c8f3fb013130b86e2ba\n== refs\nrefs/heads/main 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 801cf994bd28e17bf238d81989f2f1981c4ed63c\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 aaf05f626554598908696c92eead673084832ac5\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 608f8a7e63b661fccd489766a4833efb8778d6ed\nparent 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob b68025345d5301abad4d9ec9166f455243a0d746\tZ.txt\n100644 blob f2ad6c76f0115a6ba5b00456a849810e7ec0af20\t\"quote\\\"d\"\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\t\"tab\\there\"\n100644 blob 78981922613b2afb6025042ff6bd878ac1994e85\t\"\\303\\274n\\303\\257 code.txt\"\n100644 blob 4bcfe98e640c8284511312660fb8709b0afa888e\t\"\\346\\227\\245\\346\\234\\254.md\"\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree b825016a957da4ffe05fb04966dd876cf3cb6ee2\nparent 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 17a892119f75be12b544eee86a9fbc022b247b26\tZ.txt\n100644 blob b68fde2a051d9af2fe3ff4c96c0898e5a3212e4d\ta.txt\n100644 blob 4bcfe98e640c8284511312660fb8709b0afa888e\t\"back\\\\slash.md\"\n100644 blob fcfcb6951794d32a501226b5eff692d86508bb18\t\"quote\\\"d\"\n100644 blob 71838d1defd92a89201e95a87fd5374bac035dcb\t\"tab\\there\"\n100644 blob 8ba3a16384aacc37d01564b28401755ce8053f51\t\"\\303\\251moji \\360\\237\\216\\211.txt\"\n100644 blob d49c2e721b44b101b9b65c1e2847063a0f0c53b9\t\"\\303\\274n\\303\\257 code.txt\"\n== status\n== index\nH 100644 b68025345d5301abad4d9ec9166f455243a0d746 0\tZ.txt\nH 100644 f2ad6c76f0115a6ba5b00456a849810e7ec0af20 0\t\"quote\\\"d\"\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\t\"tab\\there\"\nH 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\t\"\\303\\274n\\303\\257 code.txt\"\nH 100644 4bcfe98e640c8284511312660fb8709b0afa888e 0\t\"\\346\\227\\245\\346\\234\\254.md\"\n== files\nc865f6c5ab8d1b0b  ./Z.txt\na3a5e715f0cc574a  ./quote\"d\n0263829989b6fd95  ./tab\there\n87428fc522803d31  ./ünï code.txt\n8d74beec1be99632  ./日本.md\n== leftovers\n== fsck\n"
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": true
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n2f856c8354efde15f9c72c8f3fb013130b86e2ba\n== refs\nrefs/heads/main 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 801cf994bd28e17bf238d81989f2f1981c4ed63c\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 aaf05f626554598908696c92eead673084832ac5\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 608f8a7e63b661fccd489766a4833efb8778d6ed\nparent 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob b68025345d5301abad4d9ec9166f455243a0d746\tZ.txt\n100644 blob f2ad6c76f0115a6ba5b00456a849810e7ec0af20\t\"quote\\\"d\"\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\t\"tab\\there\"\n100644 blob 78981922613b2afb6025042ff6bd878ac1994e85\t\"\\303\\274n\\303\\257 code.txt\"\n100644 blob 4bcfe98e640c8284511312660fb8709b0afa888e\t\"\\346\\227\\245\\346\\234\\254.md\"\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree b825016a957da4ffe05fb04966dd876cf3cb6ee2\nparent 2f856c8354efde15f9c72c8f3fb013130b86e2ba\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 17a892119f75be12b544eee86a9fbc022b247b26\tZ.txt\n100644 blob b68fde2a051d9af2fe3ff4c96c0898e5a3212e4d\ta.txt\n100644 blob 4bcfe98e640c8284511312660fb8709b0afa888e\t\"back\\\\slash.md\"\n100644 blob fcfcb6951794d32a501226b5eff692d86508bb18\t\"quote\\\"d\"\n100644 blob 71838d1defd92a89201e95a87fd5374bac035dcb\t\"tab\\there\"\n100644 blob 8ba3a16384aacc37d01564b28401755ce8053f51\t\"\\303\\251moji \\360\\237\\216\\211.txt\"\n100644 blob d49c2e721b44b101b9b65c1e2847063a0f0c53b9\t\"\\303\\274n\\303\\257 code.txt\"\n== status\n1 .M N... 100644 100644 100644 b68025345d5301abad4d9ec9166f455243a0d746 b68025345d5301abad4d9ec9166f455243a0d746 Z.txt\n1 .M N... 100644 100644 100644 f2ad6c76f0115a6ba5b00456a849810e7ec0af20 f2ad6c76f0115a6ba5b00456a849810e7ec0af20 \"quote\\\"d\"\n1 .M N... 100644 100644 100644 61780798228d17af2d34fce4cfbdf35556832472 61780798228d17af2d34fce4cfbdf35556832472 \"tab\\there\"\n1 .M N... 100644 100644 100644 78981922613b2afb6025042ff6bd878ac1994e85 78981922613b2afb6025042ff6bd878ac1994e85 \"\\303\\274n\\303\\257 code.txt\"\n1 .D N... 100644 100644 000000 4bcfe98e640c8284511312660fb8709b0afa888e 4bcfe98e640c8284511312660fb8709b0afa888e \"\\346\\227\\245\\346\\234\\254.md\"\n? a.txt\n? \"back\\\\slash.md\"\n? \"\\303\\251moji \\360\\237\\216\\211.txt\"\n== index\nH 100644 b68025345d5301abad4d9ec9166f455243a0d746 0\tZ.txt\nH 100644 f2ad6c76f0115a6ba5b00456a849810e7ec0af20 0\t\"quote\\\"d\"\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\t\"tab\\there\"\nH 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\t\"\\303\\274n\\303\\257 code.txt\"\nH 100644 4bcfe98e640c8284511312660fb8709b0afa888e 0\t\"\\346\\227\\245\\346\\234\\254.md\"\n== files\nf4ae6b76e38fc5af  ./Z.txt\n19732980d68fbd00  ./a.txt\n\\8d74beec1be9963e  ./back\\\\slash.md\n1f12f68e5c8676cd  ./quote\"d\needa4c42547d163a  ./tab\there\na4fb621495a01224  ./émoji 🎉.txt\nec5ec276a5cc8352  ./ünï code.txt\n== leftovers\n== fsck\n"
+ }
+]

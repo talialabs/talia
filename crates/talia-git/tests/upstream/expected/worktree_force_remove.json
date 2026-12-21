@@ -1,0 +1,17 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/dirty-<hash>",
+   "refName": "dirty"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\n== refs\nrefs/heads/dirty 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\n== folders\n../t3/worktrees/repo\n"
+ }
+]

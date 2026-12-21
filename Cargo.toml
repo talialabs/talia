@@ -20,6 +20,8 @@ base64 = "0.22.1"
 command-fds = { version = "0.3.4", features = ["tokio"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 fff-query-parser = "=0.11.0"
+# permessage-deflate on the RPC socket, which upstream negotiates.
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 getrandom = "0.4.4"
 globset = "0.4.22"
 hmac = "0.13.0"
@@ -37,6 +39,8 @@ icu_normalizer = "2.4.0"
 icu_properties = "2.4.0"
 ignore = "0.4.35"
 indexmap = { version = "2.14.2", features = ["serde"] }
+# Integer formatting, as serde_json does it.
+itoa = "1.0.18"
 insta = { version = "1.49.0", features = ["json"] }
 jiff = "1.1.0"
 jsonc-parser = { version = "0.34.2", features = ["serde"] }
@@ -46,9 +50,14 @@ portable-pty = "0.9.0"
 psl = "2.1.276"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 regex = "1.13.2"
+# JavaScript regular expressions: the patterns of upstream's schemas use
+# lookaheads and Unicode property classes.
+regress = "0.12.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "form"] }
 ring = "0.17.14"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+# `Number.prototype.toString` as ECMAScript specifies it.
+ryu-js = "1.0.2"
 rustix = { version = "1.1.6", features = ["process"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order: free-form JSON that passes through talia keeps the key order
@@ -59,6 +68,8 @@ subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
+# A WebSocket client for tests.
+tokio-tungstenite = "0.29.0"
 tokio-util = "0.7.20"
 toml = { version = "1.2.3", features = ["preserve_order"] }
 tower-http = "0.7.1"

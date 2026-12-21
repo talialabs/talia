@@ -1,0 +1,18 @@
+[package]
+name = "talia-provider"
+version = "0.0.0"
+description = "What an agent adapter implements and what the orchestration sees of it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde_json.workspace = true
+talia-model = { path = "../talia-model" }
+thiserror.workspace = true
+tokio.workspace = true
