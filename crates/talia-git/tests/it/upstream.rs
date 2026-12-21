@@ -11,6 +11,7 @@ use talia_git::{
     collapse_binary_format_patches, is_git_import, parse_numstat,
 };
 
+use crate::panel_ops;
 use crate::support::{driver, env};
 use crate::worktree_ops::{self, Made};
 
@@ -274,9 +275,13 @@ async fn run_case(name: &str) {
             }
         }
         made.expand(&mut input);
-        let answered = match worktree_ops::answer(&git, &mut made, &cwd, op, &input).await {
-            Some(answered) => answered,
-            None => answer(&git, &env, &cwd, op, &input).await,
+        let answered = if let Some(answered) = panel_ops::answer(&git, &cwd, op, &input).await {
+            answered
+        } else if let Some(answered) = worktree_ops::answer(&git, &mut made, &cwd, op, &input).await
+        {
+            answered
+        } else {
+            answer(&git, &env, &cwd, op, &input).await
         };
         let actual = match answered {
             Ok(value) => json!({ "op": op, "ok": value }),
@@ -350,6 +355,31 @@ cases!(
     worktree_branches,
     worktree_no_repository,
     branch_names,
+    status_tracked,
+    status_new_branch,
+    status_gone_upstream,
+    status_local_upstream,
+    status_no_remote,
+    status_first_remote,
+    status_remote_head,
+    status_unborn,
+    status_unborn_tracking,
+    status_marker_branch,
+    status_untracked_hidden,
+    status_conflict,
+    status_subdirectory,
+    status_index_locked,
+    status_no_repository,
+    status_missing_folder,
+    list_refs,
+    list_refs_first_remote,
+    list_refs_origin_without_head,
+    list_refs_unborn,
+    list_refs_bare,
+    list_refs_no_repository,
+    list_refs_missing_folder,
+    switch_ref,
+    create_ref,
 );
 
 #[test]

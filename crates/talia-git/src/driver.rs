@@ -1,16 +1,20 @@
 //! Repository detection and the small reads of `vcs/GitVcsDriver.ts`.
 
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use talia_prims::UuidSource;
+use talia_prims::{Clock, SystemClock, UuidSource};
 use tokio::sync::{OnceCell, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use crate::core::KeyedLocks;
 use crate::error::{Error, Result};
+use crate::refs::RefsState;
+use crate::status::StatusState;
 use crate::vcs::{GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
+use crate::version::GitVersion;
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const CHECK_IGNORE_MAX_STDIN_BYTES: usize = 256 * 1024;
@@ -47,6 +51,14 @@ pub struct GitDriver {
     pub(crate) permits: Arc<Semaphore>,
     pub(crate) config_locks: KeyedLocks,
     pub(crate) creation_locks: KeyedLocks,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) status: Arc<StatusState>,
+    pub(crate) branch_list: Arc<RefsState>,
+    pub(crate) version: Arc<GitVersion>,
+    /// The handle's own cancel token, for work that outlives one request.
+    pub(crate) lifetime: CancellationToken,
+    /// Counts, per repository, what may have moved its refs.
+    refs: Arc<Mutex<HashMap<PathBuf, u64>>>,
 }
 
 impl std::fmt::Debug for GitDriver {
@@ -59,14 +71,41 @@ impl std::fmt::Debug for GitDriver {
 
 impl GitDriver {
     pub fn new(settings: GitSettings, ids: Arc<dyn UuidSource>) -> Self {
+        let vcs = VcsProcess::new(settings);
+        let lifetime = vcs.cancel.clone();
         Self {
-            vcs: VcsProcess::new(settings),
+            vcs,
             ids,
             remerge: Arc::default(),
             permits: Arc::new(Semaphore::new(crate::core::CONCURRENCY)),
             config_locks: KeyedLocks::default(),
             creation_locks: KeyedLocks::default(),
+            clock: Arc::new(SystemClock::new()),
+            status: Arc::default(),
+            branch_list: Arc::default(),
+            version: Arc::default(),
+            refs: Arc::default(),
+            lifetime,
         }
+    }
+
+    /// Grows whenever this driver may have moved `common_dir`'s refs, so an
+    /// open branch list knows to reload.
+    pub fn refs_generation(&self, common_dir: &Path) -> u64 {
+        let refs = self.refs.lock().unwrap_or_else(PoisonError::into_inner);
+        refs.get(common_dir).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn refs_changed(&self, common_dir: &Path) {
+        let mut refs = self.refs.lock().unwrap_or_else(PoisonError::into_inner);
+        *refs.entry(common_dir.to_owned()).or_default() += 1;
+    }
+
+    /// Where the driver reads time for what it remembers and how long it waits.
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
     }
 
     /// A handle whose commands stop, process group and all, when `cancel` fires.

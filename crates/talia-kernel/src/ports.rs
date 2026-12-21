@@ -2,14 +2,15 @@
 //! for `needs::<dyn X>()`, or `wants::<dyn X>()` where the server must run
 //! without it.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime, StartTurn,
-    TurnMessage,
+    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
+    TurnMessage, Workspace,
 };
 
 use crate::decide::Decide;
@@ -75,7 +76,7 @@ pub trait ProjectFolders: Send + Sync {
 pub struct PolicyAboveCeiling(pub String);
 
 /// Mode, folder and environment a thread's turns run with
-/// (`RuntimePolicy.ts:72-78`). `talia-sessions`.
+/// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
 #[async_trait]
 pub trait PolicyResolver: Send + Sync {
     async fn resolve(
@@ -84,6 +85,47 @@ pub trait PolicyResolver: Send + Sync {
         selection: &ModelSelection,
         include_workspace: bool,
     ) -> Result<RuntimePolicy, Cause>;
+}
+
+/// The highest mode the organisation's managed policy allows, fixed for the
+/// server's life (`ServerSettingsService.managedPolicy`). Always `wants`:
+/// without it no policy file is read and nothing is limited. `talia-settings`.
+pub trait ManagedCeiling: Send + Sync {
+    fn runtime_mode(&self) -> Option<RuntimeModeCeiling>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeModeCeiling {
+    pub organization: String,
+    pub max: RuntimeMode,
+}
+
+/// The modes a provider instance offers (`supportedRuntimeModes` of its
+/// snapshot). Always `wants`: without it every mode is passed on, as for an
+/// instance that names none, Claude's among them. `talia-providers`.
+#[async_trait]
+pub trait InstanceModes: Send + Sync {
+    /// Empty when the instance does not exist or does not say.
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode>;
+}
+
+/// The further folders a thread works in (`WorkspaceFolders.forThread`). Always
+/// `wants`: without it a turn runs in its own folder only. `talia-projects`.
+#[async_trait]
+pub trait ThreadFolders: Send + Sync {
+    async fn for_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Workspace, Cause>;
+}
+
+/// What the forge of a checkout adds to the environment of its agents
+/// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
+/// nothing is added.
+#[async_trait]
+pub trait ForgeEnvironment: Send + Sync {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -246,6 +288,11 @@ pub trait RunControls: Send + Sync {
     async fn dropped_inline_handoffs(&self) -> Vec<ContextHandoff> {
         Vec::new()
     }
+    /// Commands of earlier runs that still run in this native session, with
+    /// the run each belongs to (`loadInheritedBackgroundTurnItems`).
+    async fn inherited_background_items(&self) -> Result<Vec<(TurnItemId, RunId)>, Cause> {
+        Ok(Vec::new())
+    }
     /// Unfinished nodes, items and subagents of a thread, as stored now.
     async fn unsettled_work(
         &self,
@@ -287,6 +334,24 @@ pub trait Sessions: Send + Sync {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError>;
+
+    /// [`Sessions::detach`] for a thread that another session is about to take
+    /// over (`handoffProviderThread`): fails unless this one has let go of the
+    /// native thread, because two agents must not write to it.
+    async fn detach_for_handoff(
+        &self,
+        id: &ProviderSessionId,
+        _thread_id: &ThreadId,
+        _detail: Option<String>,
+        _provider_thread: &ProviderThread,
+    ) -> Result<(), SessionError> {
+        Err(SessionError::Failed {
+            action: "release",
+            id: id.clone(),
+            cause: None,
+        })
+    }
+
     /// The session must load this native thread again before its next turn, not
     /// assume that it still has it (`forgetLoadedProviderThread`). Does nothing
     /// when the session has loaded another one for the thread since.
@@ -306,12 +371,31 @@ pub trait Sessions: Send + Sync {
     ) -> TurnHold;
     /// The adapter events of one run's turn, from now on. Called before the
     /// prompt is sent, so nothing is missed.
+    ///
+    /// On a session of several threads the stream also carries events of other
+    /// turns; the run picks its own. When the server shuts down the stream does
+    /// not end, it goes silent, so that the run stays as it is for the next
+    /// start's recovery.
     async fn turn_events(
         &self,
         id: &ProviderSessionId,
         provider_thread_ids: &[ProviderThreadId],
     ) -> Result<talia_provider::AdapterEvents, SessionError>;
     async fn shutdown(&self);
+}
+
+/// Stores an adapter event that belongs to the session and not to a turn, such
+/// as a question asked before any run listens
+/// (`ProviderEventIngestor.ingestNormalized`). `talia-run`; `talia-sessions`
+/// calls it.
+#[async_trait]
+pub trait SessionEventStore: Send + Sync {
+    async fn store(
+        &self,
+        session: &ProviderSession,
+        thread_id: &ThreadId,
+        event: talia_provider::AdapterEvent,
+    ) -> Result<(), Cause>;
 }
 
 /// Ends the hold when dropped.

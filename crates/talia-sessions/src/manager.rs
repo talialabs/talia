@@ -1,0 +1,866 @@
+//! The live sessions: who is attached to which process, and how one starts and
+//! ends (`ProviderSessionManager.ts`).
+//!
+//! # Rules
+//!
+//! - [`State`] is behind one ordinary mutex that is never held across an
+//!   `await`. An entry is identified by the [`Live`] it holds, not by its id:
+//!   the same id can be opened again while the old process is still closing.
+//! - Opens of one id are serial, and so are attaches of one thread to one id.
+//! - Opens and releases run in tasks of their own. A caller that goes away
+//!   cannot leave one half done: an open is told to stop and undoes itself, a
+//!   release always finishes.
+//! - The adapter's events are read until `close` returned, by the pump or by a
+//!   task that throws them away. Its channel is bounded, and a process that
+//!   cannot deliver an event may not close.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::future::join_all;
+use indexmap::IndexSet;
+use talia_app::{Need, Want};
+use talia_kernel::*;
+use talia_model::*;
+use talia_provider::*;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::exposed::{Exposed, LoadKey};
+use crate::pump;
+use crate::released::Released;
+use crate::subscribers::{Ending, Subscribers};
+
+/// An agent that does not close in time is left closing in the background.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(30);
+const UNLOAD_TIMEOUT: Duration = Duration::from_secs(10);
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_MOST: Duration = Duration::from_secs(30);
+
+/// What the manager calls.
+#[derive(Clone)]
+pub struct SessionDeps {
+    pub env: Need<Env>,
+    pub catalog: Need<dyn AdapterCatalog>,
+    pub sink: Need<dyn EventSink>,
+    pub reads: Need<dyn Reads>,
+    pub dispatcher: Need<dyn Dispatcher>,
+    pub settings: Want<dyn SettingsReader>,
+    pub session_events: Want<dyn SessionEventStore>,
+}
+
+/// `busyTurnKey`: provider thread and run ordinal.
+pub(crate) type TurnKey = (ProviderThreadId, i64);
+
+/// One opened process.
+pub(crate) struct Live {
+    pub id: ProviderSessionId,
+    /// Rises with every open, over all ids.
+    generation: u64,
+    pub runtime: Arc<dyn SessionRuntime>,
+    /// Several threads may use the process at once.
+    pub shared: bool,
+    pub subscribers: Subscribers,
+    /// Held while the pump stores an event of the session itself. A release
+    /// takes it before it removes the entry, so such an event is either stored
+    /// before the release or not at all.
+    pub requests: tokio::sync::Mutex<()>,
+    /// `close` returned.
+    pub closed: CancellationToken,
+}
+
+struct Entry {
+    live: Arc<Live>,
+    exposed: Arc<Exposed>,
+    /// In the order they came.
+    attached: IndexSet<ThreadId>,
+    last_detached: Option<ThreadId>,
+    /// What each thread was last loaded with, so that resuming it again with
+    /// the same settings does not reach the agent.
+    loaded: HashMap<ThreadId, LoadKey>,
+    busy: HashSet<TurnKey>,
+    /// By number, because one turn can be held by a caller and be running.
+    holds: HashMap<u64, TurnKey>,
+}
+
+#[derive(Default)]
+struct State {
+    sessions: HashMap<ProviderSessionId, Entry>,
+    /// The generation that may write the status of an id. It outlives the
+    /// entry until that status is written.
+    latest_open: HashMap<ProviderSessionId, u64>,
+}
+
+pub(crate) struct Inner {
+    pub deps: SessionDeps,
+    state: Arc<Mutex<State>>,
+    numbers: AtomicU64,
+    open_locks: KeyedLocks<ProviderSessionId>,
+    attach_locks: KeyedLocks<(ProviderSessionId, ThreadId)>,
+    /// Set by the signal that asks the server to stop, before anything else
+    /// happens: the agents get the same signal, and what they report then is
+    /// for the next start's recovery.
+    deaf: AtomicBool,
+    stopping: CancellationToken,
+    /// Opens and releases, which a shutdown waits for.
+    work: TaskTracker,
+    /// Retries that end with the server.
+    finished: CancellationToken,
+}
+
+/// Which busy turns a caller already ended itself.
+#[derive(Clone, Debug)]
+pub struct OwnTurns {
+    pub provider_thread_ids: Vec<ProviderThreadId>,
+    pub through_run_ordinal: i64,
+}
+
+impl OwnTurns {
+    fn includes(&self, (thread, ordinal): &TurnKey) -> bool {
+        self.provider_thread_ids.contains(thread) && *ordinal <= self.through_run_ordinal
+    }
+}
+
+pub(crate) struct Release {
+    pub reason: ReleaseReason,
+    pub detail: Option<String>,
+    pub detached: Option<ThreadId>,
+    /// The agent said it stopped, so its runs read their events to the end.
+    pub graceful: bool,
+    /// What the runs get instead of "released".
+    pub error: Option<AdapterError>,
+    /// Release only this process, not a replacement under the same id.
+    pub only: Option<u64>,
+    pub unless_busy: Option<OwnTurns>,
+}
+
+impl Release {
+    pub fn new(reason: ReleaseReason, detail: Option<String>) -> Self {
+        Self {
+            reason,
+            detail,
+            detached: None,
+            graceful: false,
+            error: None,
+            only: None,
+            unless_busy: None,
+        }
+    }
+
+    pub fn only(mut self, live: &Live) -> Self {
+        self.only = Some(live.generation);
+        self
+    }
+}
+
+/// `talia-sessions`' implementation of [`Sessions`].
+#[derive(Clone)]
+pub struct SessionManager(pub(crate) Arc<Inner>);
+
+fn failed(action: &'static str, id: &ProviderSessionId, why: Cause) -> SessionError {
+    SessionError::Failed {
+        action,
+        id: id.clone(),
+        cause: Some(why),
+    }
+}
+
+impl Inner {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn env(&self) -> &Env {
+        self.deps.env.get()
+    }
+
+    /// Works on the entry of this process, unless it was released.
+    fn entry<T>(&self, live: &Live, change: impl FnOnce(&mut Entry) -> T) -> Option<T> {
+        let mut state = self.state();
+        let entry = state.sessions.get_mut(&live.id)?;
+        (entry.live.generation == live.generation).then(|| change(entry))
+    }
+
+    pub fn is_current(&self, live: &Live) -> bool {
+        self.entry(live, |_| ()).is_some()
+    }
+
+    pub fn is_attached(&self, live: &Live, thread_id: &ThreadId) -> bool {
+        self.entry(live, |entry| entry.attached.contains(thread_id)) == Some(true)
+    }
+
+    pub fn attached(&self, live: &Live) -> Option<IndexSet<ThreadId>> {
+        self.entry(live, |entry| entry.attached.clone())
+    }
+
+    /// False when the process was released: its turn must not start.
+    pub fn mark_busy(&self, live: &Live, turn: TurnKey) -> bool {
+        self.entry(live, |entry| entry.busy.insert(turn)).is_some()
+    }
+
+    pub fn mark_idle(&self, live: &Live, turn: &TurnKey) {
+        self.entry(live, |entry| entry.busy.remove(turn));
+    }
+
+    pub fn is_loaded(&self, live: &Live, thread_id: &ThreadId, key: &LoadKey) -> bool {
+        self.entry(live, |entry| entry.loaded.get(thread_id) == Some(key)) == Some(true)
+    }
+
+    pub fn mark_loaded(&self, live: &Live, thread_id: &ThreadId, key: LoadKey) {
+        self.entry(live, |entry| {
+            if entry.attached.contains(thread_id) {
+                entry.loaded.insert(thread_id.clone(), key);
+            }
+        });
+    }
+
+    pub fn forget_loaded(&self, live: &Live, thread_id: &ThreadId) {
+        self.entry(live, |entry| entry.loaded.remove(thread_id));
+    }
+
+    /// Whether events of the agents are no longer wanted.
+    pub fn is_deaf(&self) -> bool {
+        self.deaf.load(Ordering::Relaxed)
+    }
+
+    pub fn go_deaf(&self) {
+        self.deaf.store(true, Ordering::Relaxed);
+    }
+
+    /// For [`Guard::OnlyIf`].
+    pub fn is_latest_open(&self, live: &Live) -> Box<dyn FnOnce() -> bool + Send> {
+        let (state, id, generation) = (Arc::clone(&self.state), live.id.clone(), live.generation);
+        Box::new(move || {
+            let state = state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.latest_open.get(&id) == Some(&generation)
+        })
+    }
+
+    pub fn forget_open(&self, live: &Live) {
+        let mut state = self.state();
+        if state.latest_open.get(&live.id) == Some(&live.generation) {
+            state.latest_open.remove(&live.id);
+        }
+    }
+
+    /// An event about a session, for one of its threads.
+    pub fn session_event(&self, live: &Live, thread_id: &ThreadId, body: EventBody) -> Event {
+        let mut draft = EventDraft::new(thread_id.clone(), self.env().now(), body);
+        draft.driver = Some(live.runtime.driver().clone());
+        draft
+            .instance(live.runtime.instance_id().clone())
+            .with_id(self.env().event_id())
+    }
+
+    async fn write_attached(&self, live: &Live, thread_id: &ThreadId) -> Result<(), Cause> {
+        let session = Box::new(live.runtime.provider_session().clone());
+        let body = EventBody::ProviderSessionAttached(session);
+        let write = Write {
+            events: vec![self.session_event(live, thread_id, body)],
+            ..Default::default()
+        };
+        self.write(write).await.map(drop)
+    }
+
+    /// Lets a thread use the process. Nothing happens when it already does, or
+    /// when the process is gone.
+    pub async fn attach(&self, live: &Live, thread_id: &ThreadId) -> Result<(), Cause> {
+        let key = (live.id.clone(), thread_id.clone());
+        // Until the write is done or undone, so that nobody relies on an
+        // attachment that is about to go away.
+        let _attaching = self.attach_locks.lock(key).await;
+        let added = self.entry(live, |entry| entry.attached.insert(thread_id.clone()));
+        if added != Some(true) {
+            return Ok(());
+        }
+        // Also when the caller stops waiting.
+        let mut undo = Undo(Some(|| {
+            self.entry(live, |entry| {
+                entry.attached.shift_remove(thread_id);
+                entry.loaded.remove(thread_id);
+            });
+        }));
+        self.write_attached(live, thread_id).await?;
+        undo.0 = None;
+        Ok(())
+    }
+
+    async fn open(
+        self: Arc<Self>,
+        input: OpenSession,
+        given_up: CancellationToken,
+    ) -> Result<Arc<dyn SessionRuntime>, SessionError> {
+        let id = input.provider_session_id.clone();
+        let fail = |why: String| failed("open", &id, cause(why));
+        let _opening = tokio::select! {
+            biased;
+            () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
+            () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
+            opening = self.open_locks.lock(id.clone()) => opening,
+        };
+        if let Some(cwd) = &input.runtime_policy.cwd
+            && !is_folder(cwd).await
+        {
+            return Err(SessionError::WorkspaceMissing(format!(
+                "This thread's workspace folder no longer exists or is not a directory: {cwd}"
+            )));
+        }
+        let existing = self.state().sessions.get(&id).map(|entry| {
+            let attached = entry.attached.contains(&input.thread_id);
+            (
+                Arc::clone(&entry.live),
+                Arc::clone(&entry.exposed),
+                attached,
+            )
+        });
+        if let Some((live, exposed, attached)) = existing {
+            if !attached && !live.shared {
+                let driver = live.runtime.driver();
+                return Err(fail(format!(
+                    "Provider {driver} does not support attaching multiple app threads to one session."
+                )));
+            }
+            let attached = self.attach(&live, &input.thread_id).await;
+            attached.map_err(|error| failed("open", &id, error))?;
+            if self.is_current(&live) {
+                return Ok(exposed);
+            }
+            // Released before the attach could hold it: open a new one.
+        }
+
+        let instance = input.model_selection.instance_id.clone();
+        let Some(adapter) = self.deps.catalog.get().get(&instance).await else {
+            return Err(fail(format!(
+                "No orchestration provider adapter is registered for {instance}."
+            )));
+        };
+        let thread_id = input.thread_id.clone();
+        let opened = tokio::select! {
+            biased;
+            () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
+            () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
+            opened = adapter.open_session(input) => opened?,
+        };
+        let OpenAdapterSession { runtime, events } = opened;
+        let sessions = &runtime.provider_session().capabilities.sessions;
+        let live = Arc::new(Live {
+            id: id.clone(),
+            generation: self.numbers.fetch_add(1, Ordering::Relaxed) + 1,
+            shared: sessions.supports_multiple_provider_threads_per_session,
+            subscribers: Subscribers::new(Arc::clone(&self.env().clock)),
+            requests: tokio::sync::Mutex::default(),
+            closed: CancellationToken::new(),
+            runtime,
+        });
+        let exposed = Arc::new(Exposed::new(Arc::clone(&self), Arc::clone(&live)));
+        let published = {
+            let mut state = self.state();
+            // Checked here, so that a shutdown either sees this entry or keeps
+            // it out.
+            let publish = !self.stopping.is_cancelled();
+            if publish {
+                state.latest_open.insert(id.clone(), live.generation);
+                state.sessions.insert(
+                    id.clone(),
+                    Entry {
+                        live: Arc::clone(&live),
+                        exposed: Arc::clone(&exposed),
+                        attached: IndexSet::from([thread_id.clone()]),
+                        last_detached: None,
+                        loaded: HashMap::new(),
+                        busy: HashSet::new(),
+                        holds: HashMap::new(),
+                    },
+                );
+            }
+            publish
+        };
+        if !published {
+            pump::discard(events, &live);
+            self.close(&live).await;
+            return Err(fail(STOPPING.into()));
+        }
+
+        let stored = tokio::select! {
+            biased;
+            () = given_up.cancelled() => Err(None),
+            () = self.stopping.cancelled() => Err(None),
+            stored = self.store_opened(&live, &thread_id) => stored.map_err(Some),
+        };
+        let Err(error) = stored else {
+            pump::start(Arc::clone(&self), live, events);
+            return Ok(exposed);
+        };
+        // Nothing else would end this process.
+        pump::discard(events, &live);
+        let release = match &error {
+            Some(_) => Release::new(
+                ReleaseReason::RuntimeError,
+                Some("Failed to persist the provider-session attachment.".into()),
+            ),
+            None if self.stopping.is_cancelled() => {
+                Release::new(ReleaseReason::ServerShutdown, None)
+            }
+            None => Release::new(ReleaseReason::ManualShutdown, Some(INTERRUPTED.into())),
+        };
+        if let Err(error) = self.release(&id, release.only(&live)).await {
+            tracing::warn!(session = %id, %error, "could not record the end of a session that did not start");
+        }
+        Err(failed(
+            "open",
+            &id,
+            error.unwrap_or_else(|| cause(INTERRUPTED)),
+        ))
+    }
+
+    /// A deletion decides under the same lock. It either sees this attachment
+    /// and detaches it, or it came first and the session must not outlive it.
+    async fn store_opened(&self, live: &Live, thread_id: &ThreadId) -> Result<(), Cause> {
+        let _lock = self.deps.dispatcher.get().lock_thread(thread_id).await;
+        let thread = self.deps.reads.get().find_thread(thread_id).await;
+        let thread = thread.map_err(cause)?;
+        if thread.is_some_and(|thread| thread.deleted_at.is_some()) {
+            return Err(cause(format!(
+                "Thread {thread_id} was deleted while its session opened."
+            )));
+        }
+        self.write_attached(live, thread_id).await
+    }
+
+    /// Closes the process. Returns after [`CLOSE_TIMEOUT`] even if it did not.
+    async fn close(&self, live: &Arc<Live>) {
+        let closing = Arc::clone(live);
+        tokio::spawn(async move {
+            let _closed = closing.closed.clone().drop_guard();
+            closing.runtime.close().await;
+        });
+        let clock = &*self.env().clock;
+        if talia_prims::timeout(clock, CLOSE_TIMEOUT, live.closed.cancelled())
+            .await
+            .is_none()
+        {
+            tracing::warn!(session = %live.id, "an agent process does not close");
+        }
+    }
+
+    /// Ends a session. True when this call did; false when there was nothing to
+    /// end or it is kept. The work goes on when the caller stops waiting.
+    pub async fn release(
+        self: &Arc<Self>,
+        id: &ProviderSessionId,
+        release: Release,
+    ) -> Result<bool, SessionError> {
+        let (inner, session) = (Arc::clone(self), id.clone());
+        let released = self
+            .work
+            .spawn(async move { inner.end(&session, release).await });
+        match released.await {
+            Ok(Ok(released)) => Ok(released),
+            Ok(Err(error)) => Err(failed("release", id, error)),
+            Err(panicked) => Err(failed("release", id, cause(panicked))),
+        }
+    }
+
+    /// Takes the entry out of the live sessions.
+    async fn remove(
+        &self,
+        id: &ProviderSessionId,
+        release: &Release,
+    ) -> Option<(Entry, Timestamp)> {
+        loop {
+            let live = Arc::clone(&self.state().sessions.get(id)?.live);
+            if release.only.is_some_and(|only| only != live.generation) {
+                return None;
+            }
+            // What the pump is storing now lands before the cutoff.
+            let _permit = live.requests.lock().await;
+            let mut state = self.state();
+            let entry = state.sessions.get_mut(id)?;
+            if entry.live.generation != live.generation {
+                // Replaced while waiting.
+                continue;
+            }
+            if let Some(own) = &release.unless_busy {
+                let others = |turn: &TurnKey| !own.includes(turn);
+                if entry.busy.iter().any(others) || entry.holds.values().any(others) {
+                    // The end of the caller's own turns may never arrive.
+                    entry.busy.retain(others);
+                    return None;
+                }
+            }
+            let entry = state.sessions.remove(id)?;
+            return Some((entry, self.env().now()));
+        }
+    }
+
+    async fn end(self: Arc<Self>, id: &ProviderSessionId, release: Release) -> Result<bool, Cause> {
+        let Some((entry, at)) = self.remove(id, &release).await else {
+            return Ok(false);
+        };
+        let Entry {
+            live,
+            attached,
+            last_detached,
+            ..
+        } = entry;
+        let mut threads = attached.clone();
+        threads.extend(release.detached.clone());
+        // Before the runs hear of it, and before a replacement reports its own.
+        let provider_threads = self.released_threads(&live, &threads, release.reason).await;
+
+        let ending = if release.graceful {
+            Ending::Graceful
+        } else if release.reason == ReleaseReason::ServerShutdown {
+            Ending::Silence
+        } else {
+            let reason = release.reason.as_str();
+            let detail = release.detail.clone();
+            let detail = detail.unwrap_or_else(|| format!("Provider session released: {reason}."));
+            Ending::Fail(release.error.unwrap_or_else(|| AdapterError::EventStream {
+                driver: live.runtime.driver().clone(),
+                session: live.id.clone(),
+                detached_thread: release.detached.clone(),
+                raised_by_server: true,
+                cause: Some(cause(detail)),
+            }))
+        };
+        if let Some(drained) = live.subscribers.end(ending)
+            && !provider_threads.is_empty()
+        {
+            // The runs may still store tool calls that were queued for them.
+            let (inner, threads) = (Arc::clone(&self), provider_threads.clone());
+            tokio::spawn(async move {
+                drained.wait().await;
+                for thread in threads {
+                    if let Err(error) = inner.write_open_work(&thread, at).await {
+                        tracing::warn!(%error, "could not end the work of a released session");
+                    }
+                }
+            });
+        }
+
+        self.close(&live).await;
+        let released = Released {
+            live,
+            attached,
+            last_detached,
+            detached: release.detached,
+            reason: release.reason,
+            detail: release.detail,
+            at,
+            provider_threads,
+        };
+        if let Err(error) = self.write_release(&released).await {
+            // The entry is gone, so no later release would write them.
+            tokio::spawn(self.retry_records(released));
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    async fn retry_records(self: Arc<Self>, released: Released) {
+        let id = released.live.id.clone();
+        let mut delay = RETRY_FIRST;
+        // The first retry waits as long as the one after it.
+        self.env().clock.sleep(RETRY_FIRST).await;
+        loop {
+            let written = {
+                let _opening = self.open_locks.lock(id.clone()).await;
+                self.write_release(&released).await
+            };
+            let Err(error) = written else {
+                return;
+            };
+            tracing::warn!(session = %id, %error, "could not record the end of a session");
+            tokio::select! {
+                () = self.finished.cancelled() => return,
+                () = self.env().clock.sleep(delay) => {}
+            }
+            delay = (delay * 2).min(RETRY_MOST);
+        }
+    }
+
+    async fn shutdown(self: &Arc<Self>) {
+        self.go_deaf();
+        self.stopping.cancel();
+        let ids: Vec<_> = self.state().sessions.keys().cloned().collect();
+        let releases = ids.iter().map(|id| async move {
+            let release = Release::new(ReleaseReason::ServerShutdown, None);
+            if let Err(error) = self.release(id, release).await {
+                tracing::warn!(session = %id, %error, "could not record the end of a session");
+            }
+        });
+        join_all(releases).await;
+        // Opens that were stopped, and releases somebody else asked for.
+        self.work.close();
+        self.work.wait().await;
+        self.finished.cancel();
+    }
+}
+
+const INTERRUPTED: &str = "The provider session start was interrupted.";
+const STOPPING: &str = "The server is shutting down.";
+
+/// Runs when dropped, unless it was taken out.
+struct Undo<F: FnOnce()>(Option<F>);
+
+impl<F: FnOnce()> Drop for Undo<F> {
+    fn drop(&mut self) {
+        if let Some(undo) = self.0.take() {
+            undo();
+        }
+    }
+}
+
+/// Only a folder that is certainly missing counts: one that cannot be read now
+/// is the agent's to report.
+async fn is_folder(path: &str) -> bool {
+    match tokio::fs::metadata(path).await {
+        Ok(found) => found.is_dir(),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+impl SessionManager {
+    pub fn new(deps: SessionDeps) -> Self {
+        Self(Arc::new(Inner {
+            deps,
+            state: Arc::default(),
+            numbers: AtomicU64::new(0),
+            open_locks: KeyedLocks::default(),
+            attach_locks: KeyedLocks::default(),
+            deaf: AtomicBool::new(false),
+            stopping: CancellationToken::new(),
+            work: TaskTracker::new(),
+            finished: CancellationToken::new(),
+        }))
+    }
+
+    /// From now on nothing an agent reports is stored or passed on. For the
+    /// signal that stops the server: agents in its process group get it too.
+    pub fn ignore_events(&self) {
+        self.0.go_deaf();
+    }
+
+    /// Releases a session unless another turn than the caller's own is using
+    /// it. True when it was released.
+    pub async fn release_unless_busy(
+        &self,
+        id: &ProviderSessionId,
+        reason: ReleaseReason,
+        detail: Option<String>,
+        own: OwnTurns,
+    ) -> Result<bool, SessionError> {
+        let mut release = Release::new(reason, detail);
+        release.unless_busy = Some(own);
+        self.0.release(id, release).await
+    }
+
+    /// With `handoff` the agent first lets go of that native thread.
+    async fn detach_thread(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+        handoff: Option<&ProviderThread>,
+    ) -> Result<(), SessionError> {
+        let inner = &self.0;
+        let release_failed = |error: Cause| failed("release", id, error);
+        let current = inner.state().sessions.get(id).map(|entry| {
+            let exposed = Arc::clone(&entry.exposed);
+            (Arc::clone(&entry.live), exposed)
+        });
+        let Some((live, exposed)) = current else {
+            return Ok(());
+        };
+        if live.shared {
+            self.interrupt_turns_of(&live, &exposed, thread_id).await;
+        }
+        if let Some(handoff) = handoff.filter(|thread| thread.native_thread_ref.is_some())
+            && live.shared
+            && live.runtime.features().unload_thread
+        {
+            // Still attached until the agent confirms, so a retry finds it.
+            let key = (id.clone(), thread_id.clone());
+            let _attaching = inner.attach_locks.lock(key).await;
+            if inner.is_current(&live) {
+                let unload = exposed.unload_thread(handoff, true);
+                let clock = &*inner.env().clock;
+                let unloaded = talia_prims::timeout(clock, UNLOAD_TIMEOUT, unload).await;
+                let unloaded = unloaded.ok_or_else(|| {
+                    release_failed(cause("The provider thread did not unload in time."))
+                })?;
+                unloaded.map_err(|error| release_failed(cause(error)))?;
+            }
+        }
+        let left = {
+            let mut state = inner.state();
+            let Some(entry) = state.sessions.get_mut(id) else {
+                return Ok(());
+            };
+            if !entry.attached.shift_remove(thread_id) {
+                return Ok(());
+            }
+            entry.loaded.remove(thread_id);
+            entry.last_detached = Some(thread_id.clone());
+            (entry.attached.is_empty() && !entry.live.shared).then(|| Arc::clone(&entry.live))
+        };
+        // A shared session stays for other threads. Upstream then unloads the
+        // thread and starts the idle timer; both are left to the idle release.
+        if let Some(live) = left {
+            let mut release = Release::new(ReleaseReason::ManualShutdown, detail).only(&live);
+            release.detached = Some(thread_id.clone());
+            inner.release(id, release).await?;
+        }
+        Ok(())
+    }
+
+    /// The process goes on for other threads, so the turns have to be stopped.
+    async fn interrupt_turns_of(&self, live: &Live, exposed: &Exposed, thread_id: &ThreadId) {
+        let fields = [RecordField::ProviderThreads, RecordField::ProviderTurns];
+        let records = self
+            .0
+            .records(thread_id, &fields, RecordFilter::default())
+            .await;
+        let Ok(records) = records else {
+            return;
+        };
+        let running = talia_contracts::OrchestrationV2ProviderTurnStatus::Running;
+        for turn in records
+            .provider_turns
+            .iter()
+            .filter(|turn| turn.status == running)
+        {
+            let thread = records.provider_threads.iter().find(|thread| {
+                thread.id == turn.provider_thread_id
+                    && thread.provider_session_id.as_ref() == Some(&live.id)
+            });
+            let Some(thread) = thread else {
+                continue;
+            };
+            let interrupt = InterruptTurn {
+                provider_thread: thread.clone(),
+                provider_turn_id: turn.id.clone(),
+                request_runtime_restart: false,
+            };
+            if let Err(error) = exposed.interrupt_turn(interrupt).await {
+                tracing::warn!(session = %live.id, turn = %turn.id, %error, "could not stop a turn of a detached thread");
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl Sessions for SessionManager {
+    async fn open(&self, input: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
+        let id = input.provider_session_id.clone();
+        let given_up = CancellationToken::new();
+        let _gives_up = given_up.clone().drop_guard();
+        let open = Arc::clone(&self.0).open(input, given_up);
+        match self.0.work.spawn(open).await {
+            Ok(opened) => opened,
+            Err(panicked) => Err(failed("open", &id, cause(panicked))),
+        }
+    }
+
+    async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
+        let state = self.0.state();
+        let exposed = Arc::clone(&state.sessions.get(id)?.exposed);
+        Some(exposed)
+    }
+
+    async fn release(
+        &self,
+        id: &ProviderSessionId,
+        reason: ReleaseReason,
+        detail: Option<String>,
+    ) -> Result<(), SessionError> {
+        let released = self.0.release(id, Release::new(reason, detail)).await;
+        released.map(drop)
+    }
+
+    async fn detach(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+    ) -> Result<(), SessionError> {
+        self.detach_thread(id, thread_id, detail, None).await
+    }
+
+    async fn detach_for_handoff(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+        provider_thread: &ProviderThread,
+    ) -> Result<(), SessionError> {
+        self.detach_thread(id, thread_id, detail, Some(provider_thread))
+            .await
+    }
+
+    async fn forget_loaded_thread(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        provider_thread: &ProviderThread,
+    ) {
+        let mut state = self.0.state();
+        let Some(entry) = state.sessions.get_mut(id) else {
+            return;
+        };
+        let loaded = entry.loaded.get(thread_id);
+        if loaded.is_some_and(|key| key.is_of(provider_thread)) {
+            entry.loaded.remove(thread_id);
+        }
+    }
+
+    async fn hold_for_turn(
+        &self,
+        id: &ProviderSessionId,
+        provider_thread_id: &ProviderThreadId,
+        run_ordinal: u64,
+    ) -> TurnHold {
+        let number = self.0.numbers.fetch_add(1, Ordering::Relaxed);
+        let turn = (
+            provider_thread_id.clone(),
+            i64::try_from(run_ordinal).unwrap_or(i64::MAX),
+        );
+        let held = {
+            let mut state = self.0.state();
+            state.sessions.get_mut(id).map(|entry| {
+                entry.holds.insert(number, turn);
+                Arc::clone(&entry.live)
+            })
+        };
+        let inner = Arc::clone(&self.0);
+        TurnHold(held.map(|live| -> Box<dyn FnOnce() + Send + Sync> {
+            Box::new(move || {
+                inner.entry(&live, |entry| entry.holds.remove(&number));
+            })
+        }))
+    }
+
+    async fn turn_events(
+        &self,
+        id: &ProviderSessionId,
+        _provider_thread_ids: &[ProviderThreadId],
+    ) -> Result<AdapterEvents, SessionError> {
+        let live = {
+            let state = self.0.state();
+            state.sessions.get(id).map(|entry| Arc::clone(&entry.live))
+        };
+        let events = live.and_then(|live| live.subscribers.subscribe());
+        events.ok_or_else(|| {
+            let why = format!("Provider session {id} is not active.");
+            failed("look up", id, cause(why))
+        })
+    }
+
+    async fn shutdown(&self) {
+        self.0.shutdown().await;
+    }
+}

@@ -54,6 +54,12 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("has_unsettled_capture"))
     }
 
+    /// When this effect was stored. A stop of a subagent must not end one that
+    /// started later.
+    async fn effect_created_at(&self, _effect_id: &str) -> Result<Timestamp, ReadError> {
+        Err(ReadError::NotBuilt("effect_created_at"))
+    }
+
     /// What starting a run needs, in one read (`getTurnStartContext`,
     /// `ProjectionStore.ts:7651-7943`).
     async fn turn_start(

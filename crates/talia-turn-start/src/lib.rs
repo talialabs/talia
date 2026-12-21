@@ -6,7 +6,8 @@
 //!
 //! - [`starter`](Starter): the order of a start.
 //! - `load`: which native thread the turn runs in.
-//! - `prompt`, `notes`: what is sent.
+//! - `checks`: what is refused before that.
+//! - `context`, `prompt`, `notes`: what is sent.
 //! - `delivery`: puts what the agent must be told before the user's words.
 //! - `settle`: ends a run that never started.
 //! - `effects`: the outbox effects `provider-turn.start` and
@@ -15,6 +16,13 @@
 //! What is left out, and what happens instead, is in
 //! `docs/design/as-built/talia-turn-start.md`.
 
+#![allow(
+    clippy::result_large_err,
+    reason = "the error type is the provider interface's"
+)]
+
+mod checks;
+mod context;
 mod controls;
 mod delivery;
 mod effects;
