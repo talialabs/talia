@@ -4,9 +4,9 @@
 use std::collections::{HashMap, HashSet};
 
 use talia_contracts::{
-    OrchestrationV2ContextHandoffDeliveryStatus,
-    OrchestrationV2ProviderThreadContextUsage as ContextUsage, OrchestrationV2ProviderTurnStatus,
-    OrchestrationV2RunAttemptReason, ProviderOptionSelection, ProviderOptionSelections,
+    OrchestrationV2ContextHandoffDeliveryStatus, OrchestrationV2ProviderTurnStatus,
+    OrchestrationV2RunAttemptReason, ProviderOptionSelection,
+    ThreadTokenUsageSnapshot as ContextUsage,
 };
 use talia_model::*;
 
@@ -374,7 +374,7 @@ pub(crate) fn context_usage(
     };
     let same_selection =
         previous_selection.is_none_or(|previous| selections_equal(previous, &run.model_selection));
-    let of_thread = |thread: &ProviderThread| thread.context_usage.clone().flatten();
+    let of_thread = |thread: &ProviderThread| thread.context_usage.clone();
     let thread_usage = of_thread(loaded).or_else(|| of_thread(stored));
     let previous = match measured {
         None => thread_usage?,
@@ -463,23 +463,9 @@ fn measured_usage<'a>(
 /// `modelSelectionsEqual`: the order of options with different ids is ignored.
 fn selections_equal(left: &ModelSelection, right: &ModelSelection) -> bool {
     let options = |selection: &ModelSelection| {
-        let mut options: Vec<(String, serde_json::Value)> = match &selection.options {
-            None => Vec::new(),
-            Some(ProviderOptionSelections::Array(options)) => {
-                let json = |option: &ProviderOptionSelection| {
-                    let value = serde_json::to_value(&option.value).unwrap_or_default();
-                    (option.id.to_string(), value)
-                };
-                options.iter().map(json).collect()
-            }
-            Some(ProviderOptionSelections::Variant1(options)) => {
-                let options = options.iter();
-                options
-                    .map(|(id, value)| (id.clone(), value.clone()))
-                    .collect()
-            }
-        };
-        options.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+        let options = selection.options.iter().flat_map(|options| options.iter());
+        let mut options: Vec<ProviderOptionSelection> = options.cloned().collect();
+        options.sort_by(|a, b| a.id.cmp(&b.id));
         options
     };
     left.instance_id == right.instance_id
