@@ -1,0 +1,36 @@
+{
+  "argv": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--thinking=adaptive",
+    "--thinking-display=summarized",
+    "--model=claude-haiku-5-5",
+    "--permission-prompt-tool=stdio",
+    "--tools=default",
+    "--permission-mode=bypassPermissions",
+    "--allow-dangerously-skip-permissions",
+    "--include-partial-messages",
+    "--add-dir=/work/monitor-wake",
+    "--session-id=00000000-0000-4000-8000-000000000001",
+    "--thinking-display",
+    "summarized",
+    "--settings",
+    "{\"showThinkingSummaries\":true}"
+  ],
+  "cwd": "/work/monitor-wake",
+  "env": {
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+    "CLAUDE_CODE_TASK_LIST_ID": "thread-wire-capture",
+    "CLAUDE_CONFIG_DIR": "/home/user/.claude",
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+    "T3CODE_HOME": "/home/user/.t3",
+    "T3CODE_LAN": "false",
+    "T3CODE_THREAD_ID": "thread-wire-capture"
+  },
+  "real": "/home/user/.local/bin/claude"
+}
