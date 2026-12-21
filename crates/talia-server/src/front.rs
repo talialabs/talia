@@ -23,7 +23,7 @@ pub enum Stage {
     /// `layerCommandReadiness`, so no command arrives before the last
     /// process's work is repaired.
     Starting,
-    Ready(MethodRouter),
+    Ready(Box<MethodRouter>),
     Stopping,
 }
 
@@ -204,7 +204,7 @@ mod tests {
         tokio::task::yield_now().await;
         assert!(!waiting.is_finished());
         let app = Router::new().fallback(|| async { "served" });
-        sender.send_replace(Stage::Ready(any_service(app)));
+        sender.send_replace(Stage::Ready(Box::new(any_service(app))));
         assert_eq!(waiting.await.unwrap().1, "served");
     }
 
