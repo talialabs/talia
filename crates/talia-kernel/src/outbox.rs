@@ -1,0 +1,47 @@
+use async_trait::async_trait;
+use talia_model::*;
+use tokio_util::sync::CancellationToken;
+
+use crate::effect::{Lane, PendingEffect};
+use crate::sink::SinkError;
+
+/// The stored effects as the worker sees them (`EffectOutbox.ts:255-358`).
+/// Effects are added by the [`crate::EventSink`], in the transaction of the
+/// events they belong to. Implemented by `talia-log`, used by `talia-engine`.
+#[async_trait]
+pub trait Outbox: Send + Sync {
+    /// Takes the next due effect of a lane. Effects of one thread that must not
+    /// overlap are not handed out together; the query decides
+    /// (`EffectOutbox.ts:claimNext`).
+    async fn claim_next(
+        &self,
+        lane: Lane,
+        worker: &str,
+    ) -> Result<Option<ClaimedEffect>, SinkError>;
+    /// When a waiting effect of the lane becomes due.
+    async fn next_due(&self, lane: Lane) -> Result<Option<Timestamp>, SinkError>;
+    /// Resolves when effects of the lane may have been added.
+    async fn wait_available(&self, lane: Lane);
+    /// The three endings. False when the worker no longer owns the effect.
+    async fn succeed(&self, effect_id: &str, worker: &str) -> Result<bool, SinkError>;
+    async fn retry(
+        &self,
+        effect_id: &str,
+        worker: &str,
+        error: &str,
+        delay_ms: u64,
+    ) -> Result<bool, SinkError>;
+    async fn fail(&self, effect_id: &str, worker: &str, error: &str) -> Result<bool, SinkError>;
+    /// At startup: requeues what is safe to repeat and cancels the rest.
+    /// Returns both counts.
+    async fn reconcile_after_process_loss(&self) -> Result<(usize, usize), SinkError>;
+}
+
+#[derive(Clone, Debug)]
+pub struct ClaimedEffect {
+    pub effect: PendingEffect,
+    /// 1 for the first attempt.
+    pub attempt: u32,
+    /// Fires when a command cancels the effect.
+    pub cancelled: CancellationToken,
+}
