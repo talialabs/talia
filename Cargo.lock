@@ -2052,6 +2052,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-model",
+ "talia-prims",
  "talia-store",
  "talia-timeline",
  "tempfile",

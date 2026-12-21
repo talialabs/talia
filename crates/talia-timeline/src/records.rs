@@ -826,14 +826,11 @@ fn task_run_id(task: &BackgroundTask) -> Option<&str> {
         BackgroundTask::Monitor(task) => &task.run_id,
         BackgroundTask::BackgroundTask(task) => &task.run_id,
     };
-    run_id.as_ref()?.as_ref().map(|id| id.as_str())
+    run_id.as_ref().and_then(Option::as_deref)
 }
 
 fn pending_task_runs(thread: &ProviderThread) -> impl Iterator<Item = &str> {
-    thread
-        .pending_background_tasks
-        .iter()
-        .filter_map(task_run_id)
+    thread.pending_background_tasks.iter().filter_map(task_run_id)
 }
 
 /// A provider's own subagent thread is opened by its first message.
