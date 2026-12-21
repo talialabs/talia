@@ -1,0 +1,23 @@
+[
+ {
+  "op": "createWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createWorktree.checkRoot ($ROOT/repo): Git command exited with a non-zero status. (not_a_repository)"
+  }
+ },
+ {
+  "op": "listWorktreePaths",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.listWorktreePaths ($ROOT/repo): Git command exited with a non-zero status. (not_a_repository)"
+  }
+ },
+ {
+  "op": "pruneWorktrees",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.pruneWorktrees ($ROOT/repo): git worktree prune failed (not_a_repository)"
+  }
+ }
+]

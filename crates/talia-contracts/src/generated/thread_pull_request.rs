@@ -154,7 +154,7 @@ pub struct ThreadPullRequestWatch {
     pub passed: bool,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "passedChecks", default = "defaults::thread_pull_request_watch__passed_checks", deserialize_with = "defaults::thread_pull_request_watch__passed_checks_or_null")]
-    pub passed_checks: Vec<String>,
+    pub passed_checks: Vec<TrimmedNonEmptyString>,
     #[serde(rename = "owedChecks", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub owed_checks: Option<Option<Vec<TrimmedNonEmptyString>>>,
     #[serde(rename = "awaitingApproval", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]

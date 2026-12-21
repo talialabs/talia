@@ -154,9 +154,9 @@ impl SourceControlFailureReason {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceControlProviderAuth {
     pub status: SourceControlProviderAuthStatus,
-    pub account: EffectOption<String>,
-    pub host: EffectOption<String>,
-    pub detail: EffectOption<String>,
+    pub account: EffectOption<TrimmedNonEmptyString>,
+    pub host: EffectOption<TrimmedNonEmptyString>,
+    pub detail: EffectOption<TrimmedNonEmptyString>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accounts: Option<Vec<SourceControlProviderAuthAccountsItem>>,
 }
@@ -204,10 +204,10 @@ pub struct SourceControlProviderDiscoveryItem {
     #[serde(default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
     pub executable: Option<Option<TrimmedNonEmptyString>>,
     pub status: SourceControlDiscoveryStatus,
-    pub version: EffectOption<String>,
+    pub version: EffectOption<TrimmedNonEmptyString>,
     #[serde(rename = "installHint")]
     pub install_hint: TrimmedNonEmptyString,
-    pub detail: EffectOption<String>,
+    pub detail: EffectOption<TrimmedNonEmptyString>,
     pub auth: SourceControlProviderAuth,
     #[serde(rename = "appSignIn", default, skip_serializing_if = "Option::is_none")]
     pub app_sign_in: Option<bool>,
@@ -438,8 +438,8 @@ pub struct VcsDiscoveryItem {
     #[serde(default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
     pub executable: Option<Option<TrimmedNonEmptyString>>,
     pub status: SourceControlDiscoveryStatus,
-    pub version: EffectOption<String>,
+    pub version: EffectOption<TrimmedNonEmptyString>,
     #[serde(rename = "installHint")]
     pub install_hint: TrimmedNonEmptyString,
-    pub detail: EffectOption<String>,
+    pub detail: EffectOption<TrimmedNonEmptyString>,
 }

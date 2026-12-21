@@ -1,0 +1,29 @@
+{
+"about": "Recorded by crates/talia-rpc/tests/interop/record.mjs from upstream's own code. Do not edit by hand.",
+"upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+"effectVersion": "4.2.0",
+"cases": [
+{"input":"","partBytes":8,"parts":[""]},
+{"input":"abc","partBytes":8,"parts":["abc"]},
+{"input":"abcdefg","partBytes":8,"parts":["abcdefg"]},
+{"input":"abcdefgh","partBytes":8,"parts":["\u001eabcdefg","h"]},
+{"input":"abcdefghijklmnopqrstuvwxyz","partBytes":8,"parts":["\u001eabcdefg","\u001ehijklmn","\u001eopqrstu","vwxyz"]},
+{"input":"ééééééééééé","partBytes":8,"parts":["\u001eééé","\u001eééé","\u001eééé","éé"]},
+{"input":"a€b€c€d€e€f€","partBytes":8,"parts":["\u001ea€b","\u001e€c€","\u001ed€e","€f€"]},
+{"input":"😀😀😀😀😀😀","partBytes":8,"parts":["\u001e😀","\u001e😀","\u001e😀","\u001e😀","\u001e😀","😀"]},
+{"input":"a😀b😀c😀d😀","partBytes":6,"parts":["\u001ea😀","\u001eb😀","\u001ec😀","d😀"]},
+{"input":"{\"k\":\"é€😀\u001e\"}","partBytes":5,"parts":["\u001e{\"k\"","\u001e:\"é","\u001e€","\u001e😀","\u001e\"}"]},
+{"input":"éaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaébbbbbbbbbbbbbbbbb","partBytes":8,"parts":["\u001eéaaaaa","\u001eaaaaaaa","\u001eaaaaaaa","\u001eaaaaaaa","\u001eaaaaaaa","\u001eaaaaaaa","\u001eébbbbb","\u001ebbbbbbb","bbbbb"]},
+{"input":"aaaaaaaaaaaaaaaaaaaaaaa€bbbbbbbbbbbbbbbbbbbbbbb","partBytes":24,"parts":["\u001eaaaaaaaaaaaaaaaaaaaaaaa","\u001e€bbbbbbbbbbbbbbbbbbbb","bbb"]},
+{"repeat":"x","count":49150,"partBytes":49152,"partLengths":[49150],"fnv1a":["559f648a9a0defbd"]},
+{"repeat":"x","count":49151,"partBytes":49152,"partLengths":[49151],"fnv1a":["8bc79c83c5ae6bbf"]},
+{"repeat":"x","count":49152,"partBytes":49152,"partLengths":[49152,1],"fnv1a":["5a1088e374fb2343","af63f54c86021707"]},
+{"repeat":"x","count":150000,"partBytes":49152,"partLengths":[49152,49152,49152,2547],"fnv1a":["5a1088e374fb2343","5a1088e374fb2343","5a1088e374fb2343","ea364582978f2a4f"]},
+{"repeat":"é","count":30000,"partBytes":49152,"partLengths":[49151,10850],"fnv1a":["cb3c136f7e5e91e5","0d4c8e1cac5a8dc1"]},
+{"repeat":"€","count":40000,"partBytes":49152,"partLengths":[49150,49150,21702],"fnv1a":["369b93663698d6d7","369b93663698d6d7","cd6c514ec0d07dc5"]},
+{"repeat":"😀","count":30000,"partBytes":49152,"partLengths":[49149,49149,21704],"fnv1a":["285df63c1ba5973c","285df63c1ba5973c","b7f924d9b050bcb5"]},
+{"repeat":"a😀é€","count":20000,"partBytes":49152,"partLengths":[49152,49151,49151,49151,3399],"fnv1a":["561d702a419bbf86","ad80cb9abaf92a53","ad80cb9abaf92a53","ad80cb9abaf92a53","633366ebccf8794e"]},
+{"repeat":"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqé","count":2000,"partBytes":49152,"partLengths":[49152,49152,49152,49152,7396],"fnv1a":["d9567f6ed33355c8","eee18a5709a9f1d6","d82d22ab9c437356","32a6c902dbc9567e","c51b4dce1aed111f"]},
+{"repeat":"€qqqqqqqqqqqqqqqq","count":20000,"partBytes":49152,"partLengths":[49152,49152,49152,49152,49152,49152,49152,35943],"fnv1a":["2deec191ba2d78d5","c4befa2e2b06c769","9a762649a4788225","e38ef71b948f0e19","5747f496c84c3f35","fe6f9624bdbe1a69","c8a570dc03e84ce5","654e8ddef5da887d"]}
+]
+}

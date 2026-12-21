@@ -1,0 +1,66 @@
+[
+ {
+  "op": "listRemotes",
+  "ok": [
+   {
+    "name": "origin",
+    "url": "$ROOT/repo/../origin",
+    "pushUrl": "$ROOT/repo/../origin",
+    "isPrimary": true
+   }
+  ]
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": null
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": {
+   "from": "eb9ef827fdbdfdd7a5dbd4bad184a7d2c00fb1b2",
+   "to": "acf1d0e9556a63baaa1272ac5fbc4623a9ce0ad1",
+   "fromCapturedAt": "1700000000",
+   "startHead": "972da5afe230b8502e867bdccf2af467d67ef4e1",
+   "endHead": "d4c9a29bd4925392efbbfb23eadf7e4c6315daba",
+   "unchanged": false
+  }
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\nd4c9a29bd4925392efbbfb23eadf7e4c6315daba\n== refs\nrefs/heads/main d4c9a29bd4925392efbbfb23eadf7e4c6315daba\nrefs/remotes/origin/HEAD 2e95b4a9fb69e6bcde8c8c5b66695dca7320daa5\nrefs/remotes/origin/main 2e95b4a9fb69e6bcde8c8c5b66695dca7320daa5\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 eb9ef827fdbdfdd7a5dbd4bad184a7d2c00fb1b2\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 acf1d0e9556a63baaa1272ac5fbc4623a9ce0ad1\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 2f997b22676ec0a06f3a8d51e15c205cf0f28e81\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree 88130c129e61d4c2586e2ca87a5393ee7ea15962\nparent d4c9a29bd4925392efbbfb23eadf7e4c6315daba\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n\nT3-Head-Moved-At: 1700000100 2\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob b6586661e7ec0a4c9389276355d01e145861eb0c\tloose.txt\n100644 blob 351be5bf6e17c59ea560546d69654115ecb2fd8d\tmine.txt\n100644 blob 950b81b7eee953d050aa05a641f8e056c85dd1bd\ttheirs.txt\n== status\n? loose.txt\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 351be5bf6e17c59ea560546d69654115ecb2fd8d 0\tmine.txt\nH 100644 950b81b7eee953d050aa05a641f8e056c85dd1bd 0\ttheirs.txt\n== files\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\nd4134b4a14ff05f1  ./loose.txt\nfcbc800db3f18670  ./mine.txt\ned9c86a61e05623a  ./theirs.txt\n== leftovers\n== fsck\n"
+ },
+ {
+  "op": "patch",
+  "ok": "diff --git a/loose.txt b/loose.txt\nnew file mode 100644\nindex 0000000..b658666\n--- /dev/null\n+++ b/loose.txt\n@@ -0,0 +1 @@\n+loose\ndiff --git a/mine.txt b/mine.txt\nnew file mode 100644\nindex 0000000..351be5b\n--- /dev/null\n+++ b/mine.txt\n@@ -0,0 +1 @@\n+mine\ndiff --git a/theirs.txt b/theirs.txt\nnew file mode 100644\nindex 0000000..950b81b\n--- /dev/null\n+++ b/theirs.txt\n@@ -0,0 +1 @@\n+theirs\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "diff --git a/loose.txt b/loose.txt\nnew file mode 100644\nindex 0000000..b658666\n--- /dev/null\n+++ b/loose.txt\n@@ -0,0 +1 @@\n+loose\ndiff --git a/mine.txt b/mine.txt\nnew file mode 100644\nindex 0000000..351be5b\n--- /dev/null\n+++ b/mine.txt\n@@ -0,0 +1 @@\n+mine\ndiff --git a/theirs.txt b/theirs.txt\nnew file mode 100644\nindex 0000000..950b81b\n--- /dev/null\n+++ b/theirs.txt\n@@ -0,0 +1 @@\n+theirs\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "1\t0\tloose.txt\u00001\t0\tmine.txt\u00001\t0\ttheirs.txt\u0000"
+ },
+ {
+  "op": "listAuthoredPaths",
+  "ok": [
+   "loose.txt",
+   "mine.txt"
+  ]
+ },
+ {
+  "op": "turnFiles",
+  "ok": [
+   {
+    "path": "loose.txt",
+    "additions": 1,
+    "deletions": 0
+   },
+   {
+    "path": "mine.txt",
+    "additions": 1,
+    "deletions": 0
+   }
+  ]
+ }
+]

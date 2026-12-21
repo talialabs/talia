@@ -7,7 +7,10 @@ Paths that vary between two upstream runs cannot be compared against the Rust
 server either, so they form the "volatile" list.
 
 Usage: stability.py <dump-run-dir> <dump-run-dir> [<dump-run-dir> ...]
-       [--write-volatile <file.json>]
+       [--events] [--write-volatile <file.json>]
+
+--events compares the event logs too. Runs that follow the same tape have the
+same event log; runs that schedule themselves do not.
 """
 import collections
 import glob
@@ -58,9 +61,10 @@ class Canon:
         return node
 
 
-def state_of(document):
+def state_of(document, events=False):
     canon = Canon(document["workspace"])
-    state = {key: document["result"].get(key) for key in STATE_KEYS}
+    keys = STATE_KEYS + (("storedEvents",) if events else ())
+    state = {key: document["result"].get(key) for key in keys}
     state["workspaceFilesAfter"] = document.get("workspaceFilesAfter")
     return canon.walk(state)
 
@@ -92,6 +96,8 @@ def generalise(path):
 
 def main(argv):
     volatile_out = None
+    events = "--events" in argv
+    argv = [arg for arg in argv if arg != "--events"]
     if "--write-volatile" in argv:
         at = argv.index("--write-volatile")
         volatile_out = argv[at + 1]
@@ -117,7 +123,7 @@ def main(argv):
         states = []
         for path in paths:
             with open(path) as handle:
-                states.append(state_of(json.load(handle)))
+                states.append(state_of(json.load(handle), events))
         found = set()
         for other in states[1:]:
             out = []
@@ -142,6 +148,9 @@ def main(argv):
     print("\npaths that vary (recordings affected):")
     for key, count in sorted(volatile.items(), key=lambda item: (-item[1], item[0])):
         print(f"  {count:3}  {key}")
+    print("\nrecordings that vary:")
+    for name, paths in volatile_by_file.items():
+        print(f"  {name}: {len(paths)} paths")
     if volatile_out is not None:
         with open(volatile_out, "w") as handle:
             json.dump(volatile_by_file, handle, indent=1, sort_keys=True)

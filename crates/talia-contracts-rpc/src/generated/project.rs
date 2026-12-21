@@ -6,40 +6,6 @@
 #[allow(unused_imports)]
 use super::prelude::*;
 
-/// Upstream `Project`, `packages/contracts/src/project.ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Project {
-    pub id: ProjectId,
-    pub title: TrimmedNonEmptyString,
-    #[serde(rename = "workspaceRoot")]
-    pub workspace_root: TrimmedNonEmptyString,
-    #[serde(rename = "repositoryIdentity", default, skip_serializing_if = "Option::is_none", with = "talia_contracts::serde_util::double_option")]
-    pub repository_identity: Option<Option<RepositoryIdentity>>,
-    #[serde(rename = "faviconPath", default, skip_serializing_if = "Option::is_none", with = "talia_contracts::serde_util::double_option")]
-    pub favicon_path: Option<Option<NonBlankString>>,
-    #[serde(rename = "projectIcon", default, skip_serializing_if = "Option::is_none", with = "talia_contracts::serde_util::double_option")]
-    pub project_icon: Option<Option<ReceivedProjectIcon>>,
-    #[serde(rename = "defaultModelSelection")]
-    pub default_model_selection: Option<ModelSelection>,
-    #[serde(rename = "defaultThreadEnvMode", default, skip_serializing_if = "Option::is_none", with = "talia_contracts::serde_util::double_option")]
-    pub default_thread_env_mode: Option<Option<ThreadEnvMode>>,
-    #[serde(rename = "autoPull", default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
-    pub auto_pull: Option<Option<bool>>,
-    pub scripts: Vec<ProjectScript>,
-    #[serde(rename = "trackedFolders", default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
-    pub tracked_folders: Option<Option<ProjectTrackedFolders>>,
-    #[serde(rename = "pinnedAt", default, skip_serializing_if = "Option::is_none", with = "talia_contracts::serde_util::double_option")]
-    pub pinned_at: Option<Option<String>>,
-    #[serde(rename = "archivedAt", default, skip_serializing_if = "Option::is_none", with = "talia_contracts::serde_util::double_option")]
-    pub archived_at: Option<Option<String>>,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: String,
-    #[serde(rename = "deletedAt")]
-    pub deleted_at: Option<String>,
-}
-
 /// Upstream `ProjectAddedFolders`, `packages/contracts/src/project.ts`.
 pub type ProjectAddedFolders = Vec<ProjectAddedFoldersItem>;
 

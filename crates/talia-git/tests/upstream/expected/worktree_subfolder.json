@@ -1,0 +1,20 @@
+[
+ {
+  "op": "createWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createWorktree ($ROOT/repo/scratch): Cannot create a worktree from \"$ROOT/repo/scratch\" because it is not tracked by the Git repository at \"$ROOT/repo\" that contains it. Add the repository root as a project to create a worktree of that repository, or run git init in the project folder to give it its own repository."
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/dir/from-package-<hash>",
+   "refName": "from-package"
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\nworktree $ROOT/t3/worktrees/dir/from-package-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/from-package\n\n== refs\nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/from-package 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\n== worktree $ROOT/t3/worktrees/dir/from-package-<hash>\nrefs/heads/from-package\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== folders\n../t3/worktrees/dir\n../t3/worktrees/dir/from-package-<hash>\n"
+ }
+]
