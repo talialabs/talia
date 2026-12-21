@@ -107,9 +107,8 @@ fn is_thread_read(name: &str) -> bool {
             "^(?:t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|{SPACE}*(?u:·){SPACE}*)((?u:.+))$"
         ))
     });
-    static PREFIXED: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        pattern("^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])((?u:.+))$")
-    });
+    static PREFIXED: LazyLock<Option<Regex>> =
+        LazyLock::new(|| pattern("^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])((?u:.+))$"));
     // Nothing else can resolve to it.
     if !name.to_ascii_lowercase().contains(TOOL) {
         return false;
@@ -522,9 +521,7 @@ pub fn compact_dynamic_output(value: &Value, tool_name: Option<&str>) -> Option<
                 && let Some(thread) = thread
             {
                 let title = thread.get("title").and_then(Value::as_str).map(trim);
-                if let Some(title) =
-                    title.filter(|title| (1..=1024).contains(&utf16_len(title)))
-                {
+                if let Some(title) = title.filter(|title| (1..=1024).contains(&utf16_len(title))) {
                     compact.insert("title".into(), title.into());
                 }
                 let link = thread.get("link").and_then(Value::as_str);
@@ -608,7 +605,9 @@ mod tests {
 
     #[test]
     fn exit_lines_and_codes_mean_failure() {
-        assert!(output_indicates_failure("ok\r\nProcess exited with code 2\r\n"));
+        assert!(output_indicates_failure(
+            "ok\r\nProcess exited with code 2\r\n"
+        ));
         assert!(output_indicates_failure("Exit Code: 1"));
         assert!(!output_indicates_failure("Exit Code: 0"));
         assert!(!output_indicates_failure("exited with code 2 of 3 retries"));

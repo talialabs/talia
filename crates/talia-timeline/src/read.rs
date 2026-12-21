@@ -157,10 +157,8 @@ fn inherited_row_count(
         window.row_limit = 0;
     }
     let mut rows = window::retained_rows(conn, &fork.thread_id, &window)?;
-    rows.params.push((
-        ":fork_run",
-        Value::Text(fork.run_id.as_str().to_owned()),
-    ));
+    rows.params
+        .push((":fork_run", Value::Text(fork.run_id.as_str().to_owned())));
     let count: Vec<Option<i64>> = named(
         conn,
         &format!(
@@ -223,7 +221,10 @@ fn thread_with_history(
         && let Some(local) = &local_window
         && local.row_limit > 0
         && i64::try_from(projection.turn_items.len()).is_ok_and(|len| len >= local.row_limit)
-        && !projection.turn_items.iter().any(|item| item::is_user_turn(item))
+        && !projection
+            .turn_items
+            .iter()
+            .any(|item| item::is_user_turn(item))
     {
         projection.visible_turn_items = visibility::local_rows(&projection);
         return Ok(projection);
