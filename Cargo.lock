@@ -1472,6 +1472,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-recovery"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-rpc"
 version = "0.1.0"
 dependencies = [
