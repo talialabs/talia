@@ -15,8 +15,8 @@ mod subscribe;
 
 use std::sync::Arc;
 
-use talia_app::Need;
-use talia_kernel::Env;
+use talia_app::{Feature, Need, Registry};
+use talia_kernel::{Env, EventSink, Outbox};
 use talia_model::Timestamp;
 use talia_store::Store;
 
@@ -78,5 +78,23 @@ impl Log {
 
     fn publisher(&self) -> &Publisher {
         &self.0.publisher
+    }
+}
+
+/// Provides the log as [`EventSink`] and [`Outbox`]. Needs the [`Store`] and
+/// the [`Env`].
+pub struct LogFeature;
+
+impl Feature for LogFeature {
+    fn name(&self) -> &'static str {
+        "log"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let store = app.needs::<Store>();
+        let env = app.needs::<Env>();
+        let log = Log::from_needs(store, env, Arc::new(Tables));
+        app.provides::<dyn EventSink>(Arc::new(log.clone()));
+        app.provides::<dyn Outbox>(Arc::new(log));
     }
 }
