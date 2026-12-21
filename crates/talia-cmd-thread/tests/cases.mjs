@@ -1,0 +1,258 @@
+// The decisions the tests compare with, for tools/upstream-decide. Run
+// tests/regenerate.sh after changing them.
+const threadId = "thread:example";
+const model = { instanceId: "claudeAgent", model: "claude-opus-5-5" };
+const run = (n, thread = threadId) => `run:thread:${encodeURIComponent(thread)}:ordinal:${n}`;
+
+const project = { project: "project:example" };
+const createCommand = (thread = threadId, extra = {}) => ({
+  type: "thread.create",
+  commandId: `command:create:${thread}`,
+  threadId: thread,
+  projectId: "project:example",
+  title: "Example",
+  modelSelection: model,
+  runtimeMode: "full-access",
+  interactionMode: "default",
+  branch: null,
+  worktreePath: null,
+  createdBy: "user",
+  creationSource: "web",
+  ...extra,
+});
+const message = (n, extra = {}) => ({
+  type: "message.dispatch",
+  commandId: `command:message:${n}`,
+  threadId,
+  messageId: `message:${n}`,
+  text: `Message ${n}`,
+  attachments: [],
+  dispatchMode: { type: "start_immediately" },
+  createdBy: "user",
+  creationSource: "web",
+  ...extra,
+});
+const command = (type, extra = {}) => ({
+  type,
+  commandId: "command:decide",
+  threadId,
+  ...extra,
+});
+
+const later = { advance: 1000 };
+const fresh = [project, { dispatch: createCommand() }, later];
+const turn = [...fresh, { dispatch: message(1) }, { work: true }, { emit: ["turnRunning", threadId] }, later];
+const finished = [
+  ...turn,
+  { emit: ["assistantMessage", threadId, "Done"] },
+  { emit: ["turnCompleted", threadId] },
+  { work: true },
+  later,
+];
+const step = (type, extra = {}) => ({ dispatch: command(type, { commandId: `command:${type}`, ...extra }) });
+const archived = [...fresh, step("thread.archive"), later];
+const deleted = [...fresh, step("thread.delete"), later];
+const queued = [...turn, { dispatch: message(2, { dispatchMode: { type: "queue_after_active" } }) }, later];
+const limited = [
+  ...turn,
+  {
+    emit: [
+      "turnFailed",
+      threadId,
+      { message: "Usage limit reached", class: "usage_limit", resetInMs: 3_600_000 },
+    ],
+  },
+  { work: true },
+  later,
+];
+const approval = [...turn, { emit: ["approvalRequest", threadId, { id: "request:approval" }] }, later];
+const question = [
+  ...turn,
+  { emit: ["userInputRequest", threadId, { id: "request:question", responseMode: "message" }] },
+  { emit: ["turnCompleted", threadId] },
+  { work: true },
+  later,
+];
+const background = [
+  ...turn,
+  {
+    emit: [
+      "backgroundTasks",
+      threadId,
+      [{ taskId: "task:agent", kind: "subagent", description: "Looking around" }],
+    ],
+  },
+  { emit: ["turnCompleted", threadId] },
+  { work: true },
+  later,
+];
+const sideChat = [
+  ...finished,
+  {
+    dispatch: {
+      type: "thread.fork",
+      commandId: "command:fork",
+      sourceThreadId: threadId,
+      targetThreadId: "thread:side",
+      sourcePoint: { type: "run", threadId, runId: run(1) },
+      title: "Side",
+      sideChat: true,
+      createdBy: "user",
+      creationSource: "web",
+    },
+  },
+  later,
+];
+
+const cases = [];
+const add = (name, prepare, decided, extra = {}) =>
+  cases.push({ name, prepare, command: decided, reads: false, ...extra });
+
+/** The command on a new thread, a running one and an archived one. */
+const everywhere = (name, type, extra = {}) => {
+  add(`${name}-new`, fresh, command(type, extra));
+  add(`${name}-running`, turn, command(type, extra));
+  add(`${name}-archived`, archived, command(type, extra));
+};
+
+add("create", [project], createCommand());
+add("create-exists", fresh, createCommand(threadId, { commandId: "command:decide" }));
+add("create-after-delete", deleted, createCommand(threadId, { commandId: "command:decide" }));
+add("create-full", [project], createCommand(threadId, { branch: "main", worktreePath: "/workspace/tree", titleRenamed: true }));
+add("create-with-message", [project], createCommand(threadId, {
+  initialMessage: { messageId: "message:first", text: "Hello", attachments: [] },
+}));
+
+everywhere("visit", "thread.visit", { visitedAt: "1970-01-01T00:00:00.500Z" });
+add("visit-opened", fresh, command("thread.visit", { visitedAt: "1970-01-01T00:00:00.500Z", opened: true, searchQuery: "Éxample Ærø" }));
+add(
+  "visit-opened-again",
+  [...fresh, step("thread.visit", { visitedAt: "1970-01-01T00:00:00.500Z", opened: true, searchQuery: "one" }), { advance: 3 * 86_400_000 }],
+  command("thread.visit", { visitedAt: "1970-01-01T00:00:00.400Z", opened: true, searchQuery: "two" }),
+);
+add("visit-backwards", [...fresh, step("thread.visit", { visitedAt: "1970-01-01T00:00:01.000Z" })], command("thread.visit", { visitedAt: "1970-01-01T00:00:00.500Z" }));
+add("visit-invalid", fresh, command("thread.visit", { visitedAt: "soon" }));
+add("visit-deleted", deleted, command("thread.visit", { visitedAt: "1970-01-01T00:00:00.500Z" }));
+
+everywhere("title", "thread.metadata.update", { title: "Renamed" });
+everywhere("branch", "thread.metadata.update", { branch: "feature/x" });
+everywhere("worktree", "thread.metadata.update", { worktreePath: "/workspace/tree" });
+everywhere("regenerate", "thread.metadata.update", { regenerateTitle: true });
+add("worktree-ran", finished, command("thread.metadata.update", { worktreePath: "/workspace/tree" }));
+add("title-same", fresh, command("thread.metadata.update", { title: "Example" }));
+add("metadata-expected-branch", fresh, command("thread.metadata.update", { title: "x", expectedBranch: "main" }));
+add("metadata-expected-worktree", fresh, command("thread.metadata.update", { title: "x", expectedWorktreePath: "/elsewhere" }));
+add("metadata-not-empty", finished, command("thread.metadata.update", { title: "x", expectedEmpty: true }));
+add("metadata-deleted", deleted, command("thread.metadata.update", { title: "x" }));
+
+const sonnet = { instanceId: "claudeAgent", model: "claude-sonnet-5-5" };
+const codex = { instanceId: "codex", model: "gpt-5.4" };
+const both = { providers: { claudeAgent: {}, codex: {} } };
+everywhere("model", "thread.model-selection.set", { modelSelection: sonnet });
+add("model-finished", finished, command("thread.model-selection.set", { modelSelection: sonnet }));
+add("model-restart", finished, command("thread.model-selection.set", { modelSelection: sonnet }), {
+  providers: { claudeAgent: { selectionTransition: { type: "restart_session" } } },
+});
+add("model-rejected", finished, command("thread.model-selection.set", { modelSelection: sonnet }), {
+  providers: { claudeAgent: { selectionTransition: { type: "reject", reason: "Not that model." } } },
+});
+add("provider-new", fresh, command("thread.model-selection.set", { modelSelection: codex }), both);
+add("provider-finished", finished, command("thread.model-selection.set", { modelSelection: codex }), both);
+add("provider-running", turn, command("thread.model-selection.set", { modelSelection: codex }), both);
+add("provider-unknown", fresh, command("thread.model-selection.set", { modelSelection: { instanceId: "nowhere", model: "m" } }));
+
+everywhere("runtime-mode", "thread.runtime-mode.set", { runtimeMode: "approval-required" });
+add("runtime-mode-finished", finished, command("thread.runtime-mode.set", { runtimeMode: "approval-required" }));
+everywhere("interaction-mode", "thread.interaction-mode.set", { interactionMode: "plan" });
+
+add("archive-new", fresh, command("thread.archive"));
+add("archive-running", turn, command("thread.archive"));
+add("archive-finished", finished, command("thread.archive"));
+add("archive-queued", queued, command("thread.archive"));
+add("archive-approval", approval, command("thread.archive"));
+add("archive-twice", archived, command("thread.archive"));
+add("archive-side-chat", sideChat, command("thread.archive"));
+add("unarchive-archived", archived, command("thread.unarchive"));
+add("unarchive-new", fresh, command("thread.unarchive"));
+add("unarchive-side-chat", [...sideChat, step("thread.archive"), later], command("thread.unarchive"));
+
+everywhere("settle", "thread.settle");
+add("settle-finished", finished, command("thread.settle"));
+add("settle-queued", queued, command("thread.settle"));
+add("settle-approval", approval, command("thread.settle"));
+add("settle-question", question, command("thread.settle"));
+add("settle-background", background, command("thread.settle"));
+add("settle-stale", finished, command("thread.settle", { expectedLatestRunId: run(7) }));
+add("settle-twice", [...finished, step("thread.settle"), later], command("thread.settle"));
+add("settle-pinned", [...finished, step("thread.pin"), later], command("thread.settle", { settledAt: "1970-01-01T00:00:00.200Z" }));
+
+everywhere("unsettle", "thread.unsettle", { reason: "user" });
+add("unsettle-settled", [...finished, step("thread.settle"), later], command("thread.unsettle", { reason: "user" }));
+add("unsettle-restore", [...finished, step("thread.settle"), later], command("thread.unsettle", { reason: "user", restoreUnsettledAt: "1970-01-01T00:00:00.300Z" }));
+add("unsettle-invalid", fresh, command("thread.unsettle", { reason: "user", restoreUnsettledAt: "never" }));
+
+const tomorrow = "1970-01-02T00:00:00.000Z";
+everywhere("snooze", "thread.snooze", { snoozedUntil: tomorrow });
+add("snooze-past", fresh, command("thread.snooze", { snoozedUntil: "1970-01-01T00:00:00.000Z" }));
+add("snooze-queued", queued, command("thread.snooze", { snoozedUntil: tomorrow }));
+add("snooze-approval", approval, command("thread.snooze", { snoozedUntil: tomorrow }));
+everywhere("unsnooze", "thread.unsnooze", { reason: "user" });
+add("unsnooze-snoozed", [...fresh, step("thread.snooze", { snoozedUntil: tomorrow }), later], command("thread.unsnooze", { reason: "user" }));
+
+everywhere("auto-settle-off", "thread.auto-settle.set", { enabled: false });
+add("auto-settle-on", fresh, command("thread.auto-settle.set", { enabled: true }));
+
+everywhere("pin", "thread.pin", { orderKey: "m" });
+add("pin-settled", [...finished, step("thread.settle"), later], command("thread.pin"));
+add("pin-snoozed", [...fresh, step("thread.snooze", { snoozedUntil: tomorrow }), later], command("thread.pin"));
+add("pin-twice", [...fresh, step("thread.pin", { orderKey: "a" }), later], command("thread.pin", { orderKey: "z" }));
+everywhere("unpin", "thread.unpin");
+add("unpin-pinned", [...fresh, step("thread.pin"), later], command("thread.unpin"));
+everywhere("pin-reorder", "thread.pin.reorder", { orderKey: "n" });
+add("pin-reorder-pinned", [...fresh, step("thread.pin"), later], command("thread.pin.reorder", { orderKey: "n" }));
+everywhere("active-reorder", "thread.active.reorder", { orderKey: "n" });
+add("active-reorder-pinned", [...fresh, step("thread.pin"), later], command("thread.active.reorder", { orderKey: "n" }));
+
+everywhere("mark-unread", "thread.mark-unread");
+add("mark-unread-finished", finished, command("thread.mark-unread"));
+add("mark-unread-limited", limited, command("thread.mark-unread"));
+
+everywhere("tag", "thread.tag.set", { tag: "later", tagged: true });
+add("untag", [...fresh, step("thread.tag.set", { tag: "later", tagged: true }), later], command("thread.tag.set", { tag: "later", tagged: false }));
+
+const regenerating = [...fresh, step("thread.metadata.update", { regenerateTitle: true }), later];
+const requestId = "command:thread.metadata.update";
+add("title-regenerated", regenerating, command("thread.title.regeneration.complete", { requestId, title: "A better title", outcome: { status: "renamed" } }));
+add("title-regeneration-failed", regenerating, command("thread.title.regeneration.complete", { requestId, outcome: { status: "failed", message: "No." } }));
+add("title-regeneration-stale", regenerating, command("thread.title.regeneration.complete", { requestId: "command:other", title: "Late" }));
+
+everywhere("delete", "thread.delete");
+add("delete-queued", queued, command("thread.delete"));
+add("delete-approval", approval, command("thread.delete"));
+add("delete-side-chat", sideChat, command("thread.delete"));
+add("delete-unused", fresh, command("thread.delete", { onlyIfUnused: true }));
+add("delete-used", finished, command("thread.delete", { onlyIfUnused: true }));
+
+const record = (extra = {}) => ({
+  type: "thread.created.record",
+  commandId: "command:decide",
+  parentThreadId: threadId,
+  parentRunId: run(1),
+  parentNodeId: "node:run:nO89HduUj5eJiNGYTHDJuT",
+  targetThreadId: "thread:other",
+  targetRunId: null,
+  ...extra,
+});
+const two = [...turn, { dispatch: createCommand("thread:other", { title: "Other" }) }, later];
+add("record", two, record());
+add("record-wrong-node", two, record({ parentNodeId: "node:other" }));
+add("record-wrong-run", two, record({ targetRunId: run(9, "thread:other") }));
+
+const recover = (snooze) => ({
+  limitRecovery: { runId: run(1), resetAt: "1970-01-01T01:00:02.000Z", autoResume: true, snooze },
+});
+add("recovery", limited, command("thread.metadata.update", recover(true)));
+add("recovery-stale", finished, command("thread.metadata.update", recover(false)));
+add("recovery-off", [...limited, step("thread.metadata.update", recover(true)), later], command("thread.metadata.update", recover(false)));
+
+export default cases;
