@@ -1,10 +1,29 @@
-> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 10/25 (40%) of cited lines unchanged, 20% churn in cited files ([drift table](drift.md)). Not yet corrected.
+> Read at upstream `5c94125b`, corrected against `e6cb4d2b65` (the pin). Line numbers are the pin's; `~` marks a range whose content changed. The captures were not re-recorded.
 
 # The `claude` CLI on the wire: launch, stream-JSON messages, control protocol, and how the recordings map to them
 - Source: pingdotgg/t3code at commit 5c94125ba; `@anthropic-ai/claude-agent-sdk` 0.3.321 as installed in the upstream checkout; captures of `claude` 2.1.337 made 2026-12-07
 - Scope: the SDK's `sdk.d.ts` (types) and the parts of `sdk.mjs` that build the command line and run the control protocol; upstream's `ClaudeAdapterV2.ts` option and runner code; 18 captured scenarios in [`verifier/claude-cli/captures/`](../../verifier/claude-cli/README.md); the 37 Claude recordings in `verifier/expected/claudeAgent/`
 - Pass: measured. Every statement marked **captured** was seen in real traffic.
 - Later pass (talia-claude, the client built from this note): statements marked **oracle** were seen by running upstream's own option building and runner, and the SDK, against a fake `claude` that records how it is started (`crates/talia-claude/tests/oracle/`; its output is `crates/talia-claude/tests/fixtures/launch-oracle.json`). Section 12 lists what that pass corrected here.
+
+## Changed since 5c94125b
+
+**The Agent SDK did not change** (0.3.321 at both commits, same `^0.3.321` range, no patch file), so what the SDK does is as described: argv order, environment rules, `initialize`, the control protocol, how frames are parsed and which are dropped. The CLI is whatever the user has installed (2.1.353 on this machine on 2026-12-21; the captures are 2.1.337 and were not redone).
+
+What changed is what upstream asks the SDK for:
+
+- **Files.** `ClaudeAdapterV2.ts` is now `ClaudeAdapter.ts` ("CAV2" below). The runner's types and capabilities moved to `ClaudeAdapterSupport.ts`, the mode-availability reader to `ClaudeModeAvailability.ts`. Upstream's replay fixtures moved to `apps/server/testkit/fixtures/`; the `claude_transcript.ndjson` files are byte-identical. `verifier/expected/` was generated at 5c94125b and not regenerated.
+- **`get_context_usage` is no longer sent after each `result`.** It is sent only when the server setting `backgroundCompactionEnabled` is on (default off), at most once per turn, for `autoCompactThreshold` alone. The context breakdown upstream used to build from it is gone.
+- **Background compaction** (same setting) adds `get_settings` + `apply_flag_settings {precomputeCompactionEnabled:false}` on the live CLI, and starts a **second CLI process** that resumes a copy of the session and is given `/compact` (note 07, section 3.8).
+- **Steering** no longer waits for `background_tasks` before the `user` line: the line is written first (section 6.5). A steer that looks like a path (`/a/b …`) carries `"client_composed": true`.
+- **Resume prompt:** the line sent to continue a cut turn now has the text `Continue from where you left off.` instead of empty content.
+- **Environment:** the thread's runtime-policy variables are merged in; `CLAUDE_CODE_ENABLE_CFC=1` is added when browser tools are on and the Chrome extension is found (`ClaudeAdapter.ts` `resolveClaudeInChrome`).
+- **`--settings`** may carry `deniedMcpServers` (MCP servers switched off for the thread) beside `skillOverrides`.
+- **`initialize`:** `appendSystemPrompt` has new text (browser, home-widget and wait instructions); `SubagentStart` is registered when browser **or** device tools are on; `promptSuggestions` follows a stricter rule (section 4.3).
+- **MCP registration** gets a third attempt without the user's own servers (section 3.5).
+- **Probe:** `--settings` can be a private temp file instead of inline JSON (section 3.2).
+- **Watch script:** prepends `/usr/bin:/bin` to `PATH` in the watchdog subshell.
+- **Fork** always runs in upstream's history worker, and no longer reads the fork back for its head message.
 
 ## How to use this note
 
@@ -20,7 +39,7 @@ Markings used below:
 
 Conventions:
 
-- "CAV2" is `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts` in the upstream checkout. Bare line numbers refer to it.
+- "CAV2" is `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` in the upstream checkout. Bare line numbers refer to it.
 - "The SDK" is `node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@0.3.321_*/node_modules/@anthropic-ai/claude-agent-sdk/` in the upstream checkout. `sdk.d.ts:N` is a line of its type file. `sdk.mjs` is minified to a few very long lines, so it is cited by the name of the minified class or by a string to search for.
 - "Client" means whatever drives the CLI: the SDK today, talia later. `>>` is a line the client writes to the CLI's stdin, `<<` a line the CLI writes to stdout.
 - Ids in examples are the scrubber's placeholders (section 9).
@@ -49,7 +68,7 @@ Conventions:
 | CLI in the recordings | 2.1.111 (15 recordings), 2.1.183, 2.1.219, 2.1.268, 2.1.280, 2.1.281, 2.1.282, 2.1.285, 2.1.322, 2.1.326 | `claude_code_version` in the recorded `system/init` frames |
 | SDK in the recordings | 0.2.111 and 0.3.276 | `transcript.version` (note 07, section 9.1) |
 
-**Bundled or PATH.** The SDK normally ships a platform binary as an optional dependency. Upstream removes those packages (`pnpm-workspace.yaml:160–168`, with the comment "The SDK always receives the user's Claude executable, so its bundled binaries are unused.") and always passes `pathToClaudeCodeExecutable` from its settings (`settings.binaryPath`). So the CLI version is whatever the user has installed, and it drifts independently of the SDK. talia inherits this: it must tolerate fields and frame kinds it does not know.
+**Bundled or PATH.** The SDK normally ships a platform binary as an optional dependency. Upstream removes those packages (`pnpm-workspace.yaml:179–187`, with the comment "The SDK always receives the user's Claude executable, so its bundled binaries are unused.") and always passes `pathToClaudeCodeExecutable` from its settings (`settings.binaryPath`). So the CLI version is whatever the user has installed, and it drifts independently of the SDK. talia inherits this: it must tolerate fields and frame kinds it does not know.
 
 **How the SDK executes the path** (**SDK**, `sdk.mjs`, search for `process_exited_nonzero` to find the transport class). A path ending in `.js`, `.mjs`, `.ts`, `.tsx` or `.jsx` is run through `node` (or `bun`); anything else is executed directly. The capture wrapper has no extension for this reason.
 
@@ -65,7 +84,7 @@ The SDK builds argv in a fixed order (**SDK**, transport class `initialize`; the
 --output-format stream-json --verbose --input-format stream-json
 ```
 
-Then, in this order, one item per option that is set. "Upstream" says whether upstream's session options (`makeClaudeQueryOptions`, 2748–2964) set it.
+Then, in this order, one item per option that is set. "Upstream" says whether upstream's session options (`makeClaudeQueryOptions`, ~2691–2939) set it.
 
 | SDK option | argv | Upstream | Seen |
 |---|---|---|---|
@@ -83,7 +102,7 @@ Then, in this order, one item per option that is set. "Upstream" says whether up
 | `resume` | `--resume=<session id>` | on resume | captured (`resume`) |
 | `allowedTools` | `--allowedTools=a,b` | when not empty | oracle |
 | `disallowedTools` | `--disallowedTools=a,b` | when not empty | oracle |
-| `tools` as a list | `--tools=a,b` | for a read-only runtime policy (`claudeRuntimeQueryPolicyForRuntimePolicy`, 4118–4150: `Read`, `Glob`, `Grep`) | oracle |
+| `tools` as a list | `--tools=a,b` | for a read-only runtime policy (`claudeRuntimeQueryPolicyForRuntimePolicy`, ~4091–4140: `Read`, `Glob`, `Grep`) | oracle |
 | `tools: {type:"preset", preset:"claude_code"}` | `--tools=default` | yes | captured |
 | `mcpServers` (process, http, sse) | two arguments, `--mcp-config` and `{"mcpServers":{…}}`, only when at least one is not SDK-hosted | **no**: the runner removes them first (section 3.5) | oracle |
 | `settingSources` | `--setting-sources=a,b`; an empty list gives `--setting-sources=` (**oracle**) | only the capability probe | captured (`probe`) |
@@ -128,13 +147,15 @@ claude --output-format stream-json --verbose --input-format stream-json
 
 Resume (`resume`, second process): the same with `--resume=<id>` after `--permission-prompt-tool=stdio` and no `--session-id`. With trimmed history (third process) `--resume-session-at=<uuid>` follows the `--add-dir` arguments.
 
-Capability probe (`probe`, options from `ClaudeProvider.ts:259–296`):
+Capability probe (`probe`, options from `ClaudeProvider.ts:~266–304`):
 
 ```
 claude --output-format stream-json --verbose --input-format stream-json
   --setting-sources=user,project,local --strict-mcp-config --no-session-persistence
   --settings {"disableAllHooks":true}
 ```
+
+At the pin, when the instance's launch `--settings` sets `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL` (inline JSON, absolute or `~/` path), the last argument is the path of a mode-0600 temp file holding `{"disableAllHooks":true,"env":{…}}`.
 
 A T3 Code session that was running on this machine during the study had the same shape, with `--effort=high`, `--allowedTools=mcp__t3-code__*`, a second `--add-dir` for the attachments directory, and a larger `--settings` object (`fastMode`, `autoCompactWindow`, an `env` block, `showThinkingSummaries`). That is corroboration from the real product, not a capture; it is not in the repository.
 
@@ -158,15 +179,17 @@ All of this was also seen in the **oracle** (cases `environment-rules`, `environ
 | the host environment | minus `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_HOST_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_CODE_EXECPATH`, `CLAUDE_CODE_DESKTOP_APP_VERSION`, `CLAUDE_EFFORT`, `CLAUDE_PID`, `CLAUDE_AGENT_SDK_VERSION`, `ELECTRON_RUN_AS_NODE` | `apps/server/src/provider/Drivers/ClaudeHome.ts:30–110` |
 | `CLAUDE_CODE_ENTRYPOINT` | `t3-code` (a wire literal: the CLI reports it to Anthropic) | same |
 | `CLAUDE_CONFIG_DIR` | the configured Claude home, when one is set | same |
-| `T3CODE_THREAD_ID` | the thread id, over whatever was there | runner `openQuery`, about 1894–2140 |
+| `T3CODE_THREAD_ID` | the thread id, over whatever was there | runner `openQuery`, 1772–2385 (env at 1813–1832) |
 | `CLAUDE_CODE_TASK_LIST_ID` | the value already there, trimmed; the thread id when that is missing or blank | same |
+| the runtime policy's variables | `runtimePolicy.environment`, over the instance environment | `ProviderAdapter.runtimePolicyEnvironment`; a changed set needs a new process |
+| `CLAUDE_CODE_ENABLE_CFC` | `1`, when the MCP session has `preview`, the Chrome extension is installed, the account config does not disable it, and neither the environment nor `--chrome`/`--no-chrome` chose | `makeClaudeQueryOptions`, `resolveClaudeInChrome` |
 | `T3CODE_CLAUDE_CLI` | a fresh UUID, used to find leftover descendants. Not set when the CLI runs in an agent-scope unit | the runner's spawn hook, 1996–2000 |
 | `CLAUDE_CODE_RESUME_INTERRUPTED_TURN` | `1`, when the query is opened with the runner's `resume` flag (the user resumed the thread; passing `--resume` alone does not set it) and the history does not end on a failed request | runner `openQuery` |
 | `CLAUDE_CODE_RESUME_REASON` | `user_resume`, under exactly the same condition: the two are set together or not at all | same |
-| `MCP_CONNECTION_NONBLOCKING` | `0`, when the options resume a session (`--resume`) and the variable is not already set | the adapter, `claudeQueryEnvironment` (2606–2627), before the runner |
+| `MCP_CONNECTION_NONBLOCKING` | `0`, when the options resume a session (`--resume`) and the variable is not already set | the adapter, `claudeQueryEnvironment` (2542–2563), before the runner |
 | `CLAUDE_CODE_PROMPT_CACHE_TTL` | `5m` or `1h`, for a subagent thread, when not already set | same |
 
-The probe adds `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_AUTO_CONNECT_IDE=0` and `CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL=1`, removes `FORCE_CODE_TERMINAL`, and takes the rest from `providerProbeEnvironment` (`ClaudeProvider.ts:284–292`; **oracle**, case `probe`).
+The probe adds `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_AUTO_CONNECT_IDE=0` and `CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL=1`, removes `FORCE_CODE_TERMINAL`, and takes the rest from `providerProbeEnvironment` (`ClaudeProvider.ts:292–300`; **oracle**, case `probe`).
 
 **What the launch script adds** (**oracle**, on Linux, where `/bin/sh` is dash): the shell that upstream's spawner runs first (section 3.5) enters the working directory with `cd`, and so the CLI also finds `PWD` (the working directory) and `OLDPWD` (the server's working directory) in its environment. Neither upstream nor the SDK sets them.
 
@@ -176,7 +199,7 @@ The probe adds `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_AUTO_CONNECT_ID
 
 ### 3.4 The process: pipes, closing, exit
 
-- **Pipes.** stdin, stdout and stderr are all pipes (**SDK**). The CLI writes only JSON lines to stdout in this mode (**captured**: no non-JSON stdout line in any capture). The SDK keeps the last 2048 characters of stderr for its error messages, but only when it spawns the CLI itself: under upstream's spawner the SDK's exit error carries no stderr, and upstream keeps its own tail of the same length (`CLAUDE_STDERR_TAIL_LENGTH`, 468) until the CLI's first message.
+- **Pipes.** stdin, stdout and stderr are all pipes (**SDK**). The CLI writes only JSON lines to stdout in this mode (**captured**: no non-JSON stdout line in any capture). The SDK keeps the last 2048 characters of stderr for its error messages, but only when it spawns the CLI itself: under upstream's spawner the SDK's exit error carries no stderr, and upstream keeps its own tail of the same length (`CLAUDE_STDERR_TAIL_LENGTH`, 496) until the CLI's first message.
 - **Normal close.** The client closes stdin. The CLI then exits with code 0 after 0.5 to 0.8 s (**captured**, every scenario: `stdin_eof` → `stdout_eof` → `exit`). It can still write lines to stdout between the two (**captured**), so a client must keep reading until stdout ends: one that closes its end of stdout with stdin breaks the pipe under a CLI that is still saving.
 - **When the SDK closes stdin by itself.** When the caller's prompt stream ends, the SDK closes stdin at once if the caller gave no callbacks. With `canUseTool`, hooks, an SDK-hosted MCP server, `onElicitation` or `onUserDialog` it waits for the run to end first, so that the CLI's requests can still be answered: for a `result` while the session is not known to be busy, or for `session_state_changed idle` after a `result`, and at most 10 minutes after the `result` (**SDK**).
 - **Close while work is still running.** If a background task or subagent is still alive at stdin EOF the CLI keeps running. The SDK waits 2 s after closing stdin, sends SIGTERM, and sends SIGKILL 5 s later (**SDK**). Seen during the study as exit code 143 once; the committed captures all end with code 0.
@@ -185,12 +208,12 @@ The probe adds `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_AUTO_CONNECT_ID
 
 ### 3.5 What upstream's runner does around the SDK
 
-From the adapter (runner `openQuery`, about 1894–2140; not all of it is visible on the wire):
+From the adapter (runner `openQuery`, 1772–2385; not all of it is visible on the wire):
 
 1. **MCP servers are not put on argv.** The runner removes `mcpServers` from the options and, after `initialize` has been answered, sends them with `mcp_set_servers` (section 4.4), so the Bearer token of T3's own server never appears in a process listing. The boot wait is 5 minutes, the registration wait 90 s. **Captured** in `mcp-http` with a server of the same shape and name.
-2. **It spawns through its own process-group wrapper** (`spawnClaudeProcessGroup`, 499–562): `/bin/sh -c <watch script> t3-claude <cwd> <command> <args…>`, detached, with two extra pipes (fd 3 is a watchdog whose EOF kills the group, fd 4 gates the `exec` until the pid is registered). The whole group is SIGKILLed on exit. **Not captured**: the captures use the SDK's default spawner. **Oracle**: under it the CLI leads its own process group, the argv is the SDK's unchanged, and the environment is the SDK's plus `T3CODE_CLAUDE_CLI` (which the spawn hook adds, not `openQuery`) and the shell's `PWD` and `OLDPWD` (section 3.3). A working directory the shell cannot enter is exit status 125.
-3. **One retry.** When `initialize` is not answered within 5 minutes, or `mcp_set_servers` within 90 s, the runner kills the CLI and opens the query once more; a fresh session gets a new random session id for the retry, a resumed one keeps its id (`open`, 2436–2450).
-4. **Raw control requests.** For subtypes that have no SDK method it calls the SDK's private `request` function directly (`sendClaudeControlRequest`, 1169–1187): `rename_session`, `mcp_call`, `list_permission_rules`, `mcp_authenticate`, `mcp_oauth_callback_url`.
+2. **It spawns through its own process-group wrapper** (`spawnClaudeProcessGroup`, ~529–592): `/bin/sh -c <watch script> t3-claude <cwd> <command> <args…>`, detached, with two extra pipes (fd 3 is a watchdog whose EOF kills the group, fd 4 gates the `exec` until the pid is registered). The whole group is SIGKILLed on exit. **Not captured**: the captures use the SDK's default spawner. **Oracle**: under it the CLI leads its own process group, the argv is the SDK's unchanged, and the environment is the SDK's plus `T3CODE_CLAUDE_CLI` (which the spawn hook adds, not `openQuery`) and the shell's `PWD` and `OLDPWD` (section 3.3). A working directory the shell cannot enter is exit status 125.
+3. **One retry.** When `initialize` is not answered within 5 minutes, or `mcp_set_servers` within 90 s, the runner kills the CLI and opens the query once more; a fresh session gets a new random session id for the retry, a resumed one keeps its id (`open`, 2386–2430). If the retry also times out in `mcp_set_servers` and there are servers besides `t3-code`, a third attempt registers only `t3-code` and reports the others as unavailable.
+4. **Raw control requests.** For subtypes that have no SDK method it calls the SDK's private `request` function directly (`sendClaudeControlRequest`, 1017–1036): `rename_session`, `mcp_call`, `list_permission_rules`, `mcp_authenticate`, `mcp_oauth_callback_url`.
 
 ---
 
@@ -254,8 +277,8 @@ Fields the SDK can put in it (**SDK**, `buildInitializeRequest`): `hooks`, `sdkM
 |---|---|---|
 | `appendSystemPrompt` | `systemPrompt: {type:"preset", preset:"claude_code", append}` | The preset itself sends nothing. This overrides any `--append-system-prompt` on argv (note 07, trap 8) |
 | `title` | `title` | The CLI answers with `system/session_title_changed` |
-| `hooks` | `hooks` | `{<Event>: [{matcher?, hookCallbackIds: ["hook_N"], timeout?, onFailure?}]}`. Ids are `hook_0`, `hook_1`, … numbered in registration order across all events. Upstream registers `Stop` always and `SubagentStart` when device tools are on |
-| `promptSuggestions` | `promptSuggestions` | |
+| `hooks` | `hooks` | `{<Event>: [{matcher?, hookCallbackIds: ["hook_N"], timeout?, onFailure?}]}`. Ids are `hook_0`, `hook_1`, … numbered in registration order across all events. Upstream registers `Stop` always and `SubagentStart` when browser or device tools are on |
+| `promptSuggestions` | `promptSuggestions` | True only when the setting is on and the turn that opens the process is a person's own from web or mobile (`canSuggestPrompt`, `packages/provider-core/src/server/promptSuggestion.ts`). An idle process whose value differs is replaced |
 | `supportedDialogKinds` | `supportedDialogKinds: ["resume_return"]` | Tells the CLI which `request_user_dialog` kinds the client can show |
 | `sdkMcpServers`, `sdkMcpServerManifests` | an SDK-hosted MCP server | Upstream has none. **Captured** in `sdk-mcp`: `"sdkMcpServers":["capture"]` and a manifest holding the server's MCP `initialize` result and `tools/list` result, so the CLI need not ask for them |
 
@@ -270,7 +293,7 @@ All **captured** unless marked. "Upstream name" is the entry in upstream's proto
 | `initialize` | section 4.3 | section 4.3 | part of `query.open` | |
 | `interrupt` | none (`cancel_queued?: boolean`, **SDK**, not sent by upstream) | `{still_queued: []}`: uuids of prompts still queued | `query.interrupt` | Answered in 5 to 10 ms, **before** the turn's closing frames (section 6.5). Capture `interrupt` |
 | `set_model` | `model` | `{model}` | `query.set_model` | Took 2.06 s. Just before the response the CLI writes a replayed `user` frame `<local-command-stdout>Set model to \`<id>\`</local-command-stdout>` with `isReplay:true` and `local_command_run:{command:"model", args:"<id>"}`. Capture `model-and-mode` |
-| `apply_flag_settings` | `settings: {effortLevel, fastMode, ultracode}` (nulls allowed) | none | `query.apply_flag_settings` | 23 ms. Capture `model-and-mode` |
+| `apply_flag_settings` | `settings: {effortLevel, fastMode, ultracode}` (nulls allowed) | none | `query.apply_flag_settings` | 23 ms. Capture `model-and-mode`. With background compaction on, also `{precomputeCompactionEnabled:false}` |
 | `set_permission_mode` | `mode` | `{mode}` | `query.set_permission_mode` | 3 to 7 ms, followed by `system/status {status:null, permissionMode}`. Capture `model-and-mode` (`acceptEdits`, `plan`, `bypassPermissions`) |
 | `rename_session` | `title`, `source:"host"` | none | `query.rename_session` | Followed by `system/session_title_changed`. Capture `plain`. The SDK's own `renameSession` method also sends `session_id` (**SDK**); upstream's raw request does not |
 | `stop_task` | `task_id` | `{}` | `query.stop_task` | Section 6.7. An unknown task id also returns success. Capture `background-control` |
@@ -283,9 +306,9 @@ All **captured** unless marked. "Upstream name" is the entry in upstream's proto
 | `mcp_authenticate` | `serverName` | `{authUrl, requiresUserAction}` (**adapter**) | none | Captured only as an error: `SDK auth failed: Dynamic Client Registration rejected (HTTP 401):` |
 | `mcp_oauth_callback_url` | `serverName`, `callbackUrl` | **not captured** | none | Needs a real OAuth flow |
 | `list_permission_rules` | none | `{state: {rules: [], workspaceDirectories: [], originalCwd, managedOnly, fileReach}}` | none | Capture `permission`. Upstream reads `state.rules[].{behavior, rule, notInEffect}` and `state.errors` (**adapter**) |
-| `get_context_usage` | `detail: "summary"` | `{categories, totalTokens, maxTokens, rawMaxTokens, percentage, model, autoCompactThreshold, isAutoCompactEnabled, apiUsage, …}` | none | 36 ms. Upstream sends it after each `result` with a 2 s deadline. Capture `plain` |
+| `get_context_usage` | `detail: "summary"` | `{categories, totalTokens, maxTokens, rawMaxTokens, percentage, model, autoCompactThreshold, isAutoCompactEnabled, apiUsage, …}` | none | 36 ms. Only with `backgroundCompactionEnabled`, once per turn at its first usage, 15 s deadline; upstream reads `isAutoCompactEnabled` and `autoCompactThreshold`. Capture `plain` |
 | `get_usage` | `skip_behaviors: true` | `{session, subscription_type, rate_limits_available, rate_limits, behaviors}` | none | 340 ms. Probe only. Capture `probe` |
-| `get_settings` | none | `{effective, sources, applied, served_settings_state, remote_control_policy_lock_reason}` | none | Probe only. Capture `probe` |
+| `get_settings` | none | `{effective, sources, applied, served_settings_state, remote_control_policy_lock_reason}` | none | The probe; and, with background compaction on, once per live process before and after `apply_flag_settings` (5 s). Capture `probe` |
 
 Other subtypes the SDK can send and upstream does not use (**SDK**, not captured): `set_max_thinking_tokens`, `mcp_toggle`, `rewind_files`, `cancel_async_message`, `seed_read_state`, `reload_plugins`, `reload_skills`, `reload_output_styles`, `get_task_output`, `update_settings`, and the rest of the union at `sdk.d.ts:5311`.
 
@@ -345,7 +368,7 @@ For all other tools in `bypassPermissions` mode the callback is never consulted 
 >> {"type":"control_response","response":{"subtype":"success","request_id":"<uuid>","response":{}}}
 ```
 
-The `Stop` hook fires once per turn that ends normally, after the last assistant message and **before** the `result` frame. In every capture the `result` follows the client's response, which was written 1 to 3 ms after the request, so how long the CLI would wait was not measured. The hook also fires for turns the CLI starts by itself. It does not fire for an interrupted turn or for `/compact`. For `SubagentStart` the input has `agent_id` and `agent_type` in place of the Stop fields, and upstream's reply is `{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:"…"}}`. Upstream's `Stop` reply is `{}` or `{continue:false}` (**adapter**; only `{}` was captured).
+The `Stop` hook fires once per turn that ends normally, after the last assistant message and **before** the `result` frame. In every capture the `result` follows the client's response, which was written 1 to 3 ms after the request, so how long the CLI would wait was not measured. The hook also fires for turns the CLI starts by itself. It does not fire for an interrupted turn or for `/compact`. For `SubagentStart` the input has `agent_id` and `agent_type` in place of the Stop fields, and upstream's reply is `{hookSpecificOutput:{hookEventName:"SubagentStart", additionalContext:"…"}}`. Upstream's `Stop` reply is `{}` or `{continue:false}` (**adapter**; only `{}` was captured). At the pin upstream also reads the input's `session_crons` (note 08).
 
 ---
 
@@ -361,6 +384,7 @@ Only one: the user prompt.
 - `message.content` is a string or a list of content blocks, as in the Messages API (`sdk.d.ts:6694`).
 - `uuid` is optional. When present the CLI reports the prompt's progress with `command_lifecycle` frames keyed by it and echoes it in `user_message_uuids` fields. Upstream sends it on current versions; 16 of the 59 recorded prompts have one.
 - `priority` is optional: `"now"`, `"next"` or `"later"`. Upstream sends `"next"` for steers (section 6.5).
+- `client_composed: true` stops the CLI treating a `/…` prompt as a command. Upstream sets it only on a steer matching `^/[^\s/]*/` (**adapter**; not captured).
 - There is no "end of turn" marker from the client. The process stays up between turns and takes the next `user` line whenever it comes.
 
 The SDK writes nothing else to stdin: only `user` lines, `control_request`, `control_response` and `control_cancel_request` (**SDK**; **captured** for the first three).
@@ -453,7 +477,7 @@ The process stays alive and the next `user` line starts a normal turn. Upstream'
 - **With `priority:"next"`** (a steer), sent while a foreground Bash was running: `command_lifecycle queued` for it at once; nothing else until the tool finished; then `command_lifecycle started` for the steer, and `system/status requesting` listing **both** prompt uuids. The model answered both in one message. `command_lifecycle completed` for the steer came just *before* the single `result`, the first prompt's `completed` after it. The `result` has both uuids in `user_message_uuids`. No second `system/init`.
 - **Without `priority`**, sent while text was streaming: `command_lifecycle queued` at once. After the running turn's `result` and `completed`, the queued prompt got `started`, its own `system/init`, and its own `result`. It is a separate turn.
 
-A steer is held behind a running foreground tool (note 07, trap 6). Upstream therefore sends `background_tasks` first.
+A steer is held behind a running foreground tool (note 07, trap 6). Upstream writes the steer at once, then sends `background_tasks` for each foreground `Bash`, `PowerShell`, `Task` call or root subagent once it is 3 s old, again every second for up to 15 s while the answer is `backgrounded:false` (note 07, section 3.5).
 
 ### 6.6 Background work and turns the CLI starts by itself
 
@@ -554,7 +578,7 @@ The recordings (`verifier/expected/claudeAgent/*.json`, `transcript.entries`) we
 | `query.interrupt` | 4 | `control_request {subtype:"interrupt"}`; reply `{still_queued}` |
 | `permission.response` | 4 | The `control_response` (success) to the pending `can_use_tool` request; `frame.result` is the `response` body (`behavior`, `message` or `updatedInput`, `toolUseID`, `decisionClassification`) |
 
-The rest of the vocabulary, in upstream's testkit and protocol log but in none of the 37. The last two rows do occur in upstream's own fixture transcripts (`apps/server/src/orchestration-v2/testkit/fixtures/*/claude_transcript.ndjson`, 42 files): 5 `session.fork` pairs, each between two queries, and 1 `subagent.lookup` pair, inside a query (`claude_subagent_resume_after_restart`).
+The rest of the vocabulary, in upstream's testkit and protocol log but in none of the 37. The last two rows do occur in upstream's own fixture transcripts (`apps/server/testkit/fixtures/*/claude_transcript.ndjson`, 42 files): 5 `session.fork` pairs, each between two queries, and 1 `subagent.lookup` pair, inside a query (`claude_subagent_resume_after_restart`).
 
 | Entry | On the wire |
 |---|---|
@@ -627,7 +651,7 @@ In terms of `docs/design/core.md` section 8.2, the transport under the seam must
 |---|---|---|
 | `system/api_retry`, usage-limit and other API error turns | Cannot be forced without breaking the network or exhausting the account | Type at `sdk.d.ts:3721`; 10 recorded frames show the shape; the error fields on `assistant` and `result` are in the recordings |
 | `system/commands_changed` | Nothing in the scenarios changes the command list | Type at `sdk.d.ts:3883`; 4 recorded frames |
-| `request_user_dialog` (`resume_return`) | The CLI raises it when a long-idle session is resumed; the conditions were not reproduced | Request type at `sdk.d.ts:5335`; upstream's handler at 14579–14666. The response shape is known only from upstream's handler |
+| `request_user_dialog` (`resume_return`) | The CLI raises it when a long-idle session is resumed; the conditions were not reproduced | Request type at `sdk.d.ts:5335`; upstream's handler `onUserDialog` (~15232). The response shape is known only from upstream's handler |
 | `control_cancel_request`, either direction | Neither side sent one in any scenario. Forcing the CLI to cancel a pending `can_use_tool` needs a race (for example an interrupt while the request is open) that was not attempted to save quota | Shape at `sdk.d.ts:4039`; the SDK's handling is described in section 4.1 |
 | How long the CLI waits for a `can_use_tool`, `hook_callback` or `elicitation` response | Every callback in the captures answered within milliseconds | Hooks may carry a `timeout` in `initialize`; nothing else is known |
 | `mcp_oauth_callback_url`, a successful `mcp_authenticate`, `mcp_reconnect` and `mcp_read_resource` | Need an MCP server with real OAuth and resources | Request shapes captured for three of them (error replies); success shapes from upstream's code only |
@@ -697,6 +721,8 @@ Nothing in note 08's account of wakes was contradicted. Two of its statements ar
 ---
 
 ## 11. What was read
+
+The line numbers in this list are those of 5c94125b. For the correction at the pin: the diff of `ClaudeAdapterV2.ts` to `ClaudeAdapter.ts`, `ClaudeProvider.ts` and `ClaudeExecutable.ts`; `ClaudeAdapter.ts` 1772–2030, 2040–2180, 2386–3000.
 
 - **SDK** (`@anthropic-ai/claude-agent-sdk` 0.3.321): `package.json`; `sdk.d.ts` for the option type, the message unions (lines 5672 and 10145), every `SDKControl*Request` type and the response types; in `sdk.mjs` the transport class (argv, environment, spawn, close, exit errors), the query class (initialize, request and response handling, inbound request dispatch, each public method's request) and the options mapping. `sdk.mjs` is minified; it was read by searching for strings, not line by line, so something outside those parts may have been missed.
 - **Upstream**: CAV2 444–470, 499–600, 853–870, 1160–1190, 1852–2460, 2578–2977, 3081–3175, 15040–15140; `apps/server/src/provider/Drivers/ClaudeHome.ts` 30–110; `apps/server/src/provider/ClaudeProvider.ts` 259–296; `pnpm-workspace.yaml` 158–168; `apps/server/package.json`.

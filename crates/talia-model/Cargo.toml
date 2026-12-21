@@ -1,0 +1,17 @@
+[package]
+name = "talia-model"
+version = "0.0.0"
+description = "Names of upstream's orchestration records, as the orchestration crates use them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+talia-contracts = { path = "../talia-contracts" }
+talia-prims = { path = "../talia-prims" }
