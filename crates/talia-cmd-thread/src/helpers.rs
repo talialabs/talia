@@ -1,7 +1,7 @@
 //! Small things every handler here does.
 
-use talia_kernel::{Decide, DispatchError, cause};
-use talia_model::{Command, Thread, ThreadId};
+use talia_kernel::{Decide, DispatchError, ReadError, cause};
+use talia_model::{Command, Thread, ThreadId, Timestamp};
 
 /// The value of a field that may be absent or `null`, which JavaScript's
 /// `== null` does not tell apart.
@@ -37,4 +37,22 @@ pub(crate) async fn find_thread(
         thread_id: thread_id.clone(),
         cause: Some(cause(error)),
     })
+}
+
+/// Upstream's `projectionStore.getThread`: the thread must be stored.
+pub(crate) async fn load_thread(
+    cx: &Decide<'_>,
+    thread_id: &ThreadId,
+) -> Result<Thread, DispatchError> {
+    let found = find_thread(cx, thread_id).await?;
+    found.ok_or_else(|| DispatchError::Projection {
+        thread_id: thread_id.clone(),
+        cause: Some(cause(ReadError::NotFound(thread_id.clone()))),
+    })
+}
+
+/// Upstream's `DateTime.make` of a string a client sent.
+pub(crate) fn parse_time(text: &str) -> Option<Timestamp> {
+    let parsed = talia_prims::DateTimeUtc::parse(text)?;
+    Timestamp::from_epoch_millis(parsed.millis())
 }

@@ -54,6 +54,16 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("has_unsettled_capture"))
     }
 
+    /// Subagent threads and side chats of this thread's family that are not
+    /// deleted, each with its parent, ordered by thread id
+    /// (`listLiveNestedThreads`, by lineage).
+    async fn live_nested_threads(
+        &self,
+        _thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        Err(ReadError::NotBuilt("live_nested_threads"))
+    }
+
     /// Threads with a run that is not over, for startup recovery.
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("threads_to_recover"))

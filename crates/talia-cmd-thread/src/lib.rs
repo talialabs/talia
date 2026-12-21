@@ -12,8 +12,20 @@ use talia_kernel::{
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
 
+mod archive;
+mod checks;
 mod create;
+mod delete;
 mod helpers;
+mod limits;
+mod model;
+mod mutation;
+mod opens;
+mod presented;
+mod record;
+mod updates;
+mod visit;
+mod work;
 
 /// What the thread commands ask other crates for. Each may be missing.
 #[derive(Clone)]
@@ -43,7 +55,30 @@ pub struct ThreadCommands {
 }
 
 impl ThreadCommands {
-    pub const TYPES: &'static [&'static str] = &["thread.create"];
+    pub const TYPES: &'static [&'static str] = &[
+        "thread.create",
+        "thread.visit",
+        "thread.metadata.update",
+        "thread.model-selection.set",
+        "thread.runtime-mode.set",
+        "thread.interaction-mode.set",
+        "thread.archive",
+        "thread.unarchive",
+        "thread.settle",
+        "thread.unsettle",
+        "thread.snooze",
+        "thread.unsnooze",
+        "thread.auto-settle.set",
+        "thread.pin",
+        "thread.unpin",
+        "thread.pin.reorder",
+        "thread.active.reorder",
+        "thread.mark-unread",
+        "thread.tag.set",
+        "thread.title.regeneration.complete",
+        "thread.delete",
+        "thread.created.record",
+    ];
 
     pub fn new(services: Services) -> Self {
         Self { services }
@@ -59,6 +94,31 @@ impl CommandHandler for ThreadCommands {
         match client.as_ref() {
             ClientCommand::ThreadCreate(create) => {
                 create::create(&self.services, cx, command, create).await
+            }
+            ClientCommand::ThreadVisit(visit) => visit::visit(cx, command, visit).await,
+            ClientCommand::ThreadArchive(_) | ClientCommand::ThreadUnarchive(_) => {
+                archive::with_side_chats(&self.services, cx, command, client).await
+            }
+            ClientCommand::ThreadDelete(delete) => delete::delete(cx, command, delete).await,
+            ClientCommand::ThreadCreatedRecord(record) => record::record(cx, command, record).await,
+            ClientCommand::ThreadMetadataUpdate(_)
+            | ClientCommand::ThreadModelSelectionSet(_)
+            | ClientCommand::ThreadRuntimeModeSet(_)
+            | ClientCommand::ThreadInteractionModeSet(_)
+            | ClientCommand::ThreadSettle(_)
+            | ClientCommand::ThreadUnsettle(_)
+            | ClientCommand::ThreadSnooze(_)
+            | ClientCommand::ThreadUnsnooze(_)
+            | ClientCommand::ThreadAutoSettleSet(_)
+            | ClientCommand::ThreadPin(_)
+            | ClientCommand::ThreadUnpin(_)
+            | ClientCommand::ThreadPinReorder(_)
+            | ClientCommand::ThreadActiveReorder(_)
+            | ClientCommand::ThreadMarkUnread(_)
+            | ClientCommand::ThreadTagSet(_)
+            | ClientCommand::ThreadTitleRegenerationComplete(_) => {
+                let origin = mutation::Origin::Client;
+                mutation::mutate(&self.services, cx, command, client, origin).await
             }
             _ => Err(helpers::unbuilt(cx, command)),
         }

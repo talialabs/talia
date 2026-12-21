@@ -44,16 +44,16 @@ pub(crate) async fn create(
     // Only stamped work names a remote parent, so a client cannot claim one.
     let link_origin = value(&create.link_origin);
     let thread = Thread {
-        created_by: create.created_by.clone(),
-        creation_source: create.creation_source.clone(),
+        created_by: create.created_by,
+        creation_source: create.creation_source,
         id: create.thread_id.clone(),
         project_id: create.project_id.clone(),
         title: create.title.clone(),
         title_renamed: (create.title_renamed == Some(Some(true))).then_some(Some(true)),
         provider_instance_id: create.model_selection.instance_id.clone(),
         model_selection: create.model_selection.clone(),
-        runtime_mode: create.runtime_mode.clone(),
-        interaction_mode: create.interaction_mode.clone(),
+        runtime_mode: create.runtime_mode,
+        interaction_mode: create.interaction_mode,
         branch: create.branch.clone(),
         worktree_path: create
             .worktree_path
@@ -213,8 +213,8 @@ fn initial_message(create: &ThreadCreate) -> Option<Result<ClientCommand, serde_
     let message = value(&create.initial_message)?;
     Some(stored::to_value(message).and_then(|mut message| {
         let selection = stored::to_value(&create.model_selection)?;
-        let created_by = serde_json::to_value(&create.created_by)?;
-        let creation_source = serde_json::to_value(&create.creation_source)?;
+        let created_by = serde_json::to_value(create.created_by)?;
+        let creation_source = serde_json::to_value(create.creation_source)?;
         if let Value::Object(fields) = &mut message {
             let dispatch_mode = match fields.remove("workspaceStrategy") {
                 Some(strategy) if !strategy.is_null() => {
