@@ -16,7 +16,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::Settings;
-use crate::claude::{self, ClaudeConfig};
+use crate::claude;
 use crate::config::{self, CLAUDE, Instance};
 use crate::host::Host;
 use crate::{disabled, merge};
@@ -92,8 +92,8 @@ impl Providers {
         encoded(if instance.driver() != CLAUDE {
             disabled::snapshot(&self.host, instance, now)
         } else {
-            match ClaudeConfig::read(instance) {
-                Ok(config) => claude::pending(&self.host, instance, &config, now),
+            match claude::read(&self.host, instance) {
+                Ok(claude) => claude::pending(instance, &claude, now),
                 Err(problem) => {
                     let id = instance.id.as_str();
                     let reason = format!("Invalid config for instance '{id}': {problem}");
@@ -103,37 +103,32 @@ impl Providers {
         })
     }
 
-    /// Brings the slots in line with the settings; returns them and those that
-    /// are new.
-    fn slots(&self) -> (Vec<Arc<Slot>>, Vec<Arc<Slot>>) {
+    /// Brings the slots in line with the settings and returns them.
+    fn slots(&self) -> Vec<Arc<Slot>> {
         let instances = config::instances(&(self.settings)());
         let mut slots = lock(&self.slots);
-        let mut fresh = Vec::new();
         let mut next: Vec<Arc<Slot>> = instances
             .into_iter()
             .map(|instance| {
                 if let Some(kept) = slots.iter().find(|slot| slot.instance == instance) {
                     return Arc::clone(kept);
                 }
-                let slot = Arc::new(Slot {
+                Arc::new(Slot {
                     snapshot: Mutex::new(self.unchecked(&instance)),
                     instance,
                     checking: tokio::sync::Mutex::new(()),
                     checks: AtomicU64::new(0),
-                });
-                fresh.push(Arc::clone(&slot));
-                slot
+                })
             })
             .collect();
         next.sort_by(|a, b| order(&a.instance, &a.snapshot, &b.instance, &b.snapshot));
         slots.clone_from(&next);
-        (next, fresh)
+        next
     }
 
     /// The list as it is now.
     pub fn current(&self) -> Vec<Value> {
         self.slots()
-            .0
             .iter()
             .map(|slot| lock(&slot.snapshot).clone())
             .collect()
@@ -157,12 +152,12 @@ impl Providers {
         }
         let instance = &slot.instance;
         let claude = (instance.driver() == CLAUDE)
-            .then(|| ClaudeConfig::read(instance).ok())
+            .then(|| claude::read(&self.host, instance).ok())
             .flatten();
         let next = match claude {
-            Some(config) => {
+            Some(claude) => {
                 let now = self.now();
-                let checked = encoded(claude::check(&self.host, instance, &config, now).await);
+                let checked = encoded(claude::check(&self.host, instance, &claude, now).await);
                 merge::claude(&lock(&slot.snapshot), checked)
             }
             None => self.unchecked(instance),
@@ -175,7 +170,7 @@ impl Providers {
     /// Checks one instance, or all at once, and returns the list. An unknown
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
-        let (slots, _) = self.slots();
+        let slots = self.slots();
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
@@ -222,12 +217,16 @@ impl Providers {
         }
     }
 
-    /// Checks the instances the settings have added or altered since the list
-    /// was last read.
+    /// Checks the instances the settings have added or altered.
     pub async fn settings_changed(&self) {
-        let (_, fresh) = self.slots();
+        let slots = self.slots();
         self.changed();
-        join_all(fresh.iter().map(|slot| self.check(slot))).await;
+        // Whoever read the list since the change has made their slots, so what
+        // is new is what has not been checked.
+        let fresh = slots
+            .iter()
+            .filter(|slot| slot.checks.load(Ordering::Acquire) == 0);
+        join_all(fresh.map(|slot| self.check(slot))).await;
     }
 }
 

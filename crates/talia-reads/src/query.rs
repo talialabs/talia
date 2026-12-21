@@ -91,7 +91,7 @@ impl Sql {
     }
 }
 
-struct Payload<T>(T);
+pub(crate) struct Payload<T>(pub(crate) T);
 
 impl<T: DeserializeOwned> FromRow for Payload<T> {
     fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {

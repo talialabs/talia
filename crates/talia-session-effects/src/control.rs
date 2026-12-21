@@ -32,10 +32,21 @@ pub struct Target<'a> {
 pub struct ControlError {
     pub operation: &'static str,
     pub turn: ProviderTurnId,
-    /// The agent never confirmed the stop. Force stop is the way out.
-    pub unresponsive: bool,
+    pub why: Why,
     #[source]
     pub cause: Cause,
+}
+
+/// What a failed call says about the turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// The agent never confirmed the stop. Force stop is the way out.
+    Unresponsive,
+    /// The turn completed before the message reached it.
+    TurnCompleted,
+    /// The agent did not take the message into this turn.
+    SteerDeclined,
+    Other,
 }
 
 pub struct Loaded {
@@ -43,18 +54,20 @@ pub struct Loaded {
     pub turn: ProviderTurn,
 }
 
-impl Services {
-    fn control_error(target: &Target<'_>, cause: Cause) -> ControlError {
+impl Target<'_> {
+    pub fn error(&self, operation: &'static str, cause: Cause) -> ControlError {
         ControlError {
-            operation: "interrupt",
-            turn: target.turn_id.clone(),
-            unresponsive: false,
+            operation,
+            turn: self.turn_id.clone(),
+            why: Why::Other,
             cause,
         }
     }
+}
 
+impl Services {
     /// The stored turn, if it still belongs to the session the decision saw.
-    async fn load(&self, target: &Target<'_>) -> Result<Loaded, Cause> {
+    pub async fn load(&self, target: &Target<'_>) -> Result<Loaded, Cause> {
         let records = self.turn_records(target, None).await?;
         let mut threads = records.provider_threads.into_iter();
         let thread = threads.find(|thread| {
@@ -76,7 +89,7 @@ impl Services {
         }
     }
 
-    async fn turn_records(
+    pub async fn turn_records(
         &self,
         target: &Target<'_>,
         attempt: Option<&RunAttemptId>,
@@ -100,7 +113,7 @@ impl Services {
     /// Stops a turn. The run ends through the agent's own last events, or, when
     /// none come, through the command the caller sends next.
     pub async fn interrupt(&self, target: &Target<'_>) -> Result<(), ControlError> {
-        let failed = |error| Self::control_error(target, error);
+        let failed = |error| target.error("interrupt", error);
         let Loaded {
             provider_thread,
             turn,
@@ -125,7 +138,10 @@ impl Services {
             request_runtime_restart: true,
         });
         interrupted.await.map_err(|error| ControlError {
-            unresponsive: matches!(error, AdapterError::InterruptTimeout { .. }),
+            why: match error {
+                AdapterError::InterruptTimeout { .. } => Why::Unresponsive,
+                _ => Why::Other,
+            },
             ..failed(cause(error))
         })?;
         if running {
@@ -188,7 +204,7 @@ impl Services {
         subagent: &SubagentTarget,
         requested_at: Timestamp,
     ) -> Result<Option<SubagentOutcome>, ControlError> {
-        let failed = |error| Self::control_error(target, error);
+        let failed = |error| target.error("interrupt", error);
         let loaded = self.load(target).await.map_err(failed)?;
         let session: Option<Arc<dyn SessionRuntime>> =
             self.sessions.get().get(target.session_id).await;

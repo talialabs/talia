@@ -3,7 +3,9 @@
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use talia_app::{Feature, Need, Phase, Registry, ServerOptions, assemble};
+use talia_app::{
+    ClientSession, ConfigParts, Feature, Need, Phase, Registry, ServerOptions, assemble,
+};
 use talia_kernel::SettingsReader;
 use talia_settings::{SecretFiles, Settings, SettingsService};
 use tokio_util::sync::CancellationToken;
@@ -11,6 +13,8 @@ use tokio_util::sync::CancellationToken;
 struct Server {
     options: Arc<ServerOptions>,
     reader: Arc<Mutex<Option<Need<dyn SettingsReader>>>>,
+    /// What the features before this one put into the config item.
+    config: Arc<Mutex<ConfigParts>>,
 }
 
 impl Feature for Server {
@@ -21,6 +25,7 @@ impl Feature for Server {
     fn register(&self, app: &mut Registry) {
         app.provides::<ServerOptions>(self.options.clone());
         *self.reader.lock().unwrap() = Some(app.needs::<dyn SettingsReader>());
+        *self.config.lock().unwrap() = app.slot::<ConfigParts>().clone();
     }
 }
 
@@ -48,8 +53,9 @@ async fn reads_the_state_folder_at_start() {
     let server = Server {
         options: options(state.path()),
         reader: Arc::default(),
+        config: Arc::default(),
     };
-    let app = assemble(&[&server, &Settings]).unwrap();
+    let app = assemble(&[&Settings, &server]).unwrap();
     for (phase, _, hook) in &app.start {
         if *phase == Phase::Configure {
             hook(CancellationToken::new()).await.unwrap();
@@ -57,6 +63,13 @@ async fn reads_the_state_folder_at_start() {
     }
     let reader = server.reader.lock().unwrap().clone().unwrap();
     assert!(!reader.get().current().enable_agent_browser_access);
+
+    let config = server.config.lock().unwrap();
+    let [part] = config.0.as_slice() else {
+        panic!("the settings fill one part of the config item");
+    };
+    let current = part.current(&ClientSession::default(), &serde_json::Value::Null);
+    assert_eq!(current["settings"]["enableAgentBrowserAccess"], false);
 }
 
 #[test]

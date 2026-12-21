@@ -3,7 +3,6 @@
 //! stamps on them.
 
 mod account;
-pub mod env;
 mod models;
 mod policy;
 pub mod probe;
@@ -11,59 +10,29 @@ pub mod probe;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
-use talia_claude::launch;
-use talia_claude_cli::options::Env;
+use talia_claude::{launch, settings};
+use talia_claude_cli::Env;
 use talia_prims::js;
 use tokio::task::JoinSet;
 
 use crate::config::Instance;
 use crate::host::Host;
 
-/// The driver's part of an instance's settings entry (`ClaudeSettings`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct ClaudeConfig {
-    pub binary_path: String,
-    pub home_path: String,
-    pub custom_models: Vec<Value>,
-    pub launch_args: String,
-}
-
-impl ClaudeConfig {
-    /// `Err` says which key does not have its type.
-    pub fn read(instance: &Instance) -> Result<Self, String> {
-        if instance
-            .entry
-            .config
-            .as_ref()
-            .is_some_and(|c| !c.is_object())
-        {
-            return Err("the config is not an object".to_owned());
-        }
-        let text = |key: &str| match instance.config(key) {
-            None => Ok(String::new()),
-            Some(Value::String(text)) => Ok(js::trim(text).to_owned()),
-            Some(_) => Err(format!("{key} is not a string")),
-        };
-        if instance.config("enabled").is_some_and(|v| !v.is_boolean()) {
-            return Err("enabled is not a boolean".to_owned());
-        }
-        let custom_models = match instance.config("customModels") {
-            None => Vec::new(),
-            Some(Value::Array(models)) => models.clone(),
-            Some(_) => return Err("customModels is not a list".to_owned()),
-        };
-        let binary_path = text("binaryPath")?;
-        Ok(Self {
-            binary_path: if binary_path.is_empty() {
-                "claude".to_owned()
-            } else {
-                binary_path
-            },
-            home_path: text("homePath")?,
-            custom_models,
-            launch_args: text("launchArgs")?,
-        })
-    }
+/// The instance as the adapter sees it: its settings, the environment of its
+/// processes and its Claude home. `Err` says why the entry does not read.
+pub fn read(host: &Host, instance: &Instance) -> Result<settings::Instance, String> {
+    let entry = serde_json::to_value(&instance.entry).map_err(|error| error.to_string())?;
+    let (mut settings, variables) =
+        settings::parse_instance(&entry).map_err(|error| error.to_string())?;
+    // Either switch turns an instance off, and one that is off reads no files.
+    settings.enabled = instance.enabled();
+    let places = settings::Places {
+        home: host.home(),
+        managed: host.managed_dir.clone(),
+    };
+    Ok(settings::Instance::new(
+        settings, &variables, &host.env, places,
+    ))
 }
 
 const NOT_CHECKED: &str = "Claude provider status has not been checked in this session yet.";
@@ -100,39 +69,36 @@ impl Found {
 }
 
 /// The snapshot of an instance before its first check.
-pub fn pending(host: &Host, instance: &Instance, config: &ClaudeConfig, now: i64) -> Value {
+pub fn pending(instance: &Instance, claude: &settings::Instance, now: i64) -> Value {
     let message = if instance.enabled() {
         NOT_CHECKED
     } else {
         DISABLED
     };
-    let models = models::with_custom(models::all(now), &config.custom_models);
-    let env = env::process_env(host, instance, config);
-    snapshot(
-        host,
-        instance,
-        config,
-        &env,
-        Found::unchecked(models, message),
-        now,
-    )
+    let models = models::with_custom(models::all(now), &claude.settings.custom_models);
+    snapshot(instance, claude, Found::unchecked(models, message), now)
 }
 
 /// Runs the CLI and says what the instance can do.
-pub async fn check(host: &Host, instance: &Instance, config: &ClaudeConfig, now: i64) -> Value {
+pub async fn check(
+    host: &Host,
+    instance: &Instance,
+    claude: &settings::Instance,
+    now: i64,
+) -> Value {
     if !instance.enabled() {
-        return pending(host, instance, config, now);
+        return pending(instance, claude, now);
     }
-    let env = env::process_env(host, instance, config);
-    let found = look(host, config, &env, now).await;
-    let checked = snapshot(host, instance, config, &env, found, now);
+    let found = look(host, claude, now).await;
+    let checked = snapshot(instance, claude, found, now);
     enrich(checked, now)
 }
 
-async fn look(host: &Host, config: &ClaudeConfig, env: &Env, now: i64) -> Found {
-    let cli_env = env::claude_env(host, config, env);
-    let executable = launch::expand_home(&config.binary_path, &host.home());
-    let auth_env = launch_auth_env(host, config);
+async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
+    let cli_env = claude.env.clone();
+    let executable = claude.settings.binary_path.clone();
+    let custom = &claude.settings.custom_models;
+    let auth_env = launch_auth_env(host, &claude.settings.launch_args);
     let launch_base_url = auth_env
         .get("ANTHROPIC_BASE_URL")
         .and_then(Value::as_str)
@@ -145,7 +111,7 @@ async fn look(host: &Host, config: &ClaudeConfig, env: &Env, now: i64) -> Found 
         session.spawn(async move { probe::ask(&host, &executable, &cli_env, auth_env).await });
     }
 
-    let all = || models::with_custom(models::all(now), &config.custom_models);
+    let all = || models::with_custom(models::all(now), custom);
     let broken = |installed: bool, message: &str| Found {
         installed,
         status: "error",
@@ -173,12 +139,12 @@ async fn look(host: &Host, config: &ClaudeConfig, env: &Env, now: i64) -> Found 
     };
 
     let (reported, has_other) = match &answer {
-        Ok(answer) => models::reported(&config.custom_models, &answer.models),
+        Ok(answer) => models::reported(custom, &answer.models),
         Err(_) => (Vec::new(), false),
     };
     let mut runnable = models::for_version(version.as_deref(), now);
     runnable.extend(reported);
-    let mut listed = models::with_custom(runnable, &config.custom_models);
+    let mut listed = models::with_custom(runnable, custom);
     if let Ok(probe::Answer {
         settings: Some(settings),
         ..
@@ -220,8 +186,8 @@ async fn look(host: &Host, config: &ClaudeConfig, env: &Env, now: i64) -> Found 
             .map(str::to_owned),
         None => launch_base_url,
     }
-    .or_else(|| env::settings_env(host, config, env).base_url)
-    .or_else(|| env::get(env, "ANTHROPIC_BASE_URL").map(str::to_owned));
+    .or_else(|| claude.own_settings_env(None, "ANTHROPIC_BASE_URL"))
+    .or_else(|| settings::var(&cli_env, "ANTHROPIC_BASE_URL").map(str::to_owned));
     let endpoint = account::custom_endpoint(base_url.as_deref());
     if endpoint.is_none() && !account::signed_in(&answer) {
         found.status = "error";
@@ -239,9 +205,9 @@ async fn look(host: &Host, config: &ClaudeConfig, env: &Env, now: i64) -> Found 
 /// The key, token and endpoint of a `--settings` launch argument that holds for
 /// the whole machine, which chats apply. Nothing else of it is taken: hooks or
 /// helpers could run code.
-fn launch_auth_env(host: &Host, config: &ClaudeConfig) -> probe::AuthEnv {
+fn launch_auth_env(host: &Host, launch_args: &str) -> probe::AuthEnv {
     let mut auth = Map::new();
-    let value = launch::flags(&config.launch_args)
+    let value = launch::flags(launch_args)
         .swap_remove("settings")
         .flatten()
         .unwrap_or_default();
@@ -252,7 +218,7 @@ fn launch_auth_env(host: &Host, config: &ClaudeConfig) -> probe::AuthEnv {
     if !machine_wide {
         return auth;
     }
-    let Ok(Some(settings)) = launch::settings(&config.launch_args, None, &home) else {
+    let Ok(Some(settings)) = launch::settings(launch_args, None, &home) else {
         return auth;
     };
     for name in [
@@ -268,7 +234,7 @@ fn launch_auth_env(host: &Host, config: &ClaudeConfig) -> probe::AuthEnv {
 }
 
 fn signed_out_message(host: &Host, cli_env: &Env) -> String {
-    let Some(directory) = env::get(cli_env, "CLAUDE_CONFIG_DIR") else {
+    let Some(directory) = settings::var(cli_env, "CLAUDE_CONFIG_DIR") else {
         return "Claude Code is not signed in. Sign in to Claude Code in this provider's settings, or run `claude auth login`, then try again.".to_owned();
     };
     let quote = |text: &str| talia_json::stringify(&Value::String(text.to_owned()));
@@ -324,20 +290,13 @@ fn slash_commands(commands: &[Value]) -> Vec<Value> {
 
 /// The continuation key: instances that reach one Claude home, through a
 /// symlink or not, can resume each other's sessions.
-fn continuation_key(host: &Host, config: &ClaudeConfig, env: &Env) -> String {
-    let directory = env::config_dir(host, config, env);
-    let real = std::fs::canonicalize(&directory).unwrap_or(directory);
+fn continuation_key(claude: &settings::Instance) -> String {
+    let directory = &claude.config_dir;
+    let real = std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone());
     format!("claude:home:{}", real.display())
 }
 
-fn snapshot(
-    host: &Host,
-    instance: &Instance,
-    config: &ClaudeConfig,
-    env: &Env,
-    found: Found,
-    now: i64,
-) -> Value {
+fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found, now: i64) -> Value {
     let enabled = instance.enabled();
     let binary = js::trim(
         instance
@@ -349,7 +308,7 @@ fn snapshot(
         "instanceId": instance.id.as_str(),
         "driver": instance.driver(),
         "displayName": instance.display_name().unwrap_or("Claude"),
-        "continuation": {"groupKey": continuation_key(host, config, env)},
+        "continuation": {"groupKey": continuation_key(claude)},
         "showInteractionModeToggle": true,
         "reportsContextWindow": true,
         "investigatesCheckout": true,

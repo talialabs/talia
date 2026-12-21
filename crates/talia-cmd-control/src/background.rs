@@ -184,6 +184,7 @@ pub(crate) async fn end_native_subagent_trees(
     seen_children: &mut HashSet<ThreadId>,
     now: Timestamp,
 ) -> Result<(), DispatchError> {
+    let ending = Ending::interrupted(now);
     // `None` stands for the command's own thread, which `records` describes.
     let mut children: Vec<ThreadRecords> = Vec::new();
     let mut dying: Vec<(Option<usize>, Dying)> = vec![(None, first)];
@@ -192,7 +193,7 @@ pub(crate) async fn end_native_subagent_trees(
         let (at, subagent) = &dying[next];
         next += 1;
         let owner = at.map_or(records, |at| &children[at]);
-        end_orphaned_native_subagent(cx, owner, &subagent.id, now);
+        end_orphaned_native_subagent(cx, owner, &subagent.id, &ending, now);
         let Some(child) = subagent.child_thread_id.clone() else {
             continue;
         };
@@ -218,7 +219,7 @@ pub(crate) async fn end_native_subagent_trees(
             Err(ReadError::NotFound(_)) => continue,
             Err(error) => return Err(projection(&child, error)),
         };
-        end_runless_root_turns(cx, &child, &instance, &found, now);
+        end_runless_root_turns(cx, &child, &instance, &found, &ending, now);
         let at = Some(children.len());
         for item in &found.turn_items {
             if let TurnItem::Subagent(nested) = item {
@@ -256,11 +257,66 @@ fn written(cx: &Decide<'_>, kind: &str) -> HashSet<String> {
         .collect()
 }
 
+/// How a stopped worker ended.
+pub(crate) struct Ending {
+    pub status: RemoteOutcome,
+    pub completed_at: Timestamp,
+    /// Replaces the worker's result when the provider said what it was.
+    pub result: Option<Option<String>>,
+}
+
+impl Ending {
+    pub fn interrupted(now: Timestamp) -> Self {
+        Self {
+            status: RemoteOutcome::Interrupted,
+            completed_at: now,
+            result: None,
+        }
+    }
+
+    fn subagent(&self) -> SubagentStatus {
+        match self.status {
+            RemoteOutcome::Completed => SubagentStatus::Completed,
+            RemoteOutcome::Failed => SubagentStatus::Failed,
+            RemoteOutcome::Cancelled => SubagentStatus::Cancelled,
+            RemoteOutcome::Interrupted => SubagentStatus::Interrupted,
+        }
+    }
+
+    fn node(&self) -> NodeStatus {
+        match self.status {
+            RemoteOutcome::Completed => NodeStatus::Completed,
+            RemoteOutcome::Failed => NodeStatus::Failed,
+            RemoteOutcome::Cancelled => NodeStatus::Cancelled,
+            RemoteOutcome::Interrupted => NodeStatus::Interrupted,
+        }
+    }
+
+    fn item(&self) -> ItemStatus {
+        match self.status {
+            RemoteOutcome::Completed => ItemStatus::Completed,
+            RemoteOutcome::Failed => ItemStatus::Failed,
+            RemoteOutcome::Cancelled => ItemStatus::Cancelled,
+            RemoteOutcome::Interrupted => ItemStatus::Interrupted,
+        }
+    }
+
+    fn turn(&self) -> TurnStatus {
+        match self.status {
+            RemoteOutcome::Completed => TurnStatus::Completed,
+            RemoteOutcome::Failed => TurnStatus::Failed,
+            RemoteOutcome::Cancelled => TurnStatus::Cancelled,
+            RemoteOutcome::Interrupted => TurnStatus::Interrupted,
+        }
+    }
+}
+
 /// `endOrphanedNativeSubagent` (`subagentProjection.ts`).
 pub(crate) fn end_orphaned_native_subagent(
     cx: &mut Decide<'_>,
     records: &ThreadRecords,
     id: &NodeId,
+    ending: &Ending,
     now: Timestamp,
 ) {
     let subagent = records.subagents.iter().find(|task| task.id == *id);
@@ -286,9 +342,12 @@ pub(crate) fn end_orphaned_native_subagent(
     }
     if task.status.is_work_active() && !subagents.contains(id.as_str()) {
         let mut row = task.clone();
-        row.status = SubagentStatus::Interrupted;
-        row.completed_at = Some(now);
+        row.status = ending.subagent();
+        row.completed_at = Some(ending.completed_at);
         row.updated_at = now;
+        if let Some(result) = &ending.result {
+            row.result = result.clone();
+        }
         let scope = scope.clone().driver(Some(&task.driver));
         scope.emit(cx, EventBody::SubagentUpdated(Box::new(row)));
     }
@@ -298,8 +357,8 @@ pub(crate) fn end_orphaned_native_subagent(
         && !written(cx, "node.updated").contains(id.as_str())
     {
         let mut row = node.clone();
-        row.status = NodeStatus::Interrupted;
-        row.completed_at = Some(now);
+        row.status = ending.node();
+        row.completed_at = Some(ending.completed_at);
         scope.emit(cx, EventBody::NodeUpdated(Box::new(row)));
     }
     let item = records
@@ -310,7 +369,13 @@ pub(crate) fn end_orphaned_native_subagent(
         && item.status().is_work_active()
         && !written(cx, "turn-item.updated").contains(item.id().as_str())
     {
-        scope.item(cx, close(item, ItemStatus::Interrupted, now));
+        let mut row = close_as_of(item, ending.item(), ending.completed_at, now);
+        if let TurnItem::Subagent(row) = &mut row
+            && let Some(result) = &ending.result
+        {
+            row.result = result.clone();
+        }
+        scope.item(cx, row);
     }
 }
 
@@ -320,6 +385,7 @@ pub(crate) fn end_runless_root_turns(
     thread_id: &ThreadId,
     instance: &ProviderInstanceId,
     records: &ThreadRecords,
+    ending: &Ending,
     now: Timestamp,
 ) {
     let nodes = written(cx, "node.updated");
@@ -334,8 +400,8 @@ pub(crate) fn end_runless_root_turns(
         let scope = scope.clone().node(Some(&node.id));
         if !nodes.contains(node.id.as_str()) {
             let mut row = node.clone();
-            row.status = NodeStatus::Interrupted;
-            row.completed_at = Some(now);
+            row.status = ending.node();
+            row.completed_at = Some(ending.completed_at);
             scope.emit(cx, EventBody::NodeUpdated(Box::new(row)));
         }
         for item in &records.turn_items {
@@ -346,7 +412,16 @@ pub(crate) fn end_runless_root_turns(
             {
                 continue;
             }
-            let mut row = close(item, ItemStatus::Interrupted, now);
+            // A command still running when the worker finished did not succeed.
+            let tool = matches!(
+                item,
+                TurnItem::CommandExecution(_) | TurnItem::DynamicTool(_)
+            );
+            let status = match ending.item() {
+                ItemStatus::Completed if tool => ItemStatus::Failed,
+                status => status,
+            };
+            let mut row = close_as_of(item, status, ending.completed_at, now);
             if !matches!(row, TurnItem::ProposedPlan(_)) {
                 stop_streaming(&mut row);
             }
@@ -361,8 +436,8 @@ pub(crate) fn end_runless_root_turns(
                 continue;
             }
             let mut row = turn.clone();
-            row.status = TurnStatus::Interrupted;
-            row.completed_at = Some(now);
+            row.status = ending.turn();
+            row.completed_at = Some(ending.completed_at);
             scope.emit(cx, EventBody::ProviderTurnUpdated(Box::new(row)));
         }
     }
