@@ -7,7 +7,6 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_contracts::{
     OrchestrationV2PendingBackgroundTask as PendingTask,
-    OrchestrationV2ProviderThreadPendingBackgroundTasksItem as ThreadTask,
     OrchestrationV2TurnItemStatus as TurnItemStatus,
     OrchestrationV2TurnItemSubagent as SubagentItem,
     OrchestrationV2TurnItemSubagentOrigin as SubagentOrigin, PullRequestState,
@@ -347,11 +346,8 @@ fn threads_in_scope<'a>(work: &BackgroundWork<'a>) -> impl Iterator<Item = &'a P
 }
 
 fn thread_tasks(thread: &ProviderThread) -> impl Iterator<Item = Map<String, Value>> {
-    let tasks: &[ThreadTask] = match &thread.pending_background_tasks {
-        Some(Some(tasks)) => tasks,
-        _ => &[],
-    };
-    tasks
+    thread
+        .pending_background_tasks
         .iter()
         .filter_map(task_json)
         .filter(|task| text(task, "taskId").is_some_and(|id| !id.is_empty()))
