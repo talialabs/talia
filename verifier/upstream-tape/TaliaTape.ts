@@ -54,6 +54,9 @@ export interface TapeAdapterInfo {
   readonly instanceId: string;
   readonly driver: string;
   readonly checksVersionAtHandshake: boolean | null;
+  readonly requiresInstallationWhileRunning: boolean | null;
+  /** How long a session somebody looks at is kept, when the adapter has a say in it. */
+  readonly viewedIdleTimeoutMs: number | null;
   /** Optional members the adapter has. */
   readonly members: ReadonlyArray<string>;
 }
@@ -241,7 +244,7 @@ const lazy = <A>(make: () => A): (() => A) => {
   return () => (value ??= make());
 };
 
-const eventCodec = lazy(() => codecOf(ProviderAdapter.ProviderAdapterV2Event));
+const eventCodec = lazy(() => codecOf(ProviderAdapter.ProviderAdapterEvent));
 
 const providerSessionCodec = lazy(() => codecOf(OrchestrationV2ProviderSession));
 
@@ -264,6 +267,10 @@ const QUERY_MEMBERS = new Set([
   "getModelContextWindow",
   "canReuseContextUsage",
   "normalizeThreadLoadModelSelection",
+  "nativeTurnKept",
+  "isUsageLoginCurrent",
+  "supportsRestartSteerReceipts",
+  "isThreadArchived",
 ]);
 
 const RUNTIME_PLAIN_MEMBERS = [
@@ -272,7 +279,17 @@ const RUNTIME_PLAIN_MEMBERS = [
   "providerSessionId",
   "canResumeAfterRestart",
   "backgroundTasksEndWithProcess",
+  "idleTimeoutMs",
+  "compactionRequiresUnpinnedHead",
+  "prefersMessageReferences",
+  "reportsSteerAcceptance",
+  "holdsTurnForBackgroundWait",
 ] as const;
+
+/** Effects of an adapter that end when something about the provider's installation changes. */
+const ADAPTER_SIGNALS = ["retired", "superseded", "preload"] as const;
+/** Flags the core hands to `openSession` as effects the provider side may read at any time. */
+const OPEN_FLAGS = ["promptSuggestions", "backgroundCompaction"] as const;
 
 // ---------------------------------------------------------------------------
 // Which tape is current
@@ -400,8 +417,9 @@ export function guardRun<A, E, R>(run: Effect.Effect<A, E, R>): Effect.Effect<A,
   const { sched } = session;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stall = Effect.callback<never, Error>((resume) => {
+    // Counted in ticks, not read from a clock: scripts/heavy may freeze the process for a while.
     let last = -1;
-    let since = Date.now();
+    let ticks = 0;
     const fail = (why: string) => {
       const state = { why, busy: sched.whatIsBusy(), gates: sched.gates.map((gate) => gate.what) };
       sched.stop();
@@ -414,8 +432,8 @@ export function guardRun<A, E, R>(run: Effect.Effect<A, E, R>): Effect.Effect<A,
       if (why !== undefined) return fail(why);
       if (sched.steps !== last) {
         last = sched.steps;
-        since = Date.now();
-      } else if (Date.now() - since > STALL_MILLIS) fail("stalled");
+        ticks = 0;
+      } else if (++ticks * 100 > STALL_MILLIS) fail("stalled");
     }, 100);
   });
   return Effect.raceFirst(Effect.withSupervisor(run, sched.supervisor), stall).pipe(
@@ -456,8 +474,8 @@ export const harnessDone = (): void => {
 };
 
 type Registry = ProviderAdapterRegistry.ProviderAdapterRegistryV2Shape;
-type Adapter = ProviderAdapter.ProviderAdapterV2["Service"];
-type Runtime = ProviderAdapter.ProviderAdapterV2SessionRuntime;
+type Adapter = ProviderAdapter.ProviderAdapter["Service"];
+type Runtime = ProviderAdapter.ProviderAdapterSessionRuntime;
 
 /** Wraps the orchestrator the scenario runner drives, so that its dispatches wait for their turn. */
 export function wrapOrchestrator<T extends object>(orchestrator: T): T {
@@ -624,8 +642,9 @@ export class Recorder {
    * nothing else is left and the provider side has been quiet for a while.
    */
   private readonly draw: (() => number) | undefined;
-  private quietSince = 0;
-  private quietFor: number | undefined;
+  private quietAt: number | undefined;
+  private quietTicks = 0;
+  private quietTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     readonly sched: TaliaSched.Sched,
@@ -666,13 +685,16 @@ export class Recorder {
       const end = gates.find((gate) => gate.kind === "end");
       if (end === undefined) return false;
       const quiet = this.entries.length;
-      if (this.quietFor !== quiet) {
-        this.quietFor = quiet;
-        this.quietSince = Date.now();
+      if (this.quietAt !== quiet) {
+        this.quietAt = quiet;
+        this.quietTicks = 0;
       }
-      const left = 150 - (Date.now() - this.quietSince);
-      if (left > 0) {
-        setTimeout(() => this.sched.touch(), left);
+      if (this.quietTicks < 15) {
+        this.quietTimer ??= setTimeout(() => {
+          this.quietTimer = undefined;
+          this.quietTicks++;
+          this.sched.touch();
+        }, 10);
         return false;
       }
       end.open();
@@ -938,7 +960,9 @@ export class Recorder {
       instanceId: adapter.instanceId,
       driver: adapter.driver,
       checksVersionAtHandshake: adapter.checksVersionAtHandshake ?? null,
-      members: ["retired", "needsOwnTurn"].filter(
+      requiresInstallationWhileRunning: adapter.requiresInstallationWhileRunning ?? null,
+      viewedIdleTimeoutMs: adapter.viewedIdlePolicy?.().timeoutMs ?? null,
+      members: [...ADAPTER_SIGNALS, "needsOwnTurn"].filter(
         (member) => (adapter as Record<string, unknown>)[member] !== undefined,
       ),
     };
@@ -951,7 +975,9 @@ export class Recorder {
       "instanceId",
       "driver",
       "checksVersionAtHandshake",
-      "retired",
+      "requiresInstallationWhileRunning",
+      "viewedIdlePolicy",
+      ...ADAPTER_SIGNALS,
       "getCapabilities",
       "planSelectionTransition",
       "needsOwnTurn",
@@ -969,10 +995,21 @@ export class Recorder {
         }
         let out: unknown = value;
         if (key === "openSession") {
-          out = (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
+          out = (input: ProviderAdapter.ProviderAdapterOpenSessionInput) =>
             self.openSession(target, scope, input);
-        } else if (key === "retired" && Effect.isEffect(value)) {
-          out = self.call(scope, "retired", [], value as Effect.Effect<void>);
+        } else if ((ADAPTER_SIGNALS as ReadonlyArray<string>).includes(key) && Effect.isEffect(value)) {
+          out = self.call(scope, key, [], value as Effect.Effect<void>);
+        } else if (key === "viewedIdlePolicy" && typeof value === "function") {
+          out = () => {
+            const policy: ProviderAdapter.ViewedIdlePolicy = Reflect.apply(value, target, []);
+            if (policy.timeoutMs !== info.viewedIdleTimeoutMs) {
+              self.anomaly(`viewedIdlePolicy changed to ${policy.timeoutMs}`);
+            }
+            return {
+              timeoutMs: policy.timeoutMs,
+              invalidated: self.call(scope, "viewedIdlePolicy/invalidated", [], policy.invalidated),
+            };
+          };
         } else if (typeof value === "function") {
           out = (...args: Array<unknown>) => {
             const result = Reflect.apply(value, target, args);
@@ -992,25 +1029,23 @@ export class Recorder {
   private openSession(
     adapter: Adapter,
     scope: string,
-    input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+    input: ProviderAdapter.ProviderAdapterOpenSessionInput,
   ) {
     const self = this;
     return Effect.suspend(() => {
       const session = self.nextSession++;
       const state = { opened: false };
-      const promptSuggestions = input.promptSuggestions;
-      const wrappedInput: ProviderAdapter.ProviderAdapterV2OpenSessionInput =
-        promptSuggestions === undefined
-          ? input
-          : {
-              ...input,
-              promptSuggestions: self.callback(
-                `session:${session}`,
-                "promptSuggestions",
-                promptSuggestions,
-                (value) => value,
-              ),
-            };
+      const wrappedInput: ProviderAdapter.ProviderAdapterOpenSessionInput = { ...input };
+      for (const flag of OPEN_FLAGS) {
+        const effect = input[flag];
+        if (effect === undefined) continue;
+        (wrappedInput as Record<string, unknown>)[flag] = self.callback(
+          `session:${session}`,
+          flag,
+          effect,
+          (value) => value,
+        );
+      }
       const open = Effect.gen(function* () {
         const inner = yield* Scope.make();
         // The core closes the session: the adapter's own finalizers are the provider side's work.
@@ -1118,7 +1153,7 @@ export class Recorder {
     for (const key of RUNTIME_PLAIN_MEMBERS) lastRead.set(key, stable(shape[key] ?? null));
 
     let streams = 0;
-    const wrapEvents = (events: Stream.Stream<ProviderAdapter.ProviderAdapterV2Event, unknown>) =>
+    const wrapEvents = (events: Stream.Stream<ProviderAdapter.ProviderAdapterEvent, unknown>) =>
       Stream.suspend(() => {
         streams += 1;
         if (streams > 1) self.anomaly(`the event stream of session ${session} was read ${streams} times`);
@@ -1136,6 +1171,9 @@ export class Recorder {
                     const number = self.nextBatch++;
                     for (const event of batch) {
                       self.eventIndex.set(event as object, self.entries.length);
+                      if (event.type === "turn_item.updated") {
+                        self.eventIndex.set(event.turnItem, self.entries.length);
+                      }
                       self.log({ k: "event", session, batch: number, event: self.encodeEvent(event) });
                     }
                   })
@@ -1170,20 +1208,26 @@ export class Recorder {
               ),
             );
           }),
-        ) as Stream.Stream<ProviderAdapter.ProviderAdapterV2Event, unknown>;
+        ) as Stream.Stream<ProviderAdapter.ProviderAdapterEvent, unknown>;
       });
 
     const cache = new Map<string, unknown>();
     const wrapMember = (memberScope: string, key: string, value: unknown, target: object): unknown => {
       if (Stream.isStream(value)) {
         if (key !== "events") self.anomaly(`${memberScope}.${key} is a stream the format does not know`);
-        return wrapEvents(value as Stream.Stream<ProviderAdapter.ProviderAdapterV2Event, unknown>);
+        return wrapEvents(value as Stream.Stream<ProviderAdapter.ProviderAdapterEvent, unknown>);
       }
       if (Effect.isEffect(value)) {
         if (key === "subscribeEvents") {
           self.anomaly("an adapter runtime has subscribeEvents");
         }
         return self.call(memberScope, key, [], value as Effect.Effect<unknown, unknown>);
+      }
+      if (typeof value === "function" && key === "onTurnItemDelivered") {
+        return (item: object) => {
+          self.log({ k: "delivered", session, event: self.eventIndex.get(item) ?? null });
+          Reflect.apply(value, target, [item]);
+        };
       }
       if (typeof value === "function") {
         return (...args: Array<unknown>) => {
@@ -1386,7 +1430,7 @@ function describeWrite(what: { readonly method: string; readonly input?: any }):
 
 const errorClasses = lazy(() => {
   const classes = new Map<string, new (fields: Record<string, unknown>) => unknown>();
-  const union = ProviderAdapter.ProviderAdapterV2Error as unknown as {
+  const union = ProviderAdapter.ProviderAdapterError as unknown as {
     members: ReadonlyArray<new (fields: Record<string, unknown>) => unknown>;
   };
   for (const member of union.members) {
@@ -1552,7 +1596,7 @@ class IdMap {
 
 /** Arguments that are not compared: a live flag on one side is a placeholder on the other. */
 function ignoredArgument(member: string, path: string): boolean {
-  return member === "openSession" && path === "/[0]/promptSuggestions";
+  return member === "openSession" && OPEN_FLAGS.some((flag) => path === `/[0]/${flag}`);
 }
 
 type Instruction =
@@ -1754,7 +1798,9 @@ class Player {
         for (let at = index; at < this.entries.length; at++) {
           const next = this.entries[at]!;
           if (next.k !== "event" || next.session !== entry.session || next.batch !== entry.batch) break;
-          batch.push(eventCodec().decode(this.ids.toLiveValue(next.event)));
+          const event = eventCodec().decode(this.ids.toLiveValue(next.event)) as any;
+          if (event.type === "turn_item.updated") this.items.set(event.turnItem, at);
+          batch.push(event);
           this.done[at] = true;
         }
         Queue.offerUnsafe(queue, batch);
@@ -1884,6 +1930,8 @@ class Player {
   }
 
   private readonly answered = new Set<number>();
+  /** Which event on the tape brought each turn item the core was handed. */
+  private readonly items = new WeakMap<object, number>();
 
   /** A member answered from the tape: what was written down since the last step, or before it. */
   private lookup(scope: string, member: string, args: ReadonlyArray<unknown>): TapeEntry {
@@ -1963,7 +2011,7 @@ class Player {
       driver: info.driver,
       getCapabilities: query("getCapabilities"),
       planSelectionTransition: query("planSelectionTransition"),
-      openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
+      openSession: (input: ProviderAdapter.ProviderAdapterOpenSessionInput) =>
         Effect.suspend(() => {
           const index = self.next(
             (entry) => entry.k === "call.begin" && entry.scope === scope && entry.member === "openSession",
@@ -1982,8 +2030,19 @@ class Player {
         }),
     };
     if (info.checksVersionAtHandshake !== null) adapter.checksVersionAtHandshake = info.checksVersionAtHandshake;
+    if (info.requiresInstallationWhileRunning !== null) {
+      adapter.requiresInstallationWhileRunning = info.requiresInstallationWhileRunning;
+    }
+    if (info.viewedIdleTimeoutMs !== null) {
+      adapter.viewedIdlePolicy = () => ({
+        timeoutMs: info.viewedIdleTimeoutMs,
+        invalidated: self.call(scope, "viewedIdlePolicy/invalidated", []),
+      });
+    }
     if (info.members.includes("needsOwnTurn")) adapter.needsOwnTurn = query("needsOwnTurn");
-    if (info.members.includes("retired")) adapter.retired = self.call(scope, "retired", []);
+    for (const signal of ADAPTER_SIGNALS) {
+      if (info.members.includes(signal)) adapter[signal] = self.call(scope, signal, []);
+    }
     return adapter as unknown as Adapter;
   }
 
@@ -2045,6 +2104,14 @@ class Player {
         });
       }
       if (name === "hasPendingBackgroundWork") return self.call(memberScope, name, []);
+      if (name === "onTurnItemDelivered") {
+        return (item: object) =>
+          self.happened({ k: "delivered", session, event: self.items.get(item) ?? null });
+      }
+      if (name === "nativeTurnKept") {
+        return (...args: Array<unknown>) =>
+          Effect.suspend(() => self.queryResult(name, self.lookup(memberScope, name, args)));
+      }
       if (QUERY_MEMBERS.has(name)) {
         return (...args: Array<unknown>) => {
           const exit = self.queryResult(name, self.lookup(memberScope, name, args));

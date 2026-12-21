@@ -2,7 +2,7 @@
 # dev.sh record|play|plain <tapes> <work> [test files...]
 set -u
 . "$(dirname "$0")/../../scripts/upstream-env.sh"
-W=~/code/t3code-wt/verifier-tapes; mode=$1; tapes=$2; work=$3; shift 3
+W=${TALIA_WT:-$HOME/code/t3code-wt/verifier-dev}; mode=$1; tapes=$2; work=$3; shift 3
 rm -rf "$work"; mkdir -p "$work/dump" "$work/report" "$tapes"
 files="${*:-replays/AcpRegistry replays/Claude.replay replays/Codex replays/Cursor replays/Fx replays/Kiro replays/Muse replays/OpenCode replays/Pi}"
 only=(); [ -n "${ONLY:-}" ] && only=(-t "$ONLY")
