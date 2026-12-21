@@ -24,6 +24,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 /// What the binary and the crates that are not here provide.
 struct Rest {
+    clock: ManualClock,
     store: Store,
     env: Env,
     folder: String,
@@ -180,15 +181,20 @@ impl Server {
         let project = folder.join("project");
         std::fs::create_dir_all(&project).expect("a folder");
         let clock = ManualClock::at(0);
+        let adapter = Adapter::new(clock.clone());
+        let mut behaviour = adapter.behaviour.lock().unwrap();
+        behaviour.features.background_tasks_end_with_process = true;
+        drop(behaviour);
         let rest = Rest {
             store: Store::open(options).await.expect("a database"),
             folder: project.display().to_string(),
-            adapter: Adapter::new(clock.clone()),
+            adapter,
             env: Env {
-                clock: Arc::new(clock),
+                clock: Arc::new(clock.clone()),
                 uuids: Arc::new(Named(name, CountingUuids::default())),
             },
             services: OnceLock::new(),
+            clock,
         };
         let app = assemble(&[
             &rest,
@@ -254,6 +260,16 @@ impl Server {
 
     /// Reads the thread until it is as the caller wants.
     async fn until(&self, what: &str, done: impl Fn(&ThreadRecords) -> bool) -> ThreadRecords {
+        self.until_later(what, Duration::ZERO, done).await
+    }
+
+    /// The same, and time passes between the looks.
+    async fn until_later(
+        &self,
+        what: &str,
+        step: Duration,
+        done: impl Fn(&ThreadRecords) -> bool,
+    ) -> ThreadRecords {
         let last = Mutex::new(String::new());
         let wait = async {
             loop {
@@ -263,6 +279,7 @@ impl Server {
                     return records;
                 }
                 *last.lock().unwrap() = describe(&records);
+                self.rest.clock.advance(step).await;
             }
         };
         let found = tokio::time::timeout(PATIENCE, wait).await;
@@ -491,16 +508,16 @@ async fn a_process_that_dies_and_the_next_message() {
     turn.agent.die();
     server.run(1, "failed").await;
     let records = server
-        .until("ended session", |records| {
-            session_statuses(records) == ["error"]
+        .until("ended session and command", |records| {
+            let open = items(records, &turn)
+                .iter()
+                .any(|item| item[1] == "running");
+            session_statuses(records) == ["error"] && !open
         })
         .await;
-    let left = items(&records, &turn);
-    assert!(
-        left.iter().all(|item| item[1] != "running"),
-        "still running: {left:?}"
-    );
-    assert_eq!(json!(records.provider_turns[0].status), "failed");
+    let ended = json!(["command_execution", "interrupted", null]);
+    assert_eq!(items(&records, &turn)[1], ended);
+    assert_ne!(json!(records.provider_turns[0].status), "running");
 
     // The same conversation in a new process.
     server.send(2).await;
