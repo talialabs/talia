@@ -7,11 +7,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
+use talia_app::ClientSession;
+use futures_util::stream::BoxStream;
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
     TurnMessage, Workspace,
 };
+use tokio::sync::OwnedMutexGuard;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
@@ -55,9 +58,45 @@ pub struct Dispatched {
     pub replayed: bool,
 }
 
+/// Holds back clients' commands until startup has repaired what the last
+/// process left behind, and refuses them once the server stops
+/// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
+/// dispatches on its own does not ask. `talia-engine`.
+#[async_trait]
+pub trait CommandGate: Send + Sync {
+    /// Waits for the turn of one client command. The caller keeps the pass
+    /// until the command is done: those that came too early run one by one, in
+    /// the order they came.
+    async fn enter(&self) -> Result<CommandPass, Cause>;
+}
+
+/// See [`CommandGate::enter`].
+#[must_use]
+#[derive(Debug, Default)]
+pub struct CommandPass(pub Option<OwnedMutexGuard<()>>);
+
+/// What happens to a client's command before it is dispatched: uploaded files
+/// are claimed, a disabled provider is refused, and a command that is a service
+/// call is carried out (`ThreadMessageIntake.dispatchCommand`,
+/// `ThreadManagementService.dispatch`, `prepared-run.retry` in `ws.ts:3219`).
+/// Without it the engine dispatches the command as it is and refuses the ones
+/// with files. Always `wants`. `talia-launch`.
+#[async_trait]
+pub trait CommandIntake: Send + Sync {
+    async fn dispatch(
+        &self,
+        command: ClientCommand,
+        session: &ClientSession,
+    ) -> Result<Dispatched, DispatchError>;
+}
+
 /// The server settings as they are now. `talia-settings`.
 pub trait SettingsReader: Send + Sync {
     fn current(&self) -> Arc<ServerSettings>;
+    /// Tells each time the settings may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// Project folders. `talia-projects`.
@@ -74,6 +113,37 @@ pub trait ProjectFolders: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct PolicyAboveCeiling(pub String);
+
+/// The project settings of the server settings, which clients resolve a
+/// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
+#[async_trait]
+pub trait ProjectSettings: Send + Sync {
+    /// Merges a change into the project's entry
+    /// (`updateProjectSettingsOverrides`).
+    async fn update(
+        &self,
+        project_id: &ProjectId,
+        change: ProjectSettingsChange,
+    ) -> Result<(), Cause>;
+
+    /// Drops the entry of a deleted project, keeping only its worktree cleanup
+    /// policy (`deletedProjectOverridePatch`).
+    async fn clear(&self, project_id: &ProjectId) -> Result<(), Cause>;
+}
+
+/// What a project change sets. A field that is `None` stays; `Some(None)`
+/// removes the key, so the project inherits the machine's setting again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProjectSettingsChange {
+    /// `defaultProjectScripts`.
+    pub scripts: Option<Vec<ProjectScript>>,
+    /// `defaultModelSelection`.
+    pub default_model_selection: Option<Option<ModelSelection>>,
+    /// `defaultThreadEnvMode`.
+    pub default_thread_env_mode: Option<Option<ThreadEnvMode>>,
+    /// `defaultAutoPull`.
+    pub auto_pull: Option<bool>,
+}
 
 /// Mode, folder and environment a thread's turns run with
 /// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
@@ -146,11 +216,38 @@ pub trait QueueControl: Send + Sync {
     /// started.
     async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError>;
 
+    /// The same with upstream's options. The engine calls it around commands
+    /// that move the queue.
+    async fn start_next_with(
+        &self,
+        lock: &ThreadGuard,
+        _options: StartNext,
+    ) -> Result<bool, DispatchError> {
+        self.start_next(lock).await
+    }
+
+    /// Puts every unread message of the thread back into the queue, as a write
+    /// of its own (`requeueUnreadSteers` without run ids).
+    async fn requeue_all_unread_steers(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
+        Ok(())
+    }
+
     /// The queued run that starts once a rewind of this thread is done
     /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
     fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
         None
     }
+}
+
+/// The options of `startNextQueuedRunOnce`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StartNext {
+    /// The user asked for it, so a held queue starts too.
+    pub user_started: bool,
+    /// This run instead of the next one.
+    pub queued_run_id: Option<RunId>,
+    /// Treat the latest executed run as the one that just ended.
+    pub latest_run_ended: bool,
 }
 
 /// Threads whose worktree is still being prepared
@@ -173,6 +270,12 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Offers completions that wait for delivery to the parent `lock` holds
+    /// (`offerDelegatedCompletionDeliveries`, `Orchestrator.ts:2539`). The engine
+    /// calls it after commands that can free one.
+    async fn offer_deliveries(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
+        Ok(())
+    }
 }
 
 /// Checkpoint scopes and baselines in git. `talia-checkpoints`.
@@ -244,7 +347,10 @@ pub enum RunError {
     #[error(transparent)]
     Adapter(#[from] AdapterError),
     #[error("Failed to start the run.")]
-    Failed { cause: Cause },
+    Failed {
+        #[source]
+        cause: Cause,
+    },
 }
 
 pub struct RootRun {
@@ -334,7 +440,6 @@ pub trait Sessions: Send + Sync {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError>;
-
     /// [`Sessions::detach`] for a thread that another session is about to take
     /// over (`handoffProviderThread`): fails unless this one has let go of the
     /// native thread, because two agents must not write to it.
@@ -351,7 +456,6 @@ pub trait Sessions: Send + Sync {
             cause: None,
         })
     }
-
     /// The session must load this native thread again before its next turn, not
     /// assume that it still has it (`forgetLoadedProviderThread`). Does nothing
     /// when the session has loaded another one for the thread since.
@@ -440,6 +544,7 @@ pub enum SessionError {
         /// `open`, `close` or `release`.
         action: &'static str,
         id: ProviderSessionId,
+        #[source]
         cause: Option<Cause>,
     },
 }

@@ -1,0 +1,387 @@
+//! The main path of the server through a real socket, a real process of the
+//! scripted `claude` (`examples/fake-claude.rs`) and a real database: create a
+//! project and a thread, send messages, use a tool, stop a turn, and read the
+//! same thread after a restart.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use talia_contracts::OrchestrationV2ThreadStreamItem;
+use talia_contracts_rpc::{OrchestrationDispatchCommandRpc, ProjectsMutateRpc};
+use talia_store::rusqlite::{Connection, OpenFlags};
+
+use crate::client::Client;
+use crate::server::{Home, Server};
+
+/// Shorter than the client's patience, to say what is stored instead.
+const LONGEST_WAIT: Duration = Duration::from_secs(15);
+
+const THREAD: &str = "thread-first-turn";
+const PROJECT: &str = "project-first-turn";
+
+/// Built here when the run was limited to this test, which leaves the examples
+/// out.
+fn fake_claude() -> PathBuf {
+    let test = std::env::current_exe().expect("a path");
+    let find = || {
+        // Cargo has moved the test binaries before, so this looks upwards.
+        test.ancestors()
+            .map(|folder| folder.join("examples/fake-claude"))
+            .find(|path| path.exists())
+    };
+    find().unwrap_or_else(|| {
+        let built = std::process::Command::new(env!("CARGO"))
+            .args(["build", "--quiet", "--example", "fake-claude"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .status();
+        assert!(built.is_ok_and(|status| status.success()), "it builds");
+        find().expect("the example")
+    })
+}
+
+/// The settings that make the server run the scripted `claude`.
+fn use_fake_claude(home: &Home) {
+    std::fs::create_dir_all(home.state_dir()).expect("a folder");
+    let settings = json!({"providerInstances": {"claudeAgent": {
+        "driver": "claudeAgent", "enabled": true,
+        "config": {"binaryPath": fake_claude().display().to_string()},
+    }}});
+    let path = home.state_dir().join("settings.json");
+    std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
+}
+
+/// What the test checks against: the log and the effects as stored.
+struct Stored {
+    /// Type and payload, in order.
+    events: Vec<(String, Value)>,
+    /// Type, status and error.
+    effects: Vec<(String, String, Option<String>)>,
+}
+
+impl Stored {
+    fn read(home: &Home) -> Self {
+        let database = Connection::open_with_flags(
+            home.state_dir().join("statev2.sqlite"),
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("the database");
+        let mut events = database
+            .prepare("SELECT event_type, payload_json FROM orchestration_events ORDER BY sequence")
+            .expect("the events");
+        let events = events
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .expect("the events")
+            .map(|row| {
+                let (kind, payload) = row.expect("an event");
+                (kind, talia_json::parse(&payload).expect("JSON"))
+            })
+            .collect();
+        let mut effects = database
+            .prepare(
+                "SELECT effect_type, status, last_error FROM orchestration_v2_effect_outbox \
+                 ORDER BY rowid",
+            )
+            .expect("the effects");
+        let effects = effects
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .expect("the effects")
+            .map(|row| row.expect("an effect"))
+            .collect();
+        Self { events, effects }
+    }
+
+    /// The statuses a run went through.
+    fn run(&self, run: &str) -> Vec<String> {
+        let runs = self
+            .events
+            .iter()
+            .filter(|(kind, _)| matches!(kind.as_str(), "run.created" | "run.updated"));
+        let mut statuses: Vec<String> = runs
+            .filter(|(_, payload)| payload["id"] == run)
+            .map(|(_, payload)| payload["status"].as_str().unwrap_or("?").to_owned())
+            .collect();
+        statuses.dedup();
+        statuses
+    }
+
+    fn describe(&self) -> String {
+        let events = self.events.iter().map(|(kind, payload)| {
+            let mut text = talia_json::stringify(payload);
+            if let Some((end, _)) = text.char_indices().nth(240) {
+                text.truncate(end);
+            }
+            format!("{kind} {text}\n")
+        });
+        let effects = self
+            .effects
+            .iter()
+            .map(|(kind, status, error)| format!("effect {kind} {status} {error:?}\n"));
+        events.chain(effects).collect()
+    }
+}
+
+/// One subscription to the thread, and what it has shown.
+struct Watch<'a> {
+    home: &'a Home,
+    id: String,
+    items: Vec<Value>,
+}
+
+impl<'a> Watch<'a> {
+    /// Opens the thread and reads up to the end of what is stored.
+    async fn open(home: &'a Home, client: &mut Client) -> Self {
+        let id = client
+            .request(
+                "orchestration.subscribeThread",
+                json!({"threadId": THREAD, "requestCompletionMarker": true}),
+            )
+            .await;
+        let mut watch = Self {
+            home,
+            id,
+            items: Vec::new(),
+        };
+        watch
+            .until(client, "the marker", |items| {
+                items.iter().any(|item| item["kind"] == "synchronized")
+            })
+            .await;
+        watch
+    }
+
+    async fn until(&mut self, client: &mut Client, what: &str, done: impl Fn(&[Value]) -> bool) {
+        let wait = async {
+            while !done(&self.items) {
+                let message = client.next(&self.id).await;
+                let Some(items) = message["values"].as_array() else {
+                    panic!("the thread's stream ended: {message}");
+                };
+                for item in items {
+                    let typed =
+                        serde_json::from_value::<OrchestrationV2ThreadStreamItem>(item.clone());
+                    if let Err(error) = typed {
+                        panic!("not a stream item: {error}: {item}");
+                    }
+                    self.items.push(item.clone());
+                }
+            }
+        };
+        if tokio::time::timeout(LONGEST_WAIT, wait).await.is_err() {
+            panic!(
+                "no {what}:\n{}\n--- the server's log\n{}",
+                Stored::read(self.home).describe(),
+                client.log.text()
+            );
+        }
+    }
+
+    /// The last stored form of each run.
+    fn run_status(items: &[Value], run: &str) -> Option<String> {
+        let payloads = items.iter().map(|item| &item["event"]["payload"]);
+        payloads
+            .filter(|payload| payload["id"] == run)
+            .filter_map(|payload| payload["status"].as_str())
+            .next_back()
+            .map(str::to_owned)
+    }
+
+    /// Waits until the run has ended and nothing more is to come of it.
+    async fn ended(&mut self, client: &mut Client, run: &str) -> String {
+        let over = |items: &[Value]| {
+            Self::run_status(items, run).filter(|status| {
+                matches!(
+                    status.as_str(),
+                    "completed" | "failed" | "interrupted" | "cancelled"
+                )
+            })
+        };
+        self.until(client, &format!("end of {run}"), |items| {
+            over(items).is_some()
+        })
+        .await;
+        over(&self.items).expect("an end")
+    }
+}
+
+struct Steps<'a> {
+    home: &'a Home,
+    server: &'a Server,
+    client: Client,
+}
+
+impl Steps<'_> {
+    fn trouble(&self) -> String {
+        format!(
+            "{}\n--- the server's log\n{}",
+            Stored::read(self.home).describe(),
+            self.server.log.text()
+        )
+    }
+
+    async fn dispatch(&mut self, command: Value) {
+        let kind = command["type"].clone();
+        let done = self
+            .client
+            .call::<OrchestrationDispatchCommandRpc>(command)
+            .await;
+        if done.is_none() {
+            panic!(
+                "{kind} is refused:\n{}\n{}",
+                self.client.report,
+                self.trouble()
+            );
+        }
+    }
+
+    async fn create_project_and_thread(&mut self) {
+        let project = self
+            .client
+            .call::<ProjectsMutateRpc>(json!({
+                "type": "project.create", "commandId": "command-project",
+                "projectId": PROJECT, "title": "A project",
+                "workspaceRoot": self.home.project().display().to_string(),
+            }))
+            .await;
+        assert!(
+            project.is_some(),
+            "{}\n{}",
+            self.client.report,
+            self.trouble()
+        );
+        self.dispatch(json!({
+            "type": "thread.create", "createdBy": "user", "creationSource": "web",
+            "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
+            "title": "A thread",
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "branch": null, "worktreePath": null,
+        }))
+        .await;
+    }
+
+    /// Sends a message and returns the id of the run it started.
+    async fn send(&mut self, name: &str, text: &str) -> String {
+        self.dispatch(json!({
+            "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+            "commandId": format!("command-{name}"), "threadId": THREAD,
+            "messageId": format!("message-{name}"), "text": text, "attachments": [],
+            "dispatchMode": {"type": "start_immediately"},
+        }))
+        .await;
+        let stored = Stored::read(self.home);
+        let message = format!("message-{name}");
+        let run = stored
+            .events
+            .iter()
+            .find(|(kind, payload)| {
+                kind == "run.created" && payload["userMessageId"] == message.as_str()
+            })
+            .and_then(|(_, payload)| payload["id"].as_str());
+        run.unwrap_or_else(|| panic!("no run for {name}:\n{}", self.trouble()))
+            .to_owned()
+    }
+}
+
+/// Processes that have the folder in their command line or environment.
+fn processes_in(folder: &Path) -> Vec<String> {
+    let needle = folder.display().to_string();
+    let own = std::process::id().to_string();
+    let entries = std::fs::read_dir("/proc").expect("/proc");
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy() != own.as_str())
+        .filter_map(|entry| {
+            let read = |name: &str| std::fs::read(entry.path().join(name)).unwrap_or_default();
+            let command = String::from_utf8_lossy(&read("cmdline")).replace('\0', " ");
+            let environment = read("environ");
+            let environment = String::from_utf8_lossy(&environment);
+            (command.contains(&needle) || environment.contains(&needle))
+                .then(|| format!("{} {command}", entry.file_name().to_string_lossy()))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_thread_from_the_first_message_to_a_restart() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let hello = path.send("hello", "Hello").await;
+    let end = watch.ended(&mut path.client, &hello).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let tool = path.send("tool", "Use a tool").await;
+    let end = watch.ended(&mut path.client, &tool).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let wait = path.send("wait", "Now wait").await;
+    watch
+        .until(&mut path.client, "running tool", |items| {
+            items.iter().any(|item| {
+                let payload = &item["event"]["payload"];
+                payload["type"] == "command_execution"
+                    && payload["status"] == "running"
+                    && payload["runId"] == wait.as_str()
+            })
+        })
+        .await;
+    path.dispatch(json!({
+        "type": "run.interrupt", "commandId": "command-stop",
+        "threadId": THREAD, "runId": wait,
+    }))
+    .await;
+    let end = watch.ended(&mut path.client, &wait).await;
+    assert_eq!(end, "interrupted", "{}", path.trouble());
+
+    let after = path.send("after", "Are you there?").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let trouble = path.trouble();
+    let problems = server.log.method_problems();
+    assert!(problems.is_empty(), "{problems:#?}\n{trouble}");
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+
+    let first = Stored::read(&home);
+    for run in [&hello, &tool, &after] {
+        assert_eq!(first.run(run).last().map(String::as_str), Some("completed"));
+    }
+    assert_eq!(
+        first.run(&wait).last().map(String::as_str),
+        Some("interrupted")
+    );
+
+    // The same folder again.
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let shown = talia_json::stringify(&json!(watch.items));
+    for text in ["You said: Hello", "It said hi.", "You said: Are you there?"] {
+        assert!(shown.contains(text), "{text} is not in {shown}");
+    }
+    let again = path.send("again", "After the restart").await;
+    let end = watch.ended(&mut path.client, &again).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let shown = talia_json::stringify(&json!(watch.items));
+    assert!(shown.contains("You said: After the restart"), "{shown}");
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+}

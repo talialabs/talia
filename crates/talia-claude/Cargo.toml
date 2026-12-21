@@ -20,6 +20,7 @@ regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+talia-app = { path = "../talia-app" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-claude-events = { path = "../talia-claude-events" }
 talia-contracts = { path = "../talia-contracts" }

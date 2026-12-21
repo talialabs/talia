@@ -61,9 +61,10 @@ The server has to:
 - start `claude` from `PATH`;
 - stop on SIGTERM.
 
-To be counted `missing` and not `fail`, answer an RPC method you do not have as
-upstream's server does (a die with `Unknown request tag: <method>`) and an HTTP
-route you do not have with 404.
+To be counted `missing` and not `fail`, answer an RPC method you do not have with
+a die, `Unknown request tag: <method>` as upstream's server does or `<method> is
+not available on this server yet` as talia does, and an HTTP route you do not
+have with 404.
 
 Each side gets its own `HOME`, state, project, `TMPDIR` and `PATH`
 (`lib/run/sandbox.mjs`). The environment is built from nothing: no
