@@ -178,34 +178,40 @@ fn map_environment(
     }
 }
 
-/// `mapSettingsSecrets`: every secret slot, in upstream's order.
-pub(crate) fn map_secrets(settings: &mut Value, map: &mut dyn FnMut(SecretSlot) -> Mapped) {
+/// Fields of one settings object that may hold secrets, with the secret name
+/// each would have.
+type FieldGroup<'a> = dyn FnMut(&mut Object, &[&str], &dyn Fn(&str, Option<&str>) -> String) + 'a;
+
+/// `mapSecretFieldGroups`: every place settings hold secrets, in upstream's
+/// order.
+fn for_each_group(
+    settings: &mut Value,
+    fields_of: &mut FieldGroup<'_>,
+    mut environment_of: Option<&mut dyn FnMut(&str, &mut [Value])>,
+    voice_of: &mut FieldGroup<'_>,
+) {
     for (id, instance) in object_mut(settings, "providerInstances")
         .into_iter()
         .flatten()
     {
         let driver = str_at(instance, "driver").unwrap_or_default().to_owned();
         if let Some(config) = object_mut(instance, "config") {
-            map_fields(
-                config,
-                provider_secret_fields(&driver),
-                &|field, host| {
-                    let base = format!(
-                        "provider-config-{}-{}-{}",
-                        encode(id),
-                        encode(&driver),
-                        encode(field)
-                    );
-                    host.map_or(base.clone(), |host| format!("{base}-{}", encode(host)))
-                },
-                map,
-            );
+            fields_of(config, provider_secret_fields(&driver), &|field, host| {
+                let base = format!(
+                    "provider-config-{}-{}-{}",
+                    encode(id),
+                    encode(&driver),
+                    encode(field)
+                );
+                suffixed(base, host)
+            });
         }
         if let Some(environment) = instance
             .get_mut("environment")
             .and_then(Value::as_array_mut)
+            && let Some(environment_of) = environment_of.as_mut()
         {
-            map_environment(id, environment, map);
+            environment_of(id, environment);
         }
     }
     for (kind, fields) in object_mut(settings, "sourceControlHosts")
@@ -213,12 +219,9 @@ pub(crate) fn map_secrets(settings: &mut Value, map: &mut dyn FnMut(SecretSlot) 
         .flatten()
     {
         if let Some(fields) = fields.as_object_mut() {
-            map_fields(
-                fields,
-                host_secret_fields(kind),
-                &|field, host| source_control_secret_name(kind, field, host),
-                map,
-            );
+            fields_of(fields, host_secret_fields(kind), &|field, host| {
+                source_control_secret_name(kind, field, host)
+            });
         }
     }
     for (id, source) in object_mut(settings, "usageLimitSources")
@@ -226,36 +229,22 @@ pub(crate) fn map_secrets(settings: &mut Value, map: &mut dyn FnMut(SecretSlot) 
         .flatten()
     {
         if let Some(fields) = source.as_object_mut() {
-            map_fields(
-                fields,
-                &USAGE_LIMIT_SECRET_FIELDS,
-                &|field, host| {
-                    let base = format!("usage-limit-source-{}", encode(id));
-                    match host {
-                        None if field == "managementKey" => base,
-                        None => format!("{base}-{}", encode(field)),
-                        Some(host) => format!("{base}-{}-{}", encode(field), encode(host)),
-                    }
-                },
-                map,
-            );
+            fields_of(fields, &USAGE_LIMIT_SECRET_FIELDS, &|field, host| {
+                let base = format!("usage-limit-source-{}", encode(id));
+                match host {
+                    None if field == "managementKey" => base,
+                    None => format!("{base}-{}", encode(field)),
+                    Some(host) => format!("{base}-{}-{}", encode(field), encode(host)),
+                }
+            });
         }
     }
-    let suffixed = |base: String, host: Option<&str>| match host {
-        None => base,
-        Some(host) => format!("{base}-{}", encode(host)),
-    };
     for (id, generator) in object_mut(settings, "textGenerators").into_iter().flatten() {
         if let Some(fields) = generator.as_object_mut() {
-            map_fields(
-                fields,
-                &TEXT_GENERATOR_SECRET_FIELDS,
-                &|field, host| {
-                    let base = format!("text-generator-{}-{}", encode(id), encode(field));
-                    suffixed(base, host)
-                },
-                map,
-            );
+            fields_of(fields, &TEXT_GENERATOR_SECRET_FIELDS, &|field, host| {
+                let base = format!("text-generator-{}-{}", encode(id), encode(field));
+                suffixed(base, host)
+            });
         }
     }
     // Its own prefix: an Expo and a Simlock host may share an id.
@@ -275,24 +264,75 @@ pub(crate) fn map_secrets(settings: &mut Value, map: &mut dyn FnMut(SecretSlot) 
         {
             let id = str_at(host_entry, "id").unwrap_or_default().to_owned();
             if let Some(fields) = host_entry.as_object_mut() {
-                map_fields(
-                    fields,
-                    secret_fields,
-                    &|field, host| {
-                        let base = format!("{prefix}-{}-{}", encode(&id), encode(field));
-                        suffixed(base, host)
-                    },
-                    map,
-                );
+                fields_of(fields, secret_fields, &|field, host| {
+                    let base = format!("{prefix}-{}-{}", encode(&id), encode(field));
+                    suffixed(base, host)
+                });
             }
         }
     }
     if let Some(fields) = object_mut(settings, "cloudSpeechCredentials") {
-        map_fields(
-            fields,
-            &VOICE_SECRET_FIELDS,
-            &|provider, _| format!("voice-cloud-{provider}"),
-            map,
-        );
+        voice_of(fields, &VOICE_SECRET_FIELDS, &|provider, _| {
+            format!("voice-cloud-{provider}")
+        });
     }
+}
+
+fn suffixed(base: String, host: Option<&str>) -> String {
+    match host {
+        None => base,
+        Some(host) => format!("{base}-{}", encode(host)),
+    }
+}
+
+/// `mapSettingsSecrets`: every secret slot.
+pub(crate) fn map_secrets(settings: &mut Value, map: &mut dyn FnMut(SecretSlot) -> Mapped) {
+    // Two borrows of `map`, never at once.
+    let map = std::cell::RefCell::new(map);
+    let mut fields = |fields: &mut Object,
+                      secret_fields: &[&str],
+                      name: &dyn Fn(&str, Option<&str>) -> String| {
+        map_fields(fields, secret_fields, name, &mut **map.borrow_mut());
+    };
+    let mut voice = |fields: &mut Object,
+                     secret_fields: &[&str],
+                     name: &dyn Fn(&str, Option<&str>) -> String| {
+        map_fields(fields, secret_fields, name, &mut **map.borrow_mut());
+    };
+    let mut environment = |instance: &str, variables: &mut [Value]| {
+        map_environment(instance, variables, &mut **map.borrow_mut());
+    };
+    for_each_group(settings, &mut fields, Some(&mut environment), &mut voice);
+}
+
+/// `mapSettingsSecretValues`: what each secret field holds, a literal or a
+/// reference, with the secret name of its slot. Provider environment variables
+/// are left as they are.
+pub(crate) fn map_secret_values(settings: &mut Value, map: &mut dyn FnMut(&Value, &str) -> Value) {
+    let map = std::cell::RefCell::new(map);
+    let apply = |value: &mut Value, name: String| {
+        if value.is_string() || is_secret_reference(value) {
+            *value = (map.borrow_mut())(value, &name);
+        }
+    };
+    let visit = |fields: &mut Object,
+                 secret_fields: &[&str],
+                 name: &dyn Fn(&str, Option<&str>) -> String| {
+        for field in secret_fields {
+            let Some(value) = fields.get_mut(*field) else {
+                continue;
+            };
+            match value {
+                Value::Object(_) if !is_secret_reference(value) => {
+                    for (host, entry) in value.as_object_mut().into_iter().flatten() {
+                        apply(entry, name(field, Some(&host_key(host))));
+                    }
+                }
+                _ => apply(value, name(field, None)),
+            }
+        }
+    };
+    let mut fields = &visit;
+    let mut voice = &visit;
+    for_each_group(settings, &mut fields, None, &mut voice);
 }

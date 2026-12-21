@@ -10,7 +10,9 @@ use std::sync::{Arc, PoisonError, RwLock};
 use serde_json::Value;
 use talia_contracts::ServerSettings;
 use talia_store::Store;
+use tokio::sync::broadcast;
 
+use crate::client::{SettingsClient, redact};
 use crate::database::{self, Rows};
 use crate::decode::{DecodedFile, FileFailure, decode_settings_file};
 use crate::file;
@@ -252,7 +254,13 @@ pub struct SettingsService {
     state: RwLock<Option<State>>,
     /// Held while the file is read for good or written.
     writes: tokio::sync::Mutex<()>,
+    /// The settings after each change, as [`Snapshot::value`].
+    changes: broadcast::Sender<Arc<Value>>,
 }
+
+/// Changes a slow subscriber may be behind; each holds all the settings, so it
+/// only needs the latest.
+const CHANGES_HELD: usize = 16;
 
 impl SettingsService {
     #[must_use]
@@ -263,6 +271,7 @@ impl SettingsService {
             database: None,
             state: RwLock::new(None),
             writes: tokio::sync::Mutex::new(()),
+            changes: broadcast::Sender::new(CHANGES_HELD),
         }
     }
 
@@ -343,6 +352,20 @@ impl SettingsService {
         )?)
     }
 
+    /// The settings as `client` may see them, in upstream's wire form.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load`].
+    pub fn client_settings(&self, client: SettingsClient) -> Result<Value, SettingsError> {
+        client_form(&self.held()?.snapshot.value, client)
+    }
+
+    /// The settings after each later change, to be given to [`client_form`].
+    pub(crate) fn changes(&self) -> broadcast::Receiver<Arc<Value>> {
+        self.changes.subscribe()
+    }
+
     /// Why the file on disk is rejected, if it is.
     ///
     /// # Errors
@@ -351,6 +374,22 @@ impl SettingsService {
     pub fn failure(&self) -> Result<Option<FileFailure>, SettingsError> {
         Ok(self.held()?.loaded.failure)
     }
+}
+
+/// Settings as `client` may see them, encoded for the wire.
+pub(crate) fn client_form(
+    settings: &Value,
+    client: SettingsClient,
+) -> Result<Value, SettingsError> {
+    Ok(schema::encode(
+        "ServerSettings",
+        &redact(settings.clone(), client),
+    )?)
+}
+
+/// The client form when the file cannot be read.
+pub(crate) fn unreadable_client_form(client: SettingsClient) -> Result<Value, SettingsError> {
+    client_form(&decode_settings_file("")?.settings, client)
 }
 
 /// For a file that is there and cannot be read: the defaults with opt-in

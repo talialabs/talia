@@ -1,7 +1,7 @@
 {
  "name": "text-generation-generator",
  "files": {
-  "settings.json": "{\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"local\",\n    \"model\": \"small\"\n  },\n  \"textGenerators\": {\n    \"local\": {\n      \"kind\": \"openai-compatible\",\n      \"baseUrl\": \"http://127.0.0.1:1\",\n      \"model\": \"small\"\n    }\n  }\n}\n"
+  "settings.json": "{\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"local\",\n    \"model\": \"small\"\n  },\n  \"textGenerators\": {\n    \"local\": {\n      \"kind\": \"openaiCompatible\",\n      \"baseUrl\": \"http://127.0.0.1:1\",\n      \"model\": \"small\"\n    }\n  }\n}\n"
  },
  "loaded": {
   "settings": {
@@ -27,11 +27,11 @@
    },
    "enableProviderUpdateChecks": true,
    "autoUpdateProviders": false,
-   "continueThreadsAfterServerUpdate": false,
+   "continueThreadsAfterServerUpdate": true,
    "keepAwakeWhileAgentsWork": true,
-   "requireConnectDeviceApproval": true,
-   "enableAgentBrowserAccess": false,
-   "enablePreviewTunnel": false,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
    "cloudSpeechCredentials": {
     "openai": "",
     "xai": "",
@@ -50,7 +50,7 @@
    "projectAutoPullOverrides": {},
    "defaultModelSelection": null,
    "fallbackModelSelection": null,
-   "defaultRuntimeMode": "approval-required",
+   "defaultRuntimeMode": "full-access",
    "projectSettingsOverrides": {},
    "projectSettingsFolded": false,
    "providerDisplayNamesMigrated": true,
@@ -62,7 +62,7 @@
    "easDeviceHosts": [],
    "simlockDeviceHosts": [],
    "simlockDeviceHostsEnabled": false,
-   "sidebarAutoSettleAfterDays": null,
+   "sidebarAutoSettleAfterDays": 7,
    "compactIdleThreads": false,
    "idleCompaction": "onReturn",
    "snoozeLimitedThreads": false,
@@ -98,13 +98,13 @@
    "threadGroupsEnabled": false,
    "workflowsEnabled": false,
    "workflowSkippedRunsKept": 500,
-   "promptSuggestionsEnabled": false,
+   "promptSuggestionsEnabled": true,
    "backgroundCompactionEnabled": false,
    "mcpGatewayEnabled": false,
    "dismissedMcpSignIns": [],
    "disabledAgentMcpServers": [],
    "sidebarAutoSettleKeepPullRequests": false,
-   "sidebarAutoSettleOnMerge": false,
+   "sidebarAutoSettleOnMerge": true,
    "backgroundActivity": {
     "schemaVersion": 1,
     "profile": "balanced",
@@ -126,14 +126,8 @@
    "addProjectBaseDirectory": "",
    "ghqCloneLayout": false,
    "textGenerationModelSelection": {
-    "instanceId": "codex",
-    "model": "gpt-6-luna",
-    "options": [
-     {
-      "id": "reasoningEffort",
-      "value": "low"
-     }
-    ]
+    "instanceId": "local",
+    "model": "small"
    },
    "threadTitleInstructions": "",
    "branchNamingMode": "static",
@@ -159,9 +153,16 @@
    "sourceControlHosts": {},
    "offeredSourceControlProviders": {},
    "usageLimitSources": {},
-   "textGenerators": {},
+   "textGenerators": {
+    "local": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:1",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
    "secretProviders": {},
-   "usageHistoryRetentionDays": "unlimited",
+   "usageHistoryRetentionDays": 92,
    "usagePriceOverrides": {},
    "usageModelAliases": {},
    "mcpServers": {},
@@ -192,11 +193,11 @@
     },
     "enableProviderUpdateChecks": true,
     "autoUpdateProviders": false,
-    "continueThreadsAfterServerUpdate": false,
+    "continueThreadsAfterServerUpdate": true,
     "keepAwakeWhileAgentsWork": true,
-    "requireConnectDeviceApproval": true,
-    "enableAgentBrowserAccess": false,
-    "enablePreviewTunnel": false,
+    "requireConnectDeviceApproval": false,
+    "enableAgentBrowserAccess": true,
+    "enablePreviewTunnel": true,
     "cloudSpeechCredentials": {
      "openai": "",
      "xai": "",
@@ -215,7 +216,7 @@
     "projectAutoPullOverrides": {},
     "defaultModelSelection": null,
     "fallbackModelSelection": null,
-    "defaultRuntimeMode": "approval-required",
+    "defaultRuntimeMode": "full-access",
     "projectSettingsOverrides": {},
     "projectSettingsFolded": false,
     "providerDisplayNamesMigrated": true,
@@ -227,7 +228,7 @@
     "easDeviceHosts": [],
     "simlockDeviceHosts": [],
     "simlockDeviceHostsEnabled": false,
-    "sidebarAutoSettleAfterDays": null,
+    "sidebarAutoSettleAfterDays": 7,
     "compactIdleThreads": false,
     "idleCompaction": "onReturn",
     "snoozeLimitedThreads": false,
@@ -263,13 +264,13 @@
     "threadGroupsEnabled": false,
     "workflowsEnabled": false,
     "workflowSkippedRunsKept": 500,
-    "promptSuggestionsEnabled": false,
+    "promptSuggestionsEnabled": true,
     "backgroundCompactionEnabled": false,
     "mcpGatewayEnabled": false,
     "dismissedMcpSignIns": [],
     "disabledAgentMcpServers": [],
     "sidebarAutoSettleKeepPullRequests": false,
-    "sidebarAutoSettleOnMerge": false,
+    "sidebarAutoSettleOnMerge": true,
     "backgroundActivity": {
      "schemaVersion": 1,
      "profile": "balanced",
@@ -291,14 +292,8 @@
     "addProjectBaseDirectory": "",
     "ghqCloneLayout": false,
     "textGenerationModelSelection": {
-     "instanceId": "codex",
-     "model": "gpt-6-luna",
-     "options": [
-      {
-       "id": "reasoningEffort",
-       "value": "low"
-      }
-     ]
+     "instanceId": "local",
+     "model": "small"
     },
     "threadTitleInstructions": "",
     "branchNamingMode": "static",
@@ -324,9 +319,16 @@
     "sourceControlHosts": {},
     "offeredSourceControlProviders": {},
     "usageLimitSources": {},
-    "textGenerators": {},
+    "textGenerators": {
+     "local": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1",
+      "apiKey": "",
+      "enabled": true
+     }
+    },
     "secretProviders": {},
-    "usageHistoryRetentionDays": "unlimited",
+    "usageHistoryRetentionDays": 92,
     "usagePriceOverrides": {},
     "usageModelAliases": {},
     "mcpServers": {},
@@ -356,11 +358,11 @@
     },
     "enableProviderUpdateChecks": true,
     "autoUpdateProviders": false,
-    "continueThreadsAfterServerUpdate": false,
+    "continueThreadsAfterServerUpdate": true,
     "keepAwakeWhileAgentsWork": true,
-    "requireConnectDeviceApproval": true,
-    "enableAgentBrowserAccess": false,
-    "enablePreviewTunnel": false,
+    "requireConnectDeviceApproval": false,
+    "enableAgentBrowserAccess": true,
+    "enablePreviewTunnel": true,
     "cloudSpeechCredentials": {
      "openai": "",
      "xai": "",
@@ -379,7 +381,7 @@
     "projectAutoPullOverrides": {},
     "defaultModelSelection": null,
     "fallbackModelSelection": null,
-    "defaultRuntimeMode": "approval-required",
+    "defaultRuntimeMode": "full-access",
     "projectSettingsOverrides": {},
     "projectSettingsFolded": false,
     "providerDisplayNamesMigrated": true,
@@ -391,7 +393,7 @@
     "easDeviceHosts": [],
     "simlockDeviceHosts": [],
     "simlockDeviceHostsEnabled": false,
-    "sidebarAutoSettleAfterDays": null,
+    "sidebarAutoSettleAfterDays": 7,
     "compactIdleThreads": false,
     "idleCompaction": "onReturn",
     "snoozeLimitedThreads": false,
@@ -427,13 +429,13 @@
     "threadGroupsEnabled": false,
     "workflowsEnabled": false,
     "workflowSkippedRunsKept": 500,
-    "promptSuggestionsEnabled": false,
+    "promptSuggestionsEnabled": true,
     "backgroundCompactionEnabled": false,
     "mcpGatewayEnabled": false,
     "dismissedMcpSignIns": [],
     "disabledAgentMcpServers": [],
     "sidebarAutoSettleKeepPullRequests": false,
-    "sidebarAutoSettleOnMerge": false,
+    "sidebarAutoSettleOnMerge": true,
     "backgroundActivity": {
      "schemaVersion": 1,
      "profile": "balanced",
@@ -455,14 +457,8 @@
     "addProjectBaseDirectory": "",
     "ghqCloneLayout": false,
     "textGenerationModelSelection": {
-     "instanceId": "codex",
-     "model": "gpt-6-luna",
-     "options": [
-      {
-       "id": "reasoningEffort",
-       "value": "low"
-      }
-     ]
+     "instanceId": "local",
+     "model": "small"
     },
     "threadTitleInstructions": "",
     "branchNamingMode": "static",
@@ -488,9 +484,16 @@
     "sourceControlHosts": {},
     "offeredSourceControlProviders": {},
     "usageLimitSources": {},
-    "textGenerators": {},
+    "textGenerators": {
+     "local": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1",
+      "apiKey": "",
+      "enabled": true
+     }
+    },
     "secretProviders": {},
-    "usageHistoryRetentionDays": "unlimited",
+    "usageHistoryRetentionDays": 92,
     "usagePriceOverrides": {},
     "usageModelAliases": {},
     "mcpServers": {},
@@ -498,17 +501,9 @@
     "disabledSkills": []
    }
   },
-  "file": "{\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"local\",\n    \"model\": \"small\"\n  },\n  \"textGenerators\": {\n    \"local\": {\n      \"kind\": \"openai-compatible\",\n      \"baseUrl\": \"http://127.0.0.1:1\",\n      \"model\": \"small\"\n    }\n  }\n}\n",
+  "file": "{\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"local\",\n    \"model\": \"small\"\n  },\n  \"textGenerators\": {\n    \"local\": {\n      \"kind\": \"openaiCompatible\",\n      \"baseUrl\": \"http://127.0.0.1:1\",\n      \"model\": \"small\"\n    }\n  }\n}\n",
   "secrets": {}
  },
  "steps": [],
- "refusal": {
-  "_tag": "ServerSettingsError",
-  "settingsPath": "<base>/userdata/settings.json",
-  "operation": "read-file",
-  "cause": {
-   "name": "SchemaError",
-   "message": "Expected \"openaiCompatible\" | \"anthropic\"\n  at [\"textGenerators\"][\"local\"][\"kind\"]"
-  }
- }
+ "refusal": null
 }

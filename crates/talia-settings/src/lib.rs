@@ -2,6 +2,8 @@
 //! `settings.json` of the state folder and the secret files beside it.
 
 mod atomic;
+mod client;
+mod config_part;
 mod database;
 mod decode;
 mod file;
@@ -13,13 +15,16 @@ mod service;
 mod slots;
 mod value;
 
+use config_part::SettingsPart;
+
 use std::sync::Arc;
 
-use talia_app::{Feature, Phase, Registry, ServerOptions};
+use talia_app::{ConfigParts, Feature, Phase, Registry, ServerOptions};
 use talia_contracts::ServerSettings;
 use talia_kernel::SettingsReader;
 use talia_store::Store;
 
+pub use client::SettingsClient;
 pub use decode::FileFailure;
 pub use schema::MissingSchema;
 pub use secret_store::{SecretError, SecretFiles};
@@ -47,6 +52,10 @@ impl Feature for Settings {
             service: std::sync::OnceLock::new(),
         });
         app.provides::<dyn SettingsReader>(service.clone());
+        let part = service.clone();
+        app.slot::<ConfigParts>()
+            .0
+            .push(Arc::new(SettingsPart(move || part.get().clone())));
         app.on_start(Phase::Configure, move |_shutdown| {
             let service = service.get().clone();
             async move {

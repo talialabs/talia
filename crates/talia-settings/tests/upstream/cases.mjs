@@ -2,7 +2,9 @@
 // made up: this repository is public.
 //
 // A case: `files` are written under the state folder; `projects` and `sessions`
-// are rows of the database; `steps` run after the first load.
+// are rows of the database; `steps` run after the first load. A case says
+// `rejected` when upstream is meant to refuse its file; the recorder fails when
+// that does not hold, so that a mistake here cannot pass for coverage.
 
 const b64 = (value) => Buffer.from(value, "utf8").toString("base64url");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -22,7 +24,7 @@ const full = {
   favorites: [{ provider: "claudeAgent", model: "claude-opus-5-5" }],
   providerModelPreferences: { claudeAgent: { hiddenModels: ["claude-haiku-5-5"], modelOrder: [] } },
   worktreesDirectory: "  /srv/worktrees  ",
-  responseStreamingMode: "line",
+  responseStreamingMode: "turn",
   agentFeedback: { mode: "off" },
   continueThreadsAfterServerUpdate: false,
   requireConnectDeviceApproval: true,
@@ -57,7 +59,6 @@ const full = {
         { name: "API_KEY", value: "", sensitive: true, valueRedacted: true },
         { name: "PLAIN", value: "visible", sensitive: false },
         { name: "GONE", value: "", sensitive: true, valueRedacted: true },
-        { name: "REFERENCE", value: { provider: "vault", reference: "op://a/b" }, sensitive: true },
       ],
       config: { customModels: ["claude-custom"], binaryPath: "/opt/claude" },
     },
@@ -84,16 +85,16 @@ const full = {
     web: { kind: "http", url: "https://limits.example", managementKey: "" },
   },
   textGenerators: {
-    local: { kind: "openai-compatible", baseUrl: "http://127.0.0.1:11434/v1", apiKey: REDACTED, model: "small" },
+    local: { kind: "openaiCompatible", baseUrl: "http://127.0.0.1:11434/v1", apiKey: REDACTED, model: "small" },
   },
-  easDeviceHosts: [{ id: "eas-1", name: "Expo", accessToken: REDACTED }],
-  simlockDeviceHosts: [{ id: "eas-1", name: "Lock", gatewayUrl: "https://sim.example", agentToken: REDACTED }],
+  easDeviceHosts: [{ kind: "eas", id: "eas-1", label: "Expo", accessToken: REDACTED }],
+  simlockDeviceHosts: [{ kind: "simlock", id: "eas-1", label: "Lock", gatewayUrl: "https://sim.example", agentToken: REDACTED }],
   secretProviders: {
-    vault: { kind: "onepassword", enabled: true, displayName: "Vault", config: { account: "example" } },
-    future: { kind: "from-a-newer-version", config: { token: "not-a-real-token" } },
+    vault: { kind: "one_password", label: "Vault", config: { account: "example" } },
+    future: { kind: "from-a-newer-version", label: "Later", config: { token: "not-a-real-token" } },
   },
   usageHistoryRetentionDays: "unlimited",
-  usagePriceOverrides: { "claude-opus-5-5": { inputPerMTok: 1, outputPerMTok: 2 } },
+  usagePriceOverrides: { "claude-opus-5-5": { inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 2.5 } },
   usageModelAliases: { " old-name ": "new-name" },
   disabledSkills: ["review"],
 };
@@ -111,35 +112,69 @@ const fullSecrets = {
 };
 
 const load = (name, value, more = {}) => ({ name, files: { ...settings(value), ...(more.files ?? {}) }, projects: more.projects, sessions: more.sessions });
+const refused = (name, value, more) => ({ ...load(name, value, more), rejected: true });
 
 export const cases = [
   { name: "missing", files: {} },
-  load("empty", ""),
-  load("blank", "  \n"),
+  refused("empty", ""),
+  refused("blank", "  \n"),
   load("empty-object", "{}"),
   load("empty-object-newline", "{}\n"),
-  load("not-json", "{ not json"),
-  load("unterminated", '{"defaultRuntimeMode": "full-access"'),
-  load("trailing-text", '{} x'),
+  refused("not-json", "{ not json"),
+  refused("unterminated", '{"defaultRuntimeMode": "full-access"'),
+  refused("trailing-text", '{} x'),
   load("comments", '// mine\n{\n  /* block */\n  "enablePreviewTunnel": false, // why\n  "branchNamePrefix": "a//b",\n}\n'),
-  load("array", "[]"),
-  load("number", "5"),
-  load("string", '"settings"'),
-  load("null", "null"),
-  load("wrong-boolean", { enableAgentBrowserAccess: "yes", defaultAutoPull: true }),
-  load("wrong-literal", { defaultRuntimeMode: "careless" }),
-  load("wrong-streaming-mode", { responseStreamingMode: "letters" }),
-  load("wrong-project-streaming-mode", { projectSettingsOverrides: { p: { responseStreamingMode: "letters" } } }),
-  load("wrong-nested", { providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "1bad", value: "" }] } } }),
-  load("wrong-instance-id", { providerInstances: { "has space": { driver: "codex" } } }),
-  load("wrong-duration", { automaticGitFetchInterval: "soon" }),
-  load("wrong-legacy-providers", { providers: 5 }),
-  load("wrong-legacy-github", { github: "token" }),
-  load("wrong-mcp", { mcpServers: { a: { transport: { type: "stdio" } } } }),
+  refused("array", "[]"),
+  refused("number", "5"),
+  refused("string", '"settings"'),
+  refused("null", "null"),
+  refused("wrong-boolean", { enableAgentBrowserAccess: "yes", defaultAutoPull: true }),
+  refused("wrong-literal", { defaultRuntimeMode: "careless" }),
+  refused("wrong-streaming-mode", { responseStreamingMode: "letters" }),
+  refused("wrong-project-streaming-mode", { projectSettingsOverrides: { p: { responseStreamingMode: "letters" } } }),
+  refused("wrong-nested", { providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "1bad", value: "" }] } } }),
+  refused("wrong-instance-id", { providerInstances: { "has space": { driver: "codex" } } }),
+  refused("wrong-duration", { automaticGitFetchInterval: "soon" }),
+  refused("wrong-legacy-providers", { providers: 5 }),
+  refused("wrong-legacy-github", { github: "token" }),
+  refused("wrong-mcp", { mcpServers: { a: { transport: { type: "stdio" } } } }),
   load("unknown-keys", { somethingNew: { a: 1 }, projectSettingsOverrides: { p: { future: true, defaultAutoPull: true } }, defaultAutoPull: true }),
   load("defaults-spelled-out", { responseStreamingMode: "paragraph", enableAgentBrowserAccess: true, providerInstances: {}, observability: { otlpTracesUrl: "" } }),
   load("full", full, { files: fullSecrets }),
   load("full-without-secret-files", full),
+  load("redaction", {
+    observability: {
+      otlpTracesUrl: "  https://user@collector.example/v1?a=1&b&c=&=d#frag?x=1",
+      otlpMetricsUrl: "custom://name:pass@host/path@not?key=v%20v&other=@",
+      otlpLogsUrl: "http:/\\\\user:p@ss@host\\\\path?q=1#",
+    },
+    secretProviders: {
+      vault: { kind: "one_password", label: "Vault", config: { account: "example" } },
+      odd: { kind: "one_password", label: "Odd", config: { account: "has space" } },
+      later: { kind: "from-a-newer-version", label: "Later", config: { token: "not-a-real-token" } },
+    },
+    cloudSpeechCredentials: { xai: { provider: "vault", reference: "op://a/b/c" } },
+    usageLimitSources: {
+      web: { kind: "http", url: "https://limits.example", managementKey: { provider: "vault", reference: "op://a/b/c" } },
+      proxy: { kind: "cliproxy", url: "http://127.0.0.1:8317", managementKey: { provider: "vault", reference: "op://a/b/c" }, enabled: false },
+    },
+    sourceControlHosts: {
+      github: { tokens: { "A.example": { provider: "vault", reference: "op://a/b/c" }, "b.example": REDACTED } },
+      gitcafe: { token: "inline-not-a-real-token" },
+    },
+    textGenerators: { g: { kind: "openaiCompatible", baseUrl: "http://127.0.0.1:1", apiKey: { provider: "vault", reference: "op://a/b/c" }, model: "m" } },
+    easDeviceHosts: [{ kind: "eas", id: "e", label: "E", accessToken: { provider: "vault", reference: "op://a/b/c" } }],
+    simlockDeviceHosts: [{ kind: "simlock", id: "s", label: "S", gatewayUrl: "http://127.0.0.1:4700", agentToken: "inline-not-a-real-token" }],
+    providerInstances: {
+      anti: { driver: "antigravity", config: { apiKey: "inline-not-a-real-key" } },
+      odd: { driver: "somethingNew", config: { apiKey: "not-a-secret-field-here" }, environment: [{ name: "K", value: "shown", sensitive: false, valueRedacted: true }] },
+    },
+    mcpServers: {
+      local: { transport: { type: "stdio", command: "c", args: [], env: [{ name: "A", value: "not-a-real-value", sensitive: true }, { name: "C", value: "", sensitive: true }, { name: "D", value: "shown", valueRedacted: true }] } },
+      remote: { transport: { type: "http", url: "https://mcp.example", headers: [{ name: "Authorization", value: "not-a-real-header", sensitive: true }], oauth: { clientId: "id", clientSecret: { value: "not-a-real-secret", sensitive: true } } } },
+    },
+    projectSettingsOverrides: { p: { mcpServers: { local: { enabled: false }, own: { transport: { type: "stdio", command: "c", args: [], env: [{ name: "A", value: "not-a-real-value", sensitive: true }] } } } } },
+  }),
   load("compact-true", { compactIdleThreads: true }),
   load("compact-mode", { compactIdleThreads: "off" }),
   load("compact-both", { compactIdleThreads: true, idleCompaction: "onReturn" }),
@@ -220,12 +255,12 @@ export const cases = [
     projects: [{ id: "project-row", model: null, envMode: "worktree", autoPull: 1, scripts: [] }],
   }),
   { name: "project-fold-without-file", files: {}, projects: [{ id: "project-row", model: null, envMode: "worktree", autoPull: 1, scripts: [] }] },
-  load("rejected-keeps-the-file", '{"defaultRuntimeMode": "careless", "compactIdleThreads": true}', {
+  refused("rejected-keeps-the-file", '{"defaultRuntimeMode": "careless", "compactIdleThreads": true}', {
     projects: [{ id: "project-row", model: null, envMode: "worktree", autoPull: 1, scripts: [] }],
   }),
   load("text-generation-off", { providerInstances: { codex: { driver: "codex", enabled: false } } }),
   load("text-generation-custom", { defaultModelSelection: { instanceId: "claudeAgent", model: "claude-custom" }, providerInstances: { codex: { driver: "codex", enabled: false }, claudeAgent: { driver: "claudeAgent", config: { customModels: [{ slug: " claude-custom ", name: "C" }] } } } }),
   load("text-generation-configured", { providerInstances: { codex: { driver: "codex", enabled: false }, claudeAgent: { driver: "claudeAgent", enabled: false }, work: { driver: "claudeAgent" } } }),
-  load("text-generation-generator", { textGenerationModelSelection: { instanceId: "local", model: "small" }, textGenerators: { local: { kind: "openai-compatible", baseUrl: "http://127.0.0.1:1", model: "small" } } }),
+  load("text-generation-generator", { textGenerationModelSelection: { instanceId: "local", model: "small" }, textGenerators: { local: { kind: "openaiCompatible", baseUrl: "http://127.0.0.1:1", model: "small" } } }),
   load("text-generation-nothing", { textGenerationModelSelection: { instanceId: "gone", model: "m" }, providerInstances: { codex: { driver: "codex", enabled: false }, claudeAgent: { driver: "claudeAgent", enabled: false }, gone: { driver: "grok" } } }),
 ];

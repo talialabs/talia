@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_settings::SettingsService;
+use talia_settings::{SettingsClient, SettingsService};
 use talia_store::{Options, Query as _, StateDir, Store};
 
 const AT: &str = "2026-01-02T03:04:05.678Z";
@@ -183,6 +183,24 @@ impl Differences {
     }
 }
 
+/// The clients `record.mjs` recorded a redacted form for.
+const CLIENTS: [(&str, SettingsClient); 2] = [
+    (
+        "old",
+        SettingsClient {
+            secret_references: false,
+            http_usage_limit_sources: false,
+        },
+    ),
+    (
+        "current",
+        SettingsClient {
+            secret_references: true,
+            http_usage_limit_sources: true,
+        },
+    ),
+];
+
 /// Rejected files whose cause talia words otherwise: upstream reads the file
 /// with the schema itself, talia-schema holds its JSON form, where an absent
 /// value is `null` and a number may be `"Infinity"`.
@@ -202,6 +220,14 @@ async fn loads_every_state_folder_as_upstream_does() {
             &loaded.service.wire().unwrap(),
             &theirs["settings"],
         );
+        for (kind, client) in CLIENTS {
+            differences.check(
+                name,
+                &format!("settings for an {kind} client"),
+                &loaded.service.client_settings(client).unwrap(),
+                &theirs["clients"][kind],
+            );
+        }
         // What `current()` gives says the same as the wire form.
         let typed = serde_json::to_value(&*loaded.service.settings()).unwrap();
         assert!(typed.is_object(), "{name}");

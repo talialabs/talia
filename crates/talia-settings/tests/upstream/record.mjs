@@ -169,6 +169,10 @@ const run = async (testCase) => {
           if (readState(stateDir).file !== before) throw new Error("a rejected file was written");
           refusal = outcome.error;
         }
+        if ((refusal !== null) !== (testCase.rejected === true)) {
+          const why = refusal === null ? "was accepted" : `was refused: ${refusal.cause.message}`;
+          throw new Error(`case ${testCase.name} ${why}`);
+        }
         return { loaded, steps, refusal };
       }),
     );
