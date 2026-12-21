@@ -162,7 +162,11 @@ impl Launcher {
             GitDriver::new(settings, Arc::clone(&services.env.get().uuids))
         });
         // Upstream reads no branch outside a work tree.
-        if !git.is_inside_work_tree(folder.as_ref()).await.unwrap_or(false) {
+        if !git
+            .is_inside_work_tree(folder.as_ref())
+            .await
+            .unwrap_or(false)
+        {
             return None;
         }
         git.current_branch(folder.as_ref()).await.unwrap_or(None)
