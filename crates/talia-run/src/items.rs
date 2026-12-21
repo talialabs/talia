@@ -4,8 +4,8 @@
 use talia_contracts::{
     OrchestrationV2ExecutionNodeStatus as NodeStatus,
     OrchestrationV2ProviderTurnStatus as ProviderTurnStatus,
-    OrchestrationV2RunAttemptStatus as AttemptStatus, OrchestrationV2SubagentStatus as SubagentStatus,
-    OrchestrationV2TurnItemStatus as ItemStatus,
+    OrchestrationV2RunAttemptStatus as AttemptStatus,
+    OrchestrationV2SubagentStatus as SubagentStatus, OrchestrationV2TurnItemStatus as ItemStatus,
 };
 use talia_model::*;
 
@@ -48,12 +48,11 @@ pub(crate) trait ItemFields {
     fn thread_id(&self) -> &ThreadId;
     fn run_id(&self) -> Option<&RunId>;
     fn node_id(&self) -> Option<&NodeId>;
-    fn provider_thread_id(&self) -> Option<&ProviderThreadId>;
     fn provider_turn_id(&self) -> Option<&ProviderTurnId>;
     fn ordinal(&self) -> u64;
     fn status(&self) -> ItemStatus;
     fn is_active(&self) -> bool {
-        self.status().is_active()
+        self.status().active()
     }
     /// The item with its status, and with its end time when it is over.
     fn ended(&self, status: ItemStatus, at: Timestamp) -> Self;
@@ -61,23 +60,6 @@ pub(crate) trait ItemFields {
     fn is_background_capable(&self) -> bool;
     /// A tool call that only a living agent process can end.
     fn is_process_bound(&self) -> bool;
-}
-
-/// One kind of item can also have an explicit `null` here.
-trait Flat<T> {
-    fn flat(&self) -> Option<&T>;
-}
-
-impl<T> Flat<T> for Option<T> {
-    fn flat(&self) -> Option<&T> {
-        self.as_ref()
-    }
-}
-
-impl<T> Flat<T> for Option<Option<T>> {
-    fn flat(&self) -> Option<&T> {
-        self.as_ref()?.as_ref()
-    }
 }
 
 impl ItemFields for TurnItem {
@@ -93,9 +75,6 @@ impl ItemFields for TurnItem {
     fn node_id(&self) -> Option<&NodeId> {
         each!(self, item => item.node_id.as_ref())
     }
-    fn provider_thread_id(&self) -> Option<&ProviderThreadId> {
-        each!(self, item => Flat::flat(&item.provider_thread_id))
-    }
     fn provider_turn_id(&self) -> Option<&ProviderTurnId> {
         each!(self, item => item.provider_turn_id.as_ref())
     }
@@ -109,12 +88,12 @@ impl ItemFields for TurnItem {
         let mut ended = self.clone();
         each!(&mut ended, item => {
             item.status = status;
-            item.completed_at = (!status.is_active()).then_some(at);
+            item.completed_at = (!status.active()).then_some(at);
             item.updated_at = at;
         });
         match &mut ended {
-            Self::AssistantMessage(item) => item.streaming &= status.is_active(),
-            Self::Reasoning(item) => item.streaming &= status.is_active(),
+            Self::AssistantMessage(item) => item.streaming &= status.active(),
+            Self::Reasoning(item) => item.streaming &= status.active(),
             _ => {}
         }
         ended
@@ -129,7 +108,7 @@ impl ItemFields for TurnItem {
 
 /// `isOrchestrationV2WorkActive`
 pub(crate) trait Active {
-    fn is_active(self) -> bool;
+    fn active(self) -> bool;
 }
 
 /// How a turn ended.
@@ -144,7 +123,7 @@ pub(crate) enum End {
 macro_rules! work_status {
     ($($status:ident),*) => {$(
         impl Active for $status {
-            fn is_active(self) -> bool {
+            fn active(self) -> bool {
                 matches!(self, Self::Pending | Self::Running | Self::Waiting)
             }
         }

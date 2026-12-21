@@ -6,8 +6,8 @@
 //! back is stored whole once the text has not grown for 800 ms.
 
 use talia_contracts::{
-    OrchestrationV2ExecutionNodeKind as NodeKind, OrchestrationV2ExecutionNodeStatus as NodeStatus,
-    OrchestrationV2ConversationMessageRole as Role, ResponseStreamingMode,
+    OrchestrationV2ConversationMessageRole as Role, OrchestrationV2ExecutionNodeKind as NodeKind,
+    OrchestrationV2ExecutionNodeStatus as NodeStatus, ResponseStreamingMode,
 };
 use talia_model::TurnItem;
 use talia_provider::AdapterEvent;
@@ -236,9 +236,7 @@ impl Scan {
         if self.open_fence.is_none() && self.line_start > 0 && !self.title_awaits_content {
             let line = &self.text.as_bytes()[self.line_start..];
             let started = list_item_start(line).is_some_and(|content| {
-                line[content..]
-                    .iter()
-                    .any(|b| !is_blank(*b) && *b != b'\r')
+                line[content..].iter().any(|b| !is_blank(*b) && *b != b'\r')
             });
             if started {
                 return self.line_start;

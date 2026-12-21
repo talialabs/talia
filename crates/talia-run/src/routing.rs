@@ -86,7 +86,8 @@ impl Routing {
     }
 
     pub fn is_root_turn(&self, turn: &ProviderTurn) -> bool {
-        turn.run_attempt_id.as_ref() == Some(&self.attempt) || self.root_turn == Some(turn.id.clone())
+        turn.run_attempt_id.as_ref() == Some(&self.attempt)
+            || self.root_turn == Some(turn.id.clone())
     }
 
     fn inherits(&self, item: &TurnItem) -> bool {
@@ -119,7 +120,8 @@ impl Routing {
             AdapterEvent::SessionUpdated(_) => false,
             AdapterEvent::AppThreadCreated { thread, .. } => {
                 let parent = thread.lineage.parent_thread_id.as_ref();
-                let own_child = thread.lineage.relationship_to_parent == Some(Relationship::Subagent)
+                let own_child = thread.lineage.relationship_to_parent
+                    == Some(Relationship::Subagent)
                     && parent.is_some_and(|parent| {
                         self.threads.contains(parent)
                             && (!self.root_ended || self.members.get(&thread.id) == Some(parent))
@@ -147,7 +149,9 @@ impl Routing {
                     || (turn.provider_thread_id != self.provider_thread
                         && self.provider_threads.contains(&turn.provider_thread_id))
                     || self.turns.contains_key(&turn.id)
-                    || thread.as_ref().is_some_and(|thread| self.owns_child(thread));
+                    || thread
+                        .as_ref()
+                        .is_some_and(|thread| self.owns_child(thread));
                 if belongs {
                     self.turns
                         .insert(turn.id.clone(), turn.provider_thread_id.clone());
@@ -188,7 +192,9 @@ impl Routing {
                 self.owns_run(run) || self.owns_child(thread) || self.adopts_plan(thread)
             }
             AdapterEvent::RuntimeRequestUpdated { thread, request } => {
-                thread.as_ref().is_some_and(|thread| self.owns_child(thread))
+                thread
+                    .as_ref()
+                    .is_some_and(|thread| self.owns_child(thread))
                     || request
                         .provider_turn_id
                         .as_ref()
@@ -239,9 +245,7 @@ impl Routing {
             return belongs;
         };
         // A resumed child joins the live run, which may not have seen it start.
-        if !self.root_ended
-            && subagent.status.is_active()
-            && subagent.origin == Origin::ProviderNative
+        if !self.root_ended && subagent.status.active() && subagent.origin == Origin::ProviderNative
         {
             self.threads.insert(child.clone());
         }

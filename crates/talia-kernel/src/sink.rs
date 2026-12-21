@@ -28,6 +28,18 @@ pub trait EventSink: Send + Sync {
 
     async fn receipt(&self, command_id: &CommandId) -> Result<Option<CommandReceipt>, SinkError>;
 
+    /// Gives an item its place in the thread before it is written
+    /// (`TurnItemPositionStore.allocate`): text that is held back until a
+    /// paragraph is complete still comes before the items that began after it.
+    async fn reserve_turn_item(
+        &self,
+        _thread_id: &ThreadId,
+        _item_id: &TurnItemId,
+        _run_id: Option<&RunId>,
+    ) -> Result<(), SinkError> {
+        Ok(())
+    }
+
     /// The last sequence of one thread, or of the log.
     async fn latest_sequence(&self, thread_id: Option<&ThreadId>) -> Result<i64, SinkError>;
 

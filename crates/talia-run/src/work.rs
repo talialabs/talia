@@ -106,7 +106,7 @@ impl Tracker {
             AdapterEvent::SubagentUpdated { subagent, .. } => {
                 let own = own_run(subagent.run_id.as_ref());
                 let of_child = routing.owns_child(&subagent.thread_id);
-                let open = subagent.status.is_active();
+                let open = subagent.status.active();
                 if own || of_child {
                     self.child_subagents.remove(&subagent.id);
                     if open {
@@ -120,7 +120,9 @@ impl Tracker {
                     && subagent.run_id.is_none()
                     && subagent.origin == Origin::ProviderNative;
                 if own || nested {
-                    self.open.child_threads.extend(subagent.child_thread_id.clone());
+                    self.open
+                        .child_threads
+                        .extend(subagent.child_thread_id.clone());
                     let (id, subagent) = (subagent.id.clone(), (**subagent).clone());
                     keep(&mut self.open.subagents, id, open, subagent);
                 }
@@ -131,7 +133,7 @@ impl Tracker {
                 if (node.kind == NodeKind::Subagent && own)
                     || (of_child && (node.run_id.is_none() || own))
                 {
-                    let (id, open) = (node.id.clone(), node.status.is_active());
+                    let (id, open) = (node.id.clone(), node.status.active());
                     keep(&mut self.open.nodes, id, open, (**node).clone());
                 }
             }
@@ -178,7 +180,10 @@ impl Tracker {
         let mut subagents = HashSet::from([moved.id.clone()]);
         let nested = open.subagents.values().filter(|s| s.thread_id == *child);
         subagents.extend(nested.map(|subagent| subagent.id.clone()));
-        let items = open.child_items.values().chain(open.subagent_items.values());
+        let items = open
+            .child_items
+            .values()
+            .chain(open.subagent_items.values());
         let items: HashSet<TurnItemId> = items
             .filter(|item| item.thread_id() == child || item.node_id() == Some(&moved.id))
             .map(|item| item.id().clone())
@@ -186,12 +191,14 @@ impl Tracker {
         open.subagents.retain(|id, _| !subagents.contains(id));
         open.subagent_items.shift_remove(&moved.id);
         open.child_items.retain(|_, item| item.thread_id() != child);
-        open.nodes.retain(|id, node| *id != moved.id && node.thread_id != *child);
+        open.nodes
+            .retain(|id, node| *id != moved.id && node.thread_id != *child);
         open.child_threads.remove(child);
         self.child_subagents
             .retain(|id, thread| !subagents.contains(id) && thread != child);
         self.child_turns.retain(|id| routing.turns.contains_key(id));
-        self.background_turns.retain(|id| routing.turns.contains_key(id));
+        self.background_turns
+            .retain(|id| routing.turns.contains_key(id));
         self.busy_child_threads
             .retain(|id| routing.provider_threads.contains(id));
         self.background_items.retain(|id| !items.contains(id));
@@ -208,7 +215,11 @@ pub(crate) fn end_children(
 ) -> Vec<Event> {
     let mut events = Vec::new();
     let mut threads = open.child_threads.clone();
-    threads.extend(open.subagents.values().filter_map(|s| s.child_thread_id.clone()));
+    threads.extend(
+        open.subagents
+            .values()
+            .filter_map(|s| s.child_thread_id.clone()),
+    );
     threads.extend(open.subagent_items.values().filter_map(|item| match item {
         TurnItem::Subagent(item) => item.child_thread_id.clone(),
         _ => None,

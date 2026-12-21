@@ -15,7 +15,7 @@ use talia_model::*;
 use talia_provider::Disposition;
 use talia_provider::failure::{FailurePlace, failure_item};
 
-use crate::items::{End, ItemFields};
+use crate::items::End;
 use crate::work::{OpenWork, end_children, ended_item};
 
 const STOPPED_BY_PROVIDER: &str = "Stopped by the provider";
@@ -32,6 +32,7 @@ pub(crate) struct RunRecords {
 }
 
 /// Everything the last write depends on.
+#[derive(Clone)]
 pub(crate) struct Finish<'a> {
     pub thread: &'a ProviderThread,
     pub end: End,
@@ -149,8 +150,13 @@ impl RunRecords {
     }
 
     /// What a run that something else already settled still has to say.
-    pub fn late(&self, env: &Env, interrupted: Option<(&ProviderThreadId, Option<String>)>,
-        handoffs: &[ContextHandoff], at: Timestamp) -> Vec<Event> {
+    pub fn late(
+        &self,
+        env: &Env,
+        interrupted: Option<(&ProviderThreadId, Option<String>)>,
+        handoffs: &[ContextHandoff],
+        at: Timestamp,
+    ) -> Vec<Event> {
         let result = interrupted.map(|(thread, reason)| {
             let item = self.interrupt_result(thread, reason, at);
             self.event(env, at, EventBody::TurnItemUpdated(Box::new(item)))
@@ -253,20 +259,15 @@ impl RunRecords {
     }
 }
 
-/// The write of last resort: the run and the failure, nothing that came from
-/// the agent. It is used when the full one cannot be built or collides.
-pub(crate) fn without_agent_data<'a>(finish: &Finish<'a>) -> Finish<'a> {
+/// The write of last resort: the run and the failure, and nothing else that
+/// came from the agent.
+pub(crate) fn reduced<'a>(finish: &Finish<'a>) -> Finish<'a> {
     Finish {
-        thread: finish.thread,
-        end: finish.end,
-        disposition: finish.disposition,
-        reason: finish.reason.clone(),
-        failure: finish.failure.clone(),
         children: None,
         abandoned_turn: None,
         lost_tool_calls: &[],
         handoffs: &[],
-        at: finish.at,
+        ..finish.clone()
     }
 }
 

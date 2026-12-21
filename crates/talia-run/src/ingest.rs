@@ -28,7 +28,7 @@ pub(crate) struct Ingestor {
     pub sink: Need<dyn EventSink>,
     pub reads: Need<dyn Reads>,
     pub dispatcher: Need<dyn Dispatcher>,
-    pub env: Env,
+    pub env: Need<Env>,
 }
 
 /// Whose turn the events belong to.
@@ -229,7 +229,7 @@ impl Ingestor {
     }
 
     async fn normalize(&self, origin: &Origin, event: &AdapterEvent) -> Result<Vec<Event>, Cause> {
-        let at = self.env.now();
+        let at = self.env.get().now();
         let draft = |thread: &ThreadId, run: Option<&RunId>, node: Option<&NodeId>, body| {
             let draft = EventDraft::new(thread.clone(), at, body)
                 .run(run.unwrap_or(&origin.run).clone())
@@ -239,14 +239,20 @@ impl Ingestor {
                 driver: Some(origin.driver.clone()),
                 ..draft
             };
-            draft.with_id(self.env.event_id())
+            draft.with_id(self.env.get().event_id())
         };
         Ok(match event {
             AdapterEvent::AppThreadCreated {
                 thread: offered,
                 create_only,
             } => {
-                let body = match self.reads.get().find_thread(&offered.id).await.map_err(cause)? {
+                let body = match self
+                    .reads
+                    .get()
+                    .find_thread(&offered.id)
+                    .await
+                    .map_err(cause)?
+                {
                     None => EventBody::ThreadCreated(offered.clone()),
                     Some(stored)
                         if *create_only
@@ -317,7 +323,9 @@ impl Ingestor {
                 let mut events = Vec::new();
                 if is_ended_turn(turn.status) {
                     let kept = retained_requests.as_deref().unwrap_or_default();
-                    events = self.dismiss_requests(thread, &turn.id, kept, at, &draft).await?;
+                    events = self
+                        .dismiss_requests(thread, &turn.id, kept, at, &draft)
+                        .await?;
                 }
                 let body = EventBody::ProviderTurnUpdated(turn.clone());
                 events.push(draft(thread, None, Some(&turn.node_id), body));
@@ -375,7 +383,12 @@ impl Ingestor {
                 ..
             } => {
                 let id = derive::user_turn_item(message);
-                let item = self.reads.get().turn_item(thread, &id).await.map_err(cause)?;
+                let item = self
+                    .reads
+                    .get()
+                    .turn_item(thread, &id)
+                    .await
+                    .map_err(cause)?;
                 match item.and_then(|item| steered(&item, run, *status, at)) {
                     Some(item) => vec![item_event(&draft, Box::new(item))],
                     None => Vec::new(),
@@ -395,7 +408,9 @@ impl Ingestor {
             } => {
                 let kept = retained_requests.as_deref().unwrap_or_default();
                 let thread = &origin.thread;
-                let mut events = self.dismiss_requests(thread, turn, kept, at, &draft).await?;
+                let mut events = self
+                    .dismiss_requests(thread, turn, kept, at, &draft)
+                    .await?;
                 let ended = self.end_turn(thread, turn, end_of(status), *prompt_dropped, at);
                 if let Some(turn) = ended.await? {
                     let node = turn.node_id.clone();
@@ -434,7 +449,12 @@ impl Ingestor {
         fields: &[RecordField],
         filter: RecordFilter,
     ) -> Result<Option<ThreadRecords>, Cause> {
-        match self.reads.get().thread_records(thread, fields, filter).await {
+        match self
+            .reads
+            .get()
+            .thread_records(thread, fields, filter)
+            .await
+        {
             Ok(records) => Ok(Some(records)),
             Err(ReadError::NotFound(_)) => Ok(None),
             Err(error) => Err(cause(error)),
@@ -450,8 +470,12 @@ impl Ingestor {
             provider_turn_ids: Some(vec![turn.clone()]),
             ..RecordFilter::default()
         };
-        let records = self.records(thread, &[RecordField::ProviderTurns], filter).await?;
-        let mut turns = records.into_iter().flat_map(|records| records.provider_turns);
+        let records = self
+            .records(thread, &[RecordField::ProviderTurns], filter)
+            .await?;
+        let mut turns = records
+            .into_iter()
+            .flat_map(|records| records.provider_turns);
         Ok(turns.find(|stored| stored.id == *turn))
     }
 
@@ -551,7 +575,10 @@ impl Ingestor {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
-        let node_ids = requests.iter().map(|request| request.node_id.clone()).collect();
+        let node_ids = requests
+            .iter()
+            .map(|request| request.node_id.clone())
+            .collect();
         let filter = RecordFilter {
             node_ids: Some(node_ids),
             turn_item_types: Some(vec!["approval_request", "user_input_request"]),
@@ -563,8 +590,10 @@ impl Ingestor {
             return Ok(Vec::new());
         };
         records.nodes.retain(|node| {
-            matches!(node.kind, NodeKind::ApprovalRequest | NodeKind::UserInputRequest)
-                && requests.iter().any(|request| request.node_id == node.id)
+            matches!(
+                node.kind,
+                NodeKind::ApprovalRequest | NodeKind::UserInputRequest
+            ) && requests.iter().any(|request| request.node_id == node.id)
         });
         // An approval below a child stays: only the agent knows whether the
         // child's own child still waits.
@@ -623,7 +652,9 @@ impl Ingestor {
             subagent_ids: Some(parents.iter().map(|(_, parent)| parent.clone()).collect()),
             ..RecordFilter::default()
         };
-        let records = self.records(thread, &[RecordField::Subagents], filter).await?;
+        let records = self
+            .records(thread, &[RecordField::Subagents], filter)
+            .await?;
         let children = records.map(|records| records.subagents).unwrap_or_default();
         Ok(parents
             .into_iter()
@@ -659,8 +690,7 @@ fn steered(item: &TurnItem, run: &RunId, status: SteerStatus, at: Timestamp) -> 
         SteerStatus::Cancelled => ItemStatus::Cancelled,
     };
     let open = matches!(item.status(), ItemStatus::Pending | ItemStatus::Completed);
-    (item.run_id() == Some(run) && item.status() != status && open)
-        .then(|| item.ended(status, at))
+    (item.run_id() == Some(run) && item.status() != status && open).then(|| item.ended(status, at))
 }
 
 /// `modelSelectionsEqual`: the order of the options does not matter.

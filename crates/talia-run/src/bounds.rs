@@ -18,11 +18,7 @@ use crate::items::given;
 
 /// Fills in when each step began and how long the finished ones took. Agents
 /// report only the list; the times come from comparing it with the last one.
-pub(crate) fn with_step_durations(
-    plan: &mut TodoList,
-    previous: Option<&TodoList>,
-    at: Timestamp,
-) {
+pub(crate) fn with_step_durations(plan: &mut TodoList, previous: Option<&TodoList>, at: Timestamp) {
     // Step ids may be positions, so another text is another step.
     let prior = |step: &Step| -> Option<&Step> {
         let steps = &previous?.steps;
@@ -61,8 +57,8 @@ pub(crate) fn with_step_durations(
                 began = running.and_then(anchor).or(Some(now.clone()));
             }
             StepStatus::Pending => {
-                let pending = prior
-                    .filter(|prior| prior.status == StepStatus::Pending && !new_completion);
+                let pending =
+                    prior.filter(|prior| prior.status == StepStatus::Pending && !new_completion);
                 began = pending.and_then(anchor).or(Some(now.clone()));
             }
         }
@@ -131,7 +127,10 @@ fn previews(path: &str) -> bool {
 }
 
 fn is_base64(text: &str) -> bool {
-    let body = text.strip_suffix("==").or(text.strip_suffix('=')).unwrap_or(text);
+    let body = text
+        .strip_suffix("==")
+        .or(text.strip_suffix('='))
+        .unwrap_or(text);
     text.len() >= MIN_BODY_LENGTH
         && !body.is_empty()
         && body
@@ -152,12 +151,16 @@ fn is_image_body(record: &Map<String, Value>, key: Option<&str>) -> bool {
     if kind.and_then(Value::as_str) == Some("image") || key == Some("image") {
         return true;
     }
-    let has_mime = MIME_KEYS
-        .iter()
-        .any(|key| record.get(*key).and_then(Value::as_str).is_some_and(starts_with_image));
+    let has_mime = MIME_KEYS.iter().any(|key| {
+        record
+            .get(*key)
+            .and_then(Value::as_str)
+            .is_some_and(starts_with_image)
+    });
     has_mime
         && kind.is_none_or(|kind| {
-            kind.as_str().is_some_and(|kind| kind == "base64" || starts_with_image(kind))
+            kind.as_str()
+                .is_some_and(|kind| kind == "base64" || starts_with_image(kind))
         })
 }
 
@@ -256,9 +259,9 @@ fn strip(value: &mut Value, key: Option<&str>, served: &[usize], data_urls: bool
     let mut removed = Vec::new();
     let mut size = None;
     for (key, entry) in &mut *record {
-        let own = entry.as_str().filter(|text| {
-            image && BODY_KEYS.contains(&key.as_str()) && is_base64(text)
-        });
+        let own = entry
+            .as_str()
+            .filter(|text| image && BODY_KEYS.contains(&key.as_str()) && is_base64(text));
         let body = own.or_else(|| data_url_body(entry).filter(|_| data_urls));
         if let Some(body) = body {
             size = Some(decoded_length(body));

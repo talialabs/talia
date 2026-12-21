@@ -225,6 +225,11 @@ pub trait RunControls: Send + Sync {
     async fn dropped_inline_handoffs(&self) -> Vec<ContextHandoff> {
         Vec::new()
     }
+    /// Commands of earlier runs that still run in this native session, with
+    /// the run each belongs to (`loadInheritedBackgroundTurnItems`).
+    async fn inherited_background_items(&self) -> Result<Vec<(TurnItemId, RunId)>, Cause> {
+        Ok(Vec::new())
+    }
     /// Unfinished nodes, items and subagents of a thread, as stored now.
     async fn unsettled_work(
         &self,
