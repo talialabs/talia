@@ -1738,6 +1738,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-session-effects"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-kernel",
+ "talia-model",
+ "talia-provider",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-sessions"
 version = "0.0.0"
 dependencies = [
