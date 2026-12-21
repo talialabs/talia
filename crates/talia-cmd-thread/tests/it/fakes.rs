@@ -53,15 +53,16 @@ impl Reads for TestReads {
 
     async fn has_provider_thread(
         &self,
-        thread_id: &ThreadId,
+        _thread_id: &ThreadId,
         provider_thread_id: &ProviderThreadId,
     ) -> Result<bool, ReadError> {
-        Ok(self.0.threads.get(thread_id).is_some_and(|records| {
-            records
-                .provider_threads
-                .iter()
-                .any(|thread| thread.id == *provider_thread_id)
-        }))
+        // Of any thread; upstream's id names the reader only for errors.
+        Ok(self
+            .0
+            .threads
+            .values()
+            .flat_map(|records| &records.provider_threads)
+            .any(|thread| thread.id == *provider_thread_id))
     }
 
     async fn has_unsettled_capture(&self, _thread_id: &ThreadId) -> Result<bool, ReadError> {
