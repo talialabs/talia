@@ -2,10 +2,13 @@
 //! `tests/upstream/record.sh` writes the expectations.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
-use talia_kernel::{ReleaseReason, SessionError, Sessions};
+use talia_kernel::testing::CountingUuids;
+use talia_kernel::*;
 use talia_model::Event;
+use talia_prims::ManualClock;
 use talia_provider::AdapterEvent;
 
 use crate::support::*;
@@ -80,57 +83,82 @@ async fn step(world: &World, step: &Map<String, Value>) -> Result<(), SessionErr
     Ok(())
 }
 
-#[tokio::test]
-async fn stores_what_upstream_stores() {
+async fn replay(case: &Value, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -> Option<String> {
+    let busy = Arc::new(Busy::default());
+    let (sink, reads) = (Noted::new(sink, &busy), Noted::new(reads, &busy));
+    let clock = ManualClock::at(0);
+    let world = World::with(clock.clone(), sink.clone(), reads);
+    world.behave(|behaviour| {
+        behaviour.exclusive = case["exclusive"] == true;
+        behaviour.features.background_tasks_end_with_process = case["tasksEndWithProcess"] != false;
+    });
+    for event in case["stored"].as_array().expect("events") {
+        let write = Write {
+            events: vec![serde_json::from_value(event.clone()).expect("an event")],
+            ..Write::default()
+        };
+        sink.inner.write(write).await.expect("the store takes it");
+    }
+    let mut errors = 0;
+    for one in case["steps"].as_array().expect("steps") {
+        let done = step(&world, one.as_object().expect("a step")).await;
+        errors += usize::from(done.is_err());
+        busy.done(&clock).await;
+    }
+    world.manager.shutdown().await;
+    busy.done(&clock).await;
+
+    let (name, expected) = (&case["name"], &case["expected"]);
+    let refused = expected["errors"].as_array().expect("a list").len();
+    assert_eq!(errors, refused, "{name}");
+    assert_eq!(world.agents(), expected["opened"], "{name}");
+    let closed = (0..world.agents()).map(|index| world.agent(index).closes());
+    assert_eq!(closed.sum::<usize>(), expected["closed"], "{name}");
+
+    let journal = std::mem::take(&mut *locked(&sink.journal));
+    let ours: Vec<_> = journal.into_iter().map(comparable).collect();
+    let theirs = expected["written"].as_array().expect("a list");
+    let theirs: Vec<_> = theirs.iter().cloned().map(comparable).collect();
+    let index = (0..ours.len().max(theirs.len())).find(|at| ours.get(*at) != theirs.get(*at))?;
+    let text = |all: &[Value]| all.get(index).map_or("nothing".into(), Value::to_string);
+    Some(format!(
+        "{name}, entry {index}\n   talia: {}\nupstream: {}",
+        text(&ours),
+        text(&theirs)
+    ))
+}
+
+fn cases() -> Vec<Value> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream/expected.json");
     let text = std::fs::read_to_string(path).expect("the file is part of the tests");
-    let cases: Vec<Value> = serde_json::from_str(&text).expect("JSON");
-    let mut wrong = Vec::new();
-    for case in &cases {
-        let world = World::empty();
-        world.behave(|behaviour| {
-            behaviour.exclusive = case["exclusive"] == true;
-            behaviour.features.background_tasks_end_with_process =
-                case["tasksEndWithProcess"] != false;
-        });
-        for event in case["stored"].as_array().expect("events") {
-            world.store.seed(event.clone());
-        }
-        let mut errors = 0;
-        for one in case["steps"].as_array().expect("steps") {
-            let done = step(&world, one.as_object().expect("a step")).await;
-            errors += usize::from(done.is_err());
-            world.settle().await;
-        }
-        world.manager.shutdown().await;
-        world.settle().await;
+    serde_json::from_str(&text).expect("JSON")
+}
 
-        let expected = &case["expected"];
-        let journal = std::mem::take(&mut *locked(&world.store.journal));
-        let written: Vec<_> = journal.into_iter().map(comparable).collect();
-        let theirs = expected["written"].as_array().expect("a list");
-        let theirs: Vec<_> = theirs.iter().cloned().map(comparable).collect();
-        let name = &case["name"];
-        for index in 0..written.len().max(theirs.len()) {
-            let (ours, theirs) = (written.get(index), theirs.get(index));
-            if ours != theirs {
-                let text = |one: Option<&Value>| one.map_or("nothing".into(), Value::to_string);
-                wrong.push(format!(
-                    "{name}, entry {index}\n   talia: {}\nupstream: {}",
-                    text(ours),
-                    text(theirs)
-                ));
-                break;
-            }
-        }
-        assert_eq!(
-            errors,
-            expected["errors"].as_array().expect("a list").len(),
-            "{name}"
-        );
-        assert_eq!(world.agents(), expected["opened"], "{name}");
-        let closed = (0..world.agents()).map(|index| world.agent(index).closes());
-        assert_eq!(closed.sum::<usize>(), expected["closed"], "{name}");
+#[tokio::test]
+async fn stores_what_upstream_stores() {
+    let mut wrong = Vec::new();
+    for case in cases() {
+        let store = Arc::new(Store::default());
+        wrong.extend(replay(&case, store.clone(), store).await);
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// The same over the server's own log and read tables.
+#[tokio::test]
+async fn stores_the_same_in_the_database() {
+    let mut wrong = Vec::new();
+    for case in cases() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let options = talia_store::Options::new(talia_store::StateDir::new(folder.path()));
+        let store = talia_store::Store::open(options).await.expect("a database");
+        let env = Env {
+            clock: Arc::new(ManualClock::at(0)),
+            uuids: Arc::new(CountingUuids::default()),
+        };
+        let log = Arc::new(talia_log::Log::new(store.clone(), env));
+        let reads = Arc::new(talia_reads::SqlReads::new(store));
+        wrong.extend(replay(&case, log, reads).await);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }

@@ -1,0 +1,37 @@
+# talia-providers (T18)
+
+The configured provider instances: the `AdapterCatalog` built from the driver list, the `providers` part of the server config, its `providerStatuses` events and `server.refreshProviders`. `ProvidersFeature` needs `Env` and `ServerOptions`, takes `SettingsReader` if there is one and the default settings if not.
+
+## What exists
+
+- **Instances** as upstream derives them: those in the settings, a built-in one for each driver they do not name, and those a project turns on. Ordered as upstream orders them.
+- **Claude**: `claude --version` and a session asked `initialize` and `get_settings`, then closed. Version, sign-in state and its wording, subscription label, custom endpoint, models (bundled ones the version can run, ones the CLI reports, custom ones, effort caps, "new" badge), slash commands, upgrade message, compatibility rating. Missing, too old, signed out, failing and hanging CLIs.
+- **Other drivers** are listed as upstream lists them while off, whatever the settings say. Unknown drivers and unreadable Claude configs are "unavailable".
+- **Refresh**: all at once, requests made during a check share it; a failed check after a ready one keeps the models. Checks run at start, when settings change and, while a client watches the list, every `providerHealthRefreshInterval`.
+
+## Proof
+
+`tests/oracle/regenerate.sh` starts upstream's real server with a private home and about thirty scripted `claude` instances (`tests/fixtures/scenarios.json`) and records `providers`. `tests/it/upstream.rs` builds the same folder and compares every field and the order, apart from `checkedAt` and `usageLimits`. The same script writes `data/disabled.json` and `data/claude-policy.json`.
+
+An instance's environment and Claude home are `talia_claude::settings::Instance`, so a probe runs as the sessions do.
+
+## What is missing
+
+- Every driver but Claude, installation, sign-in, usage limits, per-folder catalogs (skills and commands of a project), the downloaded model manifest and the look-up of the newest CLI version.
+- No status cache on disk: after a restart an instance is "not checked" until its first check ends.
+- Upstream holds back a failed periodic check over a ready instance and tries again after 30 s; talia publishes it, keeping the models.
+- Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.
+- A probe does not wait for gateway model discovery after `initialize`, so a gateway's models may appear only at the next check.
+- `Adapters` passes a factory the whole settings entry as JSON. The catalog holds nothing until `talia-server` puts `talia_claude::ClaudeFactory` into `DriverList`; no test here runs that factory.
+
+## What surprised us
+
+- A `claude --version` that exits with a failure gives no version, even if it printed one.
+- A missing CLI still lists every model: the models of the "not checked" snapshot survive the failed check.
+- Upstream's default settings leave Codex on; talia lists it off because it cannot run it.
+
+## Changes outside the crate
+
+- `talia-claude`: `catalog::listed()`; its generated catalog also holds `shortName`, `isDefault`, `isLegacy`, `releasedAt` and the version bounds.
+- `talia-claude-cli`: `executable::version_in`, `--version` run in a directory.
+- `talia-kernel`: `SettingsReader::changes()`, silent by default. `talia-settings` should implement it, or settings changes are only seen at the next check.
