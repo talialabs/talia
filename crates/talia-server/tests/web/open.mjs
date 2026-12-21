@@ -60,7 +60,12 @@ try {
   server = await startServer({ command, upstream, sandbox, port: await freePort() });
   const { origin } = server;
 
-  browser = await chromium.launch({ executablePath: installedBrowser() });
+  browser = await chromium.launch({
+    executablePath: installedBrowser(),
+    // A page that `route.fulfill` served has no address, and Chrome lets such a
+    // page open no socket to this machine.
+    args: isUpstream ? ["--disable-features=LocalNetworkAccessChecks"] : [],
+  });
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
   // The app may only talk to the server under test.
   await context.route(
@@ -84,7 +89,7 @@ try {
   page.on("websocket", (socket) => calls.follow(socket));
   page.on("console", (message) => {
     if (message.type() === "error" || message.type() === "warning") {
-      problems.push(`${message.type().padEnd(8)}  ${message.text().slice(0, 400)}`);
+      problems.push(`${message.type().padEnd(8)}  ${message.text().replace(/\?client\S*/, "?…").slice(0, 400)}`);
     }
   });
   page.on("pageerror", (error) => problems.push(`thrown    ${String(error.stack ?? error).slice(0, 600)}`));
