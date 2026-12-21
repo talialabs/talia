@@ -1908,6 +1908,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-log",
+ "talia-placeholders",
  "talia-prims",
  "talia-projects",
  "talia-providers",
