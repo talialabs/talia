@@ -3,6 +3,7 @@ use talia_model::*;
 use tokio_util::sync::CancellationToken;
 
 use crate::effect::{Lane, PendingEffect};
+use crate::error::cause;
 use crate::sink::SinkError;
 
 /// The stored effects as the worker sees them (`EffectOutbox.ts:255-358`).
@@ -33,9 +34,28 @@ pub trait Outbox: Send + Sync {
         delay_ms: u64,
     ) -> Result<bool, SinkError>;
     async fn fail(&self, effect_id: &str, worker: &str, error: &str) -> Result<bool, SinkError>;
+    /// Resolves once the effect is no longer pending or running; true when it
+    /// ended as failed. At once for an effect that is not stored.
+    async fn wait_settled(&self, _effect_id: &str) -> Result<bool, SinkError> {
+        Err(not_built("wait_settled"))
+    }
+    /// The first effect of this command that is pending or running.
+    async fn unsettled_of_command(
+        &self,
+        _command_id: &CommandId,
+    ) -> Result<Option<String>, SinkError> {
+        Err(not_built("unsettled_of_command"))
+    }
     /// At startup: requeues what is safe to repeat and cancels the rest.
     /// Returns both counts.
     async fn reconcile_after_process_loss(&self) -> Result<(usize, usize), SinkError>;
+}
+
+fn not_built(what: &str) -> SinkError {
+    SinkError::Write {
+        event_count: 0,
+        cause: Some(cause(format!("the outbox cannot do {what} yet"))),
+    }
 }
 
 #[derive(Clone, Debug)]
