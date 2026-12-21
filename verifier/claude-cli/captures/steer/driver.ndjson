@@ -1,0 +1,94 @@
+{"t": 0, "kind": "note", "text": "capture steer", "sdkVersion": null}
+{"t": 1, "kind": "call", "name": "query.open", "args": {"model": "claude-haiku-5-5", "title": "wire capture", "tools": {"type": "preset", "preset": "claude_code"}, "permissionMode": "bypassPermissions", "includePartialMessages": true, "promptSuggestions": false, "sessionId": "00000000-0000-4000-8000-000000000001", "canUseTool": "<function>", "allowDangerouslySkipPermissions": true, "thinking": {"type": "adaptive", "display": "summarized"}, "settings": {"showThinkingSummaries": true}, "onUserDialog": "<function>", "onElicitation": "<function>", "supportedDialogKinds": ["resume_return"], "pathToClaudeCodeExecutable": "/talia/verifier/claude-cli/tools/record-claude", "env": "<see launch file>", "systemPrompt": {"type": "preset", "preset": "claude_code", "append": "This session is a protocol capture. Follow each instruction literally and briefly."}, "hooks": {"Stop": [{"hooks": ["<function>"]}]}, "extraArgs": {"thinking-display": "summarized"}, "additionalDirectories": ["/work/steer"], "cwd": "/work/steer", "stderr": "<function>"}}
+{"t": 15, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Run the shell command `for i in $(seq 1 6); do echo tick $i; sleep 1; done` with the Bash tool, in the foreground. Then reply with the word first."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-000000000002"}]}
+{"t": 647, "kind": "sdk_message", "type": "system", "subtype": "session_title_changed", "uuid": "00000000-0000-4000-8000-000000000003"}
+{"t": 685, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000005"}
+{"t": 688, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000006"}
+{"t": 892, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-000000000007"}
+{"t": 902, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000008"}
+{"t": 1397, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000a", "event": "message_start"}
+{"t": 1397, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000c", "event": "content_block_start"}
+{"t": 1398, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000d", "event": "content_block_delta"}
+{"t": 1440, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000e", "event": "content_block_delta"}
+{"t": 1546, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000f", "event": "content_block_delta"}
+{"t": 1546, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000010", "event": "content_block_delta"}
+{"t": 1546, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000011", "event": "content_block_delta"}
+{"t": 1575, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000012", "event": "content_block_delta"}
+{"t": 1588, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000013", "event": "content_block_delta"}
+{"t": 1631, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000014", "event": "content_block_delta"}
+{"t": 1631, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000015", "event": "content_block_delta"}
+{"t": 1651, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000016", "event": "content_block_delta"}
+{"t": 1694, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000017", "event": "content_block_delta"}
+{"t": 1708, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000018"}
+{"t": 1724, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001a", "event": "content_block_stop"}
+{"t": 1741, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001b", "event": "message_delta"}
+{"t": 1741, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001c", "event": "message_stop"}
+{"t": 1743, "kind": "sdk_message", "type": "rate_limit_event", "uuid": "00000000-0000-4000-8000-00000000001d"}
+{"t": 4781, "kind": "sdk_message", "type": "system", "subtype": "task_started", "uuid": "00000000-0000-4000-8000-00000000001e"}
+{"t": 4781, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "When the command has finished, also say the word second."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-00000000001f", "priority": "next"}]}
+{"t": 4784, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000020"}
+{"t": 7799, "kind": "sdk_message", "type": "system", "subtype": "task_notification", "uuid": "00000000-0000-4000-8000-000000000021"}
+{"t": 7815, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-000000000022"}
+{"t": 7837, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000023"}
+{"t": 7837, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000024"}
+{"t": 8254, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000026", "event": "message_start"}
+{"t": 8254, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000027", "event": "content_block_start"}
+{"t": 8255, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000028", "event": "content_block_delta"}
+{"t": 8257, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000029"}
+{"t": 8257, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002b", "event": "content_block_stop"}
+{"t": 8265, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002c", "event": "message_delta"}
+{"t": 8265, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002d", "event": "message_stop"}
+{"t": 8282, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-steer/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/steer", "scratchpad_dir": "/tmp/claude-1000/-work-steer/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-00000000002f", "permission_mode": "bypassPermissions", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "first\n\nsecond", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-000000000030", {}]}
+{"t": 8282, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 8290, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000031"}
+{"t": 8297, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-000000000032"}
+{"t": 8297, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Count from 1 to 60, one number per line, with no other text."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-000000000033"}]}
+{"t": 8301, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000034"}
+{"t": 8306, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000037"}
+{"t": 8307, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000038"}
+{"t": 8331, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-000000000039"}
+{"t": 8334, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-00000000003a"}
+{"t": 8708, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000003c", "event": "message_start"}
+{"t": 8708, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Reply with the word queued and nothing else."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-00000000003f"}]}
+{"t": 8709, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000003d", "event": "content_block_start"}
+{"t": 8709, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000003e", "event": "content_block_delta"}
+{"t": 8712, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000040"}
+{"t": 8819, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000041", "event": "content_block_delta"}
+{"t": 8819, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000042", "event": "content_block_delta"}
+{"t": 8819, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000043", "event": "content_block_delta"}
+{"t": 8819, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000044", "event": "content_block_delta"}
+{"t": 8819, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000045", "event": "content_block_delta"}
+{"t": 8824, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000046", "event": "content_block_delta"}
+{"t": 8846, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000047", "event": "content_block_delta"}
+{"t": 8868, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000048", "event": "content_block_delta"}
+{"t": 8891, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000049", "event": "content_block_delta"}
+{"t": 8911, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004a", "event": "content_block_delta"}
+{"t": 8934, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004b", "event": "content_block_delta"}
+{"t": 8955, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004c", "event": "content_block_delta"}
+{"t": 8975, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004d", "event": "content_block_delta"}
+{"t": 8997, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000004e", "event": "content_block_delta"}
+{"t": 9021, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-00000000004f"}
+{"t": 9021, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000051", "event": "content_block_stop"}
+{"t": 9028, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000052", "event": "message_delta"}
+{"t": 9029, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000053", "event": "message_stop"}
+{"t": 9036, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-steer/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/steer", "scratchpad_dir": "/tmp/claude-1000/-work-steer/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-000000000055", "permission_mode": "bypassPermissions", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-000000000056", {}]}
+{"t": 9036, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 9046, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-000000000057"}
+{"t": 9050, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000058"}
+{"t": 9051, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000059"}
+{"t": 9067, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-00000000005a"}
+{"t": 9068, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-00000000005b"}
+{"t": 9459, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000005d", "event": "message_start"}
+{"t": 9459, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000005e", "event": "content_block_start"}
+{"t": 9459, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000005f", "event": "content_block_delta"}
+{"t": 9461, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000060"}
+{"t": 9461, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000062", "event": "content_block_stop"}
+{"t": 9474, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000063", "event": "message_delta"}
+{"t": 9474, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000064", "event": "message_stop"}
+{"t": 9481, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-steer/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/steer", "scratchpad_dir": "/tmp/claude-1000/-work-steer/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-000000000066", "permission_mode": "bypassPermissions", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "queued", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-000000000067", {}]}
+{"t": 9482, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 9489, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-000000000068"}
+{"t": 9490, "kind": "call", "name": "query.close"}
+{"t": 10138, "kind": "stream_end"}
+{"t": 10138, "kind": "return", "name": "query.close"}
+{"t": 10138, "kind": "note", "text": "scenario finished"}

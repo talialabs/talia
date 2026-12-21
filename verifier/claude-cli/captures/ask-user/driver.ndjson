@@ -1,0 +1,46 @@
+{"t": 0, "kind": "note", "text": "capture ask-user", "sdkVersion": null}
+{"t": 1, "kind": "call", "name": "query.open", "args": {"model": "claude-haiku-5-5", "title": "wire capture", "tools": {"type": "preset", "preset": "claude_code"}, "permissionMode": "bypassPermissions", "includePartialMessages": true, "promptSuggestions": false, "sessionId": "00000000-0000-4000-8000-000000000001", "canUseTool": "<function>", "allowDangerouslySkipPermissions": true, "thinking": {"type": "adaptive", "display": "summarized"}, "settings": {"showThinkingSummaries": true}, "onUserDialog": "<function>", "onElicitation": "<function>", "supportedDialogKinds": ["resume_return"], "pathToClaudeCodeExecutable": "/talia/verifier/claude-cli/tools/record-claude", "env": "<see launch file>", "systemPrompt": {"type": "preset", "preset": "claude_code", "append": "This session is a protocol capture. Follow each instruction literally and briefly."}, "hooks": {"Stop": [{"hooks": ["<function>"]}]}, "extraArgs": {"thinking-display": "summarized"}, "additionalDirectories": ["/work/ask-user"], "cwd": "/work/ask-user", "stderr": "<function>"}}
+{"t": 18, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Use the AskUserQuestion tool to ask me one question, `Tea or coffee?`, with header `Drink` and the two options `Tea` and `Coffee`. Then reply with only my answer."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-000000000002"}]}
+{"t": 745, "kind": "sdk_message", "type": "system", "subtype": "session_title_changed", "uuid": "00000000-0000-4000-8000-000000000003"}
+{"t": 818, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000005"}
+{"t": 822, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000006"}
+{"t": 1063, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-000000000007"}
+{"t": 1072, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000008"}
+{"t": 1645, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000a", "event": "message_start"}
+{"t": 1646, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000c", "event": "content_block_start"}
+{"t": 1646, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000d", "event": "content_block_delta"}
+{"t": 1683, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000e", "event": "content_block_delta"}
+{"t": 1820, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000f", "event": "content_block_delta"}
+{"t": 1820, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000010", "event": "content_block_delta"}
+{"t": 1821, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000011", "event": "content_block_delta"}
+{"t": 1821, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000012", "event": "content_block_delta"}
+{"t": 1821, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000013", "event": "content_block_delta"}
+{"t": 1821, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000014", "event": "content_block_delta"}
+{"t": 1823, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000015", "event": "content_block_delta"}
+{"t": 1845, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000016", "event": "content_block_delta"}
+{"t": 1867, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000017", "event": "content_block_delta"}
+{"t": 1889, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000018", "event": "content_block_delta"}
+{"t": 1934, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000019", "event": "content_block_delta"}
+{"t": 1938, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-00000000001a"}
+{"t": 1952, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001c", "event": "content_block_stop"}
+{"t": 1970, "kind": "callback", "name": "canUseTool", "args": ["AskUserQuestion", {"questions": [{"question": "Tea or coffee?", "header": "Drink", "options": [{"label": "Tea", "description": "Tea"}, {"label": "Coffee", "description": "Coffee"}], "multiSelect": false}]}, {"displayName": "AskUserQuestion", "toolUseID": "toolu_0011", "requestId": "00000000-0000-4000-8000-00000000001e", "requiresUserInteraction": true}]}
+{"t": 1971, "kind": "callback_return", "name": "canUseTool", "result": {"behavior": "allow", "updatedInput": {"questions": [{"question": "Tea or coffee?", "header": "Drink", "options": [{"label": "Tea", "description": "Tea"}, {"label": "Coffee", "description": "Coffee"}], "multiSelect": false}], "answers": {"Tea or coffee?": "Tea"}}, "toolUseID": "toolu_0011"}}
+{"t": 1974, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000001f", "event": "message_delta"}
+{"t": 1976, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000020", "event": "message_stop"}
+{"t": 1980, "kind": "sdk_message", "type": "rate_limit_event", "uuid": "00000000-0000-4000-8000-000000000021"}
+{"t": 2015, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-000000000023"}
+{"t": 2034, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000024"}
+{"t": 2467, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000026", "event": "message_start"}
+{"t": 2468, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000027", "event": "content_block_start"}
+{"t": 2468, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000028", "event": "content_block_delta"}
+{"t": 2470, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000029"}
+{"t": 2470, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002b", "event": "content_block_stop"}
+{"t": 2473, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002c", "event": "message_delta"}
+{"t": 2474, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000002d", "event": "message_stop"}
+{"t": 2493, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-ask-user/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/ask-user", "scratchpad_dir": "/tmp/claude-1000/-work-ask-user/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-00000000002f", "permission_mode": "bypassPermissions", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "Tea", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-000000000030", {}]}
+{"t": 2493, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 2513, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-000000000031"}
+{"t": 2513, "kind": "call", "name": "query.close"}
+{"t": 3297, "kind": "stream_end"}
+{"t": 3298, "kind": "return", "name": "query.close"}
+{"t": 3298, "kind": "note", "text": "scenario finished"}
