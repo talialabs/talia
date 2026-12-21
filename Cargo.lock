@@ -1290,16 +1290,26 @@ dependencies = [
 name = "talia-claude"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "base64",
  "indexmap",
+ "regex",
  "serde",
  "serde_json",
+ "sha2",
+ "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",
  "talia-json",
+ "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "tempfile",
  "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

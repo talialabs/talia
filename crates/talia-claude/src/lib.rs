@@ -7,4 +7,9 @@
 //! lists what is missing.
 
 pub mod catalog;
+pub mod instructions;
 pub mod launch;
+pub mod policy;
+pub mod prompt;
+pub mod query_options;
+pub mod settings;
