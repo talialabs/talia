@@ -218,11 +218,13 @@ impl SessionRuntime for ClaudeSession {
         self.0.start_turn(input).await
     }
 
-    /// Not built yet. The caller keeps the message and sends it as a turn.
+    /// Not built yet. For this error alone the caller sends the message as a
+    /// turn of its own.
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::SteerUnsupported {
+        Err(AdapterError::SteerDeclined {
             driver: driver(),
             thread: input.provider_thread.id,
+            turn: input.provider_turn_id,
         })
     }
 
