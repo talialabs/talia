@@ -161,6 +161,56 @@ pub(crate) fn next_turn_item_ordinal(
     Ok(next.and_then(|next| u64::try_from(next).ok()).unwrap_or(1))
 }
 
+/// `hasProviderThread`: a row of any thread.
+pub(crate) fn has_provider_thread(
+    conn: &Connection,
+    provider_thread_id: &ProviderThreadId,
+) -> Result<bool, Failure> {
+    let mut sql = Sql::new(
+        "SELECT 1 FROM orchestration_v2_projection_provider_threads WHERE provider_thread_id =",
+    );
+    sql.bind(provider_thread_id.as_str()).push("LIMIT 1");
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
+/// `listLiveNestedThreads`: each with its parent.
+pub(crate) fn live_nested_threads(
+    conn: &Connection,
+    thread_id: &ThreadId,
+) -> Result<Vec<(ThreadId, ThreadId)>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT json_array(t.thread_id, json_extract(t.payload_json, '$.lineage.parentThreadId'))
+        FROM orchestration_v2_projection_threads t
+        WHERE CASE WHEN json_valid(t.payload_json)
+            THEN json_extract(t.payload_json, '$.lineage.rootThreadId') END = (
+            SELECT json_extract(member.payload_json, '$.lineage.rootThreadId')
+            FROM orchestration_v2_projection_threads member
+            WHERE member.thread_id =",
+    );
+    sql.bind(thread_id.as_str()).push(
+        ")
+          AND t.deleted_at IS NULL
+          AND json_extract(t.payload_json, '$.lineage.parentThreadId') IS NOT NULL
+          AND (json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+            OR json_extract(t.payload_json, '$.lineage.sideChat') = 1)
+        ORDER BY t.thread_id",
+    );
+    sql.column::<String>(conn)?
+        .into_iter()
+        .map(|pair| {
+            let (child, parent): (String, String) = serde_json::from_str(&pair)?;
+            let id = |id| {
+                ThreadId::new(id).map_err(|error| {
+                    Failure::Read(ReadError::Failed {
+                        cause: cause(error),
+                    })
+                })
+            };
+            Ok((id(child)?, id(parent)?))
+        })
+        .collect()
+}
+
 pub(crate) fn app_owned_children(
     conn: &Connection,
     thread_id: &ThreadId,
