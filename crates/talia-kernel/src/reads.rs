@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use talia_model::*;
 
+use crate::effect::EffectRequest;
 use crate::error::Cause;
 
 /// The reads that decisions and turns make (`ProjectionStoreV2Shape`,
@@ -39,8 +40,8 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("app_owned_children"))
     }
 
-    /// Whether a record of this provider thread is stored for the thread, even
-    /// after the thread's other rows are gone.
+    /// Whether a record of this provider thread is stored for any thread, also
+    /// a deleted one. `thread_id` is the reader, named in errors.
     async fn has_provider_thread(
         &self,
         _thread_id: &ThreadId,
@@ -99,9 +100,58 @@ pub trait Reads: Send + Sync {
     }
 
     /// Threads with a run that is not over, for startup recovery.
+    /// Threads that startup recovery has to look at, oldest first
+    /// (`getRecoveryThreadIds("runtime")`, `ProjectionStore.ts:7347-7436`): not
+    /// only those with a run that is not over, but also with a pending request,
+    /// a session that is not stopped, an active provider thread, open
+    /// background work or native subagents, or unsettled effects. Without
+    /// deleted threads.
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("threads_to_recover"))
     }
+
+    /// The records of a thread that recovery decides about
+    /// (`getRuntimeRecoveryProjection`, `ProjectionStore.ts:8182-8535`). Until
+    /// it is built, `talia-recovery` narrows a complete read itself, which finds
+    /// the same records except sessions the thread has detached from.
+    async fn recovery_records(&self, _thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        Err(ReadError::NotBuilt("recovery_records"))
+    }
+
+    /// The effects a command asked for, settled ones too, oldest first
+    /// (`EffectOutbox.listByCommandId`).
+    async fn command_effects(
+        &self,
+        _command_id: &CommandId,
+    ) -> Result<Vec<StoredEffect>, ReadError> {
+        Err(ReadError::NotBuilt("command_effects"))
+    }
+
+    /// One stored effect (`EffectOutbox.get`).
+    async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
+        Err(ReadError::NotBuilt("stored_effect"))
+    }
+}
+
+/// An effect as it is in the outbox.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredEffect {
+    pub id: String,
+    pub thread_id: ThreadId,
+    pub request: EffectRequest,
+    pub status: EffectStatus,
+    /// How often a worker claimed it.
+    pub attempts: u32,
+    pub created_at: Timestamp,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectStatus {
+    Pending,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
 }
 
 /// The records of [`Reads::turn_start`]: the thread and its runs in ordinal

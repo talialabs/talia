@@ -1,0 +1,480 @@
+{
+ "fileExtension": [
+  {
+   "input": "shot.png",
+   "output": ".png"
+  },
+  {
+   "input": "a.PNG",
+   "output": ".png"
+  },
+  {
+   "input": "x.tar.gz",
+   "output": ".gz"
+  },
+  {
+   "input": "noext",
+   "output": ".bin"
+  },
+  {
+   "input": ".env",
+   "output": ".bin"
+  },
+  {
+   "input": "x.part",
+   "output": ".bin"
+  },
+  {
+   "input": "x.abcdefghijk",
+   "output": ".bin"
+  },
+  {
+   "input": "x.é",
+   "output": ".bin"
+  },
+  {
+   "input": "dir/x.Md",
+   "output": ".md"
+  },
+  {
+   "input": "x.",
+   "output": ".bin"
+  }
+ ],
+ "threadSegment": [
+  {
+   "input": "Thread: One/2",
+   "output": "thread-one-2"
+  },
+  {
+   "input": "pending",
+   "output": "_pending"
+  },
+  {
+   "input": "  PENDING  ",
+   "output": "_pending"
+  },
+  {
+   "input": "a__b--c",
+   "output": "a__b-c"
+  },
+  {
+   "input": "---",
+   "output": null
+  },
+  {
+   "input": "",
+   "output": null
+  },
+  {
+   "input": "ü-x",
+   "output": "x"
+  },
+  {
+   "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "output": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "input": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy-z",
+   "output": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+  }
+ ],
+ "idThreadSegment": [
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001",
+   "output": "pending"
+  },
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001-txt",
+   "output": "pending"
+  },
+  {
+   "input": "Thread_1-00000000-0000-4000-8000-000000000001",
+   "output": "thread_1"
+  },
+  {
+   "input": "a-b-00000000-0000-4000-8000-000000000001-bin",
+   "output": "a-b"
+  },
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001.png",
+   "output": null
+  },
+  {
+   "input": "../pending-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "pending/00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "pending-nothex",
+   "output": null
+  },
+  {
+   "input": "",
+   "output": null
+  }
+ ],
+ "idExtension": [
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001-txt",
+   "output": "txt"
+  },
+  {
+   "input": "Thread_1-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "a-b-00000000-0000-4000-8000-000000000001-bin",
+   "output": "bin"
+  },
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001.png",
+   "output": null
+  },
+  {
+   "input": "../pending-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "pending/00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "pending-nothex",
+   "output": null
+  },
+  {
+   "input": "",
+   "output": null
+  }
+ ],
+ "idUuid": [
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001",
+   "output": "00000000-0000-4000-8000-000000000001"
+  },
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001-txt",
+   "output": "00000000-0000-4000-8000-000000000001"
+  },
+  {
+   "input": "Thread_1-00000000-0000-4000-8000-000000000001",
+   "output": "00000000-0000-4000-8000-000000000001"
+  },
+  {
+   "input": "a-b-00000000-0000-4000-8000-000000000001-bin",
+   "output": "00000000-0000-4000-8000-000000000001"
+  },
+  {
+   "input": "pending-00000000-0000-4000-8000-000000000001.png",
+   "output": null
+  },
+  {
+   "input": "../pending-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "pending/00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "-00000000-0000-4000-8000-000000000001",
+   "output": null
+  },
+  {
+   "input": "pending-nothex",
+   "output": null
+  },
+  {
+   "input": "",
+   "output": null
+  }
+ ],
+ "contentDisposition": [
+  {
+   "input": null,
+   "output": "attachment"
+  },
+  {
+   "input": "a.txt",
+   "output": "attachment; filename=\"a.txt\""
+  },
+  {
+   "input": "q\"uo\te.txt",
+   "output": "attachment; filename=\"q_uo_e.txt\""
+  },
+  {
+   "input": "né.txt",
+   "output": "attachment; filename=\"n_.txt\"; filename*=UTF-8''n%C3%A9.txt"
+  },
+  {
+   "input": "100%41.txt",
+   "output": "attachment; filename=\"100_41.txt\"; filename*=UTF-8''100%2541.txt"
+  },
+  {
+   "input": "100%.txt",
+   "output": "attachment; filename=\"100%.txt\""
+  },
+  {
+   "input": "new\nline\u0000.txt",
+   "output": "attachment; filename=\"new_line_.txt\""
+  },
+  {
+   "input": "'()*.txt",
+   "output": "attachment; filename=\"'()*.txt\""
+  },
+  {
+   "input": "\ud800.txt",
+   "output": "attachment; filename=\"_.txt\"; filename*=UTF-8''%EF%BF%BD.txt"
+  },
+  {
+   "input": "😀.png",
+   "output": "attachment; filename=\"__.png\"; filename*=UTF-8''%F0%9F%98%80.png"
+  }
+ ],
+ "imageExtension": [
+  {
+   "input": {
+    "mimeType": "image/png"
+   },
+   "output": ".png"
+  },
+  {
+   "input": {
+    "mimeType": "IMAGE/JPEG"
+   },
+   "output": ".jpg"
+  },
+  {
+   "input": {
+    "mimeType": "image/svg+xml"
+   },
+   "output": ".svg"
+  },
+  {
+   "input": {
+    "mimeType": "image/x-icon",
+    "fileName": "a.ico"
+   },
+   "output": ".ico"
+  },
+  {
+   "input": {
+    "mimeType": "image/apng"
+   },
+   "output": ".bin"
+  },
+  {
+   "input": {
+    "mimeType": "image/unknown",
+    "fileName": "a.WEBP "
+   },
+   "output": ".webp"
+  },
+  {
+   "input": {
+    "mimeType": "image/unknown",
+    "fileName": "a.exe"
+   },
+   "output": ".bin"
+  },
+  {
+   "input": {
+    "mimeType": "constructor",
+    "fileName": "a"
+   },
+   "output": ".bin"
+  }
+ ],
+ "dataUrl": [
+  {
+   "input": "data:image/png;base64,aGVsbG8=",
+   "output": {
+    "mimeType": "image/png",
+    "base64": "aGVsbG8="
+   }
+  },
+  {
+   "input": "  DATA:Image/PNG;name=x;BASE64,aGVs bG8=\n",
+   "output": {
+    "mimeType": "image/png",
+    "base64": "aGVsbG8="
+   }
+  },
+  {
+   "input": "data:image/png;base64,",
+   "output": null
+  },
+  {
+   "input": "data:image/png,aGVsbG8=",
+   "output": null
+  },
+  {
+   "input": "data:;base64,aGVsbG8=",
+   "output": null
+  },
+  {
+   "input": "data:a=b;base64,aGVsbG8=",
+   "output": null
+  },
+  {
+   "input": "data:image/png;base64,aGV=bG8=",
+   "output": null
+  },
+  {
+   "input": "data:image/png;base64,aGVsbG8",
+   "output": null
+  },
+  {
+   "input": "data:image/png;base64,aGVsbA==",
+   "output": {
+    "mimeType": "image/png",
+    "base64": "aGVsbA=="
+   }
+  },
+  {
+   "input": "data:image/png;base64,a===",
+   "output": null
+  },
+  {
+   "input": "data:image/png;base64,aGVs!G8=",
+   "output": null
+  },
+  {
+   "input": "image/png;base64,aGVsbG8=",
+   "output": null
+  }
+ ],
+ "imageDimensions": [
+  {
+   "input": "iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgCAYAAAAAAAAA",
+   "output": {
+    "width": 640,
+    "height": 480
+   }
+  },
+  {
+   "input": "iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgCAYAAAAAAAAAAAAAFmVYSWZJSSoACAAAAAEAEgEDAAEAAAAGAAAAAAAAAA==",
+   "output": {
+    "width": 480,
+    "height": 640
+   }
+  },
+  {
+   "input": "iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgCAYAAAAAAAAAAAAAFmVYSWZNTQAqAAAACAABARIAAwAAAAEAAwAAAAAAAA==",
+   "output": {
+    "width": 640,
+    "height": 480
+   }
+  },
+  {
+   "input": "iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgCAYAAAAAAAAAAAAAAUlEQVQBAAAAAAAAABZlWElmSUkqAAgAAAABABIBAwABAAAABgAAAAAAAAA=",
+   "output": {
+    "width": 640,
+    "height": 480
+   }
+  },
+  {
+   "input": "R0lGODlhCgAUAA==",
+   "output": {
+    "width": 10,
+    "height": 20
+   }
+  },
+  {
+   "input": "R0lGODlhAAAAAA==",
+   "output": null
+  },
+  {
+   "input": "UklGRgAAAABXRUJQVlA4IAAAAAAAAACdASpBAXsA",
+   "output": {
+    "width": 321,
+    "height": 123
+   }
+  },
+  {
+   "input": "UklGRgAAAABXRUJQVlA4TAAAAAAvY0AMAA==",
+   "output": {
+    "width": 100,
+    "height": 50
+   }
+  },
+  {
+   "input": "UklGRgAAAABXRUJQVlA4WAAAAAAAAAAAYwAAxwAA",
+   "output": {
+    "width": 100,
+    "height": 200
+   }
+  },
+  {
+   "input": "UklGRgAAAABXRUJQSUNDUAAAAAAAAAAAAAAAAAAA",
+   "output": null
+  },
+  {
+   "input": "/9j/4AAGSkZJRv/AAA4IAMgBLAMBIgACEQE=",
+   "output": {
+    "width": 300,
+    "height": 200
+   }
+  },
+  {
+   "input": "/9j/4QAeRXhpZgAASUkqAAgAAAABABIBAwABAAAABgAAAP/CAA4IAMgBLAMBIgACEQE=",
+   "output": {
+    "width": 200,
+    "height": 300
+   }
+  },
+  {
+   "input": "/9j/4QAeRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAgAAP/AAA4IAMgBLAMBIgACEQE=",
+   "output": {
+    "width": 200,
+    "height": 300
+   }
+  },
+  {
+   "input": "/9j/wAAOCADIASwDASIAAhEB/+EAHkV4aWYAAElJKgAIAAAAAQASAQMAAQAAAAUAAAA=",
+   "output": {
+    "width": 200,
+    "height": 300
+   }
+  },
+  {
+   "input": "/9j/4QAeRXhpZgAASUkqAAgAAAABABIBAwABAAAAAQAAAP//0P/AAA4IAMgBLAMBIgACEQE=",
+   "output": {
+    "width": 300,
+    "height": 200
+   }
+  },
+  {
+   "input": "/9j/xAAKAAAAAAAAAAD/2gACAAAAAAAA",
+   "output": null
+  },
+  {
+   "input": "/9gAAAAAAAAAAAAA",
+   "output": null
+  },
+  {
+   "input": "cGxhaW4gdGV4dCwgbm90IGFuIGltYWdlIGF0IGFsbA==",
+   "output": null
+  },
+  {
+   "input": "",
+   "output": null
+  }
+ ]
+}
