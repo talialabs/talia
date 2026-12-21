@@ -1,0 +1,54 @@
+use talia_store::Error as StoreError;
+
+/// Why a session that once was good is not any more. The client signs out on
+/// these, and only on these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Expired,
+    Revoked,
+}
+
+/// Why a request was turned away. No text here repeats a credential.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum AuthError {
+    #[error("no credential")]
+    Missing,
+    /// The reason is for the log; the client is not told which it was.
+    #[error("{0}")]
+    Invalid(&'static str),
+    #[error("the session has ended")]
+    Ended(Ended),
+    /// A proof of possession (DPoP) is missing or was sent: talia checks none.
+    #[error("{0}")]
+    Proof(&'static str),
+    #[error("the credential does not grant the requested scopes")]
+    ScopeNotGranted,
+    #[error("a client cannot revoke its own session")]
+    OwnSession,
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("the server is still starting")]
+    Starting,
+    #[error("the claims of a token could not be written")]
+    Claims,
+    #[error("agent approval codes are not supported")]
+    ApprovalCode,
+}
+
+impl AuthError {
+    /// Whether the credential is to blame, rather than the server.
+    pub(crate) fn is_credential(&self) -> bool {
+        matches!(
+            self,
+            Self::Missing | Self::Invalid(_) | Self::Ended(_) | Self::Proof(_)
+        )
+    }
+}
+
+impl From<rusqlite::Error> for AuthError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Store(error.into())
+    }
+}
+
+pub(crate) type Result<T, E = AuthError> = std::result::Result<T, E>;

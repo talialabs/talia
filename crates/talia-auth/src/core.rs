@@ -1,0 +1,600 @@
+//! The rules, on an open database: issuing, checking and ending pairing codes
+//! and sessions. Every function that writes runs inside one transaction, so
+//! that a code is spent together with the session it buys, and "revoke all
+//! others" comes wholly before or after it. Upstream takes a lock for that.
+//! Upstream: `SessionStore.ts`, `PairingGrantStore.ts`, `EnvironmentAuth.ts`.
+
+use std::sync::Arc;
+
+use rusqlite::Connection;
+use serde::Serialize;
+use talia_contracts::{AuthEnvironmentScope as Scope, ServerAuthSessionMethod as Method};
+use talia_kernel::Env;
+use talia_prims::{DateTimeUtc, Random, js};
+use talia_store::WriteTx;
+
+use crate::changes::{Change, Changes};
+use crate::check::TicketUse;
+use crate::error::{AuthError, Ended, Result};
+use crate::request::CookieNames;
+use crate::rows::{self, Client, Link, Session};
+use crate::scopes;
+use crate::token::{SessionClaims, SessionKind, Signer, TicketClaims, TicketKind};
+
+const MINUTE: i64 = 60_000;
+const DAY: i64 = 24 * 60 * MINUTE;
+const SESSION_TTL: i64 = 30 * DAY;
+const TICKET_TTL: i64 = 5 * MINUTE;
+const CODE_TTL: i64 = 5 * MINUTE;
+
+pub(crate) const CODE_ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const CODE_LENGTH: usize = 12;
+const APPROVAL_CODES: [&str; 5] = ["READ", "SUPERVISED", "EDITS", "AUTO", "FULL"];
+
+const STARTUP_SUBJECT: &str = "administrative-bootstrap";
+const PAIRING_SUBJECT: &str = "one-time-token";
+/// Codes that let one agent sign in. talia makes none; upstream may have.
+const APPROVAL_SUBJECT: &str = "mcp-approval:";
+/// Sessions of agents, which are only good for the MCP endpoint.
+const AGENT_SUBJECT: &str = "mcp-client";
+/// Sessions of upstream's development token, which talia does not have.
+const DEVELOPMENT_SESSION: &str = "dev-auth-";
+
+/// Which ways in this server offers (`ServerAuthDescriptor`).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Descriptor {
+    pub policy: &'static str,
+    pub bootstrap_methods: [&'static str; 1],
+    pub session_methods: [&'static str; 3],
+    pub session_cookie_name: String,
+    pub server_update_scope: &'static str,
+}
+
+pub(crate) struct Core {
+    pub env: Env,
+    pub random: Arc<dyn Random>,
+    pub signer: Signer,
+    pub cookies: CookieNames,
+    pub descriptor: Descriptor,
+    pub changes: Changes,
+}
+
+/// A session a request showed a good token for.
+#[derive(Clone, Debug)]
+pub(crate) struct Verified {
+    pub id: String,
+    pub subject: String,
+    pub method: Method,
+    pub scopes: Vec<Scope>,
+    pub expires_at: DateTimeUtc,
+    /// Its token is bound to a key, so it needs a proof.
+    pub bound: bool,
+}
+
+/// A session just made. No `Debug`: it holds the token.
+pub(crate) struct Issued {
+    pub token: String,
+    pub method: Method,
+    pub scopes: Vec<Scope>,
+    pub expires_at: DateTimeUtc,
+}
+
+/// A code just made. No `Debug`: it holds the code.
+pub(crate) struct Code {
+    pub link: Link,
+    pub credential: String,
+}
+
+fn later(time: DateTimeUtc, millis: i64) -> DateTimeUtc {
+    DateTimeUtc::from_millis(time.millis() + millis).unwrap_or(time)
+}
+
+/// A claim that was checked to be a date.
+#[allow(clippy::cast_possible_truncation)]
+fn date(claim: f64) -> Result<DateTimeUtc> {
+    DateTimeUtc::from_millis(claim as i64).ok_or(AuthError::Invalid("invalid `exp` claim"))
+}
+
+/// The row of a session that is neither revoked nor expired.
+fn live(conn: &Connection, id: &str, now: DateTimeUtc) -> Result<Session> {
+    let row = rows::session(conn, id)?.ok_or(AuthError::Invalid("unknown session"))?;
+    if row.revoked_at.is_some() {
+        return Err(AuthError::Ended(Ended::Revoked));
+    }
+    if row.expires_at <= now {
+        return Err(AuthError::Ended(Ended::Expired));
+    }
+    Ok(row)
+}
+
+fn refuse_agents(session: Verified) -> Result<Verified> {
+    if session.subject == AGENT_SUBJECT {
+        return Err(AuthError::Invalid("an agent's session outside /mcp"));
+    }
+    Ok(session)
+}
+
+/// Codes are read off a screen: case does not matter, nor grouping such as
+/// `XXXX-XXXX-XXXX`. Anything else is taken as it is.
+fn code_as_issued(credential: &str) -> String {
+    let is_code = |text: &str| {
+        text.len() == CODE_LENGTH
+            && text
+                .bytes()
+                .all(|byte| CODE_ALPHABET.contains(&byte.to_ascii_uppercase()))
+    };
+    let compact: String = credential
+        .chars()
+        .filter(|ch| *ch != '-' && !js::is_js_whitespace(*ch))
+        .collect();
+    if is_code(&compact) {
+        return compact.to_ascii_uppercase();
+    }
+    let trimmed = js::trim(credential);
+    let approval = trimmed.split_once('-').is_some_and(|(level, code)| {
+        is_code(code)
+            && APPROVAL_CODES
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(level))
+    });
+    if approval {
+        trimmed.to_ascii_uppercase()
+    } else {
+        credential.to_owned()
+    }
+}
+
+impl Core {
+    pub(crate) fn now(&self) -> DateTimeUtc {
+        DateTimeUtc::now(self.env.clock.as_ref())
+    }
+
+    /// Publishes `changes` when `tx` commits, and never if it does not.
+    fn announce(self: &Arc<Self>, tx: &mut WriteTx<'_>, changes: Vec<Change>) {
+        let core = Arc::clone(self);
+        tx.after_commit(move || {
+            for change in &changes {
+                if let Change::SessionRemoved(id) = change {
+                    core.changes.forget(id);
+                }
+            }
+            core.changes.publish(&changes);
+        });
+    }
+
+    fn check_claims(&self, conn: &Connection, claims: &SessionClaims) -> Result<Verified> {
+        let now = self.now();
+        let row = rows::session(conn, claims.sid.as_str())?
+            .ok_or(AuthError::Invalid("unknown session"))?;
+        if row.revoked_at.is_some() {
+            return Err(AuthError::Ended(Ended::Revoked));
+        }
+        // A peer link's token is never made anew, so only its row expires.
+        let row_decides = claims.plk == Some(1);
+        let token_expires_at = date(claims.exp)?;
+        if (!row_decides && token_expires_at <= now) || row.expires_at <= now {
+            return Err(AuthError::Ended(Ended::Expired));
+        }
+        Ok(Verified {
+            id: row.id,
+            subject: claims.sub.clone(),
+            method: claims.method,
+            scopes: row.scopes,
+            expires_at: if row_decides {
+                row.expires_at
+            } else {
+                token_expires_at
+            },
+            bound: claims.jkt.is_some(),
+        })
+    }
+
+    pub(crate) fn verify(&self, conn: &Connection, claims: &SessionClaims) -> Result<Verified> {
+        self.check_claims(conn, claims).and_then(refuse_agents)
+    }
+
+    pub(crate) fn verify_ticket(
+        &self,
+        conn: &Connection,
+        claims: &TicketClaims,
+        route: TicketUse,
+    ) -> Result<Verified> {
+        if claims.sid.as_str().starts_with(DEVELOPMENT_SESSION) {
+            return Err(AuthError::Invalid("unknown session"));
+        }
+        let now = self.now();
+        if date(claims.exp)? <= now {
+            return Err(AuthError::Invalid("expired ticket"));
+        }
+        let row = live(conn, claims.sid.as_str(), now)?;
+        let session = refuse_agents(Verified {
+            id: row.id,
+            subject: row.subject,
+            method: row.method,
+            scopes: row.scopes,
+            expires_at: row.expires_at,
+            bound: claims.jkt.is_some(),
+        })?;
+        if claims.aud.is_some_and(|issued_for| issued_for != route) {
+            return Err(AuthError::Invalid("a ticket for the other kind of route"));
+        }
+        if session.bound {
+            return Err(AuthError::Proof("a ticket bound to a key"));
+        }
+        Ok(session)
+    }
+
+    pub(crate) fn ticket(
+        &self,
+        session: &str,
+        route: Option<TicketUse>,
+    ) -> Result<(String, DateTimeUtc)> {
+        let now = self.now();
+        let expires_at = later(now, TICKET_TTL);
+        let token = self.signer.sign(&TicketClaims {
+            v: 1,
+            kind: TicketKind::Websocket,
+            sid: session
+                .to_owned()
+                .try_into()
+                .map_err(|_| AuthError::Claims)?,
+            aud: route,
+            jkt: None,
+            iat: claim(now),
+            exp: claim(expires_at),
+        })?;
+        Ok((token, expires_at))
+    }
+
+    fn issue(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        method: Method,
+        subject: String,
+        scopes: Vec<Scope>,
+        client: Client,
+        replaces: Option<&str>,
+    ) -> Result<Issued> {
+        let now = self.now();
+        let session = Session {
+            id: self.env.uuids.v4(),
+            subject,
+            scopes,
+            method,
+            client,
+            issued_at: now,
+            expires_at: later(now, SESSION_TTL),
+            last_connected_at: None,
+            revoked_at: None,
+        };
+        let id = session.id.clone();
+        let token = self.signer.sign(&SessionClaims {
+            v: 1,
+            kind: SessionKind::Session,
+            sid: id.try_into().map_err(|_| AuthError::Claims)?,
+            sub: session.subject.clone(),
+            scopes: session.scopes.clone(),
+            method,
+            jkt: None,
+            plk: None,
+            iat: claim(now),
+            exp: claim(session.expires_at),
+        })?;
+        let mut changes = Vec::new();
+        if let Some(old) = replaces
+            && rows::replace_session(tx, old, method, now)?
+        {
+            changes.push(Change::SessionRemoved(old.to_owned()));
+        }
+        rows::insert_session(tx, &session)?;
+        let issued = Issued {
+            token,
+            method,
+            scopes: session.scopes.clone(),
+            expires_at: session.expires_at,
+        };
+        changes.push(Change::SessionUpserted {
+            session,
+            connected: false,
+        });
+        self.announce(tx, changes);
+        Ok(issued)
+    }
+
+    /// Spends a pairing code. `requested` must share a scope with it; a request
+    /// that is refused leaves the code as it was.
+    fn consume(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        credential: &str,
+        requested: Option<&[Scope]>,
+    ) -> Result<Link> {
+        let now = self.now();
+        let credential = code_as_issued(credential);
+        if let Some(link) = rows::consume_link(tx, &credential, requested, now)? {
+            self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
+            return Ok(link);
+        }
+        let refused = |why| Err(AuthError::Invalid(why));
+        let Some(link) = rows::link_by_credential(tx, &credential)? else {
+            return refused("unknown pairing code");
+        };
+        if link.revoked_at.is_some() {
+            return refused("revoked pairing code");
+        }
+        if link.consumed_at.is_some() {
+            return refused("used pairing code");
+        }
+        if link.expires_at <= now {
+            return refused("expired pairing code");
+        }
+        if link.proof_key.is_some() {
+            return refused("pairing code bound to a key");
+        }
+        if requested.is_some_and(|wanted| !wanted.iter().any(|one| link.scopes.contains(one))) {
+            return Err(AuthError::ScopeNotGranted);
+        }
+        refused("pairing code for something else")
+    }
+
+    /// A pairing code for a browser session. `previous` is the token of the
+    /// cookie the browser had: that session ends with this one's start.
+    pub(crate) fn pair_browser(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        credential: &str,
+        mut client: Client,
+        previous: Option<&str>,
+    ) -> Result<Issued> {
+        let previous = match previous.map(|token| {
+            let claims = self.signer.session(token)?;
+            self.check_claims(tx, &claims)
+        }) {
+            Some(Ok(session)) if session.method == Method::BrowserSessionCookie => Some(session.id),
+            Some(Err(error)) if !error.is_credential() => return Err(error),
+            _ => None,
+        };
+        let link = self.consume(tx, credential, None)?;
+        if link.label.is_some() {
+            client.label = link.label;
+        }
+        let method = Method::BrowserSessionCookie;
+        self.issue(
+            tx,
+            method,
+            link.subject,
+            link.scopes,
+            client,
+            previous.as_deref(),
+        )
+    }
+
+    /// A pairing code for a bearer token.
+    pub(crate) fn pair_bearer(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        credential: &str,
+        mut client: Client,
+        requested: Option<&[Scope]>,
+    ) -> Result<Issued> {
+        let link = self.consume(tx, credential, requested)?;
+        let scopes = match requested {
+            None => link.scopes,
+            Some(requested) => requested
+                .iter()
+                .copied()
+                .filter(|scope| link.scopes.contains(scope))
+                .collect(),
+        };
+        if scopes.is_empty() {
+            return Err(AuthError::ScopeNotGranted);
+        }
+        if link.label.is_some() {
+            client.label = link.label;
+        }
+        let method = Method::BearerAccessToken;
+        self.issue(tx, method, link.subject, scopes, client, None)
+    }
+
+    /// Twelve characters, each equally likely.
+    fn random_code(&self) -> String {
+        let mut code = String::with_capacity(CODE_LENGTH);
+        while code.len() < CODE_LENGTH {
+            let mut bytes = [0; CODE_LENGTH];
+            self.random.fill(&mut bytes);
+            // 256 is a multiple of 32, so no byte has to be thrown away.
+            for byte in bytes {
+                if code.len() < CODE_LENGTH {
+                    code.push(char::from(CODE_ALPHABET[usize::from(byte) % 32]));
+                }
+            }
+        }
+        code
+    }
+
+    fn create_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        subject: &str,
+        scopes: Vec<Scope>,
+        label: Option<String>,
+    ) -> Result<Code> {
+        let id = self.env.uuids.v4();
+        let credential = self.random_code();
+        let now = self.now();
+        let link = Link {
+            id,
+            scopes,
+            subject: subject.to_owned(),
+            label,
+            proof_key: None,
+            created_at: now,
+            expires_at: later(now, CODE_TTL),
+            consumed_at: None,
+            revoked_at: None,
+            needs_approval: false,
+            approved: false,
+            requested_client: None,
+        };
+        rows::insert_link(tx, &link, &credential)?;
+        self.announce(tx, vec![Change::LinkUpserted(link.clone())]);
+        Ok(Code { link, credential })
+    }
+
+    /// A code for another device. `caller` is checked again in here: a session
+    /// revoked a moment ago must not leave a code behind.
+    pub(crate) fn create_pairing_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        caller: &str,
+        scopes: Vec<Scope>,
+        label: Option<String>,
+    ) -> Result<Code> {
+        live(tx, caller, self.now())?;
+        self.create_code(tx, PAIRING_SUBJECT, scopes, label)
+    }
+
+    /// The code in the address a starting server prints.
+    pub(crate) fn create_startup_code(self: &Arc<Self>, tx: &mut WriteTx<'_>) -> Result<Code> {
+        self.create_code(tx, STARTUP_SUBJECT, scopes::administrative(), None)
+    }
+
+    pub(crate) fn revoke_code(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<bool> {
+        let revoked = rows::revoke_link(tx, id, self.now())?;
+        if revoked {
+            self.announce(tx, vec![Change::LinkRemoved(id.to_owned())]);
+        }
+        Ok(revoked)
+    }
+
+    /// Stops trusting a device's key, and ends its sessions and its codes.
+    pub(crate) fn revoke_device(self: &Arc<Self>, tx: &mut WriteTx<'_>, key: &str) -> Result<bool> {
+        let now = self.now();
+        let mut changes: Vec<Change> = rows::revoke_unspent_links_of_key(tx, key, now)?
+            .into_iter()
+            .map(Change::LinkRemoved)
+            .collect();
+        let removed = rows::remove_device(tx, key)?;
+        if removed {
+            changes.push(Change::DevicesChanged);
+        }
+        let sessions = rows::revoke_sessions_of_key(tx, key, now)?;
+        let revoked = removed || !sessions.is_empty();
+        changes.extend(sessions.into_iter().map(Change::SessionRemoved));
+        self.announce(tx, changes);
+        Ok(revoked)
+    }
+
+    /// Ends another client's session. A device let in by its key would come
+    /// straight back, so the key goes too, unless the caller uses it as well.
+    pub(crate) fn revoke_client(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        caller: &str,
+        target: &str,
+    ) -> Result<bool> {
+        if caller == target {
+            return Err(AuthError::OwnSession);
+        }
+        if let Some(key) = rows::proof_key_of_session(tx, target)?
+            && rows::proof_key_of_session(tx, caller)?.as_ref() != Some(&key)
+        {
+            return self.revoke_device(tx, &key);
+        }
+        let revoked = rows::revoke_session(tx, target, self.now())?;
+        if revoked {
+            self.announce(tx, vec![Change::SessionRemoved(target.to_owned())]);
+        }
+        Ok(revoked)
+    }
+
+    /// Ends every way in but the caller's: codes, trusted devices, sessions.
+    pub(crate) fn revoke_others(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        caller: &str,
+    ) -> Result<usize> {
+        let now = self.now();
+        let key = rows::proof_key_of_session(tx, caller)?;
+        let mut changes: Vec<Change> = rows::revoke_unspent_links_except(tx, key.as_deref(), now)?
+            .into_iter()
+            .map(Change::LinkRemoved)
+            .collect();
+        if rows::remove_devices_except(tx, key.as_deref())? {
+            changes.push(Change::DevicesChanged);
+        }
+        let sessions = rows::revoke_sessions_except(tx, caller, now)?;
+        let count = sessions.len();
+        changes.extend(sessions.into_iter().map(Change::SessionRemoved));
+        self.announce(tx, changes);
+        Ok(count)
+    }
+
+    /// The session as the list of clients shows it, if it still does: one that
+    /// has expired stays while it holds a socket.
+    fn listed(&self, conn: &Connection, id: &str) -> Result<Option<Change>> {
+        let connected = self.changes.is_connected(id);
+        let now = self.now();
+        Ok(rows::session(conn, id)?
+            .filter(|row| row.revoked_at.is_none() && (connected || row.expires_at > now))
+            .map(|session| Change::SessionUpserted { session, connected }))
+    }
+
+    pub(crate) fn socket_opened(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<()> {
+        if self.changes.socket_opened(id) {
+            rows::set_connected(tx, id, self.now())?;
+        }
+        let change = self.listed(tx, id)?;
+        self.announce(tx, change.into_iter().collect());
+        Ok(())
+    }
+
+    pub(crate) fn socket_closed(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<()> {
+        self.changes.socket_closed(id);
+        let change = self
+            .listed(tx, id)?
+            .unwrap_or_else(|| Change::SessionRemoved(id.to_owned()));
+        self.announce(tx, vec![change]);
+        Ok(())
+    }
+
+    /// The codes a client may see: not the startup address's, nor an agent's,
+    /// nor a device's that was approved and only has to come back.
+    pub(crate) fn listed_links(&self, conn: &Connection) -> Result<Vec<Link>> {
+        let mut links = rows::active_links(conn, self.now())?;
+        links.retain(|link| {
+            !(link.needs_approval && link.approved)
+                && link.subject != STARTUP_SUBJECT
+                && !link.subject.starts_with(APPROVAL_SUBJECT)
+        });
+        Ok(links)
+    }
+
+    /// Those who can manage access first, then the connected, then the newest.
+    pub(crate) fn listed_sessions(&self, conn: &Connection) -> Result<Vec<(Session, bool)>> {
+        let connected = self.changes.connected();
+        let mut sessions: Vec<(Session, bool)> =
+            rows::active_sessions(conn, self.now(), &connected)?
+                .into_iter()
+                .map(|session| {
+                    let connected = connected.contains(&session.id);
+                    (session, connected)
+                })
+                .collect();
+        sessions.sort_by_key(|(session, connected)| {
+            (
+                !session.scopes.contains(&Scope::AccessWrite),
+                !connected,
+                std::cmp::Reverse(session.issued_at),
+            )
+        });
+        Ok(sessions)
+    }
+}
+
+/// A time as a claim, in milliseconds.
+#[allow(clippy::cast_precision_loss)]
+fn claim(time: DateTimeUtc) -> f64 {
+    time.millis() as f64
+}
