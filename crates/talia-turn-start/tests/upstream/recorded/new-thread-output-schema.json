@@ -267,7 +267,7 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "Request 1\n\nA program reads the result of this turn, not a person.\nWhen the work is done, call the `t3_submit_output` tool once with `json` set to JSON text matching this JSON Schema:\n{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"number\"},\"a\":{}}}\nIf you could not finish, still submit, with the fields that say so. A rejected submission names what did not fit: correct it and submit again.",
-    "attachments": 0,
+    "attachments": [],
     "inlineContextLength": null,
     "resume": false,
     "restartContinuationOf": null

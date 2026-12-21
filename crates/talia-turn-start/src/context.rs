@@ -16,7 +16,7 @@ use crate::{notes, prompt, records};
 impl Start {
     /// The words of the turn: who sent them, and what a program expects back.
     pub fn user_text(&self, message: &Message, session: &Arc<dyn SessionRuntime>) -> String {
-        let text = prompt::with_sender_note(message, &message.text);
+        let text = prompt::with_sender(&prompt::Sender::of(message), &message.text);
         let turns = &session.provider_session().capabilities.turns;
         let goals = matches!(session.driver().as_str(), "codex" | "claudeAgent")
             || turns.supports_native_goals.flatten() == Some(true);
