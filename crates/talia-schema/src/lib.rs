@@ -24,6 +24,8 @@ mod date;
 mod issue;
 mod js;
 mod parse;
+#[cfg(test)]
+mod recorded;
 mod settings;
 mod transform;
 mod union;

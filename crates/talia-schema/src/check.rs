@@ -333,7 +333,7 @@ fn is_webhook_dedupe_template(template: &str) -> bool {
 }
 
 impl Predicate {
-    fn run(&self, value: &Value) -> Verdict {
+    pub(crate) fn run(&self, value: &Value) -> Verdict {
         let get = |key: &str| value.get(key);
         match self {
             Self::NonBlank => value
@@ -492,10 +492,12 @@ impl Predicate {
                 "A recovery update must include autoResume or snooze.",
             ),
             // `talia-json` holds an unpaired surrogate as a stand-in character.
-            Self::PairedSurrogates => value
-                .as_str()
-                .is_none_or(|s| !s.chars().any(|c| lone_surrogate(c).is_some()))
-                .into(),
+            Self::PairedSurrogates => or_message(
+                value
+                    .as_str()
+                    .is_none_or(|s| !s.chars().any(|c| lone_surrogate(c).is_some())),
+                "clientRequestId must contain valid paired Unicode surrogates.",
+            ),
             Self::Always => Verdict::Pass,
             Self::IsoWithOffset => or_message(
                 value.as_str().is_some_and(is_iso_with_offset),
