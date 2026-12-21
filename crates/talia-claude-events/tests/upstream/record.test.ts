@@ -39,6 +39,7 @@ import {
   resolveClaudeModelSlug,
   resolveClaudeReportedModelSlug,
 } from "../../provider/ClaudeModelCatalog.ts";
+import { claudeSignedOutMessage } from "../../provider/Drivers/ClaudeHome.ts";
 import * as ClaudeAdapter from "./ClaudeAdapter.ts";
 import { claudeRunnerError, makeFakeClaudeQueryRunner } from "./ClaudeQueryFake.ts";
 import { scenarios, type Scenario } from "./claudeEventsScenarios.ts";
@@ -46,6 +47,8 @@ import { scenarios, type Scenario } from "./claudeEventsScenarios.ts";
 // The script puts the path of the fixtures here: the test runner clears the environment.
 const OUT = "@OUT@";
 const TAPES = NodePath.join(import.meta.dirname, "../../../testkit/fixtures");
+// Does not exist, and shows in the text about signing in.
+const CONFIG_DIR = "/nonexistent/claude";
 const START = Date.UTC(2026, 0, 2, 3, 4, 5);
 
 const sync = <A, I>(schema: Schema.Codec<A, I>) => Schema.encodeUnknownSync(Schema.toCodecJson(schema));
@@ -79,6 +82,14 @@ const settle = Effect.gen(function* () {
   }
 });
 
+// The same after a line that makes the adapter look at files.
+const settleFiles = Effect.gen(function* () {
+  for (let round = 0; round < 20; round++) {
+    yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 1)));
+    yield* settle;
+  }
+});
+
 // A recording of upstream's replay tests as a scenario.
 function fromTape(name: string): Scenario {
   const lines = NodeFS.readFileSync(NodePath.join(TAPES, name, "claude_transcript.ndjson"), "utf8")
@@ -104,7 +115,7 @@ function fromTape(name: string): Scenario {
     } else if (line.type === "expect_outbound" && frame.type === "query.interrupt") {
       steps.push({ interrupt: true });
     } else if (line.type === "emit_inbound" && frame.type !== "permission.request") {
-      let text = JSON.stringify(frame);
+      let text = JSON.stringify(frame).replace(/\bjulius\b/g, "user");
       for (const [uuid, name] of uuids) text = text.replaceAll(uuid, name);
       steps.push({ advance: 7 }, { message: JSON.parse(text) });
       if (frame.type === "result") running = false;
@@ -134,7 +145,6 @@ const record = Effect.fn("record")(function* (
   const path = yield* Path.Path;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const attachmentsDir = yield* fileSystem.makeTempDirectoryScoped();
-  const configDir = yield* fileSystem.makeTempDirectoryScoped();
   const session = scenario.session ?? "11111111-1111-4111-8111-111111111111";
   let opened: Array<unknown> = [];
   let closed: Array<number> = [];
@@ -155,7 +165,7 @@ const record = Effect.fn("record")(function* (
   const adapter = yield* ClaudeAdapter.makeClaudeAdapter({
     instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
     settings: Schema.decodeSync(ClaudeSettings)({}),
-    environment: { CLAUDE_CONFIG_DIR: configDir },
+    environment: { CLAUDE_CONFIG_DIR: CONFIG_DIR },
     attachmentsDir,
     fileSystem,
     path,
@@ -193,6 +203,7 @@ const record = Effect.fn("record")(function* (
     runtimePolicy,
   });
   yield* settle;
+  const providerSession = encodeSession(harness.session.providerSession);
 
   let turns = 0;
   let current: ProviderAdapter.ProviderAdapterTurnInput | undefined;
@@ -302,7 +313,9 @@ const record = Effect.fn("record")(function* (
       if (step.exit === null) yield* fake.controller.endStream;
       else yield* fake.controller.failStream(claudeRunnerError("messages", step.exit));
     }
-    yield* settle;
+    const message = (step as any).message;
+    const files = message?.type === "user" || message?.subtype?.startsWith("task_") || "exit" in step;
+    yield* files ? settleFiles : settle;
     const events = harness.events();
     steps.push({
       now: DateTime.formatIso(DateTime.makeUnsafe(now)),
@@ -323,7 +336,8 @@ const record = Effect.fn("record")(function* (
   });
   const out = {
     scenario: scenario.name,
-    session: encodeSession(harness.session.providerSession),
+    session: providerSession,
+    signedOutMessage: claudeSignedOutMessage({ configDir: CONFIG_DIR, cwd: "/workspace" }),
     modelSelection,
     models: Object.fromEntries(
       [...names].sort().map((name) => [
@@ -341,10 +355,16 @@ const record = Effect.fn("record")(function* (
   NodeFS.mkdirSync(OUT, { recursive: true });
   // One step a line: small enough to commit, and a change shows where it is.
   const { steps: all, ...head } = out;
-  NodeFS.writeFileSync(
-    NodePath.join(OUT, `${scenario.name}.ndjson`),
-    `${[head, ...all].map((line) => JSON.stringify(line)).join("\n")}\n`,
-  );
+  // Ids of plans are drawn elsewhere: number them, so that a second recording is the same.
+  const plans: Array<string> = [];
+  const text = [head, ...all]
+    .map((line) => JSON.stringify(line))
+    .join("\n")
+    .replace(/"(plan:[^"]*:)([0-9a-f-]{36})"/g, (_, scope, id) => {
+      if (!plans.includes(id)) plans.push(id);
+      return `"${scope}${plans.indexOf(id)}"`;
+    });
+  NodeFS.writeFileSync(NodePath.join(OUT, `${scenario.name}.ndjson`), `${text}\n`);
 });
 
 describe("talia claude events", () => {

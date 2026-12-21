@@ -777,9 +777,7 @@ impl ClaudeEvents {
         }
         self.startup_phase = phase.map(str::to_owned);
         let mut session = self.config.session.clone();
-        if let Some(phase) = phase {
-            session.startup_phase = non_blank(phase);
-        }
+        session.startup_phase = phase.and_then(non_blank);
         session.updated_at = self.now;
         self.emit(AdapterEvent::SessionUpdated(Box::new(session)));
     }
