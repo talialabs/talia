@@ -1,7 +1,7 @@
 //! Integration tests of talia-claude. The expectations come from upstream's own
 //! code: `tests/oracle/regenerate.sh`.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::result_large_err)]
 
 #[path = "../../../talia-claude-events/tests/it/encode.rs"]
 mod encode;
