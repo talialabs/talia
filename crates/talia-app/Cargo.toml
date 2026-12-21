@@ -1,0 +1,22 @@
+[package]
+name = "talia-app"
+version = "0.0.0"
+description = "How a feature crate plugs into the server: services, RPC methods, HTTP routes, startup"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio-util.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
