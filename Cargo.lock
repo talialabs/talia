@@ -1181,6 +1181,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-claude"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
+ "talia-claude-events",
+ "talia-contracts",
+ "talia-json",
+ "talia-model",
+ "talia-prims",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "talia-claude-cli"
 version = "0.1.0"
 dependencies = [
