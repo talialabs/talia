@@ -1,7 +1,10 @@
 //! Server settings (`serverSettings.ts`, `settingsSecrets.ts`): the
 //! `settings.json` of the state folder and the secret files beside it.
 
+mod atomic;
+mod database;
 mod decode;
+mod file;
 mod instances;
 mod migrate;
 mod schema;
@@ -15,6 +18,7 @@ use std::sync::Arc;
 use talia_app::{Feature, Phase, Registry, ServerOptions};
 use talia_contracts::ServerSettings;
 use talia_kernel::SettingsReader;
+use talia_store::Store;
 
 pub use decode::FileFailure;
 pub use schema::MissingSchema;
@@ -37,32 +41,38 @@ impl Feature for Settings {
     }
 
     fn register(&self, app: &mut Registry) {
-        let options = app.needs::<ServerOptions>();
         let service = Arc::new(Lazy {
-            options,
+            options: app.needs::<ServerOptions>(),
+            database: app.wants::<Store>(),
             service: std::sync::OnceLock::new(),
         });
         app.provides::<dyn SettingsReader>(service.clone());
         app.on_start(Phase::Configure, move |_shutdown| {
-            let service = service.clone();
+            let service = service.get().clone();
             async move {
-                tokio::task::spawn_blocking(move || service.get().reload()).await??;
+                service.load().await?;
                 Ok(())
             }
         });
     }
 }
 
-/// The service, built once the server's options are resolved.
+/// The service, built once the services it asks for are resolved.
 struct Lazy {
     options: talia_app::Need<ServerOptions>,
-    service: std::sync::OnceLock<SettingsService>,
+    database: talia_app::Want<Store>,
+    service: std::sync::OnceLock<Arc<SettingsService>>,
 }
 
 impl Lazy {
-    fn get(&self) -> &SettingsService {
-        self.service
-            .get_or_init(|| SettingsService::new(&self.options.get().state_dir))
+    fn get(&self) -> &Arc<SettingsService> {
+        self.service.get_or_init(|| {
+            let service = SettingsService::new(&self.options.get().state_dir);
+            Arc::new(match self.database.get() {
+                Some(database) => service.with_database(database.clone()),
+                None => service,
+            })
+        })
     }
 }
 

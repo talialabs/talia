@@ -152,11 +152,7 @@ fn read_retired_streaming_mode(file: &mut Value) {
 
 /// The settings of older files that now live elsewhere.
 fn decode_legacy(file: &Value) -> Result<Value, FileFailure> {
-    // The message is the schema's: each of the three is a record.
-    let schema_failure = |message: String| FileFailure {
-        name: "SchemaError".to_owned(),
-        message,
-    };
+    // The messages are the schema's: each of the three is a record.
     let Some(file) = file.as_object() else {
         return Err(schema_failure("Expected object".to_owned()));
     };
@@ -175,7 +171,7 @@ fn decode_legacy(file: &Value) -> Result<Value, FileFailure> {
     Ok(Value::Object(legacy))
 }
 
-fn syntax_failure(message: String) -> FileFailure {
+fn schema_failure(message: String) -> FileFailure {
     FileFailure {
         name: "SchemaError".to_owned(),
         message,
@@ -203,8 +199,9 @@ fn untrusted_defaults(mut defaults: Value) -> Value {
 
 pub(crate) fn decode_settings_file(raw: &str) -> Result<DecodedFile, Failed> {
     let (decoded, legacy) = match talia_json::parse_lenient(raw) {
-        Err(error) => {
-            let failure = syntax_failure(error.to_string());
+        Err(_) => {
+            // `fromLenientJson` says only this, wherever the text went wrong.
+            let failure = schema_failure("Expected a valid JSON string".to_owned());
             (Err(failure.clone()), Err(failure))
         }
         Ok(parsed) => {
@@ -215,7 +212,7 @@ pub(crate) fn decode_settings_file(raw: &str) -> Result<DecodedFile, Failed> {
             read_retired_streaming_mode(&mut file);
             let decoded = match schema::decode("ServerSettings", &file) {
                 Ok(settings) => Ok(settings),
-                Err(Failed::Schema(error)) => Err(syntax_failure(error.to_string())),
+                Err(Failed::Schema(error)) => Err(schema_failure(error.to_string())),
                 Err(error @ Failed::Missing(_)) => return Err(error),
             };
             (decoded, legacy)

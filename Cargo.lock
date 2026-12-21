@@ -1556,6 +1556,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-schema",
+ "talia-store",
  "tempfile",
  "thiserror",
  "tokio",
