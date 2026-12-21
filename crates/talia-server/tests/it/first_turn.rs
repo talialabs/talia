@@ -264,11 +264,15 @@ impl Steps<'_> {
 
     /// Sends a message and returns the id of the run it started.
     async fn send(&mut self, name: &str, text: &str) -> String {
+        self.send_as(name, text, "start_immediately").await
+    }
+
+    async fn send_as(&mut self, name: &str, text: &str, mode: &str) -> String {
         self.dispatch(json!({
             "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
             "commandId": format!("command-{name}"), "threadId": THREAD,
             "messageId": format!("message-{name}"), "text": text, "attachments": [],
-            "dispatchMode": {"type": "start_immediately"},
+            "dispatchMode": {"type": mode},
         }))
         .await;
         let stored = Stored::read(self.home);
@@ -384,4 +388,52 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     drop(path);
     server.stop().await;
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_queued_message_starts_when_the_turn_before_it_ends() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let wait = path.send("wait", "Now wait").await;
+    let second = path.send_as("second", "Second", "queue_after_active").await;
+    let third = path.send_as("third", "Third", "queue_after_active").await;
+    watch
+        .until(&mut path.client, "running tool", |items| {
+            items.iter().any(|item| {
+                let payload = &item["event"]["payload"];
+                payload["type"] == "command_execution" && payload["status"] == "running"
+            })
+        })
+        .await;
+    assert_eq!(Stored::read(&home).run(&second), ["queued"]);
+    path.dispatch(json!({
+        "type": "run.interrupt", "commandId": "command-stop",
+        "threadId": THREAD, "runId": wait,
+    }))
+    .await;
+    // The second starts after a stopped turn, the third after a completed one.
+    for run in [&second, &third] {
+        let end = watch.ended(&mut path.client, run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+    let shown = talia_json::stringify(&json!(watch.items));
+    for text in ["You said: Second", "You said: Third"] {
+        assert!(shown.contains(text), "{text} is not in {shown}");
+    }
+    drop(path);
+    server.stop().await;
+    let stored = Stored::read(&home);
+    assert_eq!(
+        stored.run(&third),
+        ["queued", "starting", "running", "completed"]
+    );
 }
