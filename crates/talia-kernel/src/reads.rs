@@ -40,8 +40,8 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("app_owned_children"))
     }
 
-    /// Whether a record of this provider thread is stored for the thread, even
-    /// after the thread's other rows are gone.
+    /// Whether a record of this provider thread is stored for any thread, also
+    /// a deleted one. `thread_id` is the reader, named in errors.
     async fn has_provider_thread(
         &self,
         _thread_id: &ThreadId,
