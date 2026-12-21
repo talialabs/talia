@@ -27,7 +27,10 @@ fn scripted(dir: &Path, script: &str) -> GitDriver {
 async fn hardens_the_environment() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("env");
-    let driver = scripted(dir.path(), &format!("env > '{}'; echo \"$@\"", out.display()));
+    let driver = scripted(
+        dir.path(),
+        &format!("env > '{}'; echo \"$@\"", out.display()),
+    );
     driver.list_workspace_files(dir.path()).await.unwrap();
     let text = std::fs::read_to_string(out).unwrap();
     let lines: Vec<&str> = text.lines().collect();
@@ -43,7 +46,11 @@ async fn hardens_the_environment() {
     ] {
         assert!(lines.contains(&expected), "{expected} missing");
     }
-    assert!(lines.iter().any(|l| l.starts_with("GIT_CEILING_DIRECTORIES=")));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("GIT_CEILING_DIRECTORIES="))
+    );
 }
 
 #[tokio::test]

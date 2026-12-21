@@ -116,7 +116,11 @@ impl GitDriver {
         if lines.len() != 3 {
             let root = self
                 .vcs
-                .run(Invoke::new(OPERATION, cwd, ["rev-parse", "--show-toplevel"]))
+                .run(Invoke::new(
+                    OPERATION,
+                    cwd,
+                    ["rev-parse", "--show-toplevel"],
+                ))
                 .await?;
             let common = self
                 .vcs
@@ -138,9 +142,7 @@ impl GitDriver {
         }
         Ok(Some(Repository {
             root_path: PathBuf::from(lines[1]),
-            metadata_path: Some(lines[2])
-                .filter(|p| !p.is_empty())
-                .map(str::to_owned),
+            metadata_path: Some(lines[2]).filter(|p| !p.is_empty()).map(str::to_owned),
         }))
     }
 
@@ -334,7 +336,7 @@ pub(crate) fn non_empty_or(text: &str, fallback: &str) -> String {
 /// NUL-separated records; a truncated listing loses its last, partial one.
 pub(crate) fn split_nul(output: &str, truncated: bool) -> Vec<String> {
     let mut parts: Vec<&str> = output.split('\0').collect();
-    if truncated {
+    if truncated && parts.last().is_some_and(|last| !last.is_empty()) {
         parts.pop();
     }
     parts

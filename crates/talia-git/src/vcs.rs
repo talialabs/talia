@@ -56,17 +56,20 @@ fn static_regex(pattern: &str) -> Regex {
 static TRANSIENT_LOCK: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r#"(?i)unable to create [^\n]*\.lock['"]?: file exists"#));
 static TRANSIENT_MISSING: LazyLock<Regex> = LazyLock::new(|| {
-    static_regex(
-        r"(?i)(?:unable to stat|lstat\(|error: open\()[^\n]+: no such file or directory",
-    )
+    static_regex(r"(?i)(?:unable to stat|lstat\(|error: open\()[^\n]+: no such file or directory")
 });
 static INDEX_LOCKED: LazyLock<Regex> = LazyLock::new(|| {
-    static_regex(r#"(?im)^fatal: unable to create ['"][^\r\n]*[/\\]index\.lock['"]: file exists\.?\r?$"#)
+    static_regex(
+        r#"(?im)^fatal: unable to create ['"][^\r\n]*[/\\]index\.lock['"]: file exists\.?\r?$"#,
+    )
 });
 
 /// Appends `GIT_CONFIG_KEY_n` entries after any the environment already has,
 /// returning what to set. An unreadable count is left for git to report.
-pub(crate) fn git_config_entries(env: &Env, entries: &[(&str, OsString)]) -> Vec<(String, OsString)> {
+pub(crate) fn git_config_entries(
+    env: &Env,
+    entries: &[(&str, OsString)],
+) -> Vec<(String, OsString)> {
     let inherited = match env.get(OsStr::new("GIT_CONFIG_COUNT")) {
         None => "",
         Some(value) => match value.to_str() {
@@ -271,12 +274,12 @@ impl VcsProcess {
         let mut args = vec![OsString::from("-C"), invoke.cwd.as_os_str().to_owned()];
         args.append(&mut invoke.args);
         // Checkpoint captures lose races with a user's own git commands.
-        let retries = if invoke.operation == CHECKPOINT_CAPTURE_OPERATION && invoke.on_stdout.is_none()
-        {
-            2
-        } else {
-            0
-        };
+        let retries =
+            if invoke.operation == CHECKPOINT_CAPTURE_OPERATION && invoke.on_stdout.is_none() {
+                2
+            } else {
+                0
+            };
         let mut attempt = 0;
         loop {
             let result = self.run_once(&mut invoke, &args, &env).await;
@@ -293,7 +296,12 @@ impl VcsProcess {
         }
     }
 
-    async fn run_once(&self, invoke: &mut Invoke<'_>, args: &[OsString], env: &Env) -> Result<Done> {
+    async fn run_once(
+        &self,
+        invoke: &mut Invoke<'_>,
+        args: &[OsString],
+        env: &Env,
+    ) -> Result<Done> {
         let at = || {
             Box::new(Invocation {
                 operation: invoke.operation,

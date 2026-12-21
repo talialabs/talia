@@ -1,0 +1,17 @@
+[
+ {
+  "op": "captureCheckpoint",
+  "ok": null
+ },
+ {
+  "op": "restoreCheckpoint",
+  "error": {
+   "tag": "VcsProcessExitError",
+   "message": "VCS process failed in GitVcsDriver.checkpoints.restoreCheckpoint: git ($ROOT/repo) exited with 128 - Git's index is locked. Wait for other Git operations to finish, then try again."
+  }
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n972da5afe230b8502e867bdccf2af467d67ef4e1\n== refs\nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 6a0e825e439dc335a517772e926bb4a9d431b123\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 441f9ee95ee3505e7c985472f943cb5bd78dc537\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob af96210383882e0ea6d5b6aab54acc63d263a233\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n== status\n1 .M N... 100644 100644 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 a.txt\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n== files\n32b19f3f92910718  ./.gitignore\na7ae7ccac7e901ea  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== leftovers\n== fsck\n"
+ }
+]

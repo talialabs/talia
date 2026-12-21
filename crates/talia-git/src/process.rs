@@ -71,7 +71,6 @@ pub struct Output {
     pub stdout_truncated: bool,
     pub stderr_truncated: bool,
     pub stdout_invalid_utf8: bool,
-    pub stderr_invalid_utf8: bool,
 }
 
 #[derive(Debug)]
@@ -248,12 +247,10 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
             };
             // A child that exits early breaks the pipe; its status says why.
             match pipe.write_all(input).await {
-                Err(source) if source.kind() != io::ErrorKind::BrokenPipe => {
-                    Err(RunError::Stdin {
-                        bytes: input.len(),
-                        source,
-                    })
-                }
+                Err(source) if source.kind() != io::ErrorKind::BrokenPipe => Err(RunError::Stdin {
+                    bytes: input.len(),
+                    source,
+                }),
                 _ => Ok(()),
             }
         };
@@ -277,10 +274,10 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
                 ),
                 write,
             )?;
-            let status = child
-                .wait()
-                .await
-                .map_err(|source| RunError::Read { stream: None, source })?;
+            let status = child.wait().await.map_err(|source| RunError::Read {
+                stream: None,
+                source,
+            })?;
             Ok(Output {
                 code: status.code(),
                 stdout: stdout.text,
@@ -288,7 +285,6 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
                 stdout_truncated: stdout.truncated,
                 stderr_truncated: stderr.truncated,
                 stdout_invalid_utf8: stdout.invalid_utf8,
-                stderr_invalid_utf8: stderr.invalid_utf8,
             })
         };
         let limit = async {

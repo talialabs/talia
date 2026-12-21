@@ -1,0 +1,1071 @@
+//! Staging the work tree into a scratch index and committing it.
+
+use super::*;
+
+impl GitDriver {
+    async fn capture_config(&self, cwd: &Path) -> Result<Done> {
+        self.vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    [
+                        "config",
+                        "--null",
+                        "--get-regexp",
+                        r"^(core\.(sparsecheckout|autocrlf|eol|filemode|symlinks|ignorecase|precomposeunicode|checkstat|trustctime|ignorestat|attributesfile|checkroundtripencoding)|filter\..*)$",
+                    ],
+                )
+                .allow_failure(),
+            )
+            .await
+    }
+
+    /// The top of a work tree is never ignored.
+    async fn is_workspace_ignored(&self, cwd: &Path, prefix: &str) -> Result<bool> {
+        let Some(name) = prefix.strip_suffix('/').and_then(|p| p.rsplit('/').next()) else {
+            return Ok(false);
+        };
+        let kept = self
+            .filter_ignored_paths(cwd, &[format!("../{name}")])
+            .await?;
+        Ok(kept.is_empty())
+    }
+
+    /// Snapshots `cwd` as `capture.checkpoint_ref`. Returns the range from the
+    /// previous checkpoint, or `None` when there is none to compare with.
+    pub fn capture_checkpoint<'a>(&'a self, capture: &'a Capture) -> CaptureFuture<'a> {
+        Box::pin(self.capture_once(capture))
+    }
+
+    async fn capture_once(&self, capture: &Capture) -> Result<Option<CheckpointRange>> {
+        let cwd = capture.cwd.as_path();
+        // git add rejects a pathspec naming an ignored folder.
+        let exclusions = if capture.exclude_paths.is_empty() {
+            Vec::new()
+        } else {
+            excluded(
+                &self
+                    .filter_ignored_paths(cwd, &capture.exclude_paths)
+                    .await?,
+            )
+        };
+        let repo = self.capture_repository(cwd).await?;
+        let moves = async {
+            match repo.head {
+                Some(_) => self.head_moves(cwd).await,
+                None => Vec::new(),
+            }
+        };
+        let (moves, config, workspace_ignored) = tokio::join!(
+            moves,
+            self.capture_config(cwd),
+            self.is_workspace_ignored(cwd, &repo.prefix),
+        );
+        let (config, workspace_ignored) = (config?, workspace_ignored?);
+
+        let id = self.ids.next_id();
+        let index = repo.common_dir.join(format!("t3-checkpoint-index-{id}"));
+        let shared = repo.common_dir.join("objects");
+        let private = shared.join(format!("tmp_objdir-t3-checkpoint-{id}"));
+        let mut scratch = Scratch {
+            files: vec![index.clone(), index.with_added_extension("lock")],
+            directory: None,
+        };
+        create_private_directory(&private)
+            .await
+            .map_err(|source| storage(cwd, "isolate", source))?;
+        scratch.directory = Some(private.clone());
+        // git-lfs copies files into its storage while hashing them.
+        let private_lfs = private.join("lfs");
+
+        let mut env = Env::new();
+        env.insert("GIT_INDEX_FILE".into(), index.clone().into());
+        env.insert("GIT_OBJECT_DIRECTORY".into(), private.clone().into());
+        // A filter must not publish refs that depend on a disposable store.
+        env.insert("GIT_QUARANTINE_PATH".into(), private.clone().into());
+        let quoted = patch_path::quote(&shared.to_string_lossy());
+        let alternates = if quoted.starts_with('"') {
+            quoted
+        } else {
+            format!("\"{quoted}\"")
+        };
+        env.insert("GIT_ALTERNATE_OBJECT_DIRECTORIES".into(), alternates.into());
+        for (key, value) in IDENTITY {
+            env.insert(key.into(), value.into());
+        }
+        let lfs = [("lfs.storage", private_lfs.clone().into_os_string())];
+        for (key, value) in git_config_entries(&self.vcs.settings.env, &lfs) {
+            env.insert(key.into(), value);
+        }
+
+        let mut sparse = config_enabled(&config.stdout, "core.sparsecheckout");
+        if sparse {
+            let help = self
+                .vcs
+                .run(Invoke::new(CAPTURE, cwd, ["add", "-h"]).allow_failure())
+                .await?;
+            let text = help.stdout + &help.stderr;
+            sparse = text.contains("--sparse") || text.contains("--[no-]sparse");
+        }
+        let staging = Staging {
+            cwd,
+            env,
+            index,
+            sparse,
+            workspace_ignored,
+        };
+
+        if repo.head_exists {
+            self.prepare_index(&staging, &repo, &scratch).await?;
+        }
+        let ignore_case = config_enabled(&config.stdout, "core.ignorecase");
+        self.seed_staged_additions(&staging, &capture.exclude_paths, ignore_case)
+            .await?;
+        if workspace_ignored {
+            let tracked = self
+                .vcs
+                .run(
+                    Invoke::new(
+                        CAPTURE,
+                        cwd,
+                        args([&INDEX_CONFIG, &["ls-files", "--cached", "-z", "--", "."]]),
+                    )
+                    .env(&staging.env)
+                    .max_output(1),
+                )
+                .await?;
+            if tracked.stdout.is_empty() {
+                return Err(Error::Unsupported {
+                    operation: CAPTURE,
+                    detail: "The workspace directory is ignored by its Git repository.".to_owned(),
+                });
+            }
+        }
+
+        let all_moves: Vec<&HeadMove> = moves.iter().collect();
+        let mark = mark_of(&all_moves, repo.head.as_deref());
+        self.stage_with_recovery(&staging, &exclusions).await?;
+
+        let tree = self
+            .vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([&INDEX_CONFIG, DURABLE_WRITE, &["write-tree"]]),
+                )
+                .env(&staging.env),
+            )
+            .await?
+            .stdout
+            .trim()
+            .to_owned();
+        if tree.is_empty() {
+            return Err(Error::exit(
+                CAPTURE,
+                "git write-tree",
+                cwd,
+                0,
+                "git write-tree returned an empty tree oid.",
+            ));
+        }
+
+        let previous = self.previous_checkpoint(capture).await?;
+        let turn_start = match (&mark, &previous) {
+            (Some(_), Some(previous)) => self
+                .turn_start(&staging, &capture.checkpoint_ref, previous, &moves)
+                .await
+                .or_else(ignore_unless_cancelled)?,
+            _ => None,
+        };
+
+        let parent_head = if !repo.head_exists || repo.head.is_some() {
+            repo.head.clone().unwrap_or_default()
+        } else if previous.is_none() {
+            String::new()
+        } else {
+            self.resolve_head_commit(cwd).await?.unwrap_or_default()
+        };
+        // HEAD is the first parent, so list_authored_paths sees how it moved.
+        let mut commit_args = args([DURABLE_WRITE, &["commit-tree", &tree]]);
+        if repo.head_exists {
+            let parent = if parent_head.is_empty() {
+                "HEAD"
+            } else {
+                &parent_head
+            };
+            commit_args.extend(["-p".into(), parent.into()]);
+        }
+        if let Some(start) = &turn_start {
+            commit_args.extend(["-p".into(), start.commit.clone().into()]);
+        }
+        let message = checkpoint_message(&capture.checkpoint_ref, mark.as_deref());
+        commit_args.extend(["-m".into(), message.into()]);
+        let commit = self
+            .vcs
+            .run(Invoke::new(CAPTURE, cwd, commit_args).env(&staging.env))
+            .await?
+            .stdout
+            .trim()
+            .to_owned();
+        if commit.is_empty() {
+            return Err(Error::exit(
+                CAPTURE,
+                "git commit-tree",
+                cwd,
+                0,
+                "git commit-tree returned an empty commit oid.",
+            ));
+        }
+
+        self.publish_lfs_objects(cwd, &repo.common_dir, &private_lfs, &id)
+            .await?;
+        let (from, to) = (private.clone(), shared.clone());
+        blocking(move || publish_objects(&from, &to))
+            .await
+            .map_err(|source| storage(cwd, "publish", source))?;
+        let update = args([
+            DURABLE_WRITE,
+            &["update-ref", &capture.checkpoint_ref, &commit],
+        ]);
+        self.git(CAPTURE, cwd, update).await?;
+        drop(scratch);
+
+        let range = previous.map(|previous| {
+            let start_tree = turn_start.as_ref().map(|s| s.tree.as_str());
+            CheckpointRange {
+                unchanged: tree == start_tree.unwrap_or(&previous.tree),
+                from: turn_start
+                    .as_ref()
+                    .map_or(previous.commit.clone(), |s| s.commit.clone()),
+                to: commit.clone(),
+                from_captured_at: previous.captured_at.clone(),
+                start_head: turn_start
+                    .as_ref()
+                    .map_or(previous.head.clone(), |s| s.landed_on.clone()),
+                end_head: parent_head.clone(),
+            }
+        });
+        self.capture_submodules(capture, repo.top_level.as_deref())
+            .await?;
+        Ok(range)
+    }
+
+    /// Fills the scratch index from the user's, keeping its stat cache, or
+    /// from HEAD.
+    async fn prepare_index(
+        &self,
+        staging: &Staging<'_>,
+        repo: &Repo,
+        scratch: &Scratch,
+    ) -> Result<()> {
+        let reused = self
+            .reuse_user_index(staging, repo)
+            .await
+            .or_else(|error| {
+                if error.is_cancelled() {
+                    Err(error)
+                } else {
+                    Ok(false)
+                }
+            })?;
+        if reused {
+            return Ok(());
+        }
+        let cwd = staging.cwd;
+        if staging.sparse {
+            let cone = self
+                .vcs
+                .run(
+                    Invoke::new(
+                        CAPTURE,
+                        cwd,
+                        ["config", "--bool", "core.sparseCheckoutCone"],
+                    )
+                    .allow_failure(),
+                )
+                .await?;
+            // Rebuilding a non-cone index loses exclusions.
+            if cone.stdout.trim() != "true" {
+                return Err(Error::exit(
+                    CAPTURE,
+                    "git read-tree",
+                    cwd,
+                    1,
+                    "Cannot rebuild a checkpoint index for non-cone sparse checkout.",
+                ));
+            }
+        }
+        scratch.remove_files();
+        let read: &[&str] = if staging.sparse {
+            &["-c", "index.sparse=true", "read-tree", "--reset", "HEAD"]
+        } else {
+            &["read-tree", "HEAD"]
+        };
+        self.vcs
+            .run(Invoke::new(CAPTURE, cwd, args([&INDEX_CONFIG, read])).env(&staging.env))
+            .await?;
+        Ok(())
+    }
+
+    /// `false` when the user's index cannot be used.
+    async fn reuse_user_index(&self, staging: &Staging<'_>, repo: &Repo) -> Result<bool> {
+        let cwd = staging.cwd;
+        let user_index = match &repo.index_path {
+            Some(path) => path.clone(),
+            None => {
+                let done = self
+                    .git(
+                        CAPTURE,
+                        cwd,
+                        args([&["rev-parse", "--path-format=absolute", "--git-path", "index"]]),
+                    )
+                    .await?;
+                PathBuf::from(done.stdout.trim())
+            }
+        };
+        let Ok(millis) = modified_millis(&user_index).await else {
+            return Ok(false);
+        };
+        // Below the source's time, preserving git's racy-clean check.
+        let index_time = (millis - 1).div_euclid(1000);
+        if index_time <= 0 || tokio::fs::copy(&user_index, &staging.index).await.is_err() {
+            return Ok(false);
+        }
+        self.vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([&INDEX_CONFIG, &["read-tree", "--reset", "HEAD"]]),
+                )
+                .env(&staging.env),
+            )
+            .await?;
+        if set_times(&staging.index, index_time).await.is_err() {
+            return Ok(false);
+        }
+
+        // Flagged entries hide edits from add -A: re-add them with no stat cache.
+        let sparse = staging.sparse;
+        let mut fallback = false;
+        let mut flagged_bytes = 0;
+        let mut flagged = Vec::new();
+        let mut skipped = Vec::new();
+        let mut records = Records::default();
+        let mut record = |record: &[u8]| {
+            let Some(&tag) = record.first() else { return };
+            if tag == b's' && sparse {
+                // index-info cannot keep skip-worktree and drop the other bit.
+                fallback = true;
+            }
+            if fallback || !is_flagged_tag(tag) {
+                return;
+            }
+            let is_skip = tag == b'S' && sparse;
+            if !is_skip {
+                flagged_bytes += record.len();
+                fallback = flagged_bytes > FLAGGED_INDEX_ENTRIES_MAX_BYTES;
+            }
+            // Sparse directory entries stay collapsed.
+            if is_skip && record.last() == Some(&b'/') {
+                return;
+            }
+            // Drop the tag, leaving index-info's `mode oid stage\tpath`.
+            match std::str::from_utf8(record.get(2..).unwrap_or_default()) {
+                Ok(entry) if is_skip => skipped.push(entry.to_owned()),
+                Ok(entry) => flagged.push(entry.to_owned()),
+                Err(_) => fallback = true,
+            }
+        };
+        let mut sink = |chunk: &[u8]| records.push(chunk, &mut record);
+        self.vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([
+                        &INDEX_CONFIG,
+                        &["ls-files", "--full-name", "--sparse", "--stage", "-v", "-z"],
+                    ]),
+                )
+                .env(&staging.env)
+                .max_output(4_096)
+                .on_stdout(&mut sink),
+            )
+            .await?;
+        if fallback {
+            return Ok(false);
+        }
+        if !skipped.is_empty() {
+            let paths: Vec<String> = skipped
+                .iter()
+                .map(|entry| {
+                    entry
+                        .split_once('\t')
+                        .map_or(entry.as_str(), |(_, path)| path)
+                        .to_owned()
+                })
+                .collect();
+            let selected = self
+                .sparse_selected(CAPTURE, cwd, &paths, &INDEX_CONFIG, &staging.env)
+                .await?;
+            flagged.extend(
+                skipped
+                    .into_iter()
+                    .zip(&paths)
+                    .filter(|(_, path)| selected.contains(*path))
+                    .map(|(entry, _)| entry),
+            );
+        }
+        if !flagged.is_empty() {
+            // Flagged gitlinks keep the fresh-index behaviour.
+            if flagged.iter().any(|entry| entry.starts_with("160000 ")) {
+                return Ok(false);
+            }
+            let input = flagged.join("\0") + "\0";
+            self.vcs
+                .run(
+                    Invoke::new(
+                        CAPTURE,
+                        cwd,
+                        args([&INDEX_CONFIG, &["update-index", "-z", "--index-info"]]),
+                    )
+                    .env(&staging.env)
+                    .stdin(input.as_bytes()),
+                )
+                .await?;
+            if set_times(&staging.index, index_time).await.is_err() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Which of `paths` the sparse-checkout rules select.
+    pub(super) async fn sparse_selected(
+        &self,
+        operation: &'static str,
+        cwd: &Path,
+        paths: &[String],
+        config: &[&str],
+        env: &Env,
+    ) -> Result<HashSet<String>> {
+        let input = paths.join("\0") + "\0";
+        let done = self
+            .vcs
+            .run(
+                Invoke::new(
+                    operation,
+                    cwd,
+                    args([config, &["sparse-checkout", "check-rules", "-z"]]),
+                )
+                .env(env)
+                .stdin(input.as_bytes())
+                // check-rules echoes a subset of its input.
+                .max_output(input.len())
+                .fail_over_limit(),
+            )
+            .await?;
+        Ok(split_nul(&done.stdout, false).into_iter().collect())
+    }
+
+    /// Adds staged-only paths that HEAD omits and `add -A` would skip (a
+    /// `git add -f` of an ignored file), which a restore would then delete.
+    async fn seed_staged_additions(
+        &self,
+        staging: &Staging<'_>,
+        exclude_paths: &[String],
+        ignore_case: bool,
+    ) -> Result<()> {
+        let cwd = staging.cwd;
+        let scope: Vec<String> = std::iter::once(".".to_owned())
+            .chain(excluded(exclude_paths))
+            .collect();
+        let scope: Vec<&str> = scope.iter().map(String::as_str).collect();
+        let ignored = if staging.workspace_ignored {
+            None
+        } else {
+            // core.quotePath keeps the listing ASCII.
+            let listing = self
+                .vcs
+                .run(
+                    Invoke::new(
+                        CAPTURE,
+                        cwd,
+                        args([
+                            &[
+                                "-c",
+                                "core.quotePath=true",
+                                "ls-files",
+                                "--cached",
+                                "--ignored",
+                                "--exclude-standard",
+                                "--full-name",
+                                "--",
+                            ],
+                            &scope,
+                        ]),
+                    )
+                    .var("GIT_OPTIONAL_LOCKS", "0")
+                    .max_output(usize::MAX),
+                )
+                .await?;
+            let paths: HashSet<String> = listing
+                .stdout
+                .split('\n')
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect();
+            if paths.is_empty() {
+                return Ok(());
+            }
+            Some(paths)
+        };
+
+        // Git's core.ignorecase folds ASCII letters only.
+        let decode = |quoted: &str| -> Option<String> {
+            if !quoted.starts_with('"') {
+                return Some(quoted.to_owned());
+            }
+            Some(patch_path::unquote(quoted)).filter(|path| !path.contains('\u{fffd}'))
+        };
+        let ignored_folded: Option<HashSet<String>> =
+            ignored.as_ref().filter(|_| ignore_case).map(|paths| {
+                paths
+                    .iter()
+                    .filter_map(|quoted| decode(quoted))
+                    .map(|path| path.to_ascii_lowercase())
+                    .collect()
+            });
+        let filter = if ignore_case {
+            "--diff-filter=AD"
+        } else {
+            "--diff-filter=A"
+        };
+        let diff = self
+            .vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([
+                        &[
+                            "-c",
+                            "core.quotePath=true",
+                            "-c",
+                            "diff.relative=false",
+                            "diff",
+                            "--cached",
+                            "--raw",
+                            "--no-abbrev",
+                            "--no-renames",
+                            "--ignore-submodules=none",
+                            "--no-color",
+                            "--no-ext-diff",
+                            "--no-textconv",
+                            "--ita-visible-in-index",
+                            filter,
+                            "--",
+                        ],
+                        &scope,
+                    ]),
+                )
+                .var("GIT_OPTIONAL_LOCKS", "0")
+                .max_output(if ignored.is_none() {
+                    WORKSPACE_FILES_MAX_OUTPUT_BYTES
+                } else {
+                    usize::MAX
+                })
+                .fail_over_limit(),
+            )
+            .await?;
+        let mut additions = Vec::new();
+        let mut deletions = Vec::new();
+        for line in diff.stdout.split('\n') {
+            // `:oldmode newmode oldoid newoid status\tpath`
+            let Some((meta, quoted)) = line.strip_prefix(':').and_then(|l| l.split_once('\t'))
+            else {
+                continue;
+            };
+            let fields: Vec<&str> = meta.split(' ').collect();
+            let [old_mode, new_mode, old_oid, new_oid, status] = fields[..] else {
+                continue;
+            };
+            if status == "A" && old_mode == "000000" {
+                if ignored.as_ref().is_some_and(|set| !set.contains(quoted)) {
+                    continue;
+                }
+                additions.push((new_mode, new_oid, quoted, decode(quoted)));
+            } else if ignore_case && status == "D" && new_mode == "000000" {
+                let decoded = decode(quoted);
+                if let Some(folded) = &ignored_folded
+                    && decoded
+                        .as_ref()
+                        .is_none_or(|p| !folded.contains(&p.to_ascii_lowercase()))
+                {
+                    continue;
+                }
+                deletions.push((old_oid, quoted, decoded));
+            }
+        }
+        if additions.is_empty() {
+            return Ok(());
+        }
+        let seeded: HashSet<String> = additions
+            .iter()
+            .filter_map(|entry| entry.3.as_ref())
+            .map(|path| path.to_ascii_lowercase())
+            .collect();
+        let mut updates = String::new();
+        for (oid, quoted, decoded) in &deletions {
+            if decoded
+                .as_ref()
+                .is_some_and(|p| seeded.contains(&p.to_ascii_lowercase()))
+            {
+                updates.push_str(&format!("0 {oid}\t{quoted}\n"));
+            }
+        }
+        for (mode, oid, quoted, _) in &additions {
+            updates.push_str(&format!("{mode} {oid}\t{quoted}\n"));
+        }
+        let index_time = modified_millis(&staging.index)
+            .await
+            .map_or(0, |millis| millis.div_euclid(1000));
+        self.vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([
+                        &INDEX_CONFIG,
+                        &["-c", "index.sparse=false", "update-index", "--index-info"],
+                    ]),
+                )
+                .env(&staging.env)
+                .stdin(updates.as_bytes()),
+            )
+            .await?;
+        if index_time > 0 {
+            let _ = set_times(&staging.index, index_time).await;
+        }
+        Ok(())
+    }
+
+    async fn stage_files(
+        &self,
+        staging: &Staging<'_>,
+        exclusions: &[String],
+        ignore_errors: bool,
+    ) -> Result<()> {
+        let mut command = args([
+            &INDEX_CONFIG,
+            DURABLE_WRITE,
+            // safecrlf=true would refuse LF files under CRLF conversion.
+            &["-c", "core.safecrlf=false", "add"],
+        ]);
+        if ignore_errors {
+            command.push("--ignore-errors".into());
+        }
+        if staging.sparse {
+            command.push("--sparse".into());
+        }
+        // add -A rejects ignored directories even when they hold tracked files.
+        command.push(if staging.workspace_ignored {
+            "-u".into()
+        } else {
+            "-A".into()
+        });
+        command.extend(["--".into(), ".".into()]);
+        command.extend(exclusions.iter().map(OsString::from));
+        let result = self
+            .vcs
+            .run(Invoke::new(CAPTURE, staging.cwd, command).env(&staging.env))
+            .await;
+        match result {
+            // With --ignore-errors, exit 1 only reports the skipped files.
+            Err(Error::Exit(error)) if ignore_errors && error.exit_code == 1 => Ok(()),
+            other => other.map(drop),
+        }
+    }
+
+    /// Stages everything, retrying without unborn embedded repositories, which
+    /// git cannot add.
+    async fn stage_with_recovery(
+        &self,
+        staging: &Staging<'_>,
+        exclusions: &[String],
+    ) -> Result<()> {
+        let original = match self.stage_files(staging, exclusions, false).await {
+            Err(error @ Error::Exit(_)) => error,
+            other => return other,
+        };
+        let recovery = async {
+            let untracked = self
+                .vcs
+                .run(
+                    Invoke::new(
+                        CAPTURE,
+                        staging.cwd,
+                        [
+                            "ls-files",
+                            "--others",
+                            "--exclude-standard",
+                            "-z",
+                            "--",
+                            ".",
+                        ],
+                    )
+                    .env(&staging.env)
+                    .max_output(WORKSPACE_FILES_MAX_OUTPUT_BYTES),
+                )
+                .await?;
+            if untracked.stdout_truncated {
+                return Ok(false);
+            }
+            let candidates: Vec<String> = split_nul(&untracked.stdout, false)
+                .into_iter()
+                .filter(|entry| entry.ends_with('/'))
+                .collect();
+            if candidates.len() > RECOVERY_MAX_CANDIDATES {
+                return Ok(false);
+            }
+            let mut unborn = Vec::new();
+            for entry in candidates {
+                let nested = resolve_path(staging.cwd, &entry);
+                if tokio::fs::try_exists(nested.join(".git"))
+                    .await
+                    .unwrap_or(false)
+                    && !self.has_head_commit(&nested, &Env::new()).await?
+                {
+                    unborn.push(format!(":(exclude,literal){entry}"));
+                }
+            }
+            let mut all = exclusions.to_vec();
+            all.extend(unborn);
+            self.stage_files(staging, &all, true).await?;
+            Ok(true)
+        };
+        match tokio::time::timeout(RECOVERY_TIMEOUT, recovery).await {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Err(error)) => Err(error),
+            Ok(Ok(false)) | Err(_) => Err(original),
+        }
+    }
+
+    async fn previous_checkpoint(&self, capture: &Capture) -> Result<Option<Previous>> {
+        let Some(previous) = &capture.previous_checkpoint_ref else {
+            return Ok(None);
+        };
+        // A turn start takes precedence over the last completion.
+        let mut command = args([&[
+            "-c",
+            "log.showSignature=false",
+            "log",
+            "--no-walk=unsorted",
+            "--ignore-missing",
+            "--format=%H %T %ct %P%n%B%x00",
+        ]]);
+        if let Some(start) = &capture.turn_start_ref {
+            command.push(format!("{start}^{{commit}}").into());
+        }
+        command.extend([format!("{previous}^{{commit}}").into(), "--".into()]);
+        let done = self
+            .vcs
+            .run(Invoke::new(CAPTURE, &capture.cwd, command).allow_failure())
+            .await;
+        let done = match done {
+            Ok(done) if done.exit_code == 0 => done,
+            Err(error) if error.is_cancelled() => return Err(error),
+            _ => return Ok(None),
+        };
+        let message = done.stdout.split('\0').next().unwrap_or_default();
+        let header = message.split('\n').next().unwrap_or_default();
+        let mut fields = header.split(' ');
+        let mut field = || fields.next().unwrap_or_default().to_owned();
+        let (commit, tree, captured_at, head) = (field(), field(), field(), field());
+        Ok((!commit.is_empty() && !tree.is_empty()).then(|| Previous {
+            commit,
+            tree,
+            captured_at,
+            head,
+            message: message.to_owned(),
+        }))
+    }
+
+    /// The previous checkpoint with the branch switches since it applied, so
+    /// files a switch rewrote do not count as the turn's.
+    async fn turn_start(
+        &self,
+        staging: &Staging<'_>,
+        checkpoint_ref: &str,
+        previous: &Previous,
+        moves: &[HeadMove],
+    ) -> Result<Option<TurnStart>> {
+        let Some((marked_at, marked_count)) = head_mark(&previous.message) else {
+            return Ok(None);
+        };
+        let Some(oldest) = moves.iter().rposition(|m| m.at == marked_at) else {
+            return Ok(None);
+        };
+        // A scan that ended inside the marked second cannot place the count.
+        if oldest == HEAD_MOVES_SCAN_LIMIT - 1 {
+            return Ok(None);
+        }
+        let Some(since) = (oldest + 1).checked_sub(marked_count) else {
+            return Ok(None);
+        };
+        if moves.get(since).map(|m| m.to.as_str()) != Some(previous.head.as_str()) {
+            return Ok(None);
+        }
+        let switches: Vec<(&str, &str)> = (0..since)
+            .rev()
+            .filter_map(|index| {
+                let step = &moves[index];
+                let from = moves[index + 1].to.as_str();
+                (step.reason.starts_with("checkout: moving from ") && from != step.to)
+                    .then_some((from, step.to.as_str()))
+            })
+            .collect();
+        let Some(&(_, landed_on)) = switches.last() else {
+            return Ok(None);
+        };
+
+        let cwd = staging.cwd;
+        let full: &[&str] = &["-c", "index.sparse=false"];
+        self.vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([&INDEX_CONFIG, full, &["read-tree", &previous.tree]]),
+                )
+                .env(&staging.env),
+            )
+            .await?;
+        for (from, to) in &switches {
+            let changes = self
+                .vcs
+                .run(
+                    Invoke::new(
+                        CAPTURE,
+                        cwd,
+                        [
+                            "-c",
+                            "core.quotePath=true",
+                            "diff-tree",
+                            "-r",
+                            "--no-renames",
+                            from,
+                            to,
+                        ],
+                    )
+                    .max_output(CHECKPOINT_DIFF_MAX_OUTPUT_BYTES)
+                    .fail_over_limit(),
+                )
+                .await?;
+            // Each changed path takes the destination's version; mode 000000
+            // drops it. A switch leaves a submodule's checkout where it was.
+            let entries: String = changes
+                .stdout
+                .split('\n')
+                .filter_map(|line| {
+                    let (meta, path) = line.strip_prefix(':')?.split_once('\t')?;
+                    let fields: Vec<&str> = meta.split(' ').collect();
+                    let [old_mode, new_mode, _, oid, _] = fields[..] else {
+                        return None;
+                    };
+                    (old_mode != "160000" && new_mode != "160000")
+                        .then(|| format!("{new_mode} {oid}\t{path}\n"))
+                })
+                .collect();
+            if entries.is_empty() {
+                continue;
+            }
+            self.vcs
+                .run(
+                    Invoke::new(
+                        CAPTURE,
+                        cwd,
+                        args([&INDEX_CONFIG, full, &["update-index", "--index-info"]]),
+                    )
+                    .env(&staging.env)
+                    .stdin(entries.as_bytes()),
+                )
+                .await?;
+        }
+        let tree = self
+            .vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([&INDEX_CONFIG, DURABLE_WRITE, &["write-tree"]]),
+                )
+                .env(&staging.env),
+            )
+            .await?
+            .stdout
+            .trim()
+            .to_owned();
+        if tree.is_empty() || tree == previous.tree {
+            return Ok(None);
+        }
+        let message = format!("t3 checkpoint turn start ref={checkpoint_ref}");
+        let date = format!("{} +0000", previous.captured_at);
+        let commit = self
+            .vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    cwd,
+                    args([
+                        DURABLE_WRITE,
+                        &[
+                            "commit-tree",
+                            &tree,
+                            "-p",
+                            landed_on,
+                            "-p",
+                            &previous.commit,
+                            "-m",
+                            &message,
+                        ],
+                    ]),
+                )
+                .env(&staging.env)
+                // list_authored_paths reads newer commits as the turn's own.
+                .var("GIT_COMMITTER_DATE", date),
+            )
+            .await?
+            .stdout
+            .trim()
+            .to_owned();
+        Ok((!commit.is_empty()).then(|| TurnStart {
+            commit,
+            tree,
+            landed_on: landed_on.to_owned(),
+        }))
+    }
+
+    async fn publish_lfs_objects(
+        &self,
+        cwd: &Path,
+        common_dir: &Path,
+        private_lfs: &Path,
+        id: &str,
+    ) -> Result<()> {
+        let source = private_lfs.join("objects");
+        let root = source.clone();
+        let objects = blocking(move || lfs_objects(&root))
+            .await
+            .map_err(|error| storage(cwd, "publish", error))?;
+        if objects.is_empty() {
+            return Ok(());
+        }
+        let configured = self
+            .vcs
+            .run(
+                Invoke::new(CAPTURE, cwd, ["config", "--null", "--get", "lfs.storage"])
+                    .allow_failure(),
+            )
+            .await?;
+        let configured = configured.stdout.split('\0').next().unwrap_or_default();
+        let storage_dir = resolve_path(common_dir, non_empty_or(configured, "lfs").as_str());
+        let id = id.to_owned();
+        blocking(move || {
+            for entry in objects {
+                let from = source.join(&entry);
+                let to = storage_dir.join("objects").join(&entry);
+                if to.exists() {
+                    continue;
+                }
+                if let Some(parent) = to.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                if std::fs::rename(&from, &to).is_err() && !to.exists() {
+                    // lfs.storage may be on another volume.
+                    let partial = to.with_added_extension(&id);
+                    let moved =
+                        std::fs::copy(&from, &partial).and_then(|_| std::fs::rename(&partial, &to));
+                    let _ = std::fs::remove_file(&partial);
+                    moved?;
+                }
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|error| storage(cwd, "publish", error))
+    }
+
+    /// The tree records only each submodule's HEAD, so submodules keep their
+    /// own ref. One that cannot be captured drops it, so restore leaves it.
+    async fn capture_submodules(&self, capture: &Capture, top_level: Option<&Path>) -> Result<()> {
+        if let Some(top) = top_level
+            && !tokio::fs::try_exists(top.join(".gitmodules"))
+                .await
+                .unwrap_or(true)
+        {
+            return Ok(());
+        }
+        let submodules = match self.list_submodules(&capture.cwd).await {
+            Ok(submodules) => submodules,
+            Err(error) => return ignore_unless_cancelled(error),
+        };
+        for cwd in submodules {
+            let own = Capture {
+                cwd: cwd.clone(),
+                checkpoint_ref: capture.checkpoint_ref.clone(),
+                ..Capture::default()
+            };
+            if let Err(error) = self.capture_checkpoint(&own).await {
+                if error.is_cancelled() {
+                    return Err(error);
+                }
+                let refs = [capture.checkpoint_ref.clone()];
+                if let Err(error) = self.delete_checkpoint_refs(&cwd, &refs).await {
+                    ignore_unless_cancelled::<()>(error)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn list_submodules(&self, cwd: &Path) -> Result<Vec<PathBuf>> {
+        let done = self
+            .git(
+                "GitVcsDriver.checkpoints.listSubmodules",
+                cwd,
+                args([&[
+                    "submodule",
+                    "foreach",
+                    "--quiet",
+                    r#"printf "%s\0" "$displaypath""#,
+                ]]),
+            )
+            .await?;
+        // `../` marks submodules outside a nested workspace.
+        Ok(done
+            .stdout
+            .split('\0')
+            .filter(|entry| !entry.is_empty() && !entry.starts_with("../"))
+            .map(|entry| resolve_path(cwd, entry))
+            .collect())
+    }
+
+    pub(super) async fn has_gitlinks(&self, cwd: &Path) -> Result<bool> {
+        let done = self
+            .git(
+                "GitVcsDriver.checkpoints.hasGitlinks",
+                cwd,
+                args([&["ls-files", "--format=%(objectmode)", "-z"]]),
+            )
+            .await;
+        match done {
+            Ok(done) => Ok(done.stdout_truncated || done.stdout.contains("160000\0")),
+            Err(error) if error.is_cancelled() => Err(error),
+            Err(_) => Ok(true),
+        }
+    }
+}

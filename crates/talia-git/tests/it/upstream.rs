@@ -1,0 +1,341 @@
+//! talia-git against upstream's own driver: the cases of
+//! `tests/upstream/cases.json`, run here and compared with what upstream
+//! answered (`tests/upstream/expected`, written by `record.sh`).
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{Value, json};
+use talia_git::{
+    Capture, CheckpointDiff, DiffFormat, Env, Error, GitDriver, Restore, checkpoint_ref,
+    collapse_binary_format_patches, is_git_import, parse_numstat,
+};
+
+use crate::support::{driver, env};
+
+fn upstream_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream")
+}
+
+fn read_json(path: &Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn lines(value: &Value) -> Vec<&str> {
+    value
+        .as_array()
+        .map(|lines| lines.iter().map(|l| l.as_str().unwrap()).collect())
+        .unwrap_or_default()
+}
+
+fn sh(env: &Env, cwd: &Path, script: &str) -> String {
+    let output = Command::new("sh")
+        .args(["-c", script])
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn text(input: &Value, key: &str) -> Option<String> {
+    input.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn list(input: &Value, key: &str) -> Vec<String> {
+    input
+        .get(key)
+        .map(|v| lines(v).into_iter().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+fn diff_of(cwd: &Path, input: &Value) -> CheckpointDiff {
+    CheckpointDiff {
+        cwd: cwd.to_owned(),
+        from_ref: text(input, "fromCheckpointRef").unwrap(),
+        to_ref: text(input, "toCheckpointRef").unwrap(),
+        fallback_from_to_head: input["fallbackFromToHead"] == true,
+        ignore_whitespace: input["ignoreWhitespace"] == true,
+        format: if input["format"] == "numstat" {
+            DiffFormat::Numstat
+        } else {
+            DiffFormat::Patch
+        },
+        max_output_bytes: input["maxOutputBytes"]
+            .as_u64()
+            .map(|n| usize::try_from(n).unwrap()),
+        file_paths: input.get("filePaths").map(|_| list(input, "filePaths")),
+        exclude_paths: list(input, "excludePaths"),
+        range: None,
+    }
+}
+
+async fn answer(
+    git: &GitDriver,
+    env: &Env,
+    cwd: &Path,
+    op: &str,
+    input: &Value,
+) -> Result<Value, Error> {
+    let target = |key: &str| text(input, key).unwrap();
+    Ok(match op {
+        "snapshot" => {
+            let script = std::fs::read_to_string(upstream_dir().join("snapshot.sh")).unwrap();
+            json!(sh(env, cwd, &script))
+        }
+        "detectRepository" => match git.detect_repository(cwd).await? {
+            None => Value::Null,
+            Some(found) => json!({
+                "rootPath": found.root_path,
+                "metadataPath": found.metadata_path,
+            }),
+        },
+        "initRepository" => {
+            git.init_repository(cwd).await?;
+            Value::Null
+        }
+        "listWorkspaceFiles" => {
+            let files = git.list_workspace_files(cwd).await?;
+            json!({ "paths": files.paths, "truncated": files.truncated })
+        }
+        "listRemotes" => Value::Array(
+            git.list_remotes(cwd)
+                .await?
+                .into_iter()
+                .map(|r| {
+                    json!({
+                        "name": r.name,
+                        "url": r.url,
+                        "pushUrl": r.push_url,
+                        "isPrimary": r.is_primary,
+                    })
+                })
+                .collect(),
+        ),
+        "filterIgnoredPaths" => json!(git.filter_ignored_paths(cwd, &list(input, "paths")).await?),
+        "captureCheckpoint" => {
+            let capture = Capture {
+                cwd: cwd.to_owned(),
+                checkpoint_ref: target("checkpointRef"),
+                previous_checkpoint_ref: text(input, "previousCheckpointRef"),
+                turn_start_ref: text(input, "turnStartRef"),
+                exclude_paths: list(input, "excludePaths"),
+            };
+            match git.capture_checkpoint(&capture).await? {
+                None => Value::Null,
+                Some(range) => json!({
+                    "from": range.from,
+                    "to": range.to,
+                    "fromCapturedAt": range.from_captured_at,
+                    "startHead": range.start_head,
+                    "endHead": range.end_head,
+                    "unchanged": range.unchanged,
+                }),
+            }
+        }
+        "restoreCheckpoint" => json!(
+            git.restore_checkpoint(&Restore {
+                cwd: cwd.to_owned(),
+                checkpoint_ref: target("checkpointRef"),
+                fallback_to_head: input["fallbackToHead"] == true,
+                exclude_paths: list(input, "excludePaths"),
+            })
+            .await?
+        ),
+        "diffCheckpoints" => json!(git.diff_checkpoints(&diff_of(cwd, input)).await?),
+        "patch" => json!(collapse_binary_format_patches(
+            &git.diff_checkpoints(&diff_of(cwd, input)).await?
+        )),
+        "captureHeadCheckpoint" => {
+            git.capture_head_checkpoint(cwd, &target("checkpointRef"), &target("head"), None)
+                .await?;
+            Value::Null
+        }
+        "hasCheckpointRef" => {
+            json!(
+                git.has_checkpoint_ref(cwd, &target("checkpointRef"))
+                    .await?
+            )
+        }
+        "copyCheckpointRef" => json!(
+            git.copy_checkpoint_ref(
+                cwd,
+                &target("fromCheckpointRef"),
+                &target("toCheckpointRef")
+            )
+            .await?
+        ),
+        "deleteCheckpointRefs" => {
+            git.delete_checkpoint_refs(cwd, &list(input, "checkpointRefs"))
+                .await?;
+            Value::Null
+        }
+        "resolveCleanHead" => json!(git.resolve_clean_head(cwd).await?),
+        "listAuthoredPaths" => {
+            let paths = git
+                .list_authored_paths(
+                    cwd,
+                    &target("fromCheckpointRef"),
+                    &target("toCheckpointRef"),
+                    None,
+                )
+                .await?;
+            json!(paths.map(|paths| {
+                let mut paths: Vec<String> = paths.into_iter().collect();
+                paths.sort_by_key(|p| p.encode_utf16().collect::<Vec<_>>());
+                paths
+            }))
+        }
+        "turnFiles" => {
+            let mut diff = diff_of(cwd, input);
+            diff.format = DiffFormat::Numstat;
+            let numstat = git.diff_checkpoints(&diff).await?;
+            let authored = git
+                .list_authored_paths(cwd, &diff.from_ref, &diff.to_ref, None)
+                .await?;
+            Value::Array(
+                parse_numstat(&numstat)
+                    .into_iter()
+                    .filter(|file| !is_git_import(file, authored.as_ref()))
+                    .map(|file| {
+                        let mut value = json!({
+                            "path": file.path,
+                            "additions": file.additions,
+                            "deletions": file.deletions,
+                        });
+                        if let Some(previous) = file.previous_path {
+                            value["previousPath"] = json!(previous);
+                        }
+                        value
+                    })
+                    .collect(),
+            )
+        }
+        "checkpointRef" => json!(checkpoint_ref(
+            &target("scopeId"),
+            input["ordinalWithinScope"].as_u64().unwrap()
+        )),
+        other => panic!("unknown op {other}"),
+    })
+}
+
+async fn run_case(name: &str) {
+    let cases = read_json(&upstream_dir().join("cases.json"));
+    let case = cases["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == name)
+        .unwrap();
+    let expected = read_json(&upstream_dir().join(format!("expected/{name}.json")));
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join("home")).unwrap();
+    std::fs::create_dir(root.join("repo")).unwrap();
+    std::fs::write(
+        root.join("home/.gitconfig"),
+        lines(&cases["gitconfig"]).join("\n") + "\n",
+    )
+    .unwrap();
+    let env = env(&root.join("home"));
+    let shell = |cwd: &Path, script: &Value| {
+        sh(&env, cwd, &format!("set -e\n{}", lines(script).join("\n")))
+    };
+    if !lines(&case["setup"]).is_empty() {
+        shell(&root.join("repo"), &case["setup"]);
+    }
+
+    let git = driver(env.clone());
+    let default_cwd = case["cwd"].as_str().unwrap_or("repo");
+    let mut answers = expected.as_array().unwrap().iter();
+    for (number, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+        let cwd = root.join(step["cwd"].as_str().unwrap_or(default_cwd));
+        if step.get("sh").is_some() {
+            shell(&cwd, &step["sh"]);
+            continue;
+        }
+        let op = step["op"].as_str().unwrap();
+        let mut input = step["input"].clone();
+        if let Some(map) = input.as_object_mut() {
+            for value in map.values_mut() {
+                if value == "$HEAD" {
+                    *value = json!(sh(&env, &cwd, "git rev-parse HEAD").trim());
+                }
+            }
+        }
+        let actual = match answer(&git, &env, &cwd, op, &input).await {
+            Ok(value) => json!({ "op": op, "ok": value }),
+            Err(error) => json!({
+                "op": op,
+                "error": { "tag": error.tag(), "message": error.to_string() },
+            }),
+        };
+        let actual: Value =
+            serde_json::from_str(&actual.to_string().replace(root.to_str().unwrap(), "$ROOT"))
+                .unwrap();
+        let expected = answers.next().unwrap();
+        // Compared line by line, so a failure shows where two outputs part.
+        if let (Some(ours), Some(theirs)) = (actual["ok"].as_str(), expected["ok"].as_str()) {
+            assert_eq!(
+                ours.lines().collect::<Vec<_>>(),
+                theirs.lines().collect::<Vec<_>>(),
+                "{name}, step {number} ({op})"
+            );
+        }
+        assert_eq!(&actual, expected, "{name}, step {number} ({op})");
+    }
+}
+
+macro_rules! cases {
+    ($($name:ident),* $(,)?) => {
+        const NAMES: &[&str] = &[$(stringify!($name)),*];
+        $(
+            #[tokio::test]
+            async fn $name() {
+                run_case(stringify!($name)).await;
+            }
+        )*
+    };
+}
+
+cases!(
+    clean,
+    dirty,
+    untracked_and_ignored,
+    no_commits,
+    detached_head,
+    renames,
+    non_ascii_names,
+    large_and_binary,
+    merge_in_progress,
+    submodule,
+    branch_switch,
+    turn_start_ref,
+    pulled_commits,
+    merged_during_turn,
+    subdirectory,
+    ignored_workspace,
+    nested_and_unborn_repos,
+    flagged_entries,
+    sparse_checkout,
+    crlf_and_symlinks,
+    linked_worktree,
+    restore_recreates,
+    index_locked,
+    not_a_repository,
+    bare_and_remotes,
+);
+
+#[test]
+fn every_case_has_a_test() {
+    let cases = read_json(&upstream_dir().join("cases.json"));
+    let names: Vec<&str> = cases["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| case["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, NAMES);
+}
