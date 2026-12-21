@@ -20,7 +20,8 @@ pub trait Outbox: Send + Sync {
     ) -> Result<Option<ClaimedEffect>, SinkError>;
     /// When a waiting effect of the lane becomes due.
     async fn next_due(&self, lane: Lane) -> Result<Option<Timestamp>, SinkError>;
-    /// Resolves when effects of the lane may have been added.
+    /// Resolves when effects of the lane may have been added. The future counts
+    /// from its first poll and may be dropped at any time.
     async fn wait_available(&self, lane: Lane);
     /// The three endings. False when the worker no longer owns the effect.
     async fn succeed(&self, effect_id: &str, worker: &str) -> Result<bool, SinkError>;
@@ -42,6 +43,7 @@ pub struct ClaimedEffect {
     pub effect: PendingEffect,
     /// 1 for the first attempt.
     pub attempt: u32,
-    /// Fires when a command cancels the effect.
+    /// Fires when a command cancels the effect, also one that commits right
+    /// after the claim.
     pub cancelled: CancellationToken,
 }

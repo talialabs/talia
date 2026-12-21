@@ -252,6 +252,7 @@ pub struct EffectError {
     pub message: String,
     /// False ends the effect as failed without another attempt.
     pub retry: bool,
+    #[source]
     pub cause: Option<Cause>,
 }
 
@@ -260,6 +261,11 @@ pub struct EffectError {
 pub trait EffectHandler: Send + Sync {
     /// `will_retry` is false on the last attempt: then the handler records the
     /// failure itself. `cancelled` fires when a command cancelled the effect.
+    ///
+    /// Upstream interrupts a cancelled effect at once. Here the handler ends it:
+    /// after `cancelled` it does nothing new, cleans up and returns, with any
+    /// result. The engine drops the call if it has not returned after 5 seconds,
+    /// and when the server stops, so what must not leak needs a drop guard.
     async fn execute(
         &self,
         effect: &PendingEffect,

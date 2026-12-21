@@ -1363,6 +1363,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-engine"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-fold"
 version = "0.0.0"
 dependencies = [
