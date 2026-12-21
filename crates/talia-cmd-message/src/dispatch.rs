@@ -1,0 +1,952 @@
+//! `dispatchMessage` up to the point where a message starts a run or waits:
+//! reading, guards, what a message changes about its thread, how it joins
+//! active work (`Orchestrator.ts:8550-9537`).
+
+use std::sync::Arc;
+
+use talia_contracts::{
+    OrchestrationV2Actor as Actor, OrchestrationV2AppThreadSettledOverride as SettledOverride,
+    OrchestrationV2AppThreadTitleRegeneration as TitleRegeneration,
+    OrchestrationV2CommandMessageDispatch as MessageCommand,
+    OrchestrationV2CommandMessageDispatchDeliveryIntent as DeliveryIntent,
+    OrchestrationV2CommandMessageDispatchDispatchMode as DispatchMode,
+    OrchestrationV2CommandMessageDispatchDispatchModeQueueAfterActive as QueueAfterActive,
+    OrchestrationV2CommandMessageDispatchDispatchModeStartImmediately as StartImmediately,
+    OrchestrationV2ContextTransferStatus as TransferStatus,
+    OrchestrationV2ContextTransferType as TransferType,
+    OrchestrationV2CreationSource as CreationSource,
+    OrchestrationV2IdleCompaction as IdleCompaction,
+    OrchestrationV2ProviderTurnStatus as TurnStatus,
+    OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
+    OrchestrationV2TurnItemStatus as ItemStatus, TrimmedNonEmptyString,
+};
+use talia_kernel::{
+    Decide, DispatchError, EffectRequest, ReadError, RecentRuns, RecordFilter, SettledSubagents,
+    TitleKind,
+};
+use talia_model::*;
+use talia_provider::ProviderAdapter;
+use talia_rules as rules;
+use talia_rules::GoalCommand;
+
+use crate::refuse::{failed, projection, unbuilt, value};
+use crate::{Services, guards, queue, start};
+
+/// Queued agent messages older than this keep other agents from steering past
+/// them (`QUEUED_TURN_STEER_WINDOW_MS`).
+const STEER_WINDOW_MS: i64 = 5 * 60_000;
+
+/// One `message.dispatch` being decided.
+pub(crate) struct Send<'a, 'd> {
+    pub services: &'a Services,
+    pub cx: &'a mut Decide<'d>,
+    pub command: &'a Command,
+    pub message: &'a MessageCommand,
+    /// What `dispatchMessage` calls `projection`.
+    pub records: ThreadRecords,
+    /// The thread is created by this very command and has no stored rows.
+    pub created_here: bool,
+}
+
+/// How the message is delivered once every rule has been applied.
+pub(crate) struct Delivery {
+    pub selection: ModelSelection,
+    pub follows_thread_selection: bool,
+    /// The task whose work this message continues.
+    pub continued_task: Option<NodeId>,
+}
+
+pub(crate) async fn run(
+    services: &Services,
+    cx: &mut Decide<'_>,
+    command: &Command,
+    sent: &MessageCommand,
+) -> Result<(), DispatchError> {
+    let created_here = cx.plan.events.iter().any(|event| {
+        matches!(&event.body, EventBody::ThreadCreated(thread) if thread.id == sent.thread_id)
+    });
+    // `thread.create` sends its first message past the guards of the command.
+    let thread = match created_here {
+        true => None,
+        false => Some(guards::thread_takes_messages(cx, command).await?),
+    };
+    refuse_what_is_not_built(cx, command, sent)?;
+    let mut message = sent.clone();
+    // Only an accepted guest message names its guest; a client cannot claim one.
+    if let Some(Some(context)) = &mut message.context
+        && value(&context.guest).is_some()
+    {
+        context.guest = None;
+    }
+    guards::within_turn_input_limit(cx, command, &message.text)?;
+    let records = load(cx, &message, created_here).await?;
+    let send = Send {
+        services,
+        cx: &mut *cx,
+        command,
+        message: &message,
+        records,
+        created_here,
+    };
+    send.dispatch().await?;
+    match thread {
+        Some(thread) => guards::refuse_subagent_follow_up(cx, command, &message, &thread).await,
+        None => Ok(()),
+    }
+}
+
+/// Messages of other features. Each needs more than this crate does.
+fn refuse_what_is_not_built(
+    cx: &Decide<'_>,
+    command: &Command,
+    message: &MessageCommand,
+) -> Result<(), DispatchError> {
+    let what = if value(&message.guest_message_id).is_some() {
+        "Sending a guest's message"
+    } else if value(&message.delegated_completion).is_some()
+        || value(&message.notification).is_some()
+    {
+        "Waking a thread with a result"
+    } else if value(&message.restart_continuation_of_run_id).is_some()
+        || value(&message.usage_limit_continuation_of_run_id).is_some()
+    {
+        "Continuing an interrupted run by itself"
+    } else if value(&message.steer_follow_up_of_run_id).is_some() {
+        "Sending an unread message again"
+    } else if value(&message.source_plan_ref).is_some() {
+        "Implementing a plan"
+    } else if value(&message.output_schema).is_some() {
+        "Asking for a result under a schema"
+    } else if value(&message.idle_compaction) == Some(&IdleCompaction::BeforeCacheExpires) {
+        "Compacting an idle thread by itself"
+    } else {
+        return Ok(());
+    };
+    Err(unbuilt(cx, command, what))
+}
+
+/// `readCommandProjection` with `holdRunAwaitingCapture`, and this plan's
+/// events on top.
+async fn load(
+    cx: &Decide<'_>,
+    message: &MessageCommand,
+    created_here: bool,
+) -> Result<ThreadRecords, DispatchError> {
+    let target = match &message.dispatch_mode {
+        DispatchMode::SteerActive(steer) => Some(&steer.target_run_id),
+        DispatchMode::RestartActive(restart) => Some(&restart.target_run_id),
+        _ => None,
+    };
+    let keep = [value(&message.manual_continuation_of_run_id), target];
+    let recent = value(&message.idle_compaction)
+        .is_none()
+        .then(|| RecentRuns {
+            keep_run_ids: keep.into_iter().flatten().cloned().collect(),
+            keep_message_id: Some(message.message_id.clone()),
+            omit_older_completed_runs: true,
+            for_dispatch: true,
+        });
+    load_runs(cx, &message.thread_id, recent, created_here).await
+}
+
+async fn load_runs(
+    cx: &Decide<'_>,
+    thread_id: &ThreadId,
+    recent: Option<RecentRuns>,
+    created_here: bool,
+) -> Result<ThreadRecords, DispatchError> {
+    const FIELDS: &[RecordField] = &[
+        RecordField::Runs,
+        RecordField::Attempts,
+        RecordField::Nodes,
+        RecordField::Subagents,
+        RecordField::ProviderSessions,
+        RecordField::ProviderThreads,
+        RecordField::ProviderTurns,
+        RecordField::RuntimeRequests,
+        RecordField::Messages,
+        RecordField::TurnItems,
+        RecordField::CheckpointScopes,
+        RecordField::ContextTransfers,
+    ];
+    let filter = RecordFilter {
+        turn_item_types: Some(vec!["user_message", "error"]),
+        message_roles: Some(vec!["user"]),
+        omit_settled_leaf_nodes: true,
+        omit_settled_subagents: SettledSubagents::Omit,
+        omit_settled_subagent_records: true,
+        context_transfer_statuses: Some(vec!["pending"]),
+        recent_command_runs: recent,
+        ..Default::default()
+    };
+    let mut records = cx.records_with_pending(thread_id, FIELDS, filter).await?;
+    if created_here {
+        return Ok(records);
+    }
+    // The latest run counts as waiting until its turn-end capture commits: the
+    // next turn must line up behind it.
+    if let Some(latest) = rules::latest_started_run(&records.runs)
+        && latest.status == RunStatus::Completed
+        && latest.checkpoint_id.is_none()
+    {
+        let id = latest.id.clone();
+        let capture = format!("effect:checkpoint.capture:{id}");
+        let unsettled = match cx.reads.effect_is_unsettled(&capture).await {
+            Ok(unsettled) => unsettled,
+            // Upstream goes on without the answer.
+            Err(ReadError::Failed { .. }) => false,
+            Err(error) => return Err(projection(thread_id, error)),
+        };
+        for run in records
+            .runs
+            .iter_mut()
+            .filter(|run| unsettled && run.id == id)
+        {
+            run.status = RunStatus::Waiting;
+            run.completed_at = None;
+        }
+    }
+    Ok(records)
+}
+
+/// The run a mode joins, for the two that join one.
+fn joined_run(mode: &DispatchMode) -> Option<&RunId> {
+    match mode {
+        DispatchMode::SteerActive(steer) => Some(&steer.target_run_id),
+        DispatchMode::RestartActive(restart) => Some(&restart.target_run_id),
+        _ => None,
+    }
+}
+
+fn queue_after_active() -> DispatchMode {
+    let r#type = Default::default();
+    DispatchMode::QueueAfterActive(QueueAfterActive { r#type })
+}
+
+fn start_immediately() -> DispatchMode {
+    let r#type = Default::default();
+    DispatchMode::StartImmediately(StartImmediately { r#type })
+}
+
+impl Send<'_, '_> {
+    pub fn fail(&self, why: impl Into<String>) -> DispatchError {
+        failed(self.cx, self.command, why.into())
+    }
+
+    pub fn unbuilt(&self, what: &str) -> DispatchError {
+        unbuilt(self.cx, self.command, what)
+    }
+
+    pub fn is_fresh(&self) -> bool {
+        self.message.fresh_context == Some(Some(true))
+    }
+
+    async fn dispatch(mut self) -> Result<(), DispatchError> {
+        self.reload_for_another_model().await?;
+        if let Some(run_id) = value(&self.message.manual_continuation_of_run_id) {
+            self.can_resume(run_id)?;
+        }
+        let (thread, id) = (&self.records.thread, &self.message.thread_id);
+        if thread.deleted_at.is_some() {
+            return Err(self.fail(format!("Thread {id} is deleted.")));
+        }
+        if thread.archived_at.is_some() {
+            return Err(self.fail(format!("Thread {id} is archived.")));
+        }
+        self.mark_first_visit();
+        let own = value(&self.message.sender_thread_id) == Some(id);
+        let continued_task = { self.records.runs.iter() }
+            .find(|run| own && rules::is_active_run(run))
+            .and_then(|run| value(&run.delegated_task_id).cloned());
+        self.wake_thread();
+        self.set_title().await?;
+
+        let selection = value(&self.message.model_selection);
+        let selection = selection.unwrap_or(&self.records.thread.model_selection);
+        let selection = selection.clone();
+        let mode = self.resolve_mode(&selection).await?;
+        self.deliver(mode, selection, continued_task).await
+    }
+
+    /// A provider switch can reach back to any delivery on the old thread, so
+    /// it reads every run.
+    async fn reload_for_another_model(&mut self) -> Result<(), DispatchError> {
+        if value(&self.message.idle_compaction).is_some() {
+            return Ok(());
+        }
+        let records = &self.records;
+        let chosen = value(&self.message.model_selection);
+        let destination = chosen.unwrap_or(&records.thread.model_selection);
+        let queued = chosen.unwrap_or_else(|| rules::queue_tail_model_selection(records));
+        let transfers = records.context_transfers.iter().any(|transfer| {
+            matches!(
+                transfer.r#type,
+                TransferType::Fork | TransferType::MergeBack
+            )
+        });
+        let leaves_provider = [
+            self.current_provider_thread(),
+            active_provider_thread(records),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|thread| {
+            thread.provider_instance_id != destination.instance_id
+                || thread.provider_instance_id != queued.instance_id
+        });
+        let active_on_another_model = records.runs.iter().any(|run| {
+            rules::is_active_run(run)
+                && !rules::model_selections_equal(&run.model_selection, destination)
+        });
+        if transfers || leaves_provider || active_on_another_model {
+            let thread_id = &self.message.thread_id;
+            self.records = load_runs(self.cx, thread_id, None, self.created_here).await?;
+        }
+        Ok(())
+    }
+
+    /// `dispatchProviderThread` for a message: a fresh start acts on the active
+    /// session, any other continues the conversation.
+    pub fn current_provider_thread(&self) -> Option<&ProviderThread> {
+        if self.is_fresh() {
+            active_provider_thread(&self.records)
+        } else {
+            rules::conversation_provider_thread(&self.records)
+        }
+    }
+
+    /// Resume is offered for a run that was interrupted, hit its usage limit or
+    /// lost its folder, while nothing ran after it.
+    fn can_resume(&self, run_id: &RunId) -> Result<(), DispatchError> {
+        let records = &self.records;
+        let source = records.runs.iter().find(|run| &run.id == run_id);
+        let resumable = source.is_some_and(|run| {
+            let failure = rules::latest_root_provider_failure(Some(run), &records.turn_items);
+            run.status == RunStatus::Interrupted
+                || failure.is_some_and(|failure| {
+                    failure.class
+                        == talia_contracts::OrchestrationV2ProviderFailureClass::UsageLimit
+                        || { failure.code.as_ref() }
+                            .is_some_and(|code| code.as_str() == "t3_workspace_missing")
+                })
+        });
+        let latest = rules::latest_executed_run(&records.runs).map(|run| &run.id);
+        let waits = records.runtime_requests.iter().any(|request| {
+            request.status == talia_contracts::OrchestrationV2RuntimeRequestStatus::Pending
+        });
+        let starts = matches!(
+            self.message.dispatch_mode,
+            DispatchMode::StartImmediately(_)
+        );
+        if starts
+            && resumable
+            && latest == Some(run_id)
+            && records.thread.archived_at.is_none()
+            && records.thread.deleted_at.is_none()
+            && !waits
+        {
+            return Ok(());
+        }
+        Err(self.fail("This thread can no longer be resumed from that run."))
+    }
+
+    /// Adds a thread event and makes its thread the current one.
+    fn update_thread(&mut self, now: Timestamp, body: fn(Box<Thread>) -> EventBody, new: Thread) {
+        let instance = new.provider_instance_id.clone();
+        let event = EventDraft::new(new.id.clone(), now, body(Box::new(new.clone())));
+        self.cx.emit(event.instance(instance));
+        self.records.thread = new;
+    }
+
+    /// Imported history without a visit stays read. The first new message sets
+    /// the mark, a millisecond back so that a run that ends at once is unread.
+    fn mark_first_visit(&mut self) {
+        let MessageCommand {
+            text, attachments, ..
+        } = self.message;
+        if self.records.thread.last_visited_at.is_some()
+            || rules::is_native_maintenance_command(text, attachments)
+        {
+            return;
+        }
+        let now = self.cx.now();
+        let mut thread = self.records.thread.clone();
+        thread.last_visited_at = Timestamp::from_epoch_millis(now.epoch_millis() - 1);
+        self.update_thread(now, EventBody::ThreadMetadataUpdated, thread);
+    }
+
+    /// Any message takes a settled thread back into work. Only one that someone
+    /// sent ends a snooze.
+    fn wake_thread(&mut self) {
+        if let Some(settled) = self.records.thread.settled_override {
+            let now = self.cx.now();
+            let mut thread = self.records.thread.clone();
+            thread.settled_override = None;
+            thread.settled_at = None;
+            thread.unsettled_at = Some(match settled {
+                SettledOverride::Active => value(&thread.unsettled_at).copied(),
+                SettledOverride::Settled => Some(now),
+            });
+            thread.updated_at = now;
+            self.update_thread(now, EventBody::ThreadUnsettled, thread);
+        }
+        if value(&self.records.thread.snoozed_until).is_some()
+            && value(&self.message.scheduled_task_id).is_none()
+        {
+            let now = self.cx.now();
+            let mut thread = self.records.thread.clone();
+            thread.snoozed_until = Some(None);
+            thread.snoozed_at = Some(None);
+            thread.updated_at = now;
+            self.update_thread(now, EventBody::ThreadUnsnoozed, thread);
+        }
+    }
+
+    /// The first real message names a thread nobody named.
+    async fn set_title(&mut self) -> Result<(), DispatchError> {
+        let MessageCommand {
+            text, attachments, ..
+        } = self.message;
+        let seed = value(&self.message.title_seed);
+        let seeds = self.seeds_untitled_thread(seed).await?;
+        if rules::is_native_maintenance_command(text, attachments)
+            || !(seeds || self.only_maintenance_before().await?)
+        {
+            return Ok(());
+        }
+        let now = self.cx.now();
+        let mut thread = self.records.thread.clone();
+        if let Some(seed) = seed {
+            thread.title = seed.clone();
+        }
+        thread.title_regeneration = Some(Some(TitleRegeneration {
+            request_id: self.command.command_id().clone(),
+            started_at: now,
+        }));
+        thread.updated_at = now;
+        self.update_thread(now, EventBody::ThreadMetadataUpdated, thread);
+        let message_id = self.message.message_id.clone();
+        let kind = TitleKind::Initial { message_id };
+        let request = EffectRequest::TitleGenerate { kind };
+        self.cx
+            .effect(self.command, "thread-title.generate", request);
+        Ok(())
+    }
+
+    async fn seeds_untitled_thread(
+        &self,
+        seed: Option<&TrimmedNonEmptyString>,
+    ) -> Result<bool, DispatchError> {
+        let Some(seed) = seed else {
+            return Ok(false);
+        };
+        if !self.created_here {
+            let count = self.cx.reads.message_count(&self.message.thread_id).await;
+            if count.map_err(|error| failed(self.cx, self.command, error))? > 0 {
+                return Ok(false);
+            }
+        }
+        let seed = Some(seed.as_str());
+        Ok(!rules::has_title_set_before_first_message(
+            &self.records.thread,
+            seed,
+        ))
+    }
+
+    /// Someone's first words after nothing but `/compact` and `/logout`.
+    async fn only_maintenance_before(&self) -> Result<bool, DispatchError> {
+        if self.message.created_by != Actor::User
+            || self.records.thread.title_renamed == Some(Some(true))
+        {
+            return Ok(false);
+        }
+        let maintenance = |message: &Message| {
+            rules::is_native_maintenance_command(&message.text, &message.attachments)
+        };
+        let loaded = &self.records.messages;
+        let items = { self.records.turn_items.iter() }.all(|item| match item {
+            TurnItem::UserMessage(item) => {
+                rules::is_native_maintenance_command(&item.text, &item.attachments)
+            }
+            _ => true,
+        });
+        if !items || !loaded.iter().all(maintenance) {
+            return Ok(false);
+        }
+        if self.created_here {
+            return Ok(!loaded.is_empty());
+        }
+        let filter = RecordFilter {
+            message_roles: Some(vec!["user"]),
+            ..Default::default()
+        };
+        let stored = self.read(&[RecordField::Messages], filter).await?.messages;
+        Ok(!(stored.is_empty() && loaded.is_empty()) && stored.iter().all(maintenance))
+    }
+
+    /// Stored records of this thread, failing as `mapDispatchError` does.
+    pub async fn read(
+        &self,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, DispatchError> {
+        let read = { self.cx.reads }.thread_records(&self.message.thread_id, fields, filter);
+        read.await
+            .map_err(|error| failed(self.cx, self.command, error))
+    }
+
+    /// The adapter of an instance; its lookup error is upstream's.
+    pub async fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+    ) -> Result<Arc<dyn ProviderAdapter>, AdapterMissing> {
+        let adapter = match self.services.adapters.get() {
+            Some(adapters) => adapters.get(instance).await,
+            None => None,
+        };
+        adapter.ok_or_else(|| AdapterMissing(instance.clone()))
+    }
+
+    /// [`Send::adapter`], failing as `mapDispatchError` does.
+    pub async fn dispatch_adapter(
+        &self,
+        instance: &ProviderInstanceId,
+    ) -> Result<Arc<dyn ProviderAdapter>, DispatchError> {
+        let found = self.adapter(instance).await;
+        found.map_err(|error| failed(self.cx, self.command, error))
+    }
+
+    pub async fn capabilities(
+        &self,
+        adapter: &Arc<dyn ProviderAdapter>,
+    ) -> Result<ProviderCapabilities, DispatchError> {
+        let read = adapter.capabilities().await;
+        read.map_err(|error| failed(self.cx, self.command, error))
+    }
+
+    /// Whether the instance's provider runs `/goal` itself (`goalDriverFor`).
+    async fn goal_driver(
+        &self,
+        instance: &ProviderInstanceId,
+    ) -> Result<Option<String>, DispatchError> {
+        let adapter = self.dispatch_adapter(instance).await?;
+        let driver = adapter.driver().as_str();
+        let native = match driver {
+            "codex" | "claudeAgent" => true,
+            "opencode" | "antigravity" => {
+                let turns = self.capabilities(&adapter).await?.turns;
+                turns.supports_native_goals == Some(Some(true))
+            }
+            _ => false,
+        };
+        Ok(native.then(|| driver.to_owned()))
+    }
+
+    /// A provider would take a goal control it does not know for a new goal
+    /// (`ensureGoalCommandSupported`).
+    async fn goal_is_supported(&self, instance: &ProviderInstanceId) -> Result<(), DispatchError> {
+        let goal = rules::parse_goal_command(&self.message.text, &self.message.attachments);
+        let Some(goal) = goal.filter(|goal| !matches!(goal, GoalCommand::Set { .. })) else {
+            return Ok(());
+        };
+        match self.goal_driver(instance).await?.as_deref() {
+            Some("antigravity") => Err(self.fail(
+                "Antigravity accepts /goal followed by an objective. Interrupt the running turn, then ask Antigravity to stop the current goal.",
+            )),
+            Some("claudeAgent") if matches!(goal, GoalCommand::Pause | GoalCommand::Resume) => {
+                Err(self.fail(
+                    "Claude goals cannot be paused or resumed. Send /goal clear to remove the goal.",
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Stop leaves a mark in the thread; the run may still read as running
+    /// (`stopReachedRun`).
+    pub async fn stop_reached(&self, run_id: &RunId) -> Result<bool, DispatchError> {
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["run_interrupt_request"]),
+            turn_item_run_id: Some(run_id.clone()),
+            ..Default::default()
+        };
+        let marks = self
+            .read(&[RecordField::TurnItems], filter)
+            .await?
+            .turn_items;
+        Ok(marks.iter().any(|item| {
+            matches!(item, TurnItem::RunInterruptRequest(mark)
+                if mark.status != ItemStatus::Cancelled && mark.run_id.as_ref() == Some(run_id))
+        }))
+    }
+
+    fn run(&self, run_id: &RunId) -> Option<&Run> {
+        self.records.runs.iter().find(|run| &run.id == run_id)
+    }
+
+    /// The mode after every rule that turns a message away from the running
+    /// turn. What still joins the turn at the end is refused: steering and
+    /// restarting are not built.
+    async fn resolve_mode(
+        &self,
+        selection: &ModelSelection,
+    ) -> Result<DispatchMode, DispatchError> {
+        let message = self.message;
+        let intent = value(&message.delivery_intent).copied();
+        let automatic = intent == Some(DeliveryIntent::Auto);
+        let goal = rules::parse_goal_command(&message.text, &message.attachments);
+        let goal = match goal {
+            Some(goal) if self.goal_driver(&selection.instance_id).await?.is_some() => Some(goal),
+            _ => None,
+        };
+        let requested = &message.dispatch_mode;
+        // A goal command keeps the run it was sent at; it is queued below.
+        let mut mode = if goal.is_some() {
+            rules::resolve_message_dispatch_intent(&self.records, requested, intent)
+        } else {
+            rules::resolve_message_dispatch(
+                &self.records,
+                requested,
+                intent,
+                &message.text,
+                &message.attachments,
+            )
+        };
+        if self.joins_too_late(&mode) {
+            mode = start_immediately();
+        }
+        if automatic
+            && let Some(run_id) = joined_run(&mode)
+            && self.stop_reached(run_id).await?
+        {
+            mode = queue_after_active();
+        }
+        if automatic
+            && message.created_by == Actor::Agent
+            && joined_run(&mode).is_some()
+            && self.waits_behind_agents().await?
+        {
+            mode = queue_after_active();
+        }
+        if let DispatchMode::RestartActive(restart) = &mode
+            && self.stop_reached(&restart.target_run_id).await?
+        {
+            mode = start_immediately();
+        }
+        // A scheduled send never disturbs the turn it would join.
+        let unattended = automatic && value(&message.scheduled_task_id).is_some();
+        if let Some(run_id) = joined_run(&mode)
+            && ((unattended
+                && !rules::unattended_steer_allowed(
+                    &self.records,
+                    run_id,
+                    selection,
+                    !message.attachments.is_empty(),
+                ))
+                || self.is_fresh())
+        {
+            mode = queue_after_active();
+        }
+        if let Some(goal) = goal {
+            mode = self.queue_goal(goal, mode, intent, unattended).await?;
+        }
+        let Some(run_id) = joined_run(&mode) else {
+            return Ok(mode);
+        };
+        if matches!(mode, DispatchMode::SteerActive(_)) && self.waits_for_switch(run_id).await? {
+            return Ok(queue_after_active());
+        }
+        Err(self.unbuilt("Sending a message into the running turn"))
+    }
+
+    /// The client may show a running turn while its end is being stored.
+    fn joins_too_late(&self, mode: &DispatchMode) -> bool {
+        let restart = matches!(mode, DispatchMode::RestartActive(_));
+        let Some(target) = joined_run(mode).and_then(|run_id| self.run(run_id)) else {
+            return false;
+        };
+        let turns: Vec<ProviderTurn> = { self.records.provider_turns.iter() }
+            .filter(|turn| Some(&turn.node_id) == target.root_node_id.as_ref())
+            .cloned()
+            .collect();
+        let attempt = target.active_attempt_id.as_ref();
+        let turn = rules::latest_provider_turn_for_attempt(&turns, attempt);
+        target.status == RunStatus::Completed
+            || (restart && !rules::is_active_run(target))
+            || (matches!(target.status, RunStatus::Running | RunStatus::Waiting)
+                && turn.is_some_and(|turn| {
+                    turn.status == TurnStatus::Completed
+                        || (restart
+                            && !matches!(turn.status, TurnStatus::Pending | TurnStatus::Running))
+                }))
+    }
+
+    /// An agent's automatic send must not overtake its own earlier message, nor
+    /// any that has waited too long.
+    async fn waits_behind_agents(&self) -> Result<bool, DispatchError> {
+        let now = self.cx.now().epoch_millis();
+        let pending: Vec<&Run> = { self.records.runs.iter() }
+            .filter(|run| run.status == RunStatus::Queued && run.queue_held != Some(Some(true)))
+            .collect();
+        if pending.iter().any(|run| {
+            value(&run.steer_when_ready_run_id).is_none()
+                && now - run.requested_at.epoch_millis() >= STEER_WINDOW_MS
+        }) {
+            return Ok(true);
+        }
+        let ids: Vec<MessageId> = { pending.iter() }
+            .filter(|run| value(&run.explicit_queue).is_none())
+            .map(|run| run.user_message_id.clone())
+            .collect();
+        if ids.is_empty() {
+            return Ok(false);
+        }
+        let filter = RecordFilter {
+            message_ids: Some(ids),
+            ..Default::default()
+        };
+        let queued = self.read(&[RecordField::Messages], filter).await?.messages;
+        let linked = value(&self.message.linked_sender);
+        Ok(queued.iter().any(|message| {
+            let sender = value(&message.linked_sender);
+            message.created_by == Actor::Agent
+                && match (linked, sender) {
+                    (Some(own), Some(theirs)) => {
+                        own.environment_id == theirs.environment_id
+                            && own.thread_id == theirs.thread_id
+                    }
+                    (None, None) => {
+                        value(&message.sender_thread_id) == value(&self.message.sender_thread_id)
+                    }
+                    _ => false,
+                }
+        }))
+    }
+
+    /// A goal command never joins a running turn. One that starts or ends goal
+    /// work also stops the run, which is not built.
+    async fn queue_goal(
+        &self,
+        goal: GoalCommand,
+        mode: DispatchMode,
+        intent: Option<DeliveryIntent>,
+        unattended: bool,
+    ) -> Result<DispatchMode, DispatchError> {
+        let target = match (joined_run(&mode), &mode) {
+            (Some(run_id), _) => self.run(run_id),
+            (None, DispatchMode::QueueAfterActive(_)) if intent.is_some() => {
+                { self.records.runs.iter() }.rfind(|run| rules::is_live_run(run))
+            }
+            _ => None,
+        };
+        let Some(target) = target else {
+            return Ok(mode);
+        };
+        let records = &self.records;
+        let status = rules::provider_thread_for_run(&records.provider_threads, target)
+            .and_then(|thread| thread.goal.as_ref())
+            .map(|goal| goal.status);
+        let maintenance = { records.messages.iter() }
+            .find(|message| message.id == target.user_message_id)
+            .is_some_and(|m| rules::is_native_maintenance_command(&m.text, &m.attachments));
+        if !unattended
+            && rules::is_live_run(target)
+            && rules::goal_command_stops_active_run(&goal, status)
+            && !maintenance
+            && !self.stop_reached(&target.id).await?
+        {
+            return Err(self.unbuilt("Stopping the running turn to apply /goal"));
+        }
+        Ok(queue_after_active())
+    }
+
+    /// A steer to another provider waits when the running one cannot restart
+    /// its turn for new input.
+    async fn waits_for_switch(&self, run_id: &RunId) -> Result<bool, DispatchError> {
+        let chosen = value(&self.message.model_selection);
+        let (Some(chosen), Some(target)) = (chosen, self.run(run_id)) else {
+            return Ok(false);
+        };
+        if !rules::is_active_run(target)
+            || target.provider_instance_id == chosen.instance_id
+            || self.stop_reached(run_id).await?
+        {
+            return Ok(false);
+        }
+        let (threads, sessions) = (
+            &self.records.provider_threads,
+            &self.records.provider_sessions,
+        );
+        if let Some(turns) = rules::provider_turn_capabilities(threads, sessions, target) {
+            return Ok(rules::provider_switch_waits_for_turn(turns));
+        }
+        let adapter = self.dispatch_adapter(&target.provider_instance_id).await?;
+        let turns = self.capabilities(&adapter).await?.turns;
+        Ok(rules::provider_switch_waits_for_turn(&turns))
+    }
+
+    /// Starts the run, or queues it behind the one that must come first.
+    async fn deliver(
+        mut self,
+        mode: DispatchMode,
+        mut selection: ModelSelection,
+        continued_task: Option<NodeId>,
+    ) -> Result<(), DispatchError> {
+        let deferred_start = match &mode {
+            DispatchMode::DeferStart(defer) => Some(value(&defer.workspace_strategy).cloned()),
+            _ => None,
+        };
+        let active = self
+            .records
+            .runs
+            .iter()
+            .find(|run| rules::is_active_run(run));
+        let missing_worktree = match active {
+            None if deferred_start.is_none() => self.worktree_missing_run(),
+            _ => None,
+        };
+        let thread_id = &self.message.thread_id;
+        if active.is_none() && missing_worktree.is_none() && deferred_start.is_none() && {
+            self.services.holds.get()
+        }
+        .is_some_and(|holds| holds.is_held(thread_id))
+        {
+            return Err(self.fail(format!(
+                "Thread {thread_id} is still preparing its worktree. Send the message once its worktree is set up."
+            )));
+        }
+        let rewinding = { self.services.queue.get() }
+            .and_then(|queue| queue.start_after_rewind(thread_id))
+            .and_then(|run_id| self.run(&run_id))
+            .filter(|run| run.status == RunStatus::Queued);
+        let behind = active.or(missing_worktree).or(rewinding).cloned();
+        let setup_failed = missing_worktree.is_some();
+
+        let names_no_model = value(&self.message.model_selection).is_none();
+        let scheduled = value(&self.message.scheduled_task_id).is_some();
+        if behind.is_some() && names_no_model {
+            let tail = rules::queue_tail_model_selection(&self.records);
+            // A queued run can name an instance that was removed since.
+            let known = match self.services.adapters.get() {
+                Some(adapters) => adapters.list().await.contains(&tail.instance_id),
+                None => false,
+            };
+            selection = match known {
+                true => tail.clone(),
+                false => self.records.thread.model_selection.clone(),
+            };
+        }
+        self.goal_is_supported(&selection.instance_id).await?;
+        let released = self.release_held_queue();
+        let delivery = Delivery {
+            selection,
+            // A message that names no model runs on the thread's pick when it
+            // starts, not on a copy from now.
+            follows_thread_selection: names_no_model && (scheduled || behind.is_some()),
+            continued_task,
+        };
+        match behind {
+            Some(run) => queue::queue(self, delivery, &run, setup_failed, released).await,
+            None => start::start(self, delivery, deferred_start).await,
+        }
+    }
+
+    /// After a failed worktree setup messages wait for a worktree instead of
+    /// starting in the project's own folder.
+    fn worktree_missing_run(&self) -> Option<&Run> {
+        rules::latest_executed_run(&self.records.runs).filter(|run| {
+            matches!(run.status, RunStatus::Failed | RunStatus::Interrupted)
+                && run.started_at.is_none()
+                && matches!(
+                    value(&run.workspace_preparation),
+                    Some(WorkspaceStrategy::Worktree(_))
+                )
+                && self.records.thread.worktree_path.is_none()
+        })
+    }
+
+    pub fn sent_from_client(&self) -> bool {
+        self.message.created_by == Actor::User
+            && matches!(
+                self.message.creation_source,
+                CreationSource::Web | CreationSource::Mobile
+            )
+            && value(&self.message.scheduled_task_id).is_none()
+    }
+
+    /// A message from a client resumes a held queue. Returns whether it did.
+    fn release_held_queue(&mut self) -> bool {
+        let records = &self.records;
+        if !self.sent_from_client() || rules::worktree_setup_pending(&records.thread, &records.runs)
+        {
+            return false;
+        }
+        let now = self.cx.now();
+        let held = records
+            .runs
+            .iter()
+            .filter(|run| run.status == RunStatus::Queued && run.queue_held == Some(Some(true)));
+        let mut released = false;
+        for run in held {
+            let mut run = run.clone();
+            run.queue_held = Some(Some(false));
+            let (id, instance) = (run.id.clone(), run.provider_instance_id.clone());
+            let body = EventBody::RunUpdated(Box::new(run));
+            let event = EventDraft::new(records.thread.id.clone(), now, body);
+            self.cx.emit(event.run(id).instance(instance));
+            released = true;
+        }
+        released
+    }
+
+    /// The folder the run's checkpoints are taken in.
+    pub async fn checkpoint_cwd(
+        &self,
+        selection: &ModelSelection,
+        session_cwd: Option<&str>,
+    ) -> Result<String, DispatchError> {
+        let Some(policy) = self.services.policy.get() else {
+            return Err(self.unbuilt("Finding the folder of a thread"));
+        };
+        let thread = &self.records.thread;
+        let policy = policy.resolve(thread, selection, false).await;
+        let policy = policy.map_err(|error| self.cx.fail(self.command, error))?;
+        if let Some(cwd) = policy.cwd {
+            return Ok(cwd);
+        }
+        if let Some(cwd) = session_cwd {
+            return Ok(cwd.to_owned());
+        }
+        if let Some(cwd) = &thread.worktree_path {
+            return Ok(cwd.as_str().to_owned());
+        }
+        let own = std::env::current_dir().map_err(|error| failed(self.cx, self.command, error))?;
+        Ok(own.to_string_lossy().into_owned())
+    }
+
+    /// Transfers of a kind that wait for this thread's next run.
+    pub fn waits_for_transfer(&self, kind: TransferType) -> bool {
+        self.records.context_transfers.iter().any(|transfer| {
+            transfer.r#type == kind
+                && transfer.target_thread_id == self.records.thread.id
+                && transfer.status == TransferStatus::Pending
+        })
+    }
+}
+
+fn active_provider_thread(records: &ThreadRecords) -> Option<&ProviderThread> {
+    let active = records.thread.active_provider_thread_id.as_ref()?;
+    records.provider_threads.iter().find(|t| &t.id == active)
+}
+
+/// `ProviderAdapterRegistryLookupError`.
+#[derive(Debug, thiserror::Error)]
+#[error("{}", missing(.0))]
+pub(crate) struct AdapterMissing(pub ProviderInstanceId);
+
+fn missing(instance: &ProviderInstanceId) -> String {
+    if instance.as_str() == "grok" {
+        return "The legacy Grok Build ACP integration was retired. Choose another provider to continue.".to_owned();
+    }
+    format!("No orchestration provider adapter is registered for {instance}.")
+}

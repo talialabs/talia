@@ -8,7 +8,7 @@ use talia_model::*;
 use tokio::sync::mpsc;
 
 use crate::ports::Overlay;
-use crate::reads::{ReadError, Reads, RecordFilter};
+use crate::reads::{ReadError, Reads, RecordFilter, TurnStartContext};
 use crate::sink::*;
 
 /// Replaces a record by id. The real rules (what a late update may not change)
@@ -120,6 +120,22 @@ impl Reads for FakeReads {
             .flatten()
             .find(|item| serde_json::to_value(item).is_ok_and(|json| json["id"] == wanted))
             .cloned())
+    }
+
+    /// Every record, complete, without routable subagents.
+    async fn turn_start(
+        &self,
+        thread_id: &ThreadId,
+        _run_id: &RunId,
+    ) -> Result<TurnStartContext, ReadError> {
+        let records = self.threads.get(thread_id).cloned();
+        let records = records.ok_or_else(|| ReadError::NotFound(thread_id.clone()))?;
+        Ok(TurnStartContext {
+            has_conversation: records.messages.len() > 1,
+            records,
+            omitted_completed_runs: false,
+            routable_subagents: Vec::new(),
+        })
     }
 }
 
@@ -237,6 +253,16 @@ impl EventSink for FakeSink {
             committed: true,
             events,
         })
+    }
+
+    /// The fake keeps no order of items.
+    async fn reserve_turn_item(
+        &self,
+        _thread_id: &ThreadId,
+        _item_id: &TurnItemId,
+        _run_id: Option<&RunId>,
+    ) -> Result<(), SinkError> {
+        Ok(())
     }
 
     async fn receipt(&self, command_id: &CommandId) -> Result<Option<CommandReceipt>, SinkError> {
