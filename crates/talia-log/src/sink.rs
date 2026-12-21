@@ -44,6 +44,7 @@ impl Announcement {
             if !self.cancelled.is_empty() {
                 shared.cancellations.signal(&self.cancelled);
                 shared.lanes.wake(&Lane::ALL, self.cancelled.len());
+                shared.settled.announce();
             }
             shared.lanes.wake(&self.lanes, self.effects);
             shared.publisher.publish(&self.events);

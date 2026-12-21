@@ -295,3 +295,47 @@ async fn an_effect_this_build_cannot_read_is_failed_and_blocks_nothing() {
         ]
     );
 }
+
+#[tokio::test]
+async fn waiting_for_an_effect_ends_when_it_does() {
+    let h = Harness::new().await;
+    let effects = vec![
+        capture("effect:1", "thread:a"),
+        capture("effect:2", "thread:b"),
+        turn_start("effect:3", "thread:c"),
+    ];
+    add(&h, "command:1", effects).await;
+    assert!(!h.log.wait_settled("effect:none").await.unwrap());
+    let command = id("command:x");
+    let unsettled = h.log.unsettled_of_command(&command).await.unwrap();
+    assert_eq!(unsettled.as_deref(), Some("effect:1"));
+
+    let waits = [1, 2, 3].map(|n| {
+        let log = h.log.clone();
+        tokio::spawn(async move { log.wait_settled(&format!("effect:{n}")).await.unwrap() })
+    });
+    let [failing, succeeding, cancelled] = waits;
+    claim(&h, Lane::Housekeeping).await.unwrap();
+    claim(&h, Lane::Housekeeping).await.unwrap();
+    // Another attempt follows, so this is no ending.
+    let retried = h.log.retry("effect:1", "worker:1", "Again.", 0).await;
+    assert!(retried.unwrap());
+    assert!(!failing.is_finished());
+    claim(&h, Lane::Housekeeping).await.unwrap();
+    assert!(h.log.fail("effect:1", "worker:1", "No.").await.unwrap());
+    assert!(failing.await.unwrap());
+    done(&h, "effect:2").await;
+    assert!(!succeeding.await.unwrap());
+
+    assert!(!cancelled.is_finished());
+    let mut stop = commit("command:2", "thread:c", Vec::new());
+    stop.cancel_effects = Some(CancelEffects {
+        thread_ids: Vec::new(),
+        kinds: vec!["provider-turn.start"],
+        reason: "Stopped.".to_owned(),
+    });
+    h.log.commit_command(stop).await.unwrap();
+    assert!(!cancelled.await.unwrap());
+    let unsettled = h.log.unsettled_of_command(&command).await.unwrap();
+    assert_eq!(unsettled, None);
+}

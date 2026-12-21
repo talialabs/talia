@@ -9,10 +9,10 @@ use talia_contracts::stored;
 use talia_kernel::{
     CancelEffects, ClaimedEffect, EffectRequest, Lane, Outbox, PendingEffect, SinkError, cause,
 };
-use talia_model::{ThreadId, Timestamp};
+use talia_model::{CommandId, ThreadId, Timestamp};
 use talia_store::rusqlite::{Connection, OptionalExtension};
 use talia_store::{Query, WriteTx};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::Failure;
@@ -81,6 +81,21 @@ impl Cancellations {
                 token.cancel();
             }
         }
+    }
+}
+
+/// Counts the commits that may have settled an effect.
+pub(crate) struct Settled(watch::Sender<u64>);
+
+impl Default for Settled {
+    fn default() -> Self {
+        Self(watch::Sender::new(0))
+    }
+}
+
+impl Settled {
+    pub fn announce(&self) {
+        self.0.send_modify(|count| *count += 1);
     }
 }
 
@@ -365,9 +380,13 @@ fn settle(
         return Ok(false);
     }
     let (shared, effect_id) = (Arc::clone(shared), effect_id.to_owned());
+    let over = !matches!(ending, Ending::Retry { .. });
     tx.after_commit(move || {
         shared.cancellations.forget(&effect_id);
         shared.lanes.wake(&Lane::ALL, 1);
+        if over {
+            shared.settled.announce();
+        }
     });
     Ok(true)
 }
@@ -402,7 +421,10 @@ fn reconcile(shared: &Arc<Shared>, tx: &mut WriteTx<'_>) -> Result<(usize, usize
         [&now],
     )?;
     let shared = Arc::clone(shared);
-    tx.after_commit(move || shared.lanes.wake(&Lane::ALL, requeued + cancelled));
+    tx.after_commit(move || {
+        shared.lanes.wake(&Lane::ALL, requeued + cancelled);
+        shared.settled.announce();
+    });
     Ok((requeued, cancelled))
 }
 
@@ -417,6 +439,24 @@ fn next_due(conn: &Connection, lane: Lane) -> Result<Option<Timestamp>, Failure>
         .query_row([], |row| row.get(0))
         .optional()?;
     Ok(due.as_deref().map(Timestamp::parse).transpose()?)
+}
+
+fn status(conn: &Connection, effect_id: &str) -> Result<Option<String>, Failure> {
+    let sql = "SELECT status FROM orchestration_v2_effect_outbox WHERE effect_id = ?1";
+    let mut statement = conn.prepare_cached(sql)?;
+    Ok(statement
+        .query_row([effect_id], |row| row.get(0))
+        .optional()?)
+}
+
+fn unsettled_of(conn: &Connection, command_id: &str) -> Result<Option<String>, Failure> {
+    let sql = "SELECT effect_id FROM orchestration_v2_effect_outbox \
+         WHERE command_id = ?1 AND status IN ('pending', 'running') \
+         ORDER BY rowid LIMIT 1";
+    let mut statement = conn.prepare_cached(sql)?;
+    Ok(statement
+        .query_row([command_id], |row| row.get(0))
+        .optional()?)
 }
 
 /// The message of upstream's `EffectOutboxError`.
@@ -513,6 +553,33 @@ impl Outbox for Log {
     async fn fail(&self, effect_id: &str, worker: &str, error: &str) -> Result<bool, SinkError> {
         let ending = Ending::Failed(error.to_owned());
         self.end("fail", effect_id, worker, ending).await
+    }
+
+    async fn wait_settled(&self, effect_id: &str) -> Result<bool, SinkError> {
+        // Watched before the read, so an ending right after it still counts.
+        let mut settled = self.0.settled.0.subscribe();
+        loop {
+            let wanted = effect_id.to_owned();
+            let status = self.store().read(move |conn| status(conn, &wanted)).await;
+            let status = status.map_err(outbox_error("await-settled", Some(effect_id)))?;
+            match status.as_deref() {
+                Some("pending" | "running") => {}
+                ended => return Ok(ended == Some("failed")),
+            }
+            // The sender lives as long as this log.
+            let _ = settled.changed().await;
+        }
+    }
+
+    async fn unsettled_of_command(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<Option<String>, SinkError> {
+        let command_id = command_id.to_string();
+        self.store()
+            .read(move |conn| unsettled_of(conn, &command_id))
+            .await
+            .map_err(outbox_error("list-by-command", None))
     }
 
     async fn reconcile_after_process_loss(&self) -> Result<(usize, usize), SinkError> {
