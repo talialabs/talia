@@ -5,8 +5,16 @@
 //! several takes [`talia_model::ThreadRecords`], of which the lists it names
 //! must have been read.
 
+mod messages;
+mod model_selection;
+mod policy;
 mod runs;
 mod sessions;
+mod titles;
 
+pub use messages::*;
+pub use model_selection::*;
+pub use policy::*;
 pub use runs::*;
 pub use sessions::*;
+pub use titles::*;
