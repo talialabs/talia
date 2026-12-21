@@ -18,7 +18,10 @@ const PAGE: usize = 256;
 
 enum Step {
     /// The high-water mark is still to be read.
-    Start { live: Option<Live>, after: i64 },
+    Start {
+        live: Option<Live>,
+        after: i64,
+    },
     Replay {
         live: Option<Live>,
         range: Range,
@@ -100,10 +103,7 @@ impl State {
                         }
                         continue;
                     }
-                    let page = self
-                        .log
-                        .page(range.clone(), PAGE, self.bounded)
-                        .await?;
+                    let page = self.log.page(range.clone(), PAGE, self.bounded).await?;
                     let last = page.last.unwrap_or(range.after);
                     more = page.rows == PAGE && last < range.through.unwrap_or(i64::MAX);
                     buffer.extend(

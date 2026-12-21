@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_kernel::{
-    CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard, PendingEffect,
-    ReceiptStatus, RejectedCommand, SinkError, Subscription, Write, Written, cause,
+    CancelEffects, CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard, Lane,
+    PendingEffect, ReceiptStatus, RejectedCommand, SinkError, Subscription, Write, Written, cause,
 };
 use talia_model::*;
 use talia_store::WriteTx;
@@ -24,16 +24,41 @@ fn write_error(event_count: usize) -> impl FnOnce(Failure) -> SinkError {
     }
 }
 
-/// Appends events that were placed and checked, and applies them. Publication
-/// waits for the commit; a rolled back transaction or savepoint drops it.
+/// What the commit of one write has to tell, in upstream's order: cancelled
+/// effects, new effects, events.
+#[derive(Default)]
+struct Announcement {
+    cancelled: Vec<String>,
+    lanes: Vec<Lane>,
+    effects: usize,
+    events: Vec<Delivery>,
+}
+
+impl Announcement {
+    /// A rolled back transaction or savepoint drops it.
+    fn after_commit(self, shared: &Arc<Shared>, tx: &mut WriteTx<'_>) {
+        let shared = Arc::clone(shared);
+        tx.after_commit(move || {
+            if !self.cancelled.is_empty() {
+                shared.cancellations.signal(&self.cancelled);
+                shared.lanes.wake(&Lane::ALL, self.cancelled.len());
+            }
+            shared.lanes.wake(&self.lanes, self.effects);
+            shared.publisher.publish(&self.events);
+        });
+    }
+}
+
+/// Appends events that were placed and checked, and applies them.
 ///
 /// Every write goes through here inside one `WriteTx`, so several writes can
 /// later share a transaction (`ProviderCommitBatch.ts`), each in a savepoint.
 fn append_and_apply(
-    shared: &Arc<Shared>,
-    tx: &mut WriteTx<'_>,
+    shared: &Shared,
+    tx: &WriteTx<'_>,
     command_id: Option<&CommandId>,
     events: Vec<Event>,
+    announcement: &mut Announcement,
 ) -> Result<Vec<Arc<StoredEvent>>, Failure> {
     let appended = events::append(tx, &shared.prompts, command_id, events)?;
     if appended.events.is_empty() {
@@ -44,9 +69,7 @@ fn append_and_apply(
         .apply(tx, &appended.events, shared.now())
         .map_err(Failure::Fold)?;
     let stored: Vec<_> = appended.events.into_iter().map(Arc::new).collect();
-    let published: Vec<Delivery> = stored.iter().cloned().zip(appended.sizes).collect();
-    let shared = Arc::clone(shared);
-    tx.after_commit(move || shared.publisher.publish(&published));
+    announcement.events = stored.iter().cloned().zip(appended.sizes).collect();
     Ok(stored)
 }
 
@@ -62,13 +85,22 @@ fn place(
         .map_err(Failure::Fold)
 }
 
-/// The effect rows of a write, and after the commit their lanes.
-fn enqueue(
+/// Cancels and then stores the effect rows of a write.
+fn effects(
     shared: &Shared,
-    tx: &mut WriteTx<'_>,
-    effects: &[PendingEffect],
+    tx: &WriteTx<'_>,
+    own: Option<&ThreadId>,
+    cancel: Option<&CancelEffects>,
+    pending: &[PendingEffect],
+    announcement: &mut Announcement,
 ) -> Result<(), Failure> {
-    outbox::enqueue(tx, effects, shared.now())
+    if let Some(cancel) = cancel {
+        announcement.cancelled = outbox::cancel(tx, own, cancel, shared.now())?;
+    }
+    outbox::enqueue(tx, pending, shared.now())?;
+    announcement.lanes = outbox::lanes_of(pending);
+    announcement.effects = pending.len();
+    Ok(())
 }
 
 fn commit_command(
@@ -90,26 +122,36 @@ fn commit_command(
     }
     let mut events = commit.events;
     place(shared, tx, &mut events, None)?;
-    let stored = append_and_apply(shared, tx, Some(&commit.command_id), events)?;
+    let mut announcement = Announcement::default();
+    let stored = append_and_apply(
+        shared,
+        tx,
+        Some(&commit.command_id),
+        events,
+        &mut announcement,
+    )?;
     // A stop that changes nothing can still queue the stop of its delegated tasks.
     receipt.result_sequence = match stored.last() {
         Some(last) => last.sequence,
-        None if !commit.effects.is_empty() => {
-            events::latest_sequence(tx, Some(&commit.thread_id))?
-        }
+        None if !commit.effects.is_empty() => events::latest_sequence(tx, Some(&commit.thread_id))?,
         None => return Err(Failure::NoEvents(commit.command_id)),
     };
-    let cancelled = match &commit.cancel_effects {
-        Some(cancel) => outbox::cancel(tx, &commit.thread_id, cancel, shared.now())?,
-        None => Vec::new(),
-    };
-    enqueue(shared, tx, &commit.effects)?;
+    effects(
+        shared,
+        tx,
+        Some(&commit.thread_id),
+        commit.cancel_effects.as_ref(),
+        &commit.effects,
+        &mut announcement,
+    )?;
     receipts::upsert(tx, &receipt)?;
+    let cancelled_effects = announcement.cancelled.len();
+    announcement.after_commit(shared, tx);
     Ok(Committed {
         receipt,
         events: stored,
         committed: true,
-        cancelled_effects: cancelled.len(),
+        cancelled_effects,
     })
 }
 
@@ -133,10 +175,7 @@ fn earlier_result(tx: &WriteTx<'_>, command_id: &CommandId) -> Result<Committed,
     })
 }
 
-fn commit_rejected(
-    tx: &WriteTx<'_>,
-    rejected: RejectedCommand,
-) -> Result<CommandReceipt, Failure> {
+fn commit_rejected(tx: &WriteTx<'_>, rejected: RejectedCommand) -> Result<CommandReceipt, Failure> {
     let receipt = CommandReceipt {
         result_sequence: events::latest_sequence(tx, Some(&rejected.thread_id))?,
         command_id: rejected.command_id,
@@ -167,9 +206,30 @@ fn write_events(
         });
     }
     let mut events = write.events;
-    place(shared, tx, &mut events, write.move_turn_item_to_end.as_ref())?;
-    let stored = append_and_apply(shared, tx, write.command_id.as_ref(), events)?;
-    enqueue(shared, tx, &write.effects)?;
+    let own = events.first().map(|event| event.thread_id.clone());
+    place(
+        shared,
+        tx,
+        &mut events,
+        write.move_turn_item_to_end.as_ref(),
+    )?;
+    let mut announcement = Announcement::default();
+    let stored = append_and_apply(
+        shared,
+        tx,
+        write.command_id.as_ref(),
+        events,
+        &mut announcement,
+    )?;
+    effects(
+        shared,
+        tx,
+        own.as_ref(),
+        write.cancel_effects.as_ref(),
+        &write.effects,
+        &mut announcement,
+    )?;
+    announcement.after_commit(shared, tx);
     Ok(Written {
         committed: true,
         events: stored,

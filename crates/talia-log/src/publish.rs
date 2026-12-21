@@ -24,7 +24,9 @@ impl Wanted {
         self.thread_id
             .as_ref()
             .is_none_or(|id| stored.event.thread_id == *id)
-            && self.kind.is_none_or(|kind| stored.event.body.kind() == kind)
+            && self
+                .kind
+                .is_none_or(|kind| stored.event.body.kind() == kind)
             && self.filter.includes(&stored.event.body)
     }
 }

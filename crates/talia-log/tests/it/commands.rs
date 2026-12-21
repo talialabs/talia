@@ -27,7 +27,10 @@ async fn a_command_is_committed_with_its_receipt_and_effects() {
     assert!(committed.committed);
     assert_eq!(committed.receipt.result_sequence, 2);
     assert_eq!(committed.receipt.status, ReceiptStatus::Accepted);
-    assert_eq!(ids(&committed.events), ["event:thread:a:1", "event:thread:a:2"]);
+    assert_eq!(
+        ids(&committed.events),
+        ["event:thread:a:1", "event:thread:a:2"]
+    );
     assert_eq!(
         harness
             .log
@@ -45,12 +48,12 @@ async fn a_command_is_committed_with_its_receipt_and_effects() {
         .await;
     assert_eq!(
         receipts,
-        [r#"["command:1","thread","thread:a","thread.visit","2026-12-21T10:00:01.000Z",2,"accepted",null]"#]
+        [
+            r#"["command:1","thread","thread:a","thread.visit","2026-12-21T10:00:01.000Z",2,"accepted",null]"#
+        ]
     );
     let events = harness
-        .column(
-            "SELECT json_array(command_id, correlation_id) FROM orchestration_events",
-        )
+        .column("SELECT json_array(command_id, correlation_id) FROM orchestration_events")
         .await;
     assert_eq!(events, [r#"["command:1","command:1"]"#; 2]);
     let effects = harness
@@ -62,7 +65,9 @@ async fn a_command_is_committed_with_its_receipt_and_effects() {
         .await;
     assert_eq!(
         effects,
-        [r#"["effect:command:1:start","command:x","thread:a","provider-turn.start","{\"type\":\"provider-turn.start\",\"runId\":\"run:1\"}","pending",0,"1970-01-01T00:00:00.000Z",null,"1970-01-01T00:00:00.000Z","1970-01-01T00:00:00.000Z",null,null]"#]
+        [
+            r#"["effect:command:1:start","command:x","thread:a","provider-turn.start","{\"type\":\"provider-turn.start\",\"runId\":\"run:1\"}","pending",0,"1970-01-01T00:00:00.000Z",null,"1970-01-01T00:00:00.000Z","1970-01-01T00:00:00.000Z",null,null]"#
+        ]
     );
 }
 
@@ -237,7 +242,11 @@ async fn a_command_cancels_the_unfinished_effects_of_its_threads() {
 async fn an_effect_stored_twice_is_one_row() {
     let harness = Harness::new().await;
     for n in 1..=2 {
-        let mut command = commit(&format!("command:{n}"), "thread:a", vec![note("thread:a", n)]);
+        let mut command = commit(
+            &format!("command:{n}"),
+            "thread:a",
+            vec![note("thread:a", n)],
+        );
         command.effects = vec![turn_start("effect:same", "thread:a")];
         harness.log.commit_command(command).await.unwrap();
     }

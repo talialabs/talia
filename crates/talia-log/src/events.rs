@@ -6,8 +6,8 @@ use std::sync::{Mutex, PoisonError};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use talia_model::*;
-use talia_store::rusqlite::{Connection, OptionalExtension, ToSql, params_from_iter};
 use talia_store::WriteTx;
+use talia_store::rusqlite::{Connection, OptionalExtension, ToSql, params_from_iter};
 
 use crate::error::Failure;
 
@@ -62,7 +62,10 @@ fn metadata_json(event: &Event) -> Result<String, Failure> {
         "providerInstanceId",
         event.provider_instance_id.as_ref().map(|id| id.as_str()),
     );
-    add("rawEventId", event.raw_event_id.as_ref().map(|id| id.as_str()));
+    add(
+        "rawEventId",
+        event.raw_event_id.as_ref().map(|id| id.as_str()),
+    );
     if event.cleanup {
         metadata.insert("cleanup".to_owned(), Value::Bool(true));
     }

@@ -22,12 +22,20 @@ async fn a_row_is_written_as_upstream_writes_it() {
     with_extras.draft.cleanup = true;
     let written = harness
         .log
-        .write(write(vec![note("thread:a", 1), with_extras, note("thread:b", 3)]))
+        .write(write(vec![
+            note("thread:a", 1),
+            with_extras,
+            note("thread:b", 3),
+        ]))
         .await
         .unwrap();
     assert!(written.committed);
     assert_eq!(
-        written.events.iter().map(|e| e.sequence).collect::<Vec<_>>(),
+        written
+            .events
+            .iter()
+            .map(|e| e.sequence)
+            .collect::<Vec<_>>(),
         [1, 2, 3]
     );
 
@@ -115,7 +123,11 @@ async fn a_subscriber_that_joins_during_a_write_misses_and_repeats_nothing() {
 #[tokio::test]
 async fn filters_and_an_end_sequence() {
     let harness = Harness::new().await;
-    let stored = vec![note("thread:a", 1), note("thread:b", 2), note("thread:a", 3)];
+    let stored = vec![
+        note("thread:a", 1),
+        note("thread:b", 2),
+        note("thread:a", 3),
+    ];
     harness.log.write(write(stored)).await.unwrap();
 
     let thread: ThreadId = serde_json::from_value(json!("thread:a")).unwrap();
@@ -149,10 +161,7 @@ async fn filters_and_an_end_sequence() {
     assert!(is_waiting(&mut kind));
 
     assert_eq!(harness.log.latest_sequence(None).await.unwrap(), 5);
-    assert_eq!(
-        harness.log.latest_sequence(Some(&thread)).await.unwrap(),
-        5
-    );
+    assert_eq!(harness.log.latest_sequence(Some(&thread)).await.unwrap(), 5);
     let other: ThreadId = serde_json::from_value(json!("thread:none")).unwrap();
     assert_eq!(harness.log.latest_sequence(Some(&other)).await.unwrap(), 0);
 }
@@ -181,7 +190,10 @@ async fn a_client_that_falls_behind_fails_and_a_reactor_does_not() {
     let events: Vec<_> = (0..1_001).map(|n| note("thread:a", n)).collect();
     harness.log.write(write(events)).await.unwrap();
     let failed = futures_util::StreamExt::next(&mut client).await.unwrap();
-    assert!(matches!(failed, Err(SinkError::Stream { .. })), "{failed:?}");
+    assert!(
+        matches!(failed, Err(SinkError::Stream { .. })),
+        "{failed:?}"
+    );
     assert!(futures_util::StreamExt::next(&mut client).await.is_none());
     assert_eq!(take(&mut worker, 1_001).await.len(), 1_001);
 }
@@ -205,7 +217,10 @@ async fn a_failed_write_stores_and_publishes_nothing() {
         .await
         .unwrap();
     let after = take(&mut stream, 1).await;
-    assert_eq!((after[0].sequence, after[0].event.id.as_str()), (1, "event:thread:a:2"));
+    assert_eq!(
+        (after[0].sequence, after[0].event.id.as_str()),
+        (1, "event:thread:a:2")
+    );
 }
 
 #[tokio::test]
@@ -231,7 +246,10 @@ async fn a_repeated_prompt_is_stored_once_and_read_back_whole() {
     // Two at once, then one on its own, then another prompt.
     harness
         .log
-        .write(write(vec![subagent(1, "look around"), subagent(2, "look around")]))
+        .write(write(vec![
+            subagent(1, "look around"),
+            subagent(2, "look around"),
+        ]))
         .await
         .unwrap();
     harness

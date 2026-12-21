@@ -4,10 +4,11 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
-use talia_kernel::testing::env;
-use talia_kernel::{CommandCommit, EffectRequest, PendingEffect};
+use talia_kernel::testing::CountingUuids;
+use talia_kernel::{CommandCommit, EffectRequest, Env, PendingEffect};
 use talia_log::{FoldError, Log, ReadTables};
 use talia_model::*;
+use talia_prims::ManualClock;
 use talia_store::{Options, StateDir, Store, WriteTx};
 use tempfile::TempDir;
 
@@ -65,6 +66,8 @@ pub struct Harness {
     pub log: Log,
     pub store: Store,
     pub fold: Arc<TestFold>,
+    /// Stands at the Unix epoch until a test moves it.
+    pub clock: ManualClock,
     _directory: TempDir,
 }
 
@@ -75,11 +78,17 @@ impl Harness {
             .await
             .unwrap();
         let fold = Arc::new(TestFold::default());
-        let log = Log::with_tables(store.clone(), env(), fold.clone());
+        let clock = ManualClock::at(0);
+        let env = Env {
+            clock: Arc::new(clock.clone()),
+            uuids: Arc::new(CountingUuids::default()),
+        };
+        let log = Log::with_tables(store.clone(), env, fold.clone());
         Self {
             log,
             store,
             fold,
+            clock,
             _directory: directory,
         }
     }
@@ -123,10 +132,7 @@ pub fn note(thread: &str, n: u32) -> Event {
 }
 
 /// Takes the next `count` events and checks that no other one is waiting.
-pub async fn take(
-    stream: &mut talia_kernel::EventStream,
-    count: usize,
-) -> Vec<Arc<StoredEvent>> {
+pub async fn take(stream: &mut talia_kernel::EventStream, count: usize) -> Vec<Arc<StoredEvent>> {
     let mut taken = Vec::new();
     for _ in 0..count {
         taken.push(stream.next().await.unwrap().unwrap());
@@ -165,7 +171,12 @@ pub fn commit(command: &str, thread: &str, events: Vec<Event>) -> CommandCommit 
     }
 }
 
-pub fn effect(effect_id: &str, command: &str, thread: &str, request: EffectRequest) -> PendingEffect {
+pub fn effect(
+    effect_id: &str,
+    command: &str,
+    thread: &str,
+    request: EffectRequest,
+) -> PendingEffect {
     PendingEffect {
         id: effect_id.to_owned(),
         command_id: id(command),
@@ -180,6 +191,8 @@ pub fn turn_start(effect_id: &str, thread: &str) -> PendingEffect {
         effect_id,
         "command:x",
         thread,
-        EffectRequest::TurnStart { run_id: id("run:1") },
+        EffectRequest::TurnStart {
+            run_id: id("run:1"),
+        },
     )
 }

@@ -21,6 +21,7 @@ use talia_store::Store;
 pub use fold::{FoldError, ReadTables, Tables};
 
 use events::Prompts;
+use outbox::{Cancellations, Lanes};
 use publish::Publisher;
 
 struct Shared {
@@ -29,6 +30,8 @@ struct Shared {
     tables: Arc<dyn ReadTables>,
     prompts: Prompts,
     publisher: Publisher,
+    lanes: Lanes,
+    cancellations: Cancellations,
 }
 
 impl Shared {
@@ -62,6 +65,8 @@ impl Log {
             tables,
             prompts: Prompts::default(),
             publisher: Publisher::default(),
+            lanes: Lanes::default(),
+            cancellations: Cancellations::default(),
         }))
     }
 
