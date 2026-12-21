@@ -167,12 +167,7 @@ impl Inner {
                 Vec::new()
             };
             for thread in own {
-                let tasks = RosterTask::all(
-                    thread
-                        .pending_background_tasks
-                        .as_ref()
-                        .and_then(Option::as_ref),
-                );
+                let tasks = RosterTask::all(&thread.pending_background_tasks);
                 let note = failed && thread.owner_node_id.is_none();
                 let lost = |item: &&TurnItem| {
                     head(item).provider_thread_id == Some(&thread.id)
@@ -241,9 +236,7 @@ impl Inner {
         } else {
             OrchestrationV2ProviderSessionStatus::Stopped
         };
-        if matches!(session.extension_statuses, Some(Some(_))) {
-            session.extension_statuses = Some(Some(Vec::new()));
-        }
+        session.extension_statuses.clear();
         session.updated_at = now;
         session.last_error = released.failed().then(|| {
             let detail = released.detail.clone();
@@ -431,9 +424,7 @@ impl Inner {
                 return Ok(());
             };
             let mut updated = stored.clone();
-            let Some(Some(tasks)) = &mut updated.pending_background_tasks else {
-                return Ok(());
-            };
+            let tasks = &mut updated.pending_background_tasks;
             let before = tasks.len();
             tasks.retain(|task| {
                 !RosterTask::read(task)

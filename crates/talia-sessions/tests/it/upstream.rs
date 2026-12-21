@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use talia_kernel::{ReleaseReason, SessionError, Sessions};
+use talia_model::Event;
 use talia_provider::AdapterEvent;
 
 use crate::support::*;
@@ -17,17 +18,25 @@ fn reason(name: &str) -> ReleaseReason {
         .expect("a reason")
 }
 
-/// Ids of events are random, the capabilities are left out of the file, and the
-/// store numbers the items.
+/// The entry as the contract reads and writes it: upstream's leaves out fields
+/// that have a default. The capabilities are not in the file, ids of events are
+/// random, and the store numbers the items.
 fn comparable(mut entry: Value) -> Value {
-    if let Some(entry) = entry.as_object_mut()
-        && let Some(payload) = entry.get_mut("payload").and_then(Value::as_object_mut)
-    {
-        payload.remove("capabilities");
-        payload.remove("ordinal");
-        entry.remove("id");
+    if entry.get("effect").is_some() {
+        return entry;
     }
-    entry
+    entry["id"] = json!("event:1");
+    if ["provider-session.attached", "provider-session.updated"]
+        .iter()
+        .any(|kind| entry["type"] == *kind)
+    {
+        entry["payload"]["capabilities"] = json!(capabilities(false));
+    }
+    if entry["type"] == "turn-item.updated" {
+        entry["payload"]["ordinal"] = json!(1);
+    }
+    let event: Event = serde_json::from_value(entry).expect("an event");
+    serde_json::to_value(event).expect("an event is JSON")
 }
 
 async fn step(world: &World, step: &Map<String, Value>) -> Result<(), SessionError> {

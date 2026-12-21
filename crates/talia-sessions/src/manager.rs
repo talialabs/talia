@@ -659,9 +659,8 @@ impl SessionManager {
         self.0.release(id, release).await
     }
 
-    /// [`Sessions::detach`], and first lets go of `handoff`, which another
-    /// session is about to load.
-    pub async fn detach_for_handoff(
+    /// With `handoff` the agent first lets go of that native thread.
+    async fn detach_thread(
         &self,
         id: &ProviderSessionId,
         thread_id: &ThreadId,
@@ -789,7 +788,34 @@ impl Sessions for SessionManager {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError> {
-        self.detach_for_handoff(id, thread_id, detail, None).await
+        self.detach_thread(id, thread_id, detail, None).await
+    }
+
+    async fn detach_for_handoff(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+        provider_thread: &ProviderThread,
+    ) -> Result<(), SessionError> {
+        self.detach_thread(id, thread_id, detail, Some(provider_thread))
+            .await
+    }
+
+    async fn forget_loaded_thread(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        provider_thread: &ProviderThread,
+    ) {
+        let mut state = self.0.state();
+        let Some(entry) = state.sessions.get_mut(id) else {
+            return;
+        };
+        let loaded = entry.loaded.get(thread_id);
+        if loaded.is_some_and(|key| key.is_of(provider_thread)) {
+            entry.loaded.remove(thread_id);
+        }
     }
 
     async fn hold_for_turn(

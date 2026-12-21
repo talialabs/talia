@@ -9,7 +9,7 @@ use talia_kernel::testing::Call;
 use talia_kernel::*;
 use talia_prims::Clock;
 use talia_provider::*;
-use talia_sessions::OwnTurns;
+use talia_sessions::{OwnTurns, SessionsFeature};
 use tokio_util::sync::CancellationToken;
 
 use crate::support::*;
@@ -143,6 +143,22 @@ async fn a_thread_is_loaded_once() {
     world.settle().await;
     session.resume_thread(resume("plan")).await.unwrap();
     assert_eq!(loads(), 3);
+
+    let forget = async |native: &str| {
+        let (session, thread) = (id(S), id("thread:1"));
+        let native = provider_thread(native, "thread:1", S);
+        let manager = &world.manager;
+        manager
+            .forget_loaded_thread(&session, &thread, &native)
+            .await;
+        world.open("thread:1", S).await
+    };
+    let session = forget(P2).await;
+    session.resume_thread(resume("plan")).await.unwrap();
+    assert_eq!(loads(), 3, "another native thread was meant");
+    let session = forget(P1).await;
+    session.resume_thread(resume("plan")).await.unwrap();
+    assert_eq!(loads(), 4);
 }
 
 #[tokio::test]
@@ -675,4 +691,75 @@ async fn closing_the_exposed_session_releases_it() {
         world.store.written(),
         [ATTACHED, &status_written("stopped")]
     );
+}
+
+/// Upstream sends the interrupt on with these fields; the turn's end comes as
+/// an event and the session goes on.
+#[tokio::test]
+async fn a_stop_reaches_the_agent_and_the_session_goes_on() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    let mut events = world.events(S).await;
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    let live = world.manager.get(&id(S)).await.unwrap();
+    let stop = live.interrupt_turn(InterruptTurn {
+        provider_thread: provider_thread(P1, "thread:1", S),
+        provider_turn_id: id("turn:1"),
+        request_runtime_restart: true,
+    });
+    stop.await.unwrap();
+    let calls = world.agent(0).fake.calls();
+    let Some(Call::InterruptTurn(sent)) = calls.last() else {
+        panic!("{calls:?}");
+    };
+    assert!(sent.request_runtime_restart);
+    assert_eq!(sent.provider_turn_id.as_str(), "turn:1");
+    world.agent(0).emit(terminal(P1, 1)).await;
+    assert_eq!(events.recv().await.unwrap().unwrap(), terminal(P1, 1));
+    session.start_turn(turn("thread:1", P1, 2)).await.unwrap();
+}
+
+/// The settings of the new process come from what was stored of the old one.
+#[tokio::test]
+async fn a_conversation_goes_on_after_a_restart() {
+    let world = World::new();
+    world.open("thread:1", S).await;
+    let old = world.agent(0).provider_session().clone();
+    world.manager.shutdown().await;
+
+    let world = World::on(Arc::clone(&world.store));
+    let mut input = opening("thread:1", S);
+    input.resume_from = Some(old.clone());
+    input.initial_native_thread_id = Some("native".into());
+    let session = world.manager.open(input).await.unwrap();
+    let opened = locked(&world.adapter.opened).pop().unwrap();
+    assert_eq!(opened.resume_from, Some(old));
+    assert_eq!(opened.initial_native_thread_id.as_deref(), Some("native"));
+
+    // The new process has loaded nothing yet.
+    let resume = ResumeThread {
+        provider_thread: provider_thread(P1, "thread:1", S),
+        thread_id: None,
+        model_selection: Some(selection()),
+        runtime_policy: Some(policy()),
+        imported_native_session: false,
+        restart_continuation_run: None,
+    };
+    session.resume_thread(resume).await.unwrap();
+    assert!(matches!(
+        &world.agent(0).fake.calls()[..],
+        [Call::ResumeThread(_)]
+    ));
+    let mut events = world.events(S).await;
+    session.start_turn(turn("thread:1", P1, 2)).await.unwrap();
+    world.agent(0).emit(terminal(P1, 2)).await;
+    assert_eq!(events.recv().await.unwrap().unwrap(), terminal(P1, 2));
+}
+
+#[test]
+fn the_feature_names_what_it_needs() {
+    let problems = talia_app::assemble(&[&SessionsFeature]).err().unwrap();
+    let mut missing: Vec<_> = problems.0.iter().map(ToString::to_string).collect();
+    missing.sort();
+    assert_eq!(missing.len(), 5, "{missing:#?}");
 }

@@ -7,6 +7,7 @@
 
 mod exposed;
 mod failure;
+mod feature;
 mod items;
 mod manager;
 mod pump;
@@ -16,4 +17,5 @@ mod subscribers;
 mod work;
 
 pub use failure::failure_message;
+pub use feature::SessionsFeature;
 pub use manager::{OwnTurns, SessionDeps, SessionManager};

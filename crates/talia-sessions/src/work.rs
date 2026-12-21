@@ -126,8 +126,8 @@ impl RosterTask {
         serde_json::from_value(talia_contracts::stored::to_value(task).ok()?).ok()
     }
 
-    pub fn all<T: Serialize>(tasks: Option<&Vec<T>>) -> Vec<Self> {
-        tasks.into_iter().flatten().filter_map(Self::read).collect()
+    pub fn all<T: Serialize>(tasks: &[T]) -> Vec<Self> {
+        tasks.iter().filter_map(Self::read).collect()
     }
 
     /// `cancelledRosterTaskWork`
