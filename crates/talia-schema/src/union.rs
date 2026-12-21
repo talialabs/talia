@@ -173,9 +173,13 @@ fn property<'a>(input: &'a Value, key: &str) -> Option<Cow<'a, Value>> {
             let index: usize = key.parse().ok()?;
             items.get(index).map(Cow::Borrowed)
         }
-        Value::Option(option) if key == "_tag" => Some(Cow::Owned(Value::text(
-            if option.is_some() { "Some" } else { "None" },
-        ))),
+        Value::Option(option) if key == "_tag" => {
+            Some(Cow::Owned(Value::text(if option.is_some() {
+                "Some"
+            } else {
+                "None"
+            })))
+        }
         _ => None,
     }
 }

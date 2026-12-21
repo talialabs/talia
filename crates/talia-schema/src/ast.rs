@@ -213,9 +213,7 @@ pub(crate) struct Pattern {
 impl Pattern {
     pub(crate) fn regex(&self) -> Option<&regress::Regex> {
         self.regex
-            .get_or_init(|| {
-                regress::Regex::with_flags(&self.source, self.flags.as_str()).ok()
-            })
+            .get_or_init(|| regress::Regex::with_flags(&self.source, self.flags.as_str()).ok())
             .as_ref()
     }
 

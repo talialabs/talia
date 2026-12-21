@@ -200,7 +200,10 @@ fn trim_cli_args(text: &str) -> &str {
     let start = js::trim_start(text);
     let trimmed = js::trim_end(start);
     if trimmed.len() < start.len() && trimmed.ends_with('\\') {
-        let next = start[trimmed.len()..].chars().next().map_or(0, char::len_utf8);
+        let next = start[trimmed.len()..]
+            .chars()
+            .next()
+            .map_or(0, char::len_utf8);
         &start[..trimmed.len() + next]
     } else {
         trimmed
@@ -547,8 +550,7 @@ impl Transform {
             Self::DecodeSpeechSeconds => {
                 let seconds = match value.get("secondsPer30s") {
                     accelerated @ (Value::Number(_) | Value::Null) => {
-                        let mut seconds =
-                            entries(object([("accelerated", accelerated.clone())]));
+                        let mut seconds = entries(object([("accelerated", accelerated.clone())]));
                         set_defined(&mut seconds, "cpu", value.get("cpuSecondsPer30s").clone());
                         Value::Object(seconds)
                     }
@@ -574,7 +576,10 @@ impl Transform {
                         let acceleration = value.get("acceleration").as_str();
                         let cpu = acceleration == Some("cpu")
                             || (acceleration == Some("auto")
-                                && value.get("gpuDevices").as_array().is_some_and(<[_]>::is_empty));
+                                && value
+                                    .get("gpuDevices")
+                                    .as_array()
+                                    .is_some_and(<[_]>::is_empty));
                         Value::text(if cpu { "cpu" } else { "accelerated" })
                     }
                     tier => tier.clone(),
@@ -597,7 +602,11 @@ impl Transform {
             }
             Self::GuestSubagent => {
                 let mut out = entries(object([("kind", Value::text("subagent"))]));
-                set_defined(&mut out, "childThreadId", value.get("childThreadId").clone());
+                set_defined(
+                    &mut out,
+                    "childThreadId",
+                    value.get("childThreadId").clone(),
+                );
                 Value::Object(out)
             }
             Self::GuestSubagentTask => {
@@ -605,7 +614,11 @@ impl Transform {
                     ("kind", Value::text("background_task")),
                     ("work", Value::text("subagent")),
                 ]));
-                set_defined(&mut out, "childThreadId", value.get("childThreadId").clone());
+                set_defined(
+                    &mut out,
+                    "childThreadId",
+                    value.get("childThreadId").clone(),
+                );
                 Value::Object(out)
             }
             Self::UnknownEvent => object([

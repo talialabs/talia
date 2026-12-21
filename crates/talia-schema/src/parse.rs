@@ -211,7 +211,14 @@ impl Parser<'_> {
         };
         match &node.kind {
             Kind::String => accept(matches!(value, Value::String(_)), value),
-            Kind::Number => accept(matches!(value, Value::Number(_)), value),
+            Kind::Number => {
+                let value = if self.encoding {
+                    lift_number(value)
+                } else {
+                    value
+                };
+                accept(matches!(value, Value::Number(_)), value)
+            }
             Kind::Boolean => accept(matches!(value, Value::Bool(_)), value),
             Kind::Null => accept(value == Value::Null, value),
             Kind::Undefined => accept(value == Value::Undefined, value),
@@ -244,9 +251,7 @@ impl Parser<'_> {
 
     fn matches_key(&self, id: NodeId, key: &str, depth: usize) -> bool {
         match &self.nodes[id].kind {
-            Kind::Union { u, .. } => u
-                .iter()
-                .any(|member| self.matches_key(*member, key, depth)),
+            Kind::Union { u, .. } => u.iter().any(|member| self.matches_key(*member, key, depth)),
             _ => self.parse(id, Some(Value::text(key)), depth).is_ok(),
         }
     }
@@ -303,6 +308,10 @@ impl Parser<'_> {
                     out.insert(name.clone(), value);
                 }
                 Ok(None) => {
+                    if let Some(value) = self.unwritten(*member, depth) {
+                        out.insert(name.clone(), value);
+                        continue;
+                    }
                     let member = &self.nodes[*member];
                     if member.optional == 0 {
                         let missing = Issue::MissingKey {
@@ -348,6 +357,17 @@ impl Parser<'_> {
         }
         issues.finish()?;
         Ok(Value::object(out))
+    }
+
+    /// Encoding, a required property that may be `undefined` is one the plain
+    /// form leaves out.
+    fn unwritten(&self, member: NodeId, depth: usize) -> Option<Value> {
+        if !self.encoding || self.nodes[member].optional != 0 {
+            return None;
+        }
+        self.parse(member, Some(Value::Undefined), depth)
+            .ok()
+            .flatten()
     }
 
     fn arrays(
@@ -417,10 +437,17 @@ impl Parser<'_> {
         value: Value,
         depth: usize,
     ) -> Result<Value, Issue> {
-        let candidates = node
+        let index = node
             .candidates
-            .get_or_init(|| CandidateIndex::new(self.nodes, members))
-            .select(&value);
+            .get_or_init(|| CandidateIndex::new(self.nodes, members));
+        let mut value = value;
+        let mut candidates = index.select(&value);
+        // Encoding `number | null`, the text of a non-finite number has to
+        // become the number again before a member is chosen.
+        if candidates.is_empty() && self.encoding {
+            value = lift_number(value);
+            candidates = index.select(&value);
+        }
         let any_of = |issues| Issue::AnyOf {
             issues,
             expected: node.expected.clone(),
@@ -485,9 +512,7 @@ impl Parser<'_> {
             [TemplatePart::Node { n }, others @ ..] => (0..=text.len())
                 .rev()
                 .filter(|&end| text.is_char_boundary(end))
-                .any(|end| {
-                    self.segments(others, &text[end..], depth) && fits(*n, &text[..end])
-                }),
+                .any(|end| self.segments(others, &text[end..], depth) && fits(*n, &text[..end])),
         }
     }
 
@@ -509,7 +534,8 @@ impl Parser<'_> {
                 .map(|value| value.unwrap_or(Value::Undefined)),
             None => Ok(value),
         };
-        let at_value = |issue| Issue::Composite(vec![Issue::at(PathKey::Key("value".into()), issue)]);
+        let at_value =
+            |issue| Issue::Composite(vec![Issue::at(PathKey::Key("value".into()), issue)]);
         let accepted = match declaration {
             Declaration::Class { .. } => matches!(value, Value::Object(_)),
             Declaration::Json => check::is_json(&value),
@@ -550,6 +576,16 @@ impl Parser<'_> {
     }
 }
 
+/// The number a non-finite number's plain form stands for.
+fn lift_number(value: Value) -> Value {
+    match value.as_str() {
+        Some("NaN") => Value::Number(f64::NAN),
+        Some("Infinity") => Value::Number(f64::INFINITY),
+        Some("-Infinity") => Value::Number(f64::NEG_INFINITY),
+        _ => value,
+    }
+}
+
 /// The instance talia's plain form of a decoded value stands for; the value
 /// itself when it stands for none.
 fn lift(declaration: &Declaration, value: Value) -> Value {
@@ -563,9 +599,13 @@ fn lift(declaration: &Declaration, value: Value) -> Value {
         }
         (Declaration::Redacted { .. }, value @ Value::Redacted(_)) => value,
         (Declaration::Redacted { .. }, value) => Value::Redacted(Box::new(value)),
-        (Declaration::DateTime, Value::String(text)) => date::date_time_from_string(&text)
-            .map_or(Value::String(text), Value::DateTime),
-        (Declaration::Duration, Value::Number(millis)) => Value::Duration(millis),
+        (Declaration::DateTime, Value::String(text)) => {
+            date::date_time_from_string(&text).map_or(Value::String(text), Value::DateTime)
+        }
+        (Declaration::Duration, value) => match lift_number(value) {
+            Value::Number(millis) => Value::Duration(millis),
+            other => other,
+        },
         (Declaration::Bytes, Value::String(text)) => {
             base64::decode(&text).map_or(Value::String(text), Value::Bytes)
         }

@@ -223,10 +223,10 @@ export const getters = {
     if (options?.includeStack || options?.excludeCause) throw new Error("schema-ast: Defect options are not covered");
     return { f: "encodeDefect" };
   },
-  "02a1ebdba2": async () => ({ f: "constant", v: undefined }),
+  "02a1ebdba2": async (fn, ctx) => ({ f: "constant", v: ctx.literal(undefined) }),
   "7c26f12a8d": async () => ({ f: "constant", v: null }),
-  "61fae95d43": vars("constant", ["literal"], (v) => ({ v: v.literal })),
-  f413485021: vars("constant", ["to"], (v) => ({ v: v.to })),
+  "61fae95d43": vars("constant", ["literal"], (v, ctx) => ({ v: ctx.literal(v.literal) })),
+  f413485021: vars("constant", ["to"], (v, ctx) => ({ v: ctx.literal(v.to) })),
   "93d30d91e1": async () => ({ f: "constant", v: { kind: "background_task" } }),
   // SchemaGetter.withDefault
   "379f9a2c69": async (fn, ctx) => {
@@ -239,7 +239,7 @@ export const getters = {
     return { f: "default", v: value };
   },
   // SchemaGetter.succeed(t)
-  b0006d7d71: async (fn, ctx) => ({ f: "succeed", v: (await captures(fn, ["t"])).t }),
+  b0006d7d71: async (fn, ctx) => ({ f: "succeed", v: ctx.literal((await captures(fn, ["t"])).t) }),
   // SchemaGetter.omit()
   "6190762614": plain("omit"),
   // SchemaGetter.forbidden(message)
@@ -292,7 +292,7 @@ export const getters = {
   "539bc1a156": forwardCompatible("nullAbsentOrUnreadable"),
   b024429304: plain("omitNull"),
   // value || fallback
-  "442a2614d0": vars("orElse", ["fallback"], (v) => ({ v: v.fallback })),
+  "442a2614d0": vars("orElse", ["fallback"], (v, ctx) => ({ v: ctx.literal(v.fallback) })),
   e459f3d48a: plain("decodeSecretVariable"),
   "6d1f9e5cc5": plain("encodeSecretVariable"),
   a071df5978: plain("confirmQuitToMode"),

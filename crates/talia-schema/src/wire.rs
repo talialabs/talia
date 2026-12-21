@@ -204,7 +204,11 @@ impl RecordIds {
 // ---------------------------------------------------------------------------
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
 enum Target {
     Snapshot {
         key: Option<String>,
@@ -224,7 +228,9 @@ enum Target {
 enum Policy {
     /// `keep`, `null`, `empty-array` or `derived`.
     Named(String),
-    Default { default: Literal },
+    Default {
+        default: Literal,
+    },
 }
 
 type Policies = IndexMap<String, Policy>;
@@ -420,7 +426,10 @@ impl CompactShell {
             }
         }
         for key in empty_arrays {
-            if field(container, key).as_array().is_some_and(<[_]>::is_empty) {
+            if field(container, key)
+                .as_array()
+                .is_some_and(<[_]>::is_empty)
+            {
                 container.shift_remove(key);
             }
         }

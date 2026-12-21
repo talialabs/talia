@@ -268,8 +268,8 @@ fn is_iso_with_offset(text: &str) -> bool {
             rest = &fraction[digits..];
         }
     }
-    let zone = rest == b"Z"
-        || (rest.len() == 6 && (shape("+dd:dd", rest) || shape("-dd:dd", rest)));
+    let zone =
+        rest == b"Z" || (rest.len() == 6 && (shape("+dd:dd", rest) || shape("-dd:dd", rest)));
     if !zone {
         return false;
     }
@@ -336,7 +336,10 @@ impl Predicate {
     fn run(&self, value: &Value) -> Verdict {
         let get = |key: &str| value.get(key);
         match self {
-            Self::NonBlank => value.as_str().is_none_or(|s| !js::trim(s).is_empty()).into(),
+            Self::NonBlank => value
+                .as_str()
+                .is_none_or(|s| !js::trim(s).is_empty())
+                .into(),
             Self::ReservedMcpServerName { names } => match value.as_str() {
                 Some(name) if contains(names, value) => {
                     Verdict::Message(format!("\"{name}\" is reserved for T3 Code."))
@@ -348,7 +351,9 @@ impl Predicate {
                 .is_none_or(|s| !s.bytes().all(|b| b == b' ' || (0x09..=0x0d).contains(&b)))
                 .into(),
             Self::CitationRange => (get("end").number() > get("start").number()
-                && get("text").as_str().is_some_and(|s| !js::trim(s).is_empty()))
+                && get("text")
+                    .as_str()
+                    .is_some_and(|s| !js::trim(s).is_empty()))
             .into(),
             Self::NoHoles => items(value).iter().all(Value::is_defined).into(),
             Self::AccessibilityTreeLimits { nodes, chars } => {
@@ -384,7 +389,10 @@ impl Predicate {
                             !key.is_empty() && seen.insert(key)
                         })
                 });
-                or_message(unique, "Dictionary terms and aliases must be unique and nonempty.")
+                or_message(
+                    unique,
+                    "Dictionary terms and aliases must be unique and nonempty.",
+                )
             }
             Self::UniqueHostIds => {
                 or_message(unique_by(value, "id"), "Device host ids must be unique.")
@@ -409,7 +417,10 @@ impl Predicate {
                 .into(),
             Self::ViewportArea { max } => or_message(
                 get("width").number() * get("height").number() <= *max,
-                &format!("Viewport area must not exceed {} pixels.", js::number_to_string(*max)),
+                &format!(
+                    "Viewport area must not exceed {} pixels.",
+                    js::number_to_string(*max)
+                ),
             ),
             Self::ShortcutHasModifier => or_message(
                 ["metaKey", "ctrlKey", "shiftKey", "altKey", "modKey"]
@@ -421,20 +432,19 @@ impl Predicate {
                 given(value, &["settings", "sparseSettings"]) > 0,
                 "CompactServerConfig must include settings or sparseSettings.",
             ),
-            Self::JsonSizeAtMost { max } => (js::stringify(value)
-                .is_some_and(|s| js::length(&s) <= *max)
-                && is_json(value))
-            .into(),
+            Self::JsonSizeAtMost { max } => {
+                (js::stringify(value).is_some_and(|s| js::length(&s) <= *max) && is_json(value))
+                    .into()
+            }
             Self::LineRange => (get("lineEnd").number() >= get("lineStart").number()).into(),
             Self::IndexRange => (get("endIndex").number() >= get("startIndex").number()).into(),
             Self::HttpUrl => value.as_str().and_then(http_url).is_some().into(),
             Self::ExcludesPattern(pattern) => {
                 value.as_str().is_none_or(|s| !pattern.matches(s)).into()
             }
-            Self::KnownKindDecodesInFull { known } => or_message(
-                !contains(known, value),
-                "A known kind must decode in full.",
-            ),
+            Self::KnownKindDecodesInFull { known } => {
+                or_message(!contains(known, value), "A known kind must decode in full.")
+            }
             Self::UniqueContextIds => unique_by(value, "contextId").into(),
             Self::SerializedSizeAtMost { max } => js::stringify(value)
                 .is_some_and(|s| js::length(&s) <= *max)
@@ -472,7 +482,9 @@ impl Predicate {
                 "fromTurnCount must be less than or equal to toTurnCount",
             ),
             Self::SingleLineTag => or_message(
-                !value.as_str().is_some_and(|s| s.chars().any(char::is_control)),
+                !value
+                    .as_str()
+                    .is_some_and(|s| s.chars().any(char::is_control)),
                 "A thread tag must be a single line of text.",
             ),
             Self::RecoveryUpdate => or_message(
@@ -592,9 +604,9 @@ impl Predicate {
                     ) == 0
             }
             .into(),
-            Self::PlainWriteAbort => ((get("plainWrite").as_str() == Some("abort"))
-                == (length(get("data")) == 0))
-                .into(),
+            Self::PlainWriteAbort => {
+                ((get("plainWrite").as_str() == Some("abort")) == (length(get("data")) == 0)).into()
+            }
             Self::RenameNeedsTitle => or_message(
                 (get("action").as_str() == Some("rename")) == get("title").is_defined(),
                 "rename requires title; regenerate_title does not accept one.",

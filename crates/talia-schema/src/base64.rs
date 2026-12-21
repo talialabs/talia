@@ -22,7 +22,10 @@ pub(crate) fn encode(bytes: &[u8]) -> String {
 
 /// Padded base64; carriage returns and line feeds are skipped.
 pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
-    let stripped: Vec<u8> = text.bytes().filter(|b| !matches!(b, b'\r' | b'\n')).collect();
+    let stripped: Vec<u8> = text
+        .bytes()
+        .filter(|b| !matches!(b, b'\r' | b'\n'))
+        .collect();
     let length = stripped.len();
     if !length.is_multiple_of(4) {
         return None;

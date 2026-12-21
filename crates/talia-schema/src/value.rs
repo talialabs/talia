@@ -4,7 +4,7 @@
 use indexmap::IndexMap;
 use serde_json::{Map as JsonMap, Number, Value as Json};
 
-use crate::{base64, date};
+use crate::{base64, date, js};
 
 /// An object's properties, in the order `Object.keys` lists them.
 pub(crate) type Map = IndexMap<String, Value>;
@@ -67,20 +67,38 @@ impl Value {
     /// The value `JSON.parse(JSON.stringify(value))` would give; `undefined` at
     /// the top becomes `null`.
     pub(crate) fn to_json(&self) -> Json {
+        self.write_json(false)
+    }
+
+    /// The form talia's callers see: [`to_json`](Self::to_json), except that a
+    /// non-finite number keeps its wire text rather than turning into `null`.
+    pub(crate) fn to_plain_json(&self) -> Json {
+        self.write_json(true)
+    }
+
+    fn write_json(&self, keep_non_finite: bool) -> Json {
         match self {
             Self::Undefined | Self::Null => Json::Null,
             Self::Bool(flag) => Json::Bool(*flag),
+            Self::Number(number) if keep_non_finite && !number.is_finite() => {
+                Json::String(js::number_to_string(*number))
+            }
             Self::Number(number) => number_to_json(*number),
             Self::String(text) => Json::String(text.clone()),
-            Self::Array(items) => Json::Array(items.iter().map(Self::to_json).collect()),
+            Self::Array(items) => Json::Array(
+                items
+                    .iter()
+                    .map(|item| item.write_json(keep_non_finite))
+                    .collect(),
+            ),
             Self::Object(entries) => Json::Object(
                 entries
                     .iter()
                     .filter(|(_, entry)| !matches!(entry, Self::Undefined))
-                    .map(|(key, entry)| (key.clone(), entry.to_json()))
+                    .map(|(key, entry)| (key.clone(), entry.write_json(keep_non_finite)))
                     .collect::<JsonMap<_, _>>(),
             ),
-            other => other.to_plain().to_json(),
+            other => other.to_plain().write_json(keep_non_finite),
         }
     }
 

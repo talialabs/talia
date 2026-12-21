@@ -11,7 +11,8 @@
 //! A decoded value is plain JSON: absent and `undefined` properties are left
 //! out, a `DateTime` is its ISO text, a `Duration` its milliseconds, bytes are
 //! base64, an `Option` is `{"_tag":"Some","value":…}` or `{"_tag":"None"}`, a
-//! redacted value is the value, an `Error` is `{name, message, cause?}`.
+//! redacted value is the value, an `Error` is `{name, message, cause?}`, a
+//! non-finite number is its wire text (`"NaN"`, `"Infinity"`).
 //! [`Schema::encode`] takes the same form.
 //!
 //! Strings are held as `talia-json` holds them, so parse requests with it.
@@ -138,8 +139,13 @@ impl Schema {
             options: self.options,
             encoding,
         };
-        match parser.parse(node, Some(Value::from_json(input)), 0) {
-            Ok(output) => Ok(output.map_or(Json::Null, |value| value.to_json())),
+        let mut result = parser.parse(node, Some(Value::from_json(input)), 0);
+        // A `null` to encode may stand for `undefined`.
+        if encoding && input.is_null() && result.is_err() {
+            result = parser.parse(node, Some(Value::Undefined), 0).or(result);
+        }
+        match result {
+            Ok(output) => Ok(output.map_or(Json::Null, |value| value.to_plain_json())),
             Err(issue) => Err(SchemaError::new(issue)),
         }
     }

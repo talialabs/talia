@@ -1,3 +1,3 @@
-//! Upstream's answers, recorded by `tools/schema-ast/cases.mjs`.
+//! Compared against upstream's own decoder; see `tools/schema-ast/cases.mjs`.
 
-fn main() {}
+mod recorded;

@@ -37,8 +37,7 @@ fn legacy_overrides(overrides: &Value) -> [(&'static str, Map); 3] {
 fn same(left: &Value, right: &Value) -> bool {
     match (left, right) {
         (Value::Number(a), Value::Number(b)) => {
-            (a.is_nan() && b.is_nan())
-                || (a == b && a.is_sign_negative() == b.is_sign_negative())
+            (a.is_nan() && b.is_nan()) || (a == b && a.is_sign_negative() == b.is_sign_negative())
         }
         (Value::Array(a), Value::Array(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
