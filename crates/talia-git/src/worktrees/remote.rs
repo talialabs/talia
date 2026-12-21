@@ -39,7 +39,7 @@ pub struct BaseCommit {
     pub remote_ref_name: String,
 }
 
-pub(super) struct RemoteRef {
+pub(crate) struct RemoteRef {
     pub remote_ref: String,
     pub branch: String,
     pub remote: String,
@@ -47,7 +47,7 @@ pub(super) struct RemoteRef {
 
 /// Splits `<remote>/<branch>` at a known remote; `remotes` longest first, as a
 /// remote name can contain slashes.
-pub(super) fn parse_remote_ref(reference: &str, remotes: &[String]) -> Option<RemoteRef> {
+pub(crate) fn parse_remote_ref(reference: &str, remotes: &[String]) -> Option<RemoteRef> {
     let reference = ascii_trim(reference);
     let (remote, branch) = remotes.iter().find_map(|remote| {
         let branch = reference.strip_prefix(remote.as_str())?.strip_prefix('/')?;
@@ -124,7 +124,7 @@ fn fetch_failure_detail(stderr: &str) -> Option<&'static str> {
 }
 
 impl GitDriver {
-    pub(super) async fn remote_names(&self, cwd: &Path) -> Result<Vec<String>> {
+    pub(crate) async fn remote_names(&self, cwd: &Path) -> Result<Vec<String>> {
         let exec = Exec::new("GitVcsDriver.listRemoteNames", cwd, ["remote"]);
         Ok(self
             .stdout(exec)
@@ -136,14 +136,14 @@ impl GitDriver {
             .collect())
     }
 
-    pub(super) async fn remotes_longest_first(&self, cwd: &Path) -> Result<Vec<String>> {
+    pub(crate) async fn remotes_longest_first(&self, cwd: &Path) -> Result<Vec<String>> {
         let mut names = self.remote_names(cwd).await?;
         names.sort_by_key(|name| std::cmp::Reverse(name.encode_utf16().count()));
         Ok(names)
     }
 
     /// `origin`, else the first remote.
-    pub(super) async fn primary_remote(&self, cwd: &Path) -> Result<Option<String>> {
+    pub(crate) async fn primary_remote(&self, cwd: &Path) -> Result<Option<String>> {
         let names = self.remote_names(cwd).await?;
         if names.is_empty() {
             return Ok(None);
@@ -279,7 +279,7 @@ impl GitDriver {
         })
     }
 
-    fn fetch_environment(&self) -> (Env, Env) {
+    pub(crate) fn fetch_environment(&self) -> (Env, Env) {
         let host = &self.vcs.settings.env;
         let mut plain: Env = NO_PROMPT_ENV
             .iter()

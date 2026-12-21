@@ -11,6 +11,8 @@ mod remote;
 mod remove;
 mod submodules;
 
+pub(crate) use remote::parse_remote_ref;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, UNIX_EPOCH};
@@ -210,7 +212,7 @@ impl GitDriver {
         }
     }
 
-    async fn read_config(&self, cwd: &Path, key: &str) -> Result<Option<String>> {
+    pub(crate) async fn read_config(&self, cwd: &Path, key: &str) -> Result<Option<String>> {
         let exec = Exec::new(
             "GitVcsDriver.readConfigValue",
             cwd,
@@ -241,7 +243,7 @@ impl GitDriver {
         Ok(self.run_git(exec).await?.exit_code == 0)
     }
 
-    async fn branch_exists(&self, cwd: &Path, name: &str) -> Result<bool> {
+    pub(crate) async fn branch_exists(&self, cwd: &Path, name: &str) -> Result<bool> {
         let full = format!("refs/heads/{name}");
         self.show_ref("GitVcsDriver.branchExists", cwd, &full).await
     }

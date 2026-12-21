@@ -63,6 +63,9 @@ const CORE_OPS = new Set([
   "resolveWorktreeBaseRemote",
   "fetchWorktreeBaseCommit",
   "resolveRemoteTrackingCommit",
+  "statusDetailsLocal",
+  "statusDetailsRemote",
+  "statusDetails",
 ]);
 
 const nameAnswers = (names) => ({
@@ -328,6 +331,11 @@ async function record(test) {
             ? null
             : { commitSha: found.commitSha, remoteRefName: found.remoteRefName },
         );
+        break;
+      case "statusDetailsLocal":
+      case "statusDetailsRemote":
+      case "statusDetails":
+        answer = await runCore(core[step.op](cwd, input.options));
         break;
       case "worktreeSnapshot":
         answer = { ok: sh(worktreeSnapshot, cwd) };

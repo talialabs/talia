@@ -514,6 +514,125 @@ NAMES = [
 ]
 case("branch_names", [], [op("naming", names=NAMES)])
 
+# The git panel. `origin/HEAD` is set by hand, as only newer git makes it on fetch.
+ORIGIN = [
+    "git init -q --bare ../origin.git",
+    "git init -q", *BASE,
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+]
+PUSHED_ELSEWHERE = (
+    "git clone -q ../origin.git ../other && (cd ../other && echo up > up.txt && "
+    "git add -A && git commit -qm upstream && git push -q)"
+)
+DIRTY = [
+    "echo staged > staged.txt && git add staged.txt",
+    "echo more >> dir/b.txt && git add dir/b.txt && echo again >> dir/b.txt",
+    "git mv long.txt 'moved long.txt' && echo tail >> 'moved long.txt'",
+    "printf 'a\\000b' > nul.bin && git add nul.bin",
+    "printf 'x\\n' >> a.txt",
+    "echo u > 'new file.txt' && mkdir u && echo 1 > u/1 && echo 2 > u/2",
+    "echo k > Zeta.txt && echo e > émoji.txt && echo l > x.log",
+    "touch -d '2001-01-01' same.txt",
+]
+
+
+def local(**options):
+    return op("statusDetailsLocal", options=options)
+
+
+def remote(**options):
+    return op("statusDetailsRemote", options=options)
+
+
+BOTH = [local(), remote(), op("statusDetails")]
+QUIET = {"refreshUpstream": False}
+
+case("status_tracked", [
+    *ORIGIN, PUSHED_ELSEWHERE, "echo local >> a.txt && git commit -qam local", *DIRTY,
+], [
+    remote(**QUIET),
+    local(),
+    op("statusDetails"),
+    remote(),
+    local(includeDivergence=False),
+    local(includeNumstat=False),
+    SNAPSHOT,
+])
+case("status_new_branch", [
+    *ORIGIN,
+    "git checkout -q -b feature",
+    "echo one > one.txt && git add -A && git commit -qm one",
+    "echo two > two.txt && git add -A && git commit -qm two",
+    "git branch stacked && git checkout -q stacked",
+    "echo three > three.txt && git add -A && git commit -qm three",
+], [
+    *BOTH,
+    remote(includeAheadOfDefault=False),
+    sh("git config branch.stacked.t3-merge-base feature"),
+    *BOTH,
+    sh("git config branch.stacked.gh-merge-base main", "git config --unset branch.stacked.t3-merge-base"),
+    remote(),
+    sh("git config branch.stacked.t3-merge-base-ref refs/heads/feature"),
+    remote(),
+    sh("git config branch.stacked.t3-merge-base-ref refs/remotes/origin/main"),
+    remote(),
+])
+case("status_gone_upstream", [
+    *ORIGIN,
+    "git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f",
+    "git push -q -u origin feature",
+    "git push -q origin --delete feature",
+], BOTH)
+case("status_local_upstream", [
+    "git init -q", *BASE,
+    "git checkout -q -b feature && git branch -q --set-upstream-to=main",
+    "echo f > f.txt && git add -A && git commit -qm f",
+], BOTH)
+case("status_no_remote", ["git init -q", *BASE], [
+    *BOTH,
+    sh("git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f"),
+    *BOTH,
+    sh("git checkout -q --detach"),
+    *BOTH,
+])
+case("status_first_remote", [
+    "git init -q --bare ../fork.git",
+    "git init -q", *BASE,
+    "git remote add fork ../fork.git",
+    "git push -q fork main:trunk",
+    "git remote set-head fork trunk",
+    "git checkout -q -b feature && echo f > f.txt && git add -A && git commit -qm f",
+], BOTH)
+case("status_remote_head", [
+    *ORIGIN,
+    "git push -q origin main:next",
+    "git -C ../origin.git symbolic-ref HEAD refs/heads/next",
+], [remote(), remote(), local()])
+case("status_unborn", ["git init -q", "echo a > a.txt && git add a.txt", "echo b > b.txt"], BOTH)
+case("status_unborn_tracking", [
+    "git init -q --bare ../origin.git",
+    "git init -q ../seed && (cd ../seed && echo s > s.txt && git add -A && git commit -qm seed && git push -q ../origin.git main)",
+    "git init -q",
+    "git remote add origin ../origin.git",
+    "git fetch -q origin",
+    "git remote set-head origin main",
+    "git config branch.main.remote origin && git config branch.main.merge refs/heads/main",
+], BOTH)
+case("status_marker_branch", ["git init -q", *BASE, "git checkout -q -b '(detached)'"], BOTH)
+case("status_untracked_hidden", [
+    "git init -q", *BASE, "git config status.showUntrackedFiles no", *CHANGE,
+], [local()])
+case("status_conflict", ["git init -q", *MERGE[1:]], [local()])
+case("status_subdirectory", ["git init -q", *BASE, *CHANGE], [
+    local(), sh("echo z > z.txt"), local(),
+], cwd="repo/dir")
+case("status_index_locked", ["git init -q", *BASE, "touch .git/index.lock"], [local(), remote()])
+case("status_no_repository", [], [*BOTH, sh("true")])
+case("status_missing_folder", [], BOTH, cwd="nowhere")
+
 data = {
     "gitconfig": [
         "[user]", "name = Test", "email = test@example.com",
