@@ -1,0 +1,138 @@
+use async_trait::async_trait;
+use talia_model::*;
+
+use crate::error::Cause;
+
+/// The reads that decisions and turns make (`ProjectionStoreV2Shape`,
+/// `ProjectionStore.ts:800-1291`). Implemented by `talia-reads`. Reads for the
+/// client (history pages, shells, snapshots) are not here; the crate that serves
+/// them owns them.
+///
+/// Its owner adds methods as handlers need them, each with a default body that
+/// returns [`ReadError::NotBuilt`], so fakes keep compiling.
+#[async_trait]
+pub trait Reads: Send + Sync {
+    /// `None` when there is no such thread. Deleted threads are found.
+    async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError>;
+
+    /// The thread and the lists in `fields`, narrowed by the filter. A list that
+    /// was not asked for is empty.
+    async fn thread_records(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError>;
+
+    async fn turn_item(
+        &self,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
+    ) -> Result<Option<TurnItem>, ReadError>;
+
+    async fn next_turn_item_ordinal(&self, _thread_id: &ThreadId) -> Result<u64, ReadError> {
+        Err(ReadError::NotBuilt("next_turn_item_ordinal"))
+    }
+
+    /// Child threads of the tasks the server started for this thread, in order.
+    async fn app_owned_children(&self, _thread_id: &ThreadId) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("app_owned_children"))
+    }
+
+    /// Whether a checkpoint of this thread still has to be captured.
+    async fn has_unsettled_capture(&self, _thread_id: &ThreadId) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("has_unsettled_capture"))
+    }
+
+    /// Threads with a run that is not over, for startup recovery.
+    async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("threads_to_recover"))
+    }
+}
+
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum ReadError {
+    #[error("Orchestration thread {0} was not found.")]
+    NotFound(ThreadId),
+    #[error("Failed to read orchestration records.")]
+    Failed { cause: Cause },
+    #[error("the read {0} is not built yet")]
+    NotBuilt(&'static str),
+}
+
+/// Narrows [`Reads::thread_records`] (`ProjectionRecordFilter`,
+/// `ProjectionStore.ts:597-690`). Every field has upstream's name. `None` does
+/// not narrow; an empty list matches nothing. The implementation must reject a
+/// filter it does not support instead of ignoring it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RecordFilter {
+    pub provider_thread_ids: Option<Vec<ProviderThreadId>>,
+    pub provider_threads_with_pending_background_tasks_only: bool,
+    pub provider_turn_ids: Option<Vec<ProviderTurnId>>,
+    /// `Some(None)` selects turns without a run.
+    pub provider_turn_attempt_id: Option<Option<RunAttemptId>>,
+    pub provider_turn_attempt_ids: Option<Vec<RunAttemptId>>,
+    pub attempt_ids: Option<Vec<RunAttemptId>>,
+    pub checkpoint_ids: Option<Vec<CheckpointId>>,
+    pub message_roles: Option<Vec<&'static str>>,
+    pub recent_message_limit: Option<u64>,
+    pub monitor_notifications_only: bool,
+    pub delegated_task_messages_only: bool,
+    pub delegated_deliveries_only: bool,
+    /// Message, parent run.
+    pub mailbox_delivery: Option<(MessageId, RunId)>,
+    pub turn_item_run_id: Option<RunId>,
+    pub message_ids: Option<Vec<MessageId>>,
+    pub message_run_ids: Option<Vec<RunId>>,
+    pub turn_item_run_ids: Option<Vec<Option<RunId>>>,
+    pub turn_item_node_ids: Option<Vec<NodeId>>,
+    pub run_ids: Option<Vec<RunId>>,
+    pub stop_run_ids: Option<Vec<RunId>>,
+    pub include_restart_continuations: bool,
+    pub run_for_message_id: Option<MessageId>,
+    pub first_user_message_item_for_message_id: Option<MessageId>,
+    pub scheduled_run_message_id: Option<MessageId>,
+    pub run_statuses: Option<Vec<RunStatus>>,
+    pub include_latest_run: bool,
+    pub latest_run_limit: Option<u64>,
+    pub include_latest_executed_run: bool,
+    pub provider_turn_thread_ids: Option<Vec<ProviderThreadId>>,
+    pub running_provider_turns_only: bool,
+    pub latest_provider_turn_only: bool,
+    pub latest_provider_turn_usage_only: bool,
+    /// Statuses and item types are upstream's strings.
+    pub runtime_request_statuses: Option<Vec<&'static str>>,
+    pub context_transfer_statuses: Option<Vec<&'static str>>,
+    pub subagent_ids: Option<Vec<NodeId>>,
+    pub subagent_run_ids: Option<Vec<RunId>>,
+    pub subagent_statuses: Option<Vec<&'static str>>,
+    pub subagent_child_thread_ids: Option<Vec<ThreadId>>,
+    pub node_ids: Option<Vec<NodeId>>,
+    pub node_run_id: Option<RunId>,
+    pub turn_item_request_ids: Option<Vec<RuntimeRequestId>>,
+    pub turn_item_types: Option<Vec<&'static str>>,
+    pub turn_item_statuses: Option<Vec<&'static str>>,
+    pub archive_work_only: bool,
+    pub omit_settled_leaf_nodes: bool,
+    pub omit_settled_subagents: SettledSubagents,
+    pub omit_settled_subagent_records: bool,
+    pub recent_command_runs: Option<RecentRuns>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum SettledSubagents {
+    #[default]
+    Keep,
+    Omit,
+    OmitExcept(Vec<NodeId>),
+}
+
+/// `recentCommandRuns`: the runs a decision can depend on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RecentRuns {
+    pub keep_run_ids: Vec<RunId>,
+    pub keep_message_id: Option<MessageId>,
+    pub omit_older_completed_runs: bool,
+    /// Upstream's `"dispatch"` value of the same option.
+    pub for_dispatch: bool,
+}
