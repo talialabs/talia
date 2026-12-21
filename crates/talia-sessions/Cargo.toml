@@ -1,0 +1,37 @@
+[package]
+name = "talia-sessions"
+version = "0.0.0"
+description = "The live agent processes: open, share, follow, release; and the effects that act on them"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

@@ -1,0 +1,130 @@
+// Starting and, always, stopping a server under test.
+//
+// A server is a command line with placeholders: {port}, {base_dir}, {project}
+// and {upstream}. It must listen on 127.0.0.1:{port}, keep its state under
+// {base_dir}, and print a pairing credential as upstream's does: a line
+// `Token: <credential>` or a URL ending `#token=<credential>`.
+import { spawn } from "node:child_process";
+import { createWriteStream, readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+
+const running = new Set();
+const sandboxes = new Set();
+
+export function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+const signalGroup = (pid, signal) => {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    // Already gone.
+  }
+};
+
+/** Whether every process of the group has ended within `ms`. */
+async function groupEnds(pid, ms) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    try {
+      process.kill(-pid, 0);
+    } catch {
+      return true;
+    }
+    if (Date.now() > deadline) return false;
+    await delay(25);
+  }
+}
+
+/** Kills every process that inherited one of the sandboxes' environments. */
+function killStragglers(dirs) {
+  if (dirs.size === 0) return;
+  const markers = [...dirs].map((dir) => `PARITY_SANDBOX=${dir}`);
+  for (const entry of readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry) || Number(entry) === process.pid) continue;
+    try {
+      const environment = readFileSync(`/proc/${entry}/environ`, "utf8").split("\0");
+      if (markers.some((marker) => environment.includes(marker))) process.kill(Number(entry), "SIGKILL");
+    } catch {
+      // Not ours to read, or gone meanwhile.
+    }
+  }
+}
+
+/** The last resort, for when the runner itself is dying. */
+export function killEverything() {
+  for (const pid of running) signalGroup(pid, "SIGKILL");
+  killStragglers(sandboxes);
+}
+
+export async function startServer({ command, upstream, sandbox, port, readyTimeoutMs = 120_000 }) {
+  const line = command
+    .replaceAll("{port}", String(port))
+    .replaceAll("{base_dir}", sandbox.base)
+    .replaceAll("{project}", sandbox.project)
+    .replaceAll("{upstream}", upstream);
+  const child = spawn("/bin/sh", ["-c", line], {
+    cwd: sandbox.project,
+    env: sandbox.env,
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  running.add(child.pid);
+  sandboxes.add(sandbox.dir);
+
+  const log = createWriteStream(sandbox.serverLog, { flags: "a" });
+  let output = "";
+  const collect = (chunk) => {
+    log.write(chunk);
+    if (output.length < 1_000_000) output += chunk;
+  };
+  child.stdout.on("data", collect);
+  child.stderr.on("data", collect);
+  let exit;
+  const exited = new Promise((resolve) => {
+    child.on("exit", (code, signal) => resolve((exit = signal ?? code)));
+    child.on("error", (error) => resolve((exit = error.message)));
+  });
+
+  const stop = async () => {
+    // The whole group, not only the shell: the server is still writing its
+    // database after the shell that started it has gone.
+    signalGroup(child.pid, "SIGTERM");
+    if (!(await groupEnds(child.pid, 15_000))) {
+      signalGroup(child.pid, "SIGKILL");
+      await groupEnds(child.pid, 5_000);
+    }
+    await exited;
+    killStragglers(new Set([sandbox.dir]));
+    running.delete(child.pid);
+    log.end();
+  };
+
+  const origin = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + readyTimeoutMs;
+  const tail = () => output.split("\n").slice(-30).join("\n");
+  for (;;) {
+    // eslint-disable-next-line no-control-regex
+    const plain = output.replace(/\u001b\[[0-9;]*m/g, "");
+    const token = /^Token:[ \t]*([\w-]+)[ \t]*$/m.exec(plain)?.[1] ?? /#token=([\w-]+)/.exec(plain)?.[1];
+    if (token) {
+      const answer = await fetch(`${origin}/.well-known/t3/environment`).catch(() => undefined);
+      if (answer?.ok) return { origin, port, token, stop, output: () => output };
+    }
+    if (exit !== undefined || Date.now() > deadline) {
+      await stop();
+      const what = exit !== undefined ? `exited (${exit})` : `was not ready in ${readyTimeoutMs / 1000}s`;
+      throw new Error(`the server ${what}: ${line}\n${tail()}`);
+    }
+    await delay(50);
+  }
+}
