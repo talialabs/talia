@@ -24,8 +24,7 @@ use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
 use crate::vcs::WORKSPACE_HARDENED_CONFIG;
 
-pub(crate) use parse::{is_unborn_head, parse_numstat_records, porcelain_path};
-pub(crate) use remote::ComparisonBase;
+pub(crate) use parse::{is_unborn_head, parse_numstat_records};
 pub use remote::{RemoteStatusDetails, RemoteStatusOptions};
 
 /// Upstream's limit for the listings the panel reads.

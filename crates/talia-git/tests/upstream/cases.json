@@ -3778,6 +3778,332 @@
     }
    ],
    "cwd": "nowhere"
+  },
+  {
+   "name": "list_refs",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git branch old && git branch Zed && git branch éclair",
+    "git checkout -qb feature/Login && echo l > l.txt && git add -A && GIT_COMMITTER_DATE='1700000200 +0000' git commit -qm login",
+    "git push -q origin feature/Login",
+    "git checkout -qb zeta main && echo z > z.txt && git add -A && GIT_COMMITTER_DATE='1700000100 +0000' git commit -qm zeta",
+    "git push -qu origin zeta",
+    "git checkout -q main",
+    "git push -q origin main:only-remote",
+    "git tag feature/Login",
+    "git update-ref refs/t3/orchestration-v2/checkpoints/scope/ordinal/1 HEAD",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git worktree add -q ../wt-side -b side",
+    "git worktree add -q ../wt-rebase -b rebasing",
+    "git -C ../wt-rebase rebase -q -x false HEAD~1 >/dev/null 2>&1 || true",
+    "git worktree add -q ../wt-bisect -b bisecting",
+    "git -C ../wt-bisect bisect start >/dev/null && git -C ../wt-bisect checkout -q --detach",
+    "git worktree add -q ../wt-gone -b gone && rm -rf ../wt-gone"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "remote"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "includeMatchingRemoteRefs": true
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "includeMatchingRemoteRefs": true,
+      "refKind": "remote"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "LOGIN"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "ÉCL"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "o",
+      "limit": 3
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "o",
+      "limit": 3,
+      "cursor": 3
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "limit": 2,
+      "cursor": 4
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "cursor": 100
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "wt-side"
+    },
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "wt-rebase"
+    },
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "wt-bisect"
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "limit": 1
+     },
+     "cwd": "repo/dir"
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git branch later"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later",
+      "refresh": true
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q -b made-outside"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "sh": [
+      "git branch later2"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later2"
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "query": "later2",
+      "refresh": true
+     }
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refresh": true,
+      "refKind": "local"
+     }
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q --detach"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "local"
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q --orphan unborn"
+     ]
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "limit": 3
+     }
+    }
+   ]
+  },
+  {
+   "name": "list_refs_first_remote",
+   "setup": [
+    "git init -q --bare ../fork.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git remote add fork ../fork.git",
+    "git push -q fork main:trunk main:main",
+    "git remote set-head fork trunk",
+    "git branch trunk"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "list_refs_origin_without_head",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git remote add origin ../origin.git",
+    "git push -q origin main main:topic",
+    "git checkout -qb other"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "listRefs",
+     "input": {
+      "refKind": "remote"
+     }
+    }
+   ]
+  },
+  {
+   "name": "list_refs_unborn",
+   "setup": [
+    "git init -q"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "list_refs_bare",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch topic",
+    "git clone -q --bare . ../bare.git"
+   ],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {},
+     "cwd": "bare.git"
+    },
+    {
+     "op": "refSnapshot",
+     "input": {},
+     "cwd": "bare.git"
+    }
+   ]
+  },
+  {
+   "name": "list_refs_no_repository",
+   "setup": [],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    },
+    {
+     "op": "refSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "list_refs_missing_folder",
+   "setup": [],
+   "steps": [
+    {
+     "op": "listRefs",
+     "input": {}
+    }
+   ],
+   "cwd": "nowhere"
   }
  ]
 }

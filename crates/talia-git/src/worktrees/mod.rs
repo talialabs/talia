@@ -483,6 +483,19 @@ impl GitDriver {
         settings: &WorktreeSettings,
         progress: Option<&WorktreeProgress>,
     ) -> Result<Worktree> {
+        let done = self
+            .create_worktree_inner(request, settings, progress)
+            .await;
+        self.invalidate_refs(request.cwd.as_path()).await;
+        done
+    }
+
+    async fn create_worktree_inner(
+        &self,
+        request: &NewWorktree,
+        settings: &WorktreeSettings,
+        progress: Option<&WorktreeProgress>,
+    ) -> Result<Worktree> {
         const OPERATION: &str = "GitVcsDriver.createWorktree";
         let cwd = request.cwd.as_path();
         refuse_option_like(OPERATION, cwd, &request.ref_name)?;

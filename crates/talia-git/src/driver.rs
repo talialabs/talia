@@ -11,8 +11,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::core::KeyedLocks;
 use crate::error::{Error, Result};
+use crate::refs::RefsState;
 use crate::status::StatusState;
 use crate::vcs::{GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
+use crate::version::GitVersion;
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const CHECK_IGNORE_MAX_STDIN_BYTES: usize = 256 * 1024;
@@ -51,6 +53,8 @@ pub struct GitDriver {
     pub(crate) creation_locks: KeyedLocks,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) status: Arc<StatusState>,
+    pub(crate) branch_list: Arc<RefsState>,
+    pub(crate) version: Arc<GitVersion>,
     /// The handle's own cancel token, for work that outlives one request.
     pub(crate) lifetime: CancellationToken,
     /// Counts, per repository, what may have moved its refs.
@@ -78,6 +82,8 @@ impl GitDriver {
             creation_locks: KeyedLocks::default(),
             clock: Arc::new(SystemClock::new()),
             status: Arc::default(),
+            branch_list: Arc::default(),
+            version: Arc::default(),
             refs: Arc::default(),
             lifetime,
         }

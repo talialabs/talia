@@ -12,9 +12,11 @@ mod patch_path;
 mod paths;
 mod process;
 mod project_file;
+mod refs;
 mod status;
 mod text;
 mod vcs;
+mod version;
 mod worktrees;
 
 pub use checkpoints::{
@@ -36,6 +38,7 @@ pub use naming::{
 };
 pub use process::{Env, OutputMode, OutputStream};
 pub use project_file::SubmoduleMode;
+pub use refs::refs_digest;
 pub use status::{
     LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, refresh,
 };

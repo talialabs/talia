@@ -18,6 +18,16 @@ fn local_options(input: &Value) -> LocalStatusOptions {
     }
 }
 
+/// Only newer git makes a remote's HEAD on fetch.
+fn without_remote_heads(refs: &str) -> String {
+    refs.split_inclusive('\n')
+        .filter(|line| {
+            let name = line.trim_end().split(' ').nth(1).unwrap_or_default();
+            !(name.starts_with("refs/remotes/") && name.ends_with("/HEAD"))
+        })
+        .collect()
+}
+
 /// `None` when `op` is not one of the panel's.
 pub async fn answer(
     git: &GitDriver,
@@ -45,6 +55,16 @@ pub async fn answer(
             )
             .await
             .map(|details| json!(details)),
+        "listRefs" => {
+            let mut input = input.clone();
+            input["cwd"] = json!(cwd);
+            let input = serde_json::from_value(input).unwrap();
+            git.list_refs(&input).await.map(|refs| json!(refs))
+        }
+        "refSnapshot" => git
+            .ref_snapshot(cwd, None)
+            .await
+            .map(|found| json!(found.map(|refs| without_remote_heads(&refs)))),
         _ => return None,
     })
 }

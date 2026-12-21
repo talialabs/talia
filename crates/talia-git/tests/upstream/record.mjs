@@ -66,6 +66,8 @@ const CORE_OPS = new Set([
   "statusDetailsLocal",
   "statusDetailsRemote",
   "statusDetails",
+  "listRefs",
+  "refSnapshot",
 ]);
 
 const nameAnswers = (names) => ({
@@ -336,6 +338,16 @@ async function record(test) {
       case "statusDetailsRemote":
       case "statusDetails":
         answer = await runCore(core[step.op](cwd, input.options));
+        break;
+      case "listRefs":
+        answer = await runCore(core.listRefs({ cwd, ...input }));
+        break;
+      case "refSnapshot":
+        // Only newer git makes a remote's HEAD on fetch.
+        answer = await runCore(
+          core.readRefSnapshot(cwd),
+          (refs) => refs?.replace(/^\S+ refs\/remotes\/\S+\/HEAD\n/gm, "") ?? null,
+        );
         break;
       case "worktreeSnapshot":
         answer = { ok: sh(worktreeSnapshot, cwd) };

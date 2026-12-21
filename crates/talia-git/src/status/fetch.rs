@@ -232,7 +232,7 @@ impl GitDriver {
                 return Err(unreadable());
             };
             let records: Vec<&str> = listed.split('\0').collect();
-            if ran.exit_code != 0 || records.len() % 2 != 0 {
+            if ran.exit_code != 0 || !records.len().is_multiple_of(2) {
                 return Err(unreadable());
             }
             for pair in records.chunks(2) {

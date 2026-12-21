@@ -371,6 +371,13 @@ cases!(
     status_index_locked,
     status_no_repository,
     status_missing_folder,
+    list_refs,
+    list_refs_first_remote,
+    list_refs_origin_without_head,
+    list_refs_unborn,
+    list_refs_bare,
+    list_refs_no_repository,
+    list_refs_missing_folder,
 );
 
 #[test]

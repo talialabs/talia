@@ -225,6 +225,19 @@ impl GitDriver {
         name: &str,
         remote: Option<RemoteBranch>,
     ) -> Result<Option<BaseCommit>> {
+        let done = self
+            .fetch_worktree_base_commit_inner(cwd, name, remote)
+            .await;
+        self.invalidate_refs(cwd).await;
+        done
+    }
+
+    async fn fetch_worktree_base_commit_inner(
+        &self,
+        cwd: &Path,
+        name: &str,
+        remote: Option<RemoteBranch>,
+    ) -> Result<Option<BaseCommit>> {
         let target = match remote {
             Some(target) => Some(target),
             None => self.resolve_worktree_base_remote(cwd, name).await?,
@@ -312,6 +325,17 @@ impl GitDriver {
     /// Fetches one branch of `remote`; `false` when the remote has no such
     /// branch.
     pub async fn fetch_remote_branch(&self, cwd: &Path, remote: &str, name: &str) -> Result<bool> {
+        let done = self.fetch_remote_branch_inner(cwd, remote, name).await;
+        self.invalidate_refs(cwd).await;
+        done
+    }
+
+    async fn fetch_remote_branch_inner(
+        &self,
+        cwd: &Path,
+        remote: &str,
+        name: &str,
+    ) -> Result<bool> {
         const OPERATION: &str = "GitVcsDriver.fetchRemote";
         let branch = parse_remote_ref(name, &[remote.to_owned()])
             .map_or_else(|| name.to_owned(), |parsed| parsed.branch);

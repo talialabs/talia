@@ -633,6 +633,96 @@ case("status_index_locked", ["git init -q", *BASE, "touch .git/index.lock"], [lo
 case("status_no_repository", [], [*BOTH, sh("true")])
 case("status_missing_folder", [], BOTH, cwd="nowhere")
 
+
+
+# The branch picker. Commit dates order the list.
+def dated(seconds, message):
+    return f"git add -A && GIT_COMMITTER_DATE='{seconds} +0000' git commit -qm {message}"
+
+
+def refs(cwd=None, **input):
+    step = op("listRefs", **input)
+    if cwd:
+        step["cwd"] = cwd
+    return step
+
+
+SNAPSHOT_REFS = op("refSnapshot")
+
+case("list_refs", [
+    *ORIGIN,
+    "git branch old && git branch Zed && git branch \u00e9clair",
+    f"git checkout -qb feature/Login && echo l > l.txt && {dated(1700000200, 'login')}",
+    "git push -q origin feature/Login",
+    f"git checkout -qb zeta main && echo z > z.txt && {dated(1700000100, 'zeta')}",
+    "git push -qu origin zeta",
+    "git checkout -q main",
+    "git push -q origin main:only-remote",
+    "git tag feature/Login",
+    "git update-ref refs/t3/orchestration-v2/checkpoints/scope/ordinal/1 HEAD",
+    "git remote add team/fork ../origin.git && git fetch -q team/fork",
+    "git worktree add -q ../wt-side -b side",
+    "git worktree add -q ../wt-rebase -b rebasing",
+    "git -C ../wt-rebase rebase -q -x false HEAD~1 >/dev/null 2>&1 || true",
+    "git worktree add -q ../wt-bisect -b bisecting",
+    "git -C ../wt-bisect bisect start >/dev/null && git -C ../wt-bisect checkout -q --detach",
+    "git worktree add -q ../wt-gone -b gone && rm -rf ../wt-gone",
+], [
+    refs(),
+    refs(refKind="local"),
+    refs(refKind="remote"),
+    refs(includeMatchingRemoteRefs=True),
+    refs(includeMatchingRemoteRefs=True, refKind="remote"),
+    refs(query="LOGIN"),
+    refs(query="\u00c9CL"),
+    refs(query="o", limit=3),
+    refs(query="o", limit=3, cursor=3),
+    refs(limit=2, cursor=4),
+    refs(cursor=100),
+    refs(cwd="wt-side"),
+    refs(cwd="wt-rebase"),
+    refs(cwd="wt-bisect"),
+    refs(cwd="repo/dir", limit=1),
+    SNAPSHOT_REFS,
+    sh("git branch later"),
+    refs(query="later"),
+    refs(query="later", refresh=True),
+    sh("git checkout -q -b made-outside"),
+    refs(refKind="local"),
+    sh("git branch later2"),
+    refs(query="later2"),
+    refs(query="later2", refresh=True),
+    refs(refresh=True, refKind="local"),
+    SNAPSHOT_REFS,
+    refs(refKind="local"),
+    sh("git checkout -q --detach"),
+    refs(refKind="local"),
+    sh("git checkout -q --orphan unborn"),
+    refs(limit=3),
+])
+case("list_refs_first_remote", [
+    "git init -q --bare ../fork.git",
+    "git init -q", *BASE,
+    "git remote add fork ../fork.git",
+    "git push -q fork main:trunk main:main",
+    "git remote set-head fork trunk",
+    "git branch trunk",
+], [refs()])
+case("list_refs_origin_without_head", [
+    "git init -q --bare ../origin.git",
+    "git init -q", *BASE,
+    "git remote add origin ../origin.git",
+    "git push -q origin main main:topic",
+    "git checkout -qb other",
+], [refs(), refs(refKind="remote")])
+case("list_refs_unborn", ["git init -q"], [refs(), SNAPSHOT_REFS])
+case("list_refs_bare", [
+    "git init -q", *BASE, "git branch topic",
+    "git clone -q --bare . ../bare.git",
+], [refs(cwd="bare.git"), {**SNAPSHOT_REFS, "cwd": "bare.git"}])
+case("list_refs_no_repository", [], [refs(), SNAPSHOT_REFS])
+case("list_refs_missing_folder", [], [refs()], cwd="nowhere")
+
 data = {
     "gitconfig": [
         "[user]", "name = Test", "email = test@example.com",
