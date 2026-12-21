@@ -337,7 +337,7 @@ impl ClaudeEvents {
                 .and_then(non_blank)
                 .zip(non_blank("effort"))
                 .map(|(value, id)| {
-                    ProviderOptionSelections::Array(vec![ProviderOptionSelection {
+                    ProviderOptionSelections(vec![ProviderOptionSelection {
                         id,
                         value: ProviderOptionSelectionValue::TrimmedNonEmptyString(value),
                     }])

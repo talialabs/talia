@@ -20,7 +20,7 @@ use crate::tools::ToolCall;
 use crate::turn::{Frame, TurnState, adopt_native_thread, is_continuation};
 use crate::usage::{self, Ledger};
 
-pub(crate) type Goal = talia_contracts::OrchestrationV2ProviderThreadGoal;
+pub(crate) type Goal = talia_contracts::OrchestrationV2ProviderGoal;
 
 /// How the CLI tells which prompt a line answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -635,16 +635,11 @@ impl ClaudeEvents {
         let recorded_title = thread
             .native_metadata
             .as_ref()
-            .and_then(Option::as_ref)
             .is_some_and(|metadata| metadata.title.is_some());
         if budget.is_none() && title.is_none() && !recorded_title && delivered.is_none() {
             return;
         }
-        let mut metadata = thread
-            .native_metadata
-            .take()
-            .flatten()
-            .unwrap_or_else(empty_metadata);
+        let mut metadata = thread.native_metadata.take().unwrap_or_else(empty_metadata);
         if let Some(delivered) = delivered {
             metadata.claude_delivered_app_context =
                 (!delivered.is_empty()).then(|| Some(delivered.clone()));
@@ -660,7 +655,7 @@ impl ClaudeEvents {
         if title.is_some() || recorded_title {
             metadata.title = Some(title.cloned().flatten().and_then(|title| non_blank(&title)));
         }
-        thread.native_metadata = Some(Some(metadata));
+        thread.native_metadata = Some(metadata);
     }
 
     pub(crate) fn remember_thread(&mut self, mut thread: ProviderThread) {
@@ -699,8 +694,8 @@ impl ClaudeEvents {
     fn recall_metadata(&mut self, native: &str, thread: &ProviderThread) {
         self.goals
             .entry(native.to_owned())
-            .or_insert_with(|| thread.goal.clone().flatten());
-        let metadata = thread.native_metadata.clone().flatten();
+            .or_insert_with(|| thread.goal.clone());
+        let metadata = thread.native_metadata.clone();
         let used = metadata
             .as_ref()
             .and_then(|metadata| metadata.claude_attachment_budget.clone().flatten());

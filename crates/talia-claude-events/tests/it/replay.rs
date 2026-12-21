@@ -288,6 +288,16 @@ fn number_plans(value: &mut Value, seen: &mut Vec<String>) {
     }
 }
 
+/// Upstream's adapter leaves these out, and whoever reads the record puts them
+/// in; talia's types always have them.
+fn is_default(key: &str, value: &Value) -> bool {
+    match key {
+        "contextUsage" | "goal" => value.is_null(),
+        "extensionStatuses" | "pendingBackgroundTasks" => *value == json!([]),
+        _ => false,
+    }
+}
+
 fn differences(path: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>) {
     match (ours, theirs) {
         (Value::Object(a), Value::Object(b)) => {
@@ -295,6 +305,7 @@ fn differences(path: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>
                 let path = format!("{path}.{key}");
                 match (a.get(key), b.get(key)) {
                     (Some(a), Some(b)) => differences(&path, a, b, found),
+                    (Some(value), None) if is_default(key, value) => {}
                     (a, b) => found.push(format!(
                         "{path}: ours {}, upstream {}",
                         a.map_or("absent".into(), Value::to_string),

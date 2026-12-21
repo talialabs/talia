@@ -15,8 +15,8 @@ random ids, the model catalog (`Models`) and file reads (`Lookup`) are given.
   failures and limits, steers, interrupt, exit and silence of the process,
   subagents with their own threads.
 - Proof: `scripts/regenerate-claude-events.sh` runs upstream's adapter at the
-  pin under Node on 60 scripts (`tests/upstream`): 27 of upstream's own recorded
-  transcripts and 33 written for this. It records every event after every line
+  pin under Node on 60 scripts (`tests/upstream`): 28 of upstream's own recorded
+  transcripts and 32 written for this. It records every event after every line
   (`tests/fixtures`, one step a line). The replay compares all of them, about
   1,700 events, field by field.
 
@@ -60,6 +60,9 @@ What the process side has to do besides the calls in `lib.rs`:
 
 - Upstream's codec writes keys that are `undefined` as `null`. The comparison
   ignores that on the event itself, but not inside its records.
+- Upstream's adapter leaves out `contextUsage`, `goal`, `pendingBackgroundTasks`
+  and `extensionStatuses` until it has something to say; a decoder fills them
+  in. talia's types always have them, so the comparison accepts the default.
 - `createOnly` on a subagent's thread means that the subagent was known before,
   not that the thread is new.
 - After a process ends, the session shows `launch` until the next one opens.
