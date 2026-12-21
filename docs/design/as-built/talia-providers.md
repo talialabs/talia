@@ -13,6 +13,8 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 
 `tests/oracle/regenerate.sh` starts upstream's real server with a private home and about thirty scripted `claude` instances (`tests/fixtures/scenarios.json`) and records `providers`. `tests/it/upstream.rs` builds the same folder and compares every field and the order, apart from `checkedAt` and `usageLimits`. The same script writes `data/disabled.json` and `data/claude-policy.json`.
 
+An instance's environment and Claude home are `talia_claude::settings::Instance`, so a probe runs as the sessions do.
+
 ## What is missing
 
 - Every driver but Claude, installation, sign-in, usage limits, per-folder catalogs (skills and commands of a project), the downloaded model manifest and the look-up of the newest CLI version.
@@ -20,7 +22,7 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 - Upstream holds back a failed periodic check over a ready instance and tries again after 30 s; talia publishes it, keeping the models.
 - Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.
 - A probe does not wait for gateway model discovery after `initialize`, so a gateway's models may appear only at the next check.
-- `Adapters` passes a factory the whole settings entry as JSON. No crate provides a `DriverFactory` yet, so the catalog is empty.
+- `Adapters` passes a factory the whole settings entry as JSON. The catalog holds nothing until `talia-server` puts `talia_claude::ClaudeFactory` into `DriverList`; no test here runs that factory.
 
 ## What surprised us
 

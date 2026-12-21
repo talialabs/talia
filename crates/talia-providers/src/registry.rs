@@ -16,7 +16,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::Settings;
-use crate::claude::{self, ClaudeConfig};
+use crate::claude;
 use crate::config::{self, CLAUDE, Instance};
 use crate::host::Host;
 use crate::{disabled, merge};
@@ -92,8 +92,8 @@ impl Providers {
         encoded(if instance.driver() != CLAUDE {
             disabled::snapshot(&self.host, instance, now)
         } else {
-            match ClaudeConfig::read(instance) {
-                Ok(config) => claude::pending(&self.host, instance, &config, now),
+            match claude::read(&self.host, instance) {
+                Ok(claude) => claude::pending(instance, &claude, now),
                 Err(problem) => {
                     let id = instance.id.as_str();
                     let reason = format!("Invalid config for instance '{id}': {problem}");
@@ -152,12 +152,12 @@ impl Providers {
         }
         let instance = &slot.instance;
         let claude = (instance.driver() == CLAUDE)
-            .then(|| ClaudeConfig::read(instance).ok())
+            .then(|| claude::read(&self.host, instance).ok())
             .flatten();
         let next = match claude {
-            Some(config) => {
+            Some(claude) => {
                 let now = self.now();
-                let checked = encoded(claude::check(&self.host, instance, &config, now).await);
+                let checked = encoded(claude::check(&self.host, instance, &claude, now).await);
                 merge::claude(&lock(&slot.snapshot), checked)
             }
             None => self.unchecked(instance),
