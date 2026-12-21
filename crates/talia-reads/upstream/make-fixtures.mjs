@@ -5,7 +5,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 
-import { commandReads, edgeFilterReads } from "./filters.mjs";
+import { commandReads, edgeFilterReads, stopReads } from "./filters.mjs";
 import { FIELDS, run } from "./oracle.mjs";
 import { edgeEvents, edgeOutbox, recording, turnStartScenario } from "./scenarios.mjs";
 
@@ -43,6 +43,7 @@ function scenario(name, events, outbox, more = () => []) {
     ...threadsOf(events).flatMap((threadId) => [
       ...plainReads(threadId),
       ...commandReads(threadId, runsOf(events, threadId)),
+      ...stopReads(events, threadId),
     ]),
     ...plainReads("thread:none"),
     ...more(),
@@ -89,7 +90,9 @@ const scenarios = [
 const directory = NodeURL.fileURLToPath(new URL("../tests/fixtures/", import.meta.url));
 NodeFS.mkdirSync(directory, { recursive: true });
 for (const each of scenarios) {
-  const result = await run(each);
+  // The reads of two runs are often the same one.
+  const calls = [...new Map(each.calls.map((call) => [JSON.stringify(call), call])).values()];
+  const result = await run({ ...each, calls });
   // One row, one string and one call to a line, so that a change reads as one.
   const lines = (values) => values.map((value) => JSON.stringify(value)).join(",\n");
   const tables = Object.entries(result.tables)
