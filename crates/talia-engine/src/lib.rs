@@ -5,11 +5,13 @@
 //! - [`dispatch`]: receipt, locks, decision, commit.
 //! - `rpc`: `orchestration.dispatchCommand` and the gate before it.
 //! - [`workers`]: claims effects, runs them and settles them.
+//! - `reactors`: gives events to the reactors.
 
 mod dispatch;
 mod gate;
 mod locks;
 mod policy;
+mod reactors;
 mod rpc;
 mod tasks;
 #[doc(hidden)]
@@ -21,10 +23,11 @@ use std::sync::Arc;
 
 use futures_util::FutureExt;
 use talia_app::{Feature, Phase, Registry};
-use talia_kernel::{CommandGate, CommandTable, Dispatcher, EffectTable, Env};
+use talia_kernel::{CommandGate, CommandTable, Dispatcher, EffectTable, Env, ReactorList};
 
 use dispatch::{Engine, Services};
 use gate::Gate;
+use reactors::Reactors;
 use tasks::Tasks;
 
 pub struct EngineFeature;
@@ -38,6 +41,7 @@ impl Feature for EngineFeature {
         // Read below as services; `slot` makes sure an empty one exists.
         app.slot::<CommandTable>();
         app.slot::<EffectTable>();
+        app.slot::<ReactorList>();
         let tasks = Arc::new(Tasks::default());
         let engine = Arc::new(Engine::new(Services {
             env: app.needs(),
@@ -75,12 +79,25 @@ impl Feature for EngineFeature {
             effects: app.needs(),
             tasks: Arc::clone(&tasks),
         };
+        let reactors = Reactors {
+            env: app.needs(),
+            sink: app.needs(),
+            list: app.needs(),
+            tasks: Arc::clone(&tasks),
+            from: Arc::default(),
+        };
+        let before_recovery = reactors.clone();
+        app.on_start(Phase::Configure, move |_stop| {
+            let reactors = before_recovery.clone();
+            async move { Ok(reactors.remember_start().await?) }
+        });
         app.on_start(Phase::StartWorkers, {
             let tasks = Arc::clone(&tasks);
             move |server| {
                 let stop = tasks.start(&server);
-                let workers = workers.clone();
+                let (workers, reactors) = (workers.clone(), reactors.clone());
                 async move {
+                    reactors.start(&stop).await?;
                     workers::start(&workers, &stop);
                     Ok(())
                 }
