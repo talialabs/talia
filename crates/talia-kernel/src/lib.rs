@@ -42,7 +42,9 @@ pub use lock::{KeyedLocks, ThreadGuard};
 pub use outbox::{ClaimedEffect, Outbox};
 pub use ports::*;
 pub use reactor::{EventFilter, Reactor};
-pub use reads::{ReadError, Reads, RecentRuns, RecordFilter, SettledSubagents};
+pub use reads::{
+    EffectStatus, ReadError, Reads, RecentRuns, RecordFilter, SettledSubagents, StoredEffect,
+};
 pub use sink::{
     CancelEffects, CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard,
     ReceiptStatus, RejectedCommand, SinkError, Subscription, Write, Written,
