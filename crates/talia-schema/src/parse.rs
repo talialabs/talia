@@ -12,8 +12,9 @@ use crate::value::{Map, Value};
 use crate::{base64, date};
 
 /// How deep recursive schemas may nest. Upstream has no limit of its own and
-/// dies of a stack overflow much deeper; this keeps talia's stack safe.
-pub(crate) const MAX_DEPTH: usize = 96;
+/// dies of a stack overflow somewhere beyond; this is more than `talia-json`'s
+/// parser lets through.
+const MAX_DEPTH: usize = 512;
 
 /// The value a node parses to, `None` when it is missing.
 pub(crate) type Outcome = Result<Option<Value>, Issue>;
@@ -74,6 +75,14 @@ impl Issues {
         } else {
             Err(Issue::Composite(self.found))
         }
+    }
+}
+
+/// talia's own failure, for a value it will not follow further down.
+pub(crate) fn too_deep() -> Issue {
+    Issue::InvalidValue {
+        expected: None,
+        message: Some("Maximum schema depth exceeded".to_owned()),
     }
 }
 
@@ -187,10 +196,7 @@ impl Parser<'_> {
         match &node.kind {
             Kind::Suspend { to } => {
                 if depth >= MAX_DEPTH {
-                    return Err(Issue::InvalidValue {
-                        expected: None,
-                        message: Some("Maximum schema depth exceeded".to_owned()),
-                    });
+                    return Err(too_deep());
                 }
                 self.parse(*to, input, depth + 1)
             }

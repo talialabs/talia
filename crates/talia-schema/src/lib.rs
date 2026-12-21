@@ -33,6 +33,7 @@ mod value;
 mod wire;
 
 use std::sync::OnceLock;
+use std::thread;
 
 use serde_json::Value as Json;
 
@@ -43,6 +44,21 @@ use parse::{Options, Parser};
 use value::Value;
 
 const DATA: &str = include_str!("../data/schemas.json");
+
+/// Values nested no deeper than this are decoded on the caller's stack.
+const SHALLOW: usize = 32;
+/// The stack for deeper ones; reserved, and only as much used as needed.
+const DEEP_STACK: usize = 64 * 1024 * 1024;
+
+/// Whether objects and arrays nest more than `levels` deep.
+fn deeper_than(value: &Json, levels: usize) -> bool {
+    let inside = |value| levels == 0 || deeper_than(value, levels - 1);
+    match value {
+        Json::Array(items) => items.iter().any(inside),
+        Json::Object(entries) => entries.values().any(inside),
+        _ => false,
+    }
+}
 
 /// The embedded descriptions do not load: a transformation or predicate the
 /// export names has no Rust behind it.
@@ -136,6 +152,25 @@ impl Schema {
     }
 
     fn run(&self, node: NodeId, encoding: bool, input: &Json) -> Result<Json, SchemaError> {
+        // A deeply nested value recurses further than a worker's stack holds.
+        if deeper_than(input, SHALLOW) {
+            let deep = thread::scope(|scope| {
+                thread::Builder::new()
+                    .stack_size(DEEP_STACK)
+                    .spawn_scoped(scope, || self.run_here(node, encoding, input))
+                    .map(|handle| handle.join())
+            });
+            return match deep {
+                Ok(Ok(result)) => result,
+                Ok(Err(panic)) => std::panic::resume_unwind(panic),
+                // No thread to be had: the value is not worth the process.
+                Err(_) => Err(SchemaError::new(parse::too_deep())),
+            };
+        }
+        self.run_here(node, encoding, input)
+    }
+
+    fn run_here(&self, node: NodeId, encoding: bool, input: &Json) -> Result<Json, SchemaError> {
         let parser = Parser {
             nodes: &self.schemas.data.nodes,
             options: self.options,
