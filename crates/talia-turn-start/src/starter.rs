@@ -9,14 +9,11 @@ use async_trait::async_trait;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use talia_contracts::{
-    OrchestrationV2ContextTransferStatus as TransferStatus,
-    OrchestrationV2ContextTransferType as TransferType,
-    OrchestrationV2ExecutionNodeStatus as NodeStatus, OrchestrationV2ProviderThreadContextUsage,
+    OrchestrationV2ExecutionNodeStatus as NodeStatus,
     OrchestrationV2ProviderThreadStatus as ProviderThreadStatus,
     OrchestrationV2ProviderTurnStatus as TurnStatus, OrchestrationV2RunAttemptReason,
     OrchestrationV2RunAttemptStartedModes, OrchestrationV2RunAttemptStatus as AttemptStatus,
-    OrchestrationV2TurnItemAssistantMessagePhase as Phase, OrchestrationV2TurnItemStatus,
-    OrchestrationV2UserMessageInputIntent as Intent,
+    OrchestrationV2UserMessageInputIntent as Intent, ThreadTokenUsageSnapshot,
 };
 use talia_kernel::{
     BaselineInput, Cause, EffectError, Env, EventSink, PolicyAboveCeiling, ReadError, Reads,
@@ -24,14 +21,13 @@ use talia_kernel::{
     TurnStarter, Write, cause,
 };
 use talia_model::*;
-use talia_prims::js;
 use talia_provider::*;
 
 use crate::Services;
 use crate::controls::{Controls, Current};
 use crate::delivery::{DeliverySession, Prompt};
 use crate::failure::{self, Class};
-use crate::settle::{Ending, Starting, at_rest, settle};
+use crate::settle::{Ending, Starting, settle};
 use crate::{notes, prompt, records};
 
 /// Shown when nothing better is known (`START_GAVE_UP_MESSAGE`).
@@ -82,7 +78,7 @@ pub(crate) struct Start {
     pub message: Message,
     pub will_retry: bool,
     /// The messages that a provider runs as commands; they take no context.
-    commands: HashSet<MessageId>,
+    pub commands: HashSet<MessageId>,
 }
 
 /// What [`Start::hand_over`] needs beyond the start itself.
@@ -346,10 +342,7 @@ impl Start {
         }
     }
 
-    pub fn context_usage(
-        &self,
-        loaded: &ProviderThread,
-    ) -> Option<OrchestrationV2ProviderThreadContextUsage> {
+    pub fn context_usage(&self, loaded: &ProviderThread) -> Option<ThreadTokenUsageSnapshot> {
         records::context_usage(self.records(), self.run(), &self.provider_thread, loaded)
     }
 
@@ -420,152 +413,6 @@ impl Start {
             resume,
             attachments: message.attachments.clone(),
         })
-    }
-
-    /// Messages that cannot be sent at all.
-    async fn check_message(&self, message: &Message) -> Result<(), Halt> {
-        if js::utf16_len(&message.text) > prompt::MAX_INPUT {
-            let text = "Message exceeds 120,000 characters after expanding quotes. Shorten it and try again.";
-            let mut ending = Ending::message(
-                "expanded-input-too-long",
-                "Message is too long",
-                text,
-                &self.provider_thread,
-            );
-            ending.failure = failure::failure(Class::ValidationError, text, None);
-            return Err(self.settle(ending).await);
-        }
-        if message.attachments.is_empty()
-            && prompt::is_compact_text(&message.text)
-            && !self.context.has_conversation
-        {
-            let text = "Start a conversation before compacting this thread.";
-            let native = self.last_native_thread();
-            let title = "Cannot compact an empty thread";
-            let mut ending = Ending::message("empty-compaction", title, text, native);
-            ending.failure = failure::failure(Class::ValidationError, text, None);
-            ending.instance = Some(native.provider_instance_id.clone());
-            ending.started = true;
-            ending.provider_thread = Some(at_rest(&self.provider_thread, self.env().now()));
-            return Err(self.settle(ending).await);
-        }
-        Ok(())
-    }
-
-    /// The thread's last native session, which commands about it address.
-    fn last_native_thread(&self) -> &ProviderThread {
-        let native = |id: &ProviderThreadId| {
-            let mut threads = self.records().provider_threads.iter();
-            threads.find(|thread| {
-                thread.id == *id
-                    && thread.owner_node_id.is_none()
-                    && thread.native_thread_ref.is_some()
-            })
-        };
-        let earlier = self.records().runs.iter();
-        let earlier = earlier.filter(|run| run.ordinal < self.run().ordinal);
-        let used = earlier
-            .filter_map(|run| Some((run.ordinal, native(run.provider_thread_id.as_ref()?)?)))
-            .max_by_key(|(ordinal, _)| *ordinal);
-        let active = self.thread().active_provider_thread_id.as_ref();
-        used.map(|(_, thread)| thread)
-            .or_else(|| native(active.unwrap_or(&self.provider_thread.id)))
-            .unwrap_or(&self.provider_thread)
-    }
-
-    /// Turns that need a part of upstream that is not built.
-    async fn check_supported(&self, message: &Message) -> Result<(), Halt> {
-        let (records, run) = (self.records(), self.run());
-        if prompt::has_references(&message.text) {
-            let text = "This message quotes or attaches something that this server cannot pass to the agent yet. Send it as plain text.";
-            return Err(self.refuse(text).await);
-        }
-        let fork = records.context_transfers.iter().any(|transfer| {
-            transfer.r#type == TransferType::Fork
-                && transfer.target_thread_id == self.thread().id
-                && transfer.target_run_id.as_ref() == Some(&run.id)
-                && transfer.status == TransferStatus::Pending
-                && transfer.resolution.is_none()
-        });
-        if fork || self.has_pending_handoff() {
-            let text = "This turn needs the earlier conversation handed over to the agent, which this server cannot do yet. Start a new thread to continue.";
-            return Err(self.refuse(text).await);
-        }
-        // A command takes no history; the next message still owes it.
-        if !prompt::is_slash_command(message) {
-            let missed = records::missed_runs(records, run, &self.provider_thread.id);
-            let missed: Vec<RunId> = missed.iter().map(|run| run.id.clone()).collect();
-            if !missed.is_empty() && self.have_items(&missed).await? {
-                let text = "An earlier message of this thread never reached the agent, and this server cannot send it along yet. Start a new thread to continue.";
-                return Err(self.refuse(text).await);
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether history of this thread, or of the one it came from, still waits
-    /// for this run (`isPendingForRun`, 1070-1136, without its exceptions for
-    /// rewound runs: those are refused too).
-    fn has_pending_handoff(&self) -> bool {
-        use talia_contracts::{
-            OrchestrationV2ContextHandoffDeliveryStatus as Delivery,
-            OrchestrationV2ContextHandoffStatus as Status,
-        };
-        let (records, run) = (self.records(), self.run());
-        let of_subagent = |handoff: &ContextHandoff| {
-            let id = handoff.transfer_id.as_ref().and_then(Option::as_ref);
-            records.context_transfers.iter().any(|transfer| {
-                Some(&transfer.id) == id && transfer.r#type == TransferType::SubagentResult
-            })
-        };
-        records.context_handoffs.iter().any(|handoff| {
-            if handoff.status != Status::Ready || of_subagent(handoff) {
-                return false;
-            }
-            if handoff.target_run_id == run.id {
-                return true;
-            }
-            let mut runs = records.runs.iter();
-            let Some(target) = runs.find(|run| run.id == handoff.target_run_id) else {
-                return false;
-            };
-            let delivery = handoff.delivery.as_ref().and_then(Option::as_ref);
-            let own = |id: &ProviderThreadId| {
-                records
-                    .provider_threads
-                    .iter()
-                    .any(|thread| thread.id == *id)
-            };
-            let settled = delivery.is_some_and(|delivery| delivery.status != Delivery::Pending)
-                && !handoff.from_provider_thread_ids.is_empty()
-                && handoff.from_provider_thread_ids.iter().all(own);
-            handoff.to_provider_thread_id == self.provider_thread.id
-                && match target.status {
-                    RunStatus::Failed
-                    | RunStatus::Interrupted
-                    | RunStatus::Cancelled
-                    | RunStatus::RolledBack => !settled,
-                    RunStatus::Completed => {
-                        delivery.is_none() && self.commands.contains(&target.user_message_id)
-                    }
-                    _ => false,
-                }
-        })
-    }
-
-    async fn have_items(&self, runs: &[RunId]) -> Result<bool, Halt> {
-        let filter = RecordFilter {
-            turn_item_run_ids: Some(runs.iter().cloned().map(Some).collect()),
-            ..RecordFilter::default()
-        };
-        let stored = self.read(&[RecordField::TurnItems], filter).await?;
-        Ok(stored.turn_items.iter().any(|item| match item {
-            TurnItem::UserMessage(item) => item.run_id.as_ref().is_some_and(|id| runs.contains(id)),
-            TurnItem::AssistantMessage(item) => {
-                item.run_id.as_ref().is_some_and(|id| runs.contains(id))
-            }
-            _ => false,
-        }))
     }
 
     async fn policy(&self) -> Result<RuntimePolicy, Halt> {
@@ -719,7 +566,7 @@ impl Start {
         let mut stored = self.records().provider_sessions.iter();
         let native = thread.native_thread_ref.as_ref();
         let native = native.filter(|_| thread.status != ProviderThreadStatus::Error);
-        let metadata = thread.native_metadata.as_ref().and_then(Option::as_ref);
+        let metadata = thread.native_metadata.as_ref();
         let opened = self.sessions().open(OpenSession {
             thread_id: self.thread().id.clone(),
             provider_session_id: self.session_id.clone(),
@@ -770,179 +617,6 @@ impl Start {
             Ending::error(signal, title, &error, thread)
         };
         Err(self.settle(ending).await)
-    }
-
-    /// The words of the turn: who sent them, and what a program expects back.
-    fn user_text(&self, message: &Message, session: &Arc<dyn SessionRuntime>) -> String {
-        let text = prompt::with_sender_note(message, &message.text);
-        let turns = &session.provider_session().capabilities.turns;
-        let goals = matches!(session.driver().as_str(), "codex" | "claudeAgent")
-            || turns.supports_native_goals.flatten() == Some(true);
-        let schema = self.run().output_schema.as_ref().and_then(Option::as_ref);
-        match schema {
-            Some(schema)
-                if !(goals && prompt::is_goal_command(message))
-                    && !prompt::is_provider_command(message) =>
-            {
-                format!("{text}\n\n{}", prompt::output_instructions(schema))
-            }
-            _ => text,
-        }
-    }
-
-    /// The notes that go ahead of the user's words (1912-2025).
-    async fn context_for_agent(
-        &self,
-        message: &Message,
-        unsent: Option<&Run>,
-        resume: bool,
-        restarted: bool,
-    ) -> Result<String, Halt> {
-        let (records, run) = (self.records(), self.run());
-        let thread = &self.provider_thread.id;
-        let scheduled = if resume || restarted {
-            String::new()
-        } else {
-            self.scheduled_answer(message, unsent.unwrap_or(run))
-                .await?
-        };
-        let mut parts = Vec::new();
-        if !self.commands.contains(&run.user_message_id) {
-            if notes::cut_by_server(records, run) {
-                parts.push(notes::SERVER_FAILURE_INTERRUPT.to_owned());
-            }
-            let cancelled = notes::pending_cancelled_work(records, run, thread, &self.commands);
-            if !cancelled.is_empty() {
-                parts.push(notes::restart_cancelled(&cancelled));
-            }
-            parts.extend(self.stopped_tasks().await?);
-            let watches = notes::pending_stopped_watches(records, thread, &self.commands);
-            if !watches.is_empty() {
-                parts.push(notes::stopped_watches(&watches));
-            }
-        }
-        parts.push(scheduled);
-        parts.retain(|part| !part.is_empty());
-        Ok(parts.join("\n\n"))
-    }
-
-    /// Delegated tasks that a Stop ended. A read that fails fails the start: a
-    /// turn without the note would count as having told the agent.
-    async fn stopped_tasks(&self) -> Result<Option<String>, Halt> {
-        let thread = &self.provider_thread.id;
-        let stopped = notes::stopped_runs(&self.records().runs, thread);
-        if stopped.is_empty() {
-            return Ok(None);
-        }
-        let filter = RecordFilter {
-            subagent_run_ids: Some(stopped),
-            subagent_statuses: Some(vec!["interrupted"]),
-            ..RecordFilter::default()
-        };
-        let tasks = self
-            .read(&[RecordField::Subagents], filter)
-            .await?
-            .subagents;
-        let mut pending =
-            notes::pending_stopped_tasks(self.records(), thread, &tasks, &self.commands);
-        // An omitted run may have told the agent already.
-        if !pending.is_empty() && self.context.omitted_completed_runs {
-            let fields = [
-                RecordField::Runs,
-                RecordField::Attempts,
-                RecordField::ProviderTurns,
-            ];
-            let all = self.read(&fields, RecordFilter::default()).await?;
-            pending = notes::pending_stopped_tasks(&all, thread, &tasks, &self.commands);
-        }
-        Ok((!pending.is_empty()).then(|| notes::stopped_tasks(&pending)))
-    }
-
-    /// The answer of a scheduled side session that the user may be replying to
-    /// (1912-1976). The agent's own conversation does not have it.
-    async fn scheduled_answer(&self, message: &Message, follow_up: &Run) -> Result<String, Halt> {
-        let (records, run) = (self.records(), self.run());
-        let fresh = |run: &Run| run.fresh_context.flatten() == Some(true);
-        let delivered = records::delivered_attempts(&records.provider_turns);
-        let reached = |run: &Run| {
-            let mut attempts = records.attempts.iter();
-            attempts.any(|attempt| attempt.run_id == run.id && delivered.contains(&attempt.id))
-        };
-        let own = &self.provider_thread.id;
-        // Messages that never reached the agent do not separate the two.
-        let mut first = follow_up;
-        let mut earlier = records.runs.iter().rev();
-        let mut earlier = earlier
-            .by_ref()
-            .filter(|run| run.ordinal < follow_up.ordinal);
-        let mut previous = earlier.next();
-        while let Some(run) = previous.filter(|run| {
-            run.ordinal + 1 == first.ordinal
-                && run.status == RunStatus::Failed
-                && !fresh(run)
-                && run.provider_thread_id.as_ref() == Some(own)
-                && !reached(run)
-        }) {
-            first = run;
-            previous = earlier.next();
-        }
-        let Some(previous) = previous.filter(|previous| {
-            fresh(previous)
-                && previous.ordinal + 1 == first.ordinal
-                && previous.status == RunStatus::Completed
-                && previous.provider_thread_id.as_ref() != Some(own)
-                && previous
-                    .completed_at
-                    .is_some_and(|at| at <= first.requested_at)
-        }) else {
-            return Ok(String::new());
-        };
-        if fresh(run) || fresh(follow_up) || !may_reply(message) {
-            return Ok(String::new());
-        }
-        let filter = RecordFilter {
-            turn_item_run_ids: Some(vec![Some(previous.id.clone())]),
-            turn_item_types: Some(vec!["user_message", "assistant_message"]),
-            ..RecordFilter::default()
-        };
-        let items = self
-            .read(&[RecordField::TurnItems], filter)
-            .await?
-            .turn_items;
-        let original = if first.id == follow_up.id {
-            Some(message.clone())
-        } else {
-            let filter = RecordFilter {
-                message_ids: Some(vec![first.user_message_id.clone()]),
-                ..RecordFilter::default()
-            };
-            let stored = self.read(&[RecordField::Messages], filter).await?.messages;
-            let mut stored = stored.into_iter();
-            stored.find(|message| message.id == first.user_message_id)
-        };
-        if !original.is_some_and(|original| may_reply(&original))
-            || !records::is_scheduled_fresh_run(previous, &items)
-        {
-            return Ok(String::new());
-        }
-        let answer = items.iter().rev().find_map(|item| match item {
-            TurnItem::AssistantMessage(item)
-                if item.provider_thread_id == previous.provider_thread_id
-                    && item.run_id.as_ref() == Some(&previous.id) =>
-            {
-                Some(item)
-            }
-            _ => None,
-        });
-        let answer = answer.filter(|answer| {
-            let phase = answer.phase.as_ref().and_then(Option::as_ref);
-            answer.status == OrchestrationV2TurnItemStatus::Completed
-                && !answer.streaming
-                && !matches!(phase, Some(Phase::Commentary | Phase::PartialAnswer))
-        });
-        Ok(answer.map_or_else(String::new, |answer| {
-            prompt::scheduled_response(&answer.text)
-        }))
     }
 
     /// Shows the run as running and gives it to the executor. Failures of the
@@ -1064,7 +738,7 @@ impl Start {
         let stored = &self.provider_thread;
         let mut run = self.run().clone();
         let mut thread = loaded.clone();
-        thread.context_usage = Some(self.context_usage(loaded));
+        thread.context_usage = self.context_usage(loaded);
         thread.id = stored.id.clone();
         thread.driver = session.driver().clone();
         thread.provider_instance_id = run.provider_instance_id.clone();
@@ -1128,20 +802,4 @@ impl Start {
             .map(|draft| draft.with_id(self.env().event_id()))
             .collect()
     }
-}
-
-/// Whether the message can be an answer to what a schedule said.
-fn may_reply(message: &Message) -> bool {
-    let context = message.context.as_ref().and_then(Option::as_ref);
-    // A quoted answer already says what the message is about.
-    let quotes = context.is_some_and(|context| {
-        let json = serde_json::to_value(context).unwrap_or_default();
-        let records = json["records"].as_array();
-        records.is_some_and(|records| records.iter().any(|record| record["kind"] == "response"))
-    });
-    message.created_by == talia_contracts::OrchestrationV2Actor::User
-        && message.scheduled_task_id.clone().flatten().is_none()
-        && message.notification.clone().flatten().is_none()
-        && !quotes
-        && !prompt::is_slash_command(message)
 }

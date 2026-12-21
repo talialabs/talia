@@ -7,7 +7,8 @@ Turns a stored run in status `starting` into a running turn. Upstream:
 ## What exists
 
 - `TurnStartFeature` provides `dyn TurnStarter` and handles the two effects.
-- `starter.rs`: the order of a start. Refuse what cannot run, end turns the
+- `starter.rs`: the order of a start (`checks.rs` refuses, `context.rs` writes the
+  notes). Refuse what cannot run, end turns the
   agent may still be working on, take the baseline, open the session, load the
   native thread, write the run as running, call `RunExecutor::start_root_run`.
   The last two happen in a task of their own, so that a cancelled effect cannot
