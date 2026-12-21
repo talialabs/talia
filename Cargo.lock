@@ -1628,6 +1628,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-shell",
  "talia-store",
  "tempfile",
  "thiserror",
