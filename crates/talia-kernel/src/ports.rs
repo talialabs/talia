@@ -381,12 +381,31 @@ pub trait Sessions: Send + Sync {
     ) -> TurnHold;
     /// The adapter events of one run's turn, from now on. Called before the
     /// prompt is sent, so nothing is missed.
+    ///
+    /// On a session of several threads the stream also carries events of other
+    /// turns; the run picks its own. When the server shuts down the stream does
+    /// not end, it goes silent, so that the run stays as it is for the next
+    /// start's recovery.
     async fn turn_events(
         &self,
         id: &ProviderSessionId,
         provider_thread_ids: &[ProviderThreadId],
     ) -> Result<talia_provider::AdapterEvents, SessionError>;
     async fn shutdown(&self);
+}
+
+/// Stores an adapter event that belongs to the session and not to a turn, such
+/// as a question asked before any run listens
+/// (`ProviderEventIngestor.ingestNormalized`). `talia-run`; `talia-sessions`
+/// calls it.
+#[async_trait]
+pub trait SessionEventStore: Send + Sync {
+    async fn store(
+        &self,
+        session: &ProviderSession,
+        thread_id: &ThreadId,
+        event: talia_provider::AdapterEvent,
+    ) -> Result<(), Cause>;
 }
 
 /// Ends the hold when dropped.
