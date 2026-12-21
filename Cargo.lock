@@ -1340,6 +1340,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-app",
  "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",

@@ -92,7 +92,7 @@ fn totals(files: &[FileSummary]) -> FileTotals {
 fn without_bulk(item: &TurnItem) -> Option<TurnItem> {
     match item {
         TurnItem::Notification(v) => {
-            if !matches!(v.source, NotificationSource::Command(_)) {
+            if !matches!(v.source, NotificationSource::BackgroundCommand(_)) {
                 return None;
             }
             let detail = cut(v.detail.as_ref()?.as_deref()?)?;

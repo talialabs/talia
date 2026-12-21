@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use talia_contracts::{
-    OrchestrationV2ProviderThreadPendingBackgroundTasksItem as BackgroundTask,
+    OrchestrationV2PendingBackgroundTask as BackgroundTask,
     OrchestrationV2RunStatus as RunStatus,
 };
 use talia_model::{Message, ProviderThread, Thread, ThreadId, TurnItem};
@@ -825,17 +825,14 @@ fn task_run_id(task: &BackgroundTask) -> Option<&str> {
         BackgroundTask::Command(task) => &task.run_id,
         BackgroundTask::Monitor(task) => &task.run_id,
         BackgroundTask::BackgroundTask(task) => &task.run_id,
-        BackgroundTask::Variant4(task) => &task.run_id,
     };
-    run_id.as_ref().and_then(Option::as_deref)
+    run_id.as_ref()?.as_ref().map(|id| id.as_str())
 }
 
 fn pending_task_runs(thread: &ProviderThread) -> impl Iterator<Item = &str> {
     thread
         .pending_background_tasks
         .iter()
-        .flatten()
-        .flatten()
         .filter_map(task_run_id)
 }
 

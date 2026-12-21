@@ -16,20 +16,24 @@ use crate::server::{Home, PATIENCE, Server};
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
 
-/// `cargo test` and `cargo nextest` build the examples of the package.
+/// Built here when the run was limited to this test, which leaves the examples
+/// out.
 fn fake_claude() -> PathBuf {
     let test = std::env::current_exe().expect("a path");
-    let path = test
-        .ancestors()
-        .nth(2)
-        .expect("target/debug")
-        .join("examples/fake-claude");
-    assert!(
-        path.exists(),
-        "{} is missing: run `cargo build -p talia-server --examples`",
-        path.display()
-    );
-    path
+    let find = || {
+        // Cargo has moved the test binaries before, so this looks upwards.
+        test.ancestors()
+            .map(|folder| folder.join("examples/fake-claude"))
+            .find(|path| path.exists())
+    };
+    find().unwrap_or_else(|| {
+        let built = std::process::Command::new(env!("CARGO"))
+            .args(["build", "--quiet", "--example", "fake-claude"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .status();
+        assert!(built.is_ok_and(|status| status.success()), "it builds");
+        find().expect("the example")
+    })
 }
 
 /// The settings that make the server run the scripted `claude`.
