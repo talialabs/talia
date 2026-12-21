@@ -1,0 +1,152 @@
+//! What the web app asks for first: `subscribeServerConfig`,
+//! `server.getConfig`, `server.probe` and `subscribeServerLifecycle`
+//! (`ws.ts:2247-2909`, `serverLifecycleEvents.ts`).
+//!
+//! Features fill in their own fields through [`ConfigPart`]; until they do,
+//! the config holds valid empty values.
+
+mod config;
+mod lifecycle;
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_app::{
+    ConfigParts, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError,
+    RpcRequest, ServerOptions, WelcomeTargets,
+};
+use talia_kernel::Env;
+use talia_prims::DateTimeUtc;
+
+use crate::config::{Config, ConfigStream};
+use crate::lifecycle::{Lifecycle, LifecycleStream};
+
+/// What the config says about the computer and its user.
+#[derive(Clone, Debug, Default)]
+pub struct Host {
+    pub hostname: Option<String>,
+    pub home_directory: Option<String>,
+}
+
+impl Host {
+    fn read() -> Self {
+        let hostname = std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .or_else(|_| std::fs::read_to_string("/etc/hostname"))
+            .ok()
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty());
+        Self {
+            hostname,
+            home_directory: std::env::var("HOME").ok(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct ConfigFeature {
+    host: Option<Host>,
+}
+
+impl ConfigFeature {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// With a made-up computer, for tests.
+    #[must_use]
+    pub fn with(host: Host) -> Self {
+        Self { host: Some(host) }
+    }
+}
+
+fn now(env: &Need<Env>) -> String {
+    DateTimeUtc::now(env.get().clock.as_ref()).format_iso()
+}
+
+fn die(error: impl std::fmt::Display) -> RpcError {
+    tracing::error!(%error, "could not build the server config");
+    RpcError::Die(error.to_string())
+}
+
+impl Feature for ConfigFeature {
+    fn name(&self) -> &'static str {
+        "config"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .0
+            .insert("connectionProbe".to_owned(), Value::Bool(true));
+        app.slot::<ConfigParts>();
+        let env = app.needs::<Env>();
+        let config = Arc::new(Config {
+            options: app.needs::<ServerOptions>(),
+            env: env.clone(),
+            environment: app.needs::<dyn Environment>(),
+            parts: app.needs::<ConfigParts>(),
+            host: self.host.clone().unwrap_or_else(Host::default),
+            read_host: self.host.is_none(),
+            found: tokio::sync::OnceCell::new(),
+        });
+
+        let shared = config.clone();
+        app.unary("server.getConfig", move |request: RpcRequest| {
+            let config = shared.clone();
+            async move {
+                config
+                    .current(&request.session, &request.payload)
+                    .await
+                    .and_then(config::encode)
+                    .map_err(die)
+            }
+        });
+        app.stream("subscribeServerConfig", ConfigStream(config));
+
+        app.unary("server.probe", move |_request: RpcRequest| {
+            let time = now(&env);
+            async move { Ok(json!({ "serverTime": time })) }
+        });
+
+        let lifecycle = Arc::new(Lifecycle::default());
+        app.stream(
+            "subscribeServerLifecycle",
+            LifecycleStream(lifecycle.clone()),
+        );
+        let options = app.needs::<ServerOptions>();
+        let environment = app.needs::<dyn Environment>();
+        let targets = app.wants::<dyn WelcomeTargets>();
+        let env = app.needs::<Env>();
+        app.on_start(Phase::Welcome, move |_stop| {
+            let (lifecycle, options, environment, targets, env) = (
+                lifecycle.clone(),
+                options.clone(),
+                environment.clone(),
+                targets.clone(),
+                env.clone(),
+            );
+            async move {
+                let descriptor = environment.get().descriptor().await?;
+                let cwd = options.get().cwd.to_string_lossy().into_owned();
+                let project_name = cwd
+                    .rsplit(['/', '\\'])
+                    .map(talia_prims::js::trim)
+                    .find(|segment| !segment.is_empty())
+                    .unwrap_or("project")
+                    .to_owned();
+                let mut welcome = json!({
+                    "environment": descriptor,
+                    "cwd": cwd,
+                    "projectName": project_name,
+                });
+                if let (Some(targets), Some(payload)) = (targets.get(), welcome.as_object_mut()) {
+                    payload.extend(targets.targets().await);
+                }
+                lifecycle.publish("welcome", welcome)?;
+                let ready = json!({ "at": now(&env), "environment": descriptor });
+                lifecycle.publish("ready", ready)?;
+                Ok(())
+            }
+        });
+    }
+}
