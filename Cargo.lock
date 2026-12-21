@@ -1376,6 +1376,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "url",
 ]
 
 [[package]]
@@ -1386,8 +1387,10 @@ dependencies = [
  "icu_normalizer",
  "regex",
  "rustix",
+ "serde",
  "serde_json",
  "sha2",
+ "talia-contracts-rpc",
  "talia-prims",
  "tempfile",
  "thiserror",
@@ -1519,6 +1522,7 @@ dependencies = [
  "serde_json",
  "talia-contracts",
  "talia-json",
+ "talia-kernel",
  "talia-model",
  "talia-prims",
  "thiserror",
@@ -1541,6 +1545,73 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-sessions"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-settings"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-schema",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-shell"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-store"
 version = "0.0.0"
 dependencies = [
@@ -1555,6 +1626,30 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-turn-start"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "unicode-segmentation",
  "url",
 ]
 

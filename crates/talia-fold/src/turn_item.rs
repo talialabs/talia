@@ -1,6 +1,5 @@
 //! The fields every kind of turn item has.
 
-use talia_contracts::OrchestrationV2TurnItemStatus;
 use talia_model::{
     NodeId, ProviderThreadId, ProviderTurnId, RunId, ThreadId, Timestamp, TurnItem, TurnItemId,
 };
@@ -39,8 +38,6 @@ macro_rules! each_variant {
     };
 }
 
-// The SQL fold reads the fields `place` does not.
-#[allow(dead_code)]
 pub(crate) struct TurnItemFields<'a> {
     pub id: &'a TurnItemId,
     pub thread_id: &'a ThreadId,
@@ -52,7 +49,6 @@ pub(crate) struct TurnItemFields<'a> {
     pub ordinal: u64,
     pub kind: &'static str,
     pub status: &'static str,
-    pub state: OrchestrationV2TurnItemStatus,
     pub updated_at: Timestamp,
 }
 
@@ -73,7 +69,6 @@ impl<'a> TurnItemFields<'a> {
                 ordinal: item.ordinal,
                 kind: kind(&item.r#type),
                 status: item.status.as_str(),
-                state: item.status,
                 updated_at: item.updated_at,
             }
         })

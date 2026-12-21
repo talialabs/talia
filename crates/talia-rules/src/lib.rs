@@ -6,8 +6,11 @@
 //! must have been read.
 
 mod background;
+mod commands;
 mod compaction;
 mod context;
+mod delegated;
+mod errors;
 mod interrupt;
 mod mailbox;
 mod messages;
@@ -25,8 +28,11 @@ mod turn_items;
 mod usage;
 
 pub use background::*;
+pub use commands::*;
 pub use compaction::*;
 pub use context::*;
+pub use delegated::*;
+pub use errors::*;
 pub use interrupt::*;
 pub use mailbox::*;
 pub use messages::*;

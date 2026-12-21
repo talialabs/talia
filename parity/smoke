@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs the smoke scenario (scenarios/00-smoke.mjs) against a talia binary and
+# prints every step:
+#
+#   scripts/heavy parity/smoke <talia binary> [options of parity/run]
+#
+# The binary is started as upstream's server is:
+#   <binary> serve --port P --host 127.0.0.1 --base-dir D <project>
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [ $# -lt 1 ]; then
+  echo "usage: parity/smoke <talia binary> [options of parity/run]" >&2
+  exit 2
+fi
+binary=$1
+shift
+exec "$here/run" 00-smoke --talia "$binary" --verbose "$@"

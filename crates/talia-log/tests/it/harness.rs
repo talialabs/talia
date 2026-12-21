@@ -73,21 +73,28 @@ pub struct Harness {
 
 impl Harness {
     pub async fn new() -> Self {
+        let fold = Arc::new(TestFold::default());
+        let mut harness = Self::with_tables(fold.clone()).await;
+        harness.fold = fold;
+        harness
+    }
+
+    /// With other read tables than [`TestFold`], whose `fold` is then unused.
+    pub async fn with_tables(tables: Arc<dyn ReadTables>) -> Self {
         let directory = TempDir::new().unwrap();
         let store = Store::open(Options::new(StateDir::new(directory.path())))
             .await
             .unwrap();
-        let fold = Arc::new(TestFold::default());
         let clock = ManualClock::at(0);
         let env = Env {
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
         };
-        let log = Log::with_tables(store.clone(), env, fold.clone());
+        let log = Log::with_tables(store.clone(), env, tables);
         Self {
             log,
             store,
-            fold,
+            fold: Arc::default(),
             clock,
             _directory: directory,
         }
