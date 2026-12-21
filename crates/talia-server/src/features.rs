@@ -13,5 +13,6 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_projects::ProjectsFeature),
         Box::new(talia_shell::ShellFeature),
         Box::new(talia_web::WebFeature::new()),
+        Box::new(talia_config::ConfigFeature::new()),
     ]
 }

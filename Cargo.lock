@@ -1817,6 +1817,7 @@ dependencies = [
  "talia-auth",
  "talia-cmd-control",
  "talia-cmd-message",
+ "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-fold",

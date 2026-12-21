@@ -27,6 +27,7 @@ talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-message = { path = "../talia-cmd-message" }
+talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
 talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
