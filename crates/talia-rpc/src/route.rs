@@ -170,8 +170,13 @@ impl RpcUpgrade {
         if !matches!(text(header::SEC_WEBSOCKET_VERSION)?, "13" | "8") {
             return None;
         }
+        // `ws` checks only the shape: 16 bytes in base64.
         let key = text(header::SEC_WEBSOCKET_KEY)?;
-        if key.len() != 24 || STANDARD.decode(key).map(|bytes| bytes.len()) != Ok(16) {
+        let digits = key.strip_suffix("==").filter(|digits| digits.len() == 22)?;
+        if !digits
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/')
+        {
             return None;
         }
         let offers = self.headers.get(header::SEC_WEBSOCKET_EXTENSIONS);
