@@ -2,7 +2,6 @@
 //! upstream/make-text-fixtures.mjs recorded.
 
 use super::*;
-use crate::json::Node;
 
 fn cases(fixture: &str) -> Vec<(String, Option<String>)> {
     serde_json::from_str(fixture).unwrap()
@@ -45,8 +44,8 @@ fn image_bytes_are_stripped_as_upstream_strips_them() {
     compare(
         include_str!("../../tests/fixtures/tool-images.json"),
         |item| {
-            let item = Node::parse(item).unwrap();
-            strip_item_image_bytes(&item).map(|stripped| stripped.to_text())
+            let item = talia_json::parse(item).unwrap();
+            strip_item_image_bytes(&item).map(|stripped| talia_json::stringify(&stripped))
         },
     );
 }

@@ -2,9 +2,9 @@
 
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, Row, params};
+use serde_json::{Value, json};
 
 use crate::error::{Error, Result};
-use crate::json::Node;
 use crate::text::{cjk_search_pairs, readable_search_text, strip_item_image_bytes};
 
 /// A text column as Node reads it: bytes that are not UTF-8, which SQLite
@@ -64,21 +64,20 @@ pub(super) fn project_baseline(conn: &Connection) -> Result<()> {
     )?;
     let metadata = r#"{"applicationEventVersion":2,"migration":39}"#;
     for project in projects {
-        let string = |value: &Option<String>| value.as_deref().map_or(Node::null(), Node::string);
         let model_selection = match &project.model_selection {
             Some(value) => parse_column(&project.id, value)?,
-            None => Node::null(),
+            None => Value::Null,
         };
         let scripts = parse_column(&project.id, project.scripts.as_deref().unwrap_or("null"))?;
-        let payload = object([
-            ("projectId", Node::string(&project.id)),
-            ("title", string(&project.title)),
-            ("workspaceRoot", string(&project.workspace_root)),
-            ("defaultModelSelection", model_selection),
-            ("scripts", scripts),
-            ("createdAt", string(&project.created_at)),
-            ("updatedAt", string(&project.updated_at)),
-        ]);
+        let payload = talia_json::stringify(&json!({
+            "projectId": project.id,
+            "title": project.title,
+            "workspaceRoot": project.workspace_root,
+            "defaultModelSelection": model_selection,
+            "scripts": scripts,
+            "createdAt": project.created_at,
+            "updatedAt": project.updated_at,
+        }));
         let created = format!("migration:39:project:{}:baseline", project.id);
         insert.execute(params![
             created,
@@ -90,10 +89,10 @@ pub(super) fn project_baseline(conn: &Connection) -> Result<()> {
             metadata,
         ])?;
         if let Some(deleted_at) = &project.deleted_at {
-            let payload = object([
-                ("projectId", Node::string(&project.id)),
-                ("deletedAt", Node::string(deleted_at)),
-            ]);
+            let payload = talia_json::stringify(&json!({
+                "projectId": project.id,
+                "deletedAt": deleted_at,
+            }));
             insert.execute(params![
                 format!("migration:39:project:{}:deleted", project.id),
                 project.id,
@@ -108,19 +107,9 @@ pub(super) fn project_baseline(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn parse_column<'a>(project: &str, value: &'a str) -> Result<Node<'a>> {
-    Node::parse(value)
-        .ok_or_else(|| Error::Migration(format!("project {project} holds invalid JSON")))
-}
-
-fn object<const N: usize>(entries: [(&str, Node); N]) -> String {
-    Node::Object(
-        entries
-            .into_iter()
-            .map(|(key, value)| (crate::json::quote(key).into(), value))
-            .collect(),
-    )
-    .to_text()
+fn parse_column(project: &str, value: &str) -> Result<Value> {
+    talia_json::parse(value)
+        .map_err(|error| Error::Migration(format!("project {project} holds bad JSON: {error}")))
 }
 
 /// Migration 81: `search_text` for the messages that quote an earlier answer.
@@ -191,10 +180,10 @@ fn strip_table(conn: &Connection, page: &str, load: &str, store: &str) -> Result
             let payload = load
                 .query_row([key], |row| text(row, 0))?
                 .unwrap_or_default();
-            let item = Node::parse(&payload)
-                .ok_or_else(|| Error::Migration(format!("row {key} holds invalid JSON")))?;
+            let item = talia_json::parse(&payload)
+                .map_err(|error| Error::Migration(format!("row {key} holds bad JSON: {error}")))?;
             if let Some(stripped) = strip_item_image_bytes(&item) {
-                store.execute(params![stripped.to_text(), key])?;
+                store.execute(params![talia_json::stringify(&stripped), key])?;
             }
         }
         match keys.last() {

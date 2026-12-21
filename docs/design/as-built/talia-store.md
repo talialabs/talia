@@ -15,8 +15,8 @@ talia's access to upstream's SQLite database, `<state-dir>/statev2.sqlite`.
 - A checkpoint thread with upstream's thresholds, `reclaim_free_pages` (the
   server calls it every `RECLAIM_INTERVAL`), and `owns_database` (every
   `OWNER_WATCH_INTERVAL`; stop the server when false).
-- `Query`, `FromRow`, `Json<T>` and `json_text`, which takes the JSON writer as a
-  function until talia-json is wired in.
+- `Query`, `FromRow` and `Json<T>`, a JSON column read and written by
+  talia-json. The migrations write JSON through it too.
 - `readable_search_text` and `cjk_search_pairs`: what `search_text` and
   `cjk_bigrams` must hold. Whoever writes messages has to set both, as
   upstream's `ProjectionStore` does; no trigger computes them.
@@ -75,5 +75,5 @@ a caller with many rows should write them in one closure.
   strings off. Both are set here. rusqlite's bundled SQLite (3.54.1, as Node's)
   lacks Node's math and percentile functions; no upstream query uses them.
 - Migration 133 keeps an image block by object identity, not equality.
-- `serde_json` cannot read the lone surrogates `JSON.stringify` writes;
-  migrations edit JSON text directly, and `Json<T>` reads them as U+FFFD.
+- `JSON.stringify` writes lone surrogates, which `serde_json` cannot read;
+  talia-json can.

@@ -1,6 +1,6 @@
 //! Typed rows and JSON columns.
 
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, Params, Row};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -43,71 +43,29 @@ impl Query for Connection {
     }
 }
 
-/// A column holding JSON text, read into `T`.
+/// A column holding JSON text, read and written as JavaScript's `JSON.parse`
+/// and `JSON.stringify` do.
+///
+/// A string of it may hold talia-json's stand-ins for lone surrogates. Pass
+/// such a string through `talia_json::utf16::to_well_formed` before binding it
+/// to a text column by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Json<T>(pub T);
 
 impl<T: DeserializeOwned> FromSql for Json<T> {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        let text = value.as_str()?;
-        match serde_json::from_str(text) {
-            Ok(value) => Ok(Json(value)),
-            // JavaScript writes a lone surrogate as an escape that no Rust
-            // string can hold; read it as U+FFFD, as SQLite's readers in
-            // Node do with its bytes.
-            Err(error) => match without_lone_surrogates(text) {
-                Some(cleaned) => serde_json::from_str(&cleaned)
-                    .map(Json)
-                    .map_err(|error| FromSqlError::Other(Box::new(error))),
-                None => Err(FromSqlError::Other(Box::new(error))),
-            },
-        }
+        talia_json::from_str(value.as_str()?)
+            .map(Json)
+            .map_err(|error| FromSqlError::Other(Box::new(error)))
     }
 }
 
-/// The text with each unpaired surrogate escape replaced, or `None` when it
-/// has none.
-fn without_lone_surrogates(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let unit = |at: usize| -> Option<u32> {
-        if bytes.get(at..at + 2)? != b"\\u" {
-            return None;
-        }
-        u32::from_str_radix(text.get(at + 2..at + 6)?, 16).ok()
-    };
-    let mut out = String::new();
-    let mut copied = 0;
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at] != b'\\' {
-            at += 1;
-            continue;
-        }
-        match unit(at) {
-            Some(0xd800..=0xdbff) if matches!(unit(at + 6), Some(0xdc00..=0xdfff)) => at += 12,
-            Some(0xd800..=0xdfff) => {
-                out.push_str(&text[copied..at]);
-                out.push_str("\\ufffd");
-                at += 6;
-                copied = at;
-            }
-            // Any other escape; skipping both bytes keeps `\\u` apart from `\u`.
-            _ => at += 2,
-        }
+impl<T: Serialize> ToSql for Json<T> {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        talia_json::to_string(&self.0)
+            .map(ToSqlOutput::from)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
     }
-    (copied > 0).then(|| out + &text[copied..])
-}
-
-/// Writes a JSON value as text. talia writes JSON as `JSON.stringify` does;
-/// the crate that does that is passed in here.
-pub type JsonWriter = fn(&serde_json::Value) -> String;
-
-/// The text to store in a JSON column.
-pub fn json_text<T: Serialize + ?Sized>(
-    writer: JsonWriter,
-    value: &T,
-) -> serde_json::Result<String> {
-    Ok(writer(&serde_json::to_value(value)?))
 }
 
 #[cfg(test)]
@@ -115,13 +73,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_json_with_lone_surrogates() {
-        let read = |text: &str| {
-            Json::<String>::column_result(ValueRef::Text(text.as_bytes())).map(|json| json.0)
-        };
-        assert_eq!(read(r#""a\ud800b""#).unwrap(), "a\u{fffd}b");
-        assert_eq!(read(r#""\udc00\ud83d\ude00""#).unwrap(), "\u{fffd}😀");
-        assert_eq!(read(r#""\\ud800""#).unwrap(), "\\ud800");
-        assert!(read("\"a").is_err());
+    fn a_json_column_keeps_lone_surrogates() {
+        let conn = Connection::open_in_memory().unwrap();
+        let text = r#"["a\ud800b",1]"#;
+        let read: Json<serde_json::Value> = conn
+            .query_row("SELECT ?1", [text], |row| row.get(0))
+            .unwrap();
+        let written: String = conn
+            .query_row("SELECT ?1", [read], |row| row.get(0))
+            .unwrap();
+        assert_eq!(written, text);
     }
 }
