@@ -125,7 +125,7 @@ mod tests {
     fn an_unset_system_prompt_is_one_empty_string() {
         let request = initialize_request(&Options::new("claude"), None, None);
         assert_eq!(
-            crate::js::stringify(&request),
+            talia_json::stringify(&request),
             r#"{"subtype":"initialize","systemPrompt":[""]}"#
         );
     }

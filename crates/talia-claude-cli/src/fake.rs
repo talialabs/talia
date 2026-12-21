@@ -36,7 +36,6 @@ use tokio::sync::{Notify, watch};
 use crate::command::Command;
 use crate::error::Error;
 use crate::handlers::StderrHandler;
-use crate::js;
 use crate::transport::{Connection, ExitStatus, ProcessControl, Spawner, append_tail};
 
 /// The exit code when stdin closed before the script got what it expected.
@@ -226,7 +225,7 @@ impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
         loop {
             let line = self.lines.next_line().await.ok().flatten()?;
             host.received(&line);
-            if let Ok(value) = js::parse(&line) {
+            if let Ok(value) = talia_json::parse(&line) {
                 return Some(value);
             }
         }
@@ -255,7 +254,7 @@ impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
     async fn send(&mut self, value: &Value) {
         let mut value = value.clone();
         fill(&mut value, &self.saved);
-        self.write(&js::stringify(&value)).await;
+        self.write(&talia_json::stringify(&value)).await;
     }
 
     fn saved_id(&self, name: &str) -> String {
@@ -304,13 +303,13 @@ where
             }
             Step::Reply { to, response } => {
                 let reply = success(&player.saved_id(to), response.clone());
-                player.write(&js::stringify(&reply)).await;
+                player.write(&talia_json::stringify(&reply)).await;
             }
             Step::ReplyError { to, error } => {
                 let reply = json!({"type": "control_response", "response": {
                     "subtype": "error", "request_id": player.saved_id(to), "error": error,
                 }});
-                player.write(&js::stringify(&reply)).await;
+                player.write(&talia_json::stringify(&reply)).await;
             }
             Step::Send(value) => player.send(value).await,
             Step::SendRaw(text) => player.write(text).await,

@@ -26,7 +26,6 @@ use crate::handlers::{
     SdkMcpServer, ToolPermissionRequest, UserDialogHandler, UserDialogRequest,
 };
 use crate::ids::Ids;
-use crate::js;
 use crate::message::{Message, UserMessage};
 use crate::options::{Options, PermissionMode};
 use crate::transport::{ExitStatus, KILL_AFTER, ProcessControl, Spawner, TERMINATE_AFTER};
@@ -262,7 +261,7 @@ impl Query {
 
     /// Queues a prompt. It is written after `initialize`.
     pub fn send(&self, message: UserMessage) -> Result<(), Error> {
-        let mut line = js::stringify(message.as_value());
+        let mut line = talia_json::stringify(message.as_value());
         line.push('\n');
         let mut state = self.core.state();
         if state.input_ended || state.gone {
@@ -587,7 +586,7 @@ impl Query {
 }
 
 fn line_of(value: &Value) -> String {
-    let mut line = js::stringify(value);
+    let mut line = talia_json::stringify(value);
     line.push('\n');
     line
 }
@@ -1231,7 +1230,7 @@ impl Core {
             return;
         }
         // The CLI, or something it runs, may print what is not JSON.
-        let Ok(mut value) = js::parse(&text) else {
+        let Ok(mut value) = talia_json::parse(&text) else {
             return;
         };
         match value.get("type").and_then(Value::as_str) {

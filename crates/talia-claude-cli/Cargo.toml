@@ -24,6 +24,7 @@ getrandom.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+talia-json = { path = "../talia-json" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

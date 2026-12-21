@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use serde_json::{Map, Value};
 
 use crate::error::Error;
-use crate::js;
 use crate::options::{Env, Options, Settings, Thinking, Tools, process_env};
 
 /// The SDK version the wire behaviour follows.
@@ -147,7 +146,7 @@ fn build_args(options: &Options) -> Vec<String> {
     if let Some(budget) = options.max_budget_usd {
         args.push(format!(
             "--max-budget-usd={}",
-            js::stringify(&Value::from(budget))
+            talia_json::stringify(&Value::from(budget))
         ));
     }
     if let Some(total) = options.task_budget {
@@ -159,7 +158,7 @@ fn build_args(options: &Options) -> Vec<String> {
         args.push(format!("--betas={}", options.betas.join(",")));
     }
     if let Some(schema) = &options.json_schema {
-        args.push(format!("--json-schema={}", js::stringify(schema)));
+        args.push(format!("--json-schema={}", talia_json::stringify(schema)));
     }
     if options.debug_file.as_deref().is_some_and(|f| !f.is_empty()) {
         push_joined(&mut args, "--debug-file", options.debug_file.as_deref());
@@ -199,7 +198,7 @@ fn build_args(options: &Options) -> Vec<String> {
     if !options.mcp_servers.is_empty() {
         let servers: Map<String, Value> = options.mcp_servers.iter().cloned().collect();
         let config = serde_json::json!({ "mcpServers": servers });
-        push_pair(&mut args, "--mcp-config", &js::stringify(&config));
+        push_pair(&mut args, "--mcp-config", &talia_json::stringify(&config));
     }
     if let Some(sources) = &options.setting_sources {
         args.push(format!("--setting-sources={}", sources.join(",")));
@@ -254,7 +253,7 @@ fn build_args(options: &Options) -> Vec<String> {
     let settings = options.settings.as_ref().and_then(|settings| {
         let text = match settings {
             Settings::Path(path) => path.clone(),
-            Settings::Inline(value) => js::stringify(value),
+            Settings::Inline(value) => talia_json::stringify(value),
         };
         (!text.is_empty()).then_some(("settings".to_owned(), Some(text)))
     });

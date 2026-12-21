@@ -312,7 +312,10 @@ async fn a_line_that_is_not_json_is_skipped() {
     let (delivered, failure) = drain(&mut messages).await;
     assert!(failure.is_none());
     assert_eq!(delivered.len(), 1);
-    assert_eq!(delivered[0]["message"]["content"], "a\u{fffd}");
+    // Half a surrogate pair is held as talia-json holds it, so it is written
+    // back as the same escape.
+    let content = &delivered[0]["message"]["content"];
+    assert_eq!(talia_json::stringify(content), "\"a\\ud800\"");
 }
 
 #[tokio::test(start_paused = true)]

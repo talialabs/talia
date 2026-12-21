@@ -11,7 +11,6 @@ pub mod executable;
 pub mod fake;
 pub mod handlers;
 pub mod ids;
-mod js;
 pub mod message;
 pub mod options;
 pub mod process;
