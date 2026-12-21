@@ -66,6 +66,14 @@ pub trait ProjectFolders: Send + Sync {
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
 }
 
+/// The thread's mode is above what the organisation allows
+/// (`RuntimePolicyAboveCeilingError`). Trying again cannot help, so
+/// [`PolicyResolver::resolve`] puts this at the top of its [`Cause`]. The
+/// message is shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct PolicyAboveCeiling(pub String);
+
 /// Mode, folder and environment a thread's turns run with
 /// (`RuntimePolicy.ts:72-78`). `talia-sessions`.
 #[async_trait]
@@ -95,6 +103,19 @@ pub trait QueueControl: Send + Sync {
     /// (`startNextQueuedRunOnce`, `Orchestrator.ts:2922-3933`). True when one
     /// started.
     async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError>;
+
+    /// The queued run that starts once a rewind of this thread is done
+    /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
+    fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
+        None
+    }
+}
+
+/// Threads whose worktree is still being prepared
+/// (`WorktreeSetupTracker.workspaceIsHeld`, `WorktreeSetupTracker.ts:375`).
+/// Always `wants`: without it nothing prepares a worktree.
+pub trait WorkspaceHolds: Send + Sync {
+    fn is_held(&self, thread_id: &ThreadId) -> bool;
 }
 
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
@@ -233,7 +254,10 @@ pub trait RunControls: Send + Sync {
     ) -> Result<Option<ThreadRecords>, Cause> {
         Ok(None)
     }
-    /// A new native session when the old one is gone, or `None` to fail.
+    /// Called when the prompt could not be sent. When the agent no longer has
+    /// the native session, this moves the turn to a new one, *sends the prompt
+    /// to it* and returns its provider thread; the caller must not start the
+    /// turn again. `None` when it did nothing: then the turn failed.
     async fn recover_lost_session(
         &self,
         _turn: &StartTurn,
@@ -263,6 +287,16 @@ pub trait Sessions: Send + Sync {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError>;
+    /// The session must load this native thread again before its next turn, not
+    /// assume that it still has it (`forgetLoadedProviderThread`). Does nothing
+    /// when the session has loaded another one for the thread since.
+    async fn forget_loaded_thread(
+        &self,
+        _id: &ProviderSessionId,
+        _thread_id: &ThreadId,
+        _provider_thread: &ProviderThread,
+    ) {
+    }
     /// Keeps the session from being released as idle until the guard drops.
     async fn hold_for_turn(
         &self,

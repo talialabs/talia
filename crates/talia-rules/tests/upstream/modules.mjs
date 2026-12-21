@@ -21,6 +21,28 @@ expose(v2("Orchestrator"), [
   "sessionsReleasedByFreshContext",
   "uniqueSessions",
   "hasTitleSetBeforeFirstMessage",
+  "nextQueuedRun",
+  "followsCurrentConversation",
+  "queuedRunModelSelection",
+  "queueTailModelSelection",
+  "queuedRunCancellationEvents",
+  "instanceDisabledForProject",
+  "usageLimitHoldsQueue",
+  "pullRequestWatchWakeAwaitsRead",
+  "isStalePullRequestWatchWake",
+  "currentPullRequestWatchWake",
+  "contextSourcePointForRun",
+  "pendingForkTransferForThread",
+  "forkTransferSupersededEvent",
+  "pendingMergeBackTransfersForThread",
+  "latestContextTransfer",
+  "shouldPrepareLegacyImportHandoff",
+  "appendContextHandoffId",
+  "conversationProviderThread",
+  "dispatchProviderThread",
+  "providerThreadPredatesBoundary",
+  "rootProviderThreadsForProvider",
+  "lastDeliveredRunForProviderThread",
 ]);
 expose(v2("CommandPolicy"), [
   "ensureQueuedMessages",
@@ -34,6 +56,10 @@ expose(v2("CommandPolicy"), [
 
 export const orchestrator = await upstream(v2("Orchestrator"));
 export const policy = await upstream(v2("CommandPolicy"));
+export const queue = await upstream(v2("QueuedRunOrder"));
+export const boundary = await upstream(v2("contextBoundary"));
+export const modelSwitch = await upstream(v2("modelSwitch"));
+export const mailbox = await upstream(v2("NotificationMailbox"));
 export const restart = await upstream(v2("RestartBackgroundNote"));
 export const placeholder = await upstream(v2("placeholderThreadTitle"));
 export const errors = await upstream("packages/shared/src/orchestrationV2ThreadError.ts");

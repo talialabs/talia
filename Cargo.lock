@@ -951,6 +951,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "regress"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32eef8b209c3c1c15dbad02c1f30f9539f00dc7253e0cbcdaae442a50a09d7c1"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1251,10 +1260,14 @@ dependencies = [
  "command-fds",
  "futures-util",
  "getrandom 0.4.4",
+ "icu_normalizer",
+ "icu_properties",
+ "indexmap",
  "rustix",
  "serde",
  "serde_json",
  "talia-json",
+ "talia-prims",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1292,6 +1305,24 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "tokio",
+]
+
+[[package]]
+name = "talia-cmd-message"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "thiserror",
  "tokio",
 ]
 
@@ -1437,6 +1468,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-schema"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "regress",
+ "serde",
+ "serde_json",
+ "talia-json",
+ "talia-prims",
+ "thiserror",
+ "unicode-normalization",
+ "url",
+]
+
+[[package]]
 name = "talia-store"
 version = "0.0.0"
 dependencies = [
@@ -1451,6 +1497,30 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-turn-start"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "unicode-segmentation",
  "url",
 ]
 
@@ -1497,6 +1567,12 @@ dependencies = [
  "serde_core",
  "zerovec",
 ]
+
+[[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
@@ -1640,6 +1716,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-segmentation"
