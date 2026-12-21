@@ -42,6 +42,8 @@ pub(crate) struct Exec<'a> {
     pub args: Vec<OsString>,
     pub stdin: Option<&'a [u8]>,
     pub env: Env,
+    /// Variables the server has that this command must not see.
+    pub unset: Vec<&'static str>,
     pub allow_non_zero_exit: bool,
     /// `None` runs without a time limit and outside the concurrency limit.
     pub timeout: Option<Duration>,
@@ -66,6 +68,7 @@ impl<'a> Exec<'a> {
             args: args.into_iter().map(|a| a.as_ref().to_owned()).collect(),
             stdin: None,
             env: Env::new(),
+            unset: Vec::new(),
             allow_non_zero_exit: false,
             timeout: Some(DEFAULT_TIMEOUT),
             max_output_bytes: DEFAULT_MAX_OUTPUT_BYTES,
@@ -205,7 +208,10 @@ impl GitDriver {
                 ..GitCommandError::new(operation, "git", cwd, detail)
             })
         };
-        let env = self.core_environment(&exec.env);
+        let mut env = self.core_environment(&exec.env);
+        for name in &exec.unset {
+            env.remove(OsStr::new(name));
+        }
         let spec = process::Spec {
             program: &self.vcs.settings.program,
             args: &exec.args,
@@ -375,7 +381,7 @@ static REASONS: LazyLock<Vec<(Regex, GitFailureReason)>> = LazyLock::new(|| {
 });
 
 /// Only git's own diagnostic lines are matched: hooks can print anything.
-fn classify_git_failure(stderr: &str) -> Option<GitFailureReason> {
+pub(crate) fn classify_git_failure(stderr: &str) -> Option<GitFailureReason> {
     let plain = COLOR.replace_all(stderr, "");
     let diagnostics = plain
         .split('\n')
