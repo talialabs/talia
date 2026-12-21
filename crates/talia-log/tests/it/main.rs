@@ -6,6 +6,7 @@ mod feature;
 mod guards;
 mod harness;
 mod outbox;
+mod parity;
 mod publish;
 mod records;
 mod rewrite;
