@@ -255,7 +255,8 @@ impl<T, E: From<Error>> Future for Pending<T, E> {
 }
 
 /// A handle to the open database. Clones share it; it closes with
-/// [`Store::close`] or with the last clone.
+/// [`Store::close`] or with the last clone, whose drop blocks until the queued
+/// work is done.
 #[derive(Clone)]
 pub struct Store(Arc<Inner>);
 
