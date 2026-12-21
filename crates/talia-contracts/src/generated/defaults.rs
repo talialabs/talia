@@ -817,10 +817,10 @@ pub(crate) fn server_settings__remove_agent_credits_on_merge_or_null<'de, D: Des
 }
 
 /// Default of `ServerSettings.sourceControlWritingStyle`.
-pub(crate) fn server_settings__source_control_writing_style() -> ServerSettingsFullWireSourceControlWritingStyle {
+pub(crate) fn server_settings__source_control_writing_style() -> SourceControlWritingStyleSettings {
     crate::serde_util::decoding_default("ServerSettings.sourceControlWritingStyle", r#"{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}"#)
 }
-pub(crate) fn server_settings__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSourceControlWritingStyle, D::Error> {
+pub(crate) fn server_settings__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SourceControlWritingStyleSettings, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__source_control_writing_style))
 }
 
@@ -1526,10 +1526,10 @@ pub(crate) fn server_settings_full_wire__remove_agent_credits_on_merge_or_null<'
 }
 
 /// Default of `ServerSettingsFullWire.sourceControlWritingStyle`.
-pub(crate) fn server_settings_full_wire__source_control_writing_style() -> ServerSettingsFullWireSourceControlWritingStyle {
+pub(crate) fn server_settings_full_wire__source_control_writing_style() -> SourceControlWritingStyleSettings {
     crate::serde_util::decoding_default("ServerSettingsFullWire.sourceControlWritingStyle", r#"{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}"#)
 }
-pub(crate) fn server_settings_full_wire__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSourceControlWritingStyle, D::Error> {
+pub(crate) fn server_settings_full_wire__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SourceControlWritingStyleSettings, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__source_control_writing_style))
 }
 
@@ -2344,10 +2344,10 @@ pub(crate) fn server_settings_update_result__remove_agent_credits_on_merge_or_nu
 }
 
 /// Default of `ServerSettingsUpdateResult.sourceControlWritingStyle`.
-pub(crate) fn server_settings_update_result__source_control_writing_style() -> ServerSettingsFullWireSourceControlWritingStyle {
+pub(crate) fn server_settings_update_result__source_control_writing_style() -> SourceControlWritingStyleSettings {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.sourceControlWritingStyle", r#"{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}"#)
 }
-pub(crate) fn server_settings_update_result__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSourceControlWritingStyle, D::Error> {
+pub(crate) fn server_settings_update_result__source_control_writing_style_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SourceControlWritingStyleSettings, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__source_control_writing_style))
 }
 

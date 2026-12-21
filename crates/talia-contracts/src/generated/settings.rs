@@ -1072,7 +1072,7 @@ pub struct ServerSettings {
     pub remove_agent_credits_on_merge: bool,
     /// Absent on the wire decodes to `{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}`.
     #[serde(rename = "sourceControlWritingStyle", default = "defaults::server_settings__source_control_writing_style", deserialize_with = "defaults::server_settings__source_control_writing_style_or_null")]
-    pub source_control_writing_style: ServerSettingsFullWireSourceControlWritingStyle,
+    pub source_control_writing_style: SourceControlWritingStyleSettings,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "sourceControlWriterModelSelection", default)]
     pub source_control_writer_model_selection: Option<ModelSelection>,
@@ -1409,7 +1409,7 @@ pub struct ServerSettingsFullWire {
     pub remove_agent_credits_on_merge: bool,
     /// Absent on the wire decodes to `{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}`.
     #[serde(rename = "sourceControlWritingStyle", default = "defaults::server_settings_full_wire__source_control_writing_style", deserialize_with = "defaults::server_settings_full_wire__source_control_writing_style_or_null")]
-    pub source_control_writing_style: ServerSettingsFullWireSourceControlWritingStyle,
+    pub source_control_writing_style: SourceControlWritingStyleSettings,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "sourceControlWriterModelSelection", default)]
     pub source_control_writer_model_selection: Option<ModelSelection>,
@@ -1675,14 +1675,6 @@ pub type ServerSettingsFullWireSecretProviders = IndexMap<SecretProviderId, Secr
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 pub type ServerSettingsFullWireSourceControlHosts = IndexMap<String, SourceControlHostSettings>;
-
-/// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ServerSettingsFullWireSourceControlWritingStyle {
-    SourceControlWritingStyleSettings(SourceControlWritingStyleSettings),
-    String(TrimmedString),
-}
 
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2108,7 +2100,7 @@ pub struct ServerSettingsUpdateResult {
     pub remove_agent_credits_on_merge: bool,
     /// Absent on the wire decodes to `{"mode":"repo_conventions","customInstructions":"","followChangeRequestTemplates":true}`.
     #[serde(rename = "sourceControlWritingStyle", default = "defaults::server_settings_update_result__source_control_writing_style", deserialize_with = "defaults::server_settings_update_result__source_control_writing_style_or_null")]
-    pub source_control_writing_style: ServerSettingsFullWireSourceControlWritingStyle,
+    pub source_control_writing_style: SourceControlWritingStyleSettings,
     /// Absent on the wire decodes to `null`.
     #[serde(rename = "sourceControlWriterModelSelection", default)]
     pub source_control_writer_model_selection: Option<ModelSelection>,
@@ -2285,6 +2277,7 @@ impl SourceControlWritingStyleMode {
 
 /// Upstream `SourceControlWritingStyleSettings`, `packages/contracts/src/settings.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct SourceControlWritingStyleSettings {
     /// Absent on the wire decodes to `"repo_conventions"`.
     #[serde(default = "defaults::source_control_writing_style_settings__mode", deserialize_with = "defaults::source_control_writing_style_settings__mode_or_null")]
@@ -2295,6 +2288,18 @@ pub struct SourceControlWritingStyleSettings {
     /// Absent on the wire decodes to `true`.
     #[serde(rename = "followChangeRequestTemplates", default = "defaults::source_control_writing_style_settings__follow_change_request_templates", deserialize_with = "defaults::source_control_writing_style_settings__follow_change_request_templates_or_null")]
     pub follow_change_request_templates: bool,
+}
+impl Serialize for SourceControlWritingStyleSettings {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+impl<'de> Deserialize<'de> for SourceControlWritingStyleSettings {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        crate::legacy::writing_style(&mut value);
+        Self::deserialize(value).map_err(serde::de::Error::custom)
+    }
 }
 
 /// Upstream `SparseServerSettings`, `packages/contracts/src/settings.ts`.

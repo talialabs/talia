@@ -38,7 +38,9 @@ pub fn run<T: DeserializeOwned + Serialize>(input: &str) -> Outcome {
 
 /// One spelling for a JSON text: key order kept, numbers as serde_json writes them.
 fn canonical(text: &str) -> String {
-    serde_json::from_str::<Value>(text).unwrap().to_string()
+    serde_json::from_str::<Value>(text)
+        .expect("valid JSON")
+        .to_string()
 }
 
 /// Where two values first differ.
@@ -79,8 +81,8 @@ fn check(
     let message = match got {
         Ok(got) if canonical(&got) == expected => return,
         Ok(got) => {
-            let got: Value = serde_json::from_str(&got).unwrap();
-            let want: Value = serde_json::from_str(&expected).unwrap();
+            let got: Value = serde_json::from_str(&got).expect("valid JSON");
+            let want: Value = serde_json::from_str(&expected).expect("valid JSON");
             format!(
                 "{}\n    upstream wrote {expected}",
                 difference(&want, &got, "").unwrap_or_default()

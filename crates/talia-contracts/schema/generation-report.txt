@@ -1,4 +1,4 @@
-definitions: 2488 (core 984, rpc 1504)
+definitions: 2487 (core 984, rpc 1503)
 rpc methods: 281
 literal types: 489
 decoding defaults: 331

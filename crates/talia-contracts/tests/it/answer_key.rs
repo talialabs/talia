@@ -26,8 +26,8 @@ fn path_from(variable: &str, default: &str) -> PathBuf {
 }
 
 fn json_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
+    for entry in std::fs::read_dir(dir).expect("readable answer key directory") {
+        let path = entry.expect("readable directory entry").path();
         if path.is_dir() {
             json_files(&path, out);
         } else if path
@@ -182,8 +182,9 @@ fn the_answer_key_survives_a_round_trip() {
                 continue;
             }
             let expected = changed.get(&key).unwrap_or(input);
+            let wanted = expected.to_string();
             match got {
-                Ok(got) if got == expected.to_string() => {}
+                Ok(got) if got == wanted => {}
                 Ok(got) => {
                     let got: Value = serde_json::from_str(&got).unwrap();
                     let found = difference(expected, &got, "")

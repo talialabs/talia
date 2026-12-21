@@ -146,6 +146,7 @@ const LEGACY = {
   ModelSelection: { read: "model_selection" },
   // The defaulted copy of ModelSelection in the settings.
   ServerSettingsFullWireTextGenerationModelSelection: { read: "model_selection" },
+  SourceControlWritingStyleSettings: { read: "writing_style" },
   Project: { read: "project_icon" },
   OrchestrationProjectShell: { read: "project_icon" },
   ChatFileAttachment: { read: "file_attachment", write: "file" },
@@ -155,6 +156,11 @@ const LEGACY = {
   },
   OrchestrationV2PendingBackgroundTask: { read: "pending_background_task", drop: ["OrchestrationV2PendingBackgroundTaskVariant4"] },
 };
+/**
+ * Unions of a struct and the legacy form its decoder turns into that struct. The
+ * struct is all a reader ever holds, so it stands for the union.
+ */
+const STANDS_FOR = { ServerSettingsFullWireSourceControlWritingStyle: "SourceControlWritingStyleSettings" };
 /** Keys upstream's encoder writes although its decoder does not require them. */
 const ALWAYS_WRITTEN = { "DeviceServiceState.easHosts": [], "DeviceServiceState.simlockHosts": [] };
 for (const [name, rule] of Object.entries(LEGACY)) {
@@ -170,6 +176,16 @@ for (const [where, value] of Object.entries(ALWAYS_WRITTEN)) {
   const schema = defs[name]?.properties?.[property];
   if (schema === undefined) throw new Error(`generate: ALWAYS_WRITTEN names ${where}, which is not exported`);
   Object.assign(schema, { default: value, "x-talia-null-as-default": true });
+}
+for (const [union, struct] of Object.entries(STANDS_FOR)) {
+  if (!defs[union]?.anyOf?.some((member) => member.$ref === `#/$defs/${struct}`)) throw new Error(`generate: ${union} is no longer a union with ${struct}`);
+  delete defs[union];
+  const replace = (node) => {
+    if (node === null || typeof node !== "object") return;
+    if (node.$ref === `#/$defs/${union}`) node.$ref = `#/$defs/${struct}`;
+    for (const value of Object.values(node)) replace(value);
+  };
+  replace(defs);
 }
 const legacyPath = (rule) => `crate::legacy::${rule.read}`;
 for (const name of Object.keys(LEGACY)) if (!coreDefs.has(name)) coreDefs.add(name);

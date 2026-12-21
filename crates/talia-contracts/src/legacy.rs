@@ -186,3 +186,21 @@ pub(crate) fn pending_background_task(value: &mut Value) {
         Some(_) => {}
     }
 }
+
+/// `SourceControlWritingStyleSetting` (`settings.ts`): an old plain string is the
+/// custom instructions.
+pub(crate) fn writing_style(value: &mut Value) {
+    if let Value::String(text) = value {
+        let text = js_trim(text);
+        let mode = if text.is_empty() {
+            "repo_conventions"
+        } else {
+            "custom"
+        };
+        *value = json!({
+            "mode": mode,
+            "customInstructions": text,
+            "followChangeRequestTemplates": true,
+        });
+    }
+}
