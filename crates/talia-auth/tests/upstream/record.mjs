@@ -263,6 +263,14 @@ const send = (port, request) =>
     out.end();
   });
 
+/** In the order they were written, which events follow. */
+const dumpAsWritten = (sql) =>
+  Effect.all({
+    auth_sessions: sql`SELECT * FROM auth_sessions ORDER BY rowid`,
+    auth_pairing_links: sql`SELECT * FROM auth_pairing_links ORDER BY rowid`,
+    auth_connect_devices: sql`SELECT * FROM auth_connect_devices ORDER BY rowid`,
+  });
+
 const dump = (sql) =>
   Effect.all({
     auth_sessions: sql`SELECT * FROM auth_sessions ORDER BY session_id`,
@@ -286,6 +294,8 @@ const makeTools = (running, steps) => {
   const links = (use) =>
     runtime.runPromise(Effect.flatMap(PairingGrantStore.PairingGrantStore, use));
   const sql = (use) => runtime.runPromise(Effect.flatMap(SqlClient.SqlClient, use));
+
+  let watchers = 0;
 
   const http = async (method, path, options = {}) => {
     const headers = { ...options.headers };
@@ -336,8 +346,11 @@ const makeTools = (running, steps) => {
      * be refused as here.
      */
     rows: async (note, use) => {
+      // The ids made here belong to no step.
+      state.uuids = [];
+      state.bytes = [];
       const result = await use({ auth, sessions, links, sql, DateTime, Duration, Effect });
-      steps.push({ kind: "rows", note, rows: await sql(dump) });
+      steps.push({ kind: "rows", note, rows: await sql(dumpAsWritten) });
       return result;
     },
     connected: (sessionId) =>
@@ -351,6 +364,7 @@ const makeTools = (running, steps) => {
     /** Subscribes to auth access; `drain` records the events since the last call. */
     subscribe: async (sessionId) => {
       const events = [];
+      const watcher = watchers++;
       const encode = Schema.encodeUnknownSync(
         Schema.toCodecJson(contracts.AuthAccessStreamEvent),
       );
@@ -358,7 +372,7 @@ const makeTools = (running, steps) => {
         for (let turn = 0; turn < 50; turn += 1) await new Promise((next) => setImmediate(next));
       };
       let fiber;
-      await step("subscribe", { sessionId }, async () => {
+      await step("subscribe", { sessionId, watcher }, async () => {
         fiber = runtime.runFork(
           Effect.gen(function* () {
             const handler = yield* ws.AuthAccessWsRpcGroup.accessHandler(
@@ -375,7 +389,7 @@ const makeTools = (running, steps) => {
       return {
         drain: async () => {
           await settle();
-          steps.push({ kind: "events", events: events.splice(0) });
+          steps.push({ kind: "events", watcher, events: events.splice(0) });
         },
         close: () => runtime.runPromise(Fiber.interrupt(fiber)),
       };
