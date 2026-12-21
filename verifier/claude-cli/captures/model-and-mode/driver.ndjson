@@ -1,0 +1,53 @@
+{"t": 0, "kind": "note", "text": "capture model-and-mode", "sdkVersion": null}
+{"t": 1, "kind": "call", "name": "query.open", "args": {"model": "claude-haiku-5-5", "title": "wire capture", "tools": {"type": "preset", "preset": "claude_code"}, "permissionMode": "bypassPermissions", "includePartialMessages": true, "promptSuggestions": false, "sessionId": "00000000-0000-4000-8000-000000000001", "canUseTool": "<function>", "allowDangerouslySkipPermissions": true, "thinking": {"type": "adaptive", "display": "summarized"}, "settings": {"showThinkingSummaries": true}, "onUserDialog": "<function>", "onElicitation": "<function>", "supportedDialogKinds": ["resume_return"], "pathToClaudeCodeExecutable": "/talia/verifier/claude-cli/tools/record-claude", "env": "<see launch file>", "systemPrompt": {"type": "preset", "preset": "claude_code", "append": "This session is a protocol capture. Follow each instruction literally and briefly."}, "hooks": {"Stop": [{"hooks": ["<function>"]}]}, "extraArgs": {"thinking-display": "summarized"}, "additionalDirectories": ["/work/model-and-mode"], "cwd": "/work/model-and-mode", "stderr": "<function>"}}
+{"t": 26, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Reply with the word one and nothing else."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-000000000002"}]}
+{"t": 832, "kind": "sdk_message", "type": "system", "subtype": "session_title_changed", "uuid": "00000000-0000-4000-8000-000000000003"}
+{"t": 902, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000005"}
+{"t": 909, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000006"}
+{"t": 1295, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-000000000007"}
+{"t": 1306, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000008"}
+{"t": 1862, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000a", "event": "message_start"}
+{"t": 1863, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000b", "event": "content_block_start"}
+{"t": 1863, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000c", "event": "content_block_delta"}
+{"t": 1891, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-00000000000d"}
+{"t": 1892, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-00000000000f", "event": "content_block_stop"}
+{"t": 1904, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000010", "event": "message_delta"}
+{"t": 1906, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000011", "event": "message_stop"}
+{"t": 1910, "kind": "sdk_message", "type": "rate_limit_event", "uuid": "00000000-0000-4000-8000-000000000012"}
+{"t": 1948, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-model-and-mode/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/model-and-mode", "scratchpad_dir": "/tmp/claude-1000/-work-model-and-mode/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-000000000014", "permission_mode": "bypassPermissions", "effort": {"level": "medium"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "one", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-000000000015", {}]}
+{"t": 1948, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 1983, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-000000000016"}
+{"t": 1983, "kind": "call", "name": "query.setModel", "args": ["claude-sonnet-5-5"]}
+{"t": 1986, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-000000000017"}
+{"t": 4042, "kind": "sdk_message", "type": "user", "uuid": "00000000-0000-4000-8000-000000000019"}
+{"t": 4043, "kind": "return", "name": "query.setModel", "value": null}
+{"t": 4043, "kind": "call", "name": "query.applyFlagSettings", "args": [{"effortLevel": "low", "fastMode": null, "ultracode": null}]}
+{"t": 4067, "kind": "return", "name": "query.applyFlagSettings", "value": null}
+{"t": 4067, "kind": "call", "name": "query.setPermissionMode", "args": ["acceptEdits"]}
+{"t": 4072, "kind": "return", "name": "query.setPermissionMode", "value": null}
+{"t": 4072, "kind": "call", "name": "prompt.offer", "args": [{"type": "user", "message": {"role": "user", "content": "Reply with the word two and nothing else."}, "parent_tool_use_id": null, "uuid": "00000000-0000-4000-8000-00000000001a"}]}
+{"t": 4073, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-00000000001b"}
+{"t": 4083, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000001d"}
+{"t": 4101, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000001e"}
+{"t": 4324, "kind": "sdk_message", "type": "system", "subtype": "init", "uuid": "00000000-0000-4000-8000-00000000001f"}
+{"t": 4332, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000020"}
+{"t": 5795, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000022", "event": "message_start"}
+{"t": 5795, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000023", "event": "content_block_start"}
+{"t": 5795, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000024", "event": "content_block_delta"}
+{"t": 5799, "kind": "sdk_message", "type": "assistant", "uuid": "00000000-0000-4000-8000-000000000025"}
+{"t": 5799, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000027", "event": "content_block_stop"}
+{"t": 5815, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000028", "event": "message_delta"}
+{"t": 5815, "kind": "sdk_message", "type": "stream_event", "uuid": "00000000-0000-4000-8000-000000000029", "event": "message_stop"}
+{"t": 5828, "kind": "callback", "name": "hook:Stop", "args": [{"session_id": "00000000-0000-4000-8000-000000000001", "transcript_path": "/home/user/.claude/projects/-work-model-and-mode/00000000-0000-4000-8000-000000000001.jsonl", "cwd": "/work/model-and-mode", "scratchpad_dir": "/tmp/claude-1000/-work-model-and-mode/00000000-0000-4000-8000-000000000001/scratchpad", "prompt_id": "00000000-0000-4000-8000-00000000002b", "permission_mode": "acceptEdits", "effort": {"level": "low"}, "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "two", "background_tasks": [], "session_crons": []}, "00000000-0000-4000-8000-00000000002c", {}]}
+{"t": 5828, "kind": "callback_return", "name": "hook:Stop", "result": {}}
+{"t": 5845, "kind": "sdk_message", "type": "result", "subtype": "success", "uuid": "00000000-0000-4000-8000-00000000002d"}
+{"t": 5845, "kind": "call", "name": "query.setPermissionMode", "args": ["plan"]}
+{"t": 5853, "kind": "sdk_message", "type": "command_lifecycle", "uuid": "00000000-0000-4000-8000-00000000002e"}
+{"t": 5857, "kind": "return", "name": "query.setPermissionMode", "value": null}
+{"t": 5857, "kind": "call", "name": "query.setPermissionMode", "args": ["bypassPermissions"]}
+{"t": 5858, "kind": "sdk_message", "type": "system", "subtype": "status", "uuid": "00000000-0000-4000-8000-000000000030"}
+{"t": 5861, "kind": "return", "name": "query.setPermissionMode", "value": null}
+{"t": 5861, "kind": "call", "name": "query.close"}
+{"t": 6639, "kind": "stream_end"}
+{"t": 6639, "kind": "return", "name": "query.close"}
+{"t": 6639, "kind": "note", "text": "scenario finished"}
