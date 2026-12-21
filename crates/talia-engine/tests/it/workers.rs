@@ -254,6 +254,19 @@ async fn effects_of_one_thread_follow_each_other_at_once() {
 }
 
 #[tokio::test]
+async fn a_due_effect_that_is_blocked_is_looked_at_often() {
+    let log = Log::default();
+    let server = server(vec![(CONTROL, works(&log))]).await;
+    server.outbox.block("t");
+    server.outbox.add("e", "t", control());
+    server.clock.advance(seconds(2)).await;
+    server.outbox.unblock();
+    assert!(log.all().is_empty());
+    server.clock.advance(Duration::from_millis(25)).await;
+    assert_eq!(log.all(), ["run e"]);
+}
+
+#[tokio::test]
 async fn a_cancelled_effect_ends_itself_and_is_not_settled() {
     let log = Log::default();
     let tidy = {
