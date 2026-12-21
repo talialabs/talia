@@ -19,6 +19,7 @@ A case file's default export (or the JSON) is a list of these. It is plain data.
 | `name` | also the file name |
 | `prepare` | steps before the command, below |
 | `command` | the command to decide, as the client sends it. Commands only the server sends (`run.output.submit`, …) are passed on undecoded: write what the schema would decode to |
+| `watch` | instead of `command`: steps to watch, for what the orchestrator does by itself (a queued run that starts). See below |
 | `limit` | runs it under a `DispatchModeLimit` |
 | `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn` |
 | `settings`, `managedPolicy` | server settings over the defaults of the harness; a managed policy document |
@@ -52,6 +53,10 @@ A finished run: `dispatch` a message, `work`, `emit` `turnRunning`, `emit` `turn
 | `events`, `effects`, `receipt` | the rows this command stored, as SQLite has them. Turn items were placed by then, so their `ordinal` differs from the plan's |
 | `cancelled` | effect rows of earlier commands that this one cancelled |
 | `later` | rows written by reactions to the command |
+
+With `watch` the output has no `result`, `plan`, `receipt`, `cancelled` and `later`. `events` and
+`effects` are all rows added, `reads` all reads, and `writes` every call that stored events without a
+command, in order: `method`, its input, and `readsBefore`, how many reads came first.
 
 `/workspace` stands for the folder of threads without a worktree, which has a random name.
 

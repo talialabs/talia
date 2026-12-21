@@ -1,0 +1,29 @@
+[package]
+name = "talia-engine"
+version = "0.0.0"
+description = "Runs commands, the effects they ask for, and the reactors that follow their events"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-json = { path = "../talia-json" }

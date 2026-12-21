@@ -1,0 +1,29 @@
+[package]
+name = "talia-config"
+version = "0.0.0"
+description = "The server config and lifecycle streams the web app starts from"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+talia-json = { path = "../talia-json" }
+talia-web = { path = "../talia-web" }
+tempfile.workspace = true
+tokio-util.workspace = true

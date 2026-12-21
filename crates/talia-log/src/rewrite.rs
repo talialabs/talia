@@ -13,8 +13,8 @@ use talia_contracts::{
     OrchestrationV2TurnItemStatus as ItemStatus, ProviderUserInputAnswers,
 };
 use talia_model::*;
+use talia_store::WriteTx;
 use talia_store::rusqlite::{OptionalExtension, Params, Row};
-use talia_store::{Query, WriteTx};
 
 use crate::error::Failure;
 
@@ -206,7 +206,7 @@ fn keep_newer_context_usage(
     let usage = usage
         .map(|usage| talia_json::from_str(&usage))
         .transpose()?;
-    thread.context_usage = Some(usage);
+    thread.context_usage = usage;
     // With the older time, the next older snapshot would look newer.
     if let Some(updated_at) = newer {
         thread.updated_at = updated_at;

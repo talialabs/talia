@@ -1,7 +1,9 @@
 //! The end of a turn, however it comes.
 
 use indexmap::IndexMap;
-use talia_contracts::{OrchestrationV2ProviderGoalStatus, OrchestrationV2ProviderThreadStatus};
+use talia_contracts::{
+    OrchestrationV2ProviderGoalStatus, OrchestrationV2ProviderThreadStatus, TrimmedNonEmptyString,
+};
 use talia_model::*;
 use talia_prims::js;
 use talia_provider::{
@@ -321,7 +323,7 @@ impl ClaudeEvents {
             thread.native_conversation_head_ref = None;
         }
         if let Some(goal) = self.goals.get(native) {
-            thread.goal = goal.clone();
+            thread.goal.clone_from(goal);
         }
         thread.first_run_ordinal = thread.first_run_ordinal.or(Some(run));
         thread.last_run_ordinal = Some(run);
@@ -443,7 +445,7 @@ impl ClaudeEvents {
     }
 }
 
-pub(crate) fn new_goal(objective: talia_contracts::TrimmedNonEmptyString) -> Goal {
+pub(crate) fn new_goal(objective: TrimmedNonEmptyString) -> Goal {
     Goal {
         objective,
         status: OrchestrationV2ProviderGoalStatus::Active,
