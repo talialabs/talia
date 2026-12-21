@@ -284,6 +284,7 @@ fn api_model_id(model: Option<&Model>, slug: &str, descriptors: &[Descriptor]) -
 }
 
 fn chosen_options(selection: &ModelSelection) -> Vec<(String, OptionValue)> {
+    // The older `{id: value}` form has already become this list when it was read.
     selection
         .options
         .iter()
