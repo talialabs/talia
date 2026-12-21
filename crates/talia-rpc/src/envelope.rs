@@ -194,7 +194,6 @@ pub(crate) fn printed(value: Option<&Value>) -> String {
 pub(crate) enum Exit {
     Success(Value),
     Failure(Failure),
-    Interrupt,
 }
 
 pub(crate) const PONG: &str = r#"{"_tag":"Pong"}"#;
@@ -229,17 +228,12 @@ pub(crate) fn exit(id: &RequestId, exit: &Exit) -> String {
         }
         Exit::Failure(failure) => {
             let (tag, field, value) = match failure {
-                Failure::Fail(error) => ("Fail", "error", error),
-                Failure::Die(defect) => ("Die", "defect", defect),
+                Failure::Fail(error) => ("Fail", "error", talia_json::stringify(error)),
+                Failure::Die(defect) => ("Die", "defect", talia_json::stringify(defect)),
+                Failure::Interrupt => ("Interrupt", "fiberId", INTERRUPTOR.to_owned()),
             };
-            format!(
-                r#"{{"_tag":"Failure","cause":[{{"_tag":"{tag}","{field}":{}}}]}}"#,
-                talia_json::stringify(value)
-            )
+            format!(r#"{{"_tag":"Failure","cause":[{{"_tag":"{tag}","{field}":{value}}}]}}"#)
         }
-        Exit::Interrupt => format!(
-            r#"{{"_tag":"Failure","cause":[{{"_tag":"Interrupt","fiberId":{INTERRUPTOR}}}]}}"#
-        ),
     };
     format!(r#"{{"_tag":"Exit","requestId":{id},"exit":{exit}}}"#)
 }

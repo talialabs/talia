@@ -4,11 +4,12 @@ The server side of Effect RPC (effect 4.2.0, JSON) over WebSocket.
 
 ## What exists
 
-- `Router`: `unary` and `stream` handlers by method name, `guard` for
-  authorization. A handler gets the raw payload and a `RequestContext`
-  (`ConnectionContext` values by type, headers, trace, id) and returns a value,
-  `Failure::Fail` (typed error) or `Failure::Die`. A panic ends its own request
-  as a defect.
+- `Router`: handlers by method name, `guard` for authorization. `unary`
+  returns a value, `stream` a stream of values, and `push` sends through a
+  `Sink` whose `send` waits for the client's `Ack`s. A handler gets the raw
+  payload and a `RequestContext` (`ConnectionContext` values by type, headers,
+  trace, id) and may fail with `Failure::Fail` (typed error), `Die` or
+  `Interrupt`. A panic ends its own request as a defect.
 - `Connection` + `Outbound`: the engine without I/O. Envelopes, batches,
   request ids, `Eof`, interrupts, upstream's output window and `ackWindow`,
   frame parts, the 20 s `Pong`, close codes. Time is a `talia_prims::Clock`.
@@ -22,6 +23,12 @@ For `talia-server`: authenticate between extracting `RpcUpgrade` and
 `close` resolve to `close_code::NORMAL` when the session is revoked and
 `GOING_AWAY` on shutdown. A handler runs on the connection's task until it
 first waits, so it must not block; it is dropped on interrupt or disconnect.
+
+To copy `talia_app::RpcTable` in (for each name of its contract): a one-shot
+method is a `unary` that calls `table.call`, a stream a `push` whose `RpcSink`
+forwards to `Sink::send`; hold a `CancellationToken::drop_guard` in the handler
+for `RpcRequest::cancelled`. `RpcError::Die(text)` is
+`Failure::Die(Value::String(text))`.
 
 ## What is missing
 

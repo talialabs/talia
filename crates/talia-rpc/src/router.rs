@@ -10,6 +10,7 @@ use futures_util::future::{BoxFuture, FutureExt};
 use futures_util::stream::{BoxStream, Stream, StreamExt};
 use serde_json::{Value, json};
 
+use crate::connection::Sink;
 use crate::envelope::RequestId;
 
 /// Why a request failed.
@@ -21,6 +22,8 @@ pub enum Failure {
     /// A defect: something no error schema covers. A panicking handler ends as
     /// one. It fails only its own request.
     Die(Value),
+    /// The server stopped the request: the client sees it as interrupted.
+    Interrupt,
 }
 
 impl Failure {
@@ -161,11 +164,13 @@ impl RequestContext {
 
 type UnaryFuture = BoxFuture<'static, Result<Value, Failure>>;
 type StreamFuture = BoxFuture<'static, Result<BoxStream<'static, Result<Chunk, Failure>>, Failure>>;
+type PushFuture = BoxFuture<'static, Result<(), Failure>>;
 type Guard = dyn Fn(&RequestContext, &Value) -> Result<(), Failure> + Send + Sync;
 
 pub(crate) enum Handler {
     Unary(Box<dyn Fn(Value, RequestContext) -> UnaryFuture + Send + Sync>),
     Stream(Box<dyn Fn(Value, RequestContext) -> StreamFuture + Send + Sync>),
+    Push(Box<dyn Fn(Value, RequestContext, Sink) -> PushFuture + Send + Sync>),
 }
 
 /// The methods of a server. Every crate that serves some adds them here.
@@ -230,6 +235,23 @@ impl Router {
                 Ok(stream.map(|item| item.map(Into::into)).boxed())
             }
             .boxed()
+        }));
+        self.add(method.into(), handler);
+    }
+
+    /// Registers a method that sends its stream's chunks itself, through a
+    /// [`Sink`]. The stream ends when the handler returns.
+    ///
+    /// # Panics
+    ///
+    /// When `method` already has a handler.
+    pub fn push<F, Fut>(&mut self, method: impl Into<String>, handler: F)
+    where
+        F: Fn(Value, RequestContext, Sink) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), Failure>> + Send + 'static,
+    {
+        let handler = Handler::Push(Box::new(move |payload, request, sink| {
+            handler(payload, request, sink).boxed()
         }));
         self.add(method.into(), handler);
     }

@@ -45,7 +45,8 @@ mod websocket;
 mod window;
 
 pub use connection::{
-    Connection, ConnectionHandle, Frame, HEARTBEAT_INTERVAL, Options, Outbound, close_code,
+    Closed, Connection, ConnectionHandle, Frame, HEARTBEAT_INTERVAL, Options, Outbound, Sink,
+    close_code,
 };
 pub use envelope::RequestId;
 pub use frame_parts::{PART_BYTES, PART_PREFIX, split_frame};

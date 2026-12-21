@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use futures_util::stream::{self, StreamExt};
 use serde_json::{Value, json};
 use talia_rpc::{
-    Chunk, ConnectionContext, Failure, Frame, Options, RequestId, Router, Trace, close_code,
+    Chunk, Closed, ConnectionContext, Failure, Frame, Options, RequestId, Router, Trace, close_code,
 };
+use tokio::sync::mpsc;
 
 use crate::support::{Session, parsed};
 use crate::toy;
@@ -174,6 +175,63 @@ async fn a_stream_is_pulled_only_when_the_client_has_room() {
     session.send(&request(1, "orchestration.subscribeThread", &json!(null)));
     assert_eq!(session.settle().await.len(), 8);
     assert_eq!(pulled.load(Ordering::SeqCst), 8);
+}
+
+#[tokio::test]
+async fn a_pushing_handler_waits_for_the_client_and_hears_that_it_left() {
+    let sent = Arc::new(AtomicUsize::new(0));
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let (moved, mut sinks) = mpsc::unbounded_channel();
+    let mut router = Router::new();
+    let (count, gone) = (Arc::clone(&sent), Arc::clone(&dropped));
+    router.push("counted", move |_, _, mut sink| {
+        let count = Arc::clone(&count);
+        let held = Dropped(Arc::clone(&gone));
+        async move {
+            let _held = held;
+            for item in 0_u32.. {
+                sink.send(json!(item)).await?;
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(())
+        }
+    });
+    // A sink that outlives its handler's future.
+    router.push("moved", move |_, _, sink| {
+        let _ = moved.send(sink);
+        std::future::pending()
+    });
+    router.push("stopped", |_, _, _| async { Err(Failure::Interrupt) });
+    let mut session = session(router);
+
+    session.send(&request(0, "counted", &json!(null)));
+    assert_eq!(session.messages().await.len(), 1);
+    assert_eq!(sent.load(Ordering::SeqCst), 0);
+    session.send(&json!({ "_tag": "Ack", "requestId": 0 }));
+    assert_eq!(session.messages().await.len(), 1);
+    assert_eq!(sent.load(Ordering::SeqCst), 1);
+    session.send(&json!({ "_tag": "Interrupt", "requestId": 0, "interruptors": [] }));
+    session.settle().await;
+    assert_eq!(dropped.load(Ordering::SeqCst), 1);
+
+    session.send(&request(1, "moved", &json!(null)));
+    let mut sink = sinks.recv().await.expect("a sink");
+    let waiting = tokio::spawn(async move {
+        let first = sink.send(json!("a")).await;
+        (first, sink.send(Vec::<Value>::new()).await)
+    });
+    assert_eq!(session.messages().await.len(), 1);
+    session.send(&json!({ "_tag": "Interrupt", "requestId": 1, "interruptors": [] }));
+    // The waiting `send` is woken by nothing but the request ending.
+    session.settle().await;
+    let (first, second) = waiting.await.expect("the task ends");
+    assert_eq!((first, second), (Err(Closed), Err(Closed)));
+
+    session.send(&request(2, "stopped", &json!(null)));
+    let interrupted = json!({ "_tag": "Exit", "requestId": 2, "exit": { "_tag": "Failure", "cause": [
+        { "_tag": "Interrupt", "fiberId": 0 }
+    ] } });
+    assert_eq!(session.messages().await, [interrupted]);
 }
 
 #[tokio::test]

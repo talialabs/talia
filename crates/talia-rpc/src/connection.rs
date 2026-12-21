@@ -154,6 +154,13 @@ struct Running {
     reply: bool,
 }
 
+/// Forgetting a request wakes a [`Sink`] that is waiting to send for it.
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.wake.notify_one();
+    }
+}
+
 #[derive(Debug)]
 struct State {
     /// `None` once the connection is over.
@@ -229,7 +236,7 @@ impl State {
         self.out = None;
         self.windows.clear();
         for (_, running) in self.running.drain() {
-            if let Some(task) = running.task {
+            if let Some(task) = &running.task {
                 task.abort();
             }
         }
@@ -447,13 +454,15 @@ impl Connection {
             trace: request.trace,
         };
         let task = Task {
-            shared: Arc::clone(&self.shared),
             router: Arc::clone(&self.router),
-            id: id.clone(),
-            generation,
-            wake,
+            feed: Feed {
+                shared: Arc::clone(&self.shared),
+                id: id.clone(),
+                generation,
+                wake,
+                silent: request.discard || request.notification,
+            },
             discard: request.discard && !request.notification,
-            silent: request.discard || request.notification,
         };
         let mut future: Pin<Box<dyn Future<Output = ()> + Send>> =
             Box::pin(task.run(handler, request.payload, context));
@@ -498,11 +507,12 @@ impl Connection {
         }
         match id.and_then(|id| state.running.remove_entry(id)) {
             Some((id, running)) => {
-                if let Some(task) = running.task {
+                if let Some(task) = &running.task {
                     task.abort();
                 }
                 if running.reply {
-                    state.reply(&id, &Exit::Interrupt, &self.shared);
+                    let exit = Exit::Failure(Failure::Interrupt);
+                    state.reply(&id, &exit, &self.shared);
                 }
                 state.settle();
             }
@@ -528,17 +538,121 @@ impl Drop for Connection {
     }
 }
 
-/// What runs one request.
-struct Task {
+/// Where a handler of [`Router::push`] puts its stream's chunks.
+#[derive(Debug)]
+pub struct Sink(Feed);
+
+impl Sink {
+    /// Sends one chunk, whose values reach the client together, and returns
+    /// once the client has room for the next. Cancelling it after it has
+    /// started does not take the chunk back.
+    ///
+    /// # Errors
+    ///
+    /// When the request is over: the client interrupted it or left. The
+    /// handler is normally dropped then, so this is seen only by a sink that
+    /// was moved to another task.
+    pub async fn send(&mut self, values: impl Into<Chunk>) -> Result<(), Closed> {
+        let Chunk(values) = values.into();
+        self.0.send(&values).await
+    }
+}
+
+/// The request a [`Sink`] belongs to is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the request is over")]
+pub struct Closed;
+
+impl From<Closed> for Failure {
+    fn from(_: Closed) -> Self {
+        Self::Interrupt
+    }
+}
+
+/// A request's way to its client.
+#[derive(Debug, Clone)]
+struct Feed {
     shared: Arc<Shared>,
-    router: Arc<Router>,
     id: RequestId,
     generation: u64,
     wake: Arc<Notify>,
-    /// The client asked only to be told that the handler started.
-    discard: bool,
     /// Nobody reads the values of its stream.
     silent: bool,
+}
+
+impl Feed {
+    async fn send(&self, values: &[Value]) -> Result<(), Closed> {
+        if values.is_empty() || self.silent {
+            // Nothing here waits for the client.
+            tokio::task::consume_budget().await;
+            return match self.running(&mut self.shared.lock()) {
+                Some(_) => Ok(()),
+                None => Err(Closed),
+            };
+        }
+        if self.write(values) && self.opened().await {
+            Ok(())
+        } else {
+            Err(Closed)
+        }
+    }
+
+    /// This request's entry, while it has one.
+    fn running<'a>(&self, state: &'a mut State) -> Option<&'a mut Running> {
+        state
+            .running
+            .get_mut(&self.id)
+            .filter(|running| running.generation == self.generation)
+    }
+
+    /// Writes a chunk, unless the request is over.
+    fn write(&self, values: &[Value]) -> bool {
+        let parts = self.shared.parts(envelope::chunk(&self.id, values));
+        let mut state = self.shared.lock();
+        if self.running(&mut state).is_none() {
+            return false;
+        }
+        state.send(parts);
+        // A client that batches its acks gets a window on every stream.
+        let window = if self.shared.options.ack_window > 1 {
+            Some(
+                state
+                    .windows
+                    .entry(self.id.clone())
+                    .or_insert_with(|| Window::new(Kind::Count)),
+            )
+        } else {
+            state.windows.get_mut(&self.id)
+        };
+        let open = window.is_some_and(|window| {
+            window.push(window.charge(values));
+            !window.is_full()
+        });
+        if let Some(running) = self.running(&mut state) {
+            running.open = open;
+        }
+        true
+    }
+
+    /// Waits until the stream may go on. False when the request is over.
+    async fn opened(&self) -> bool {
+        loop {
+            match self.running(&mut self.shared.lock()) {
+                Some(running) if running.open => return true,
+                Some(_) => {}
+                None => return false,
+            }
+            self.wake.notified().await;
+        }
+    }
+}
+
+/// What runs one request.
+struct Task {
+    router: Arc<Router>,
+    feed: Feed,
+    /// The client asked only to be told that the handler started.
+    discard: bool,
 }
 
 impl Task {
@@ -583,96 +697,42 @@ impl Task {
                         Ok(Chunk(values)) => values,
                         Err(failure) => return Exit::Failure(failure),
                     };
-                    if values.is_empty() || self.silent {
-                        // Nothing here waits for the client.
-                        tokio::task::consume_budget().await;
-                        continue;
-                    }
-                    if !self.send_chunk(&values) || !self.opened().await {
-                        return Exit::Interrupt;
+                    if let Err(closed) = self.feed.send(&values).await {
+                        return Exit::Failure(closed.into());
                     }
                 }
                 Exit::Success(Value::Null)
+            }
+            Handler::Push(handler) => {
+                let sink = Sink(self.feed.clone());
+                match handler(payload, request, sink).await {
+                    Ok(()) => Exit::Success(Value::Null),
+                    Err(failure) => Exit::Failure(failure),
+                }
             }
         }
     }
 
     /// Answers a `discard` request, after which nothing is sent for it.
     fn acknowledge(&self) {
-        let mut state = self.shared.lock();
-        if let Some(running) = state.running.get_mut(&self.id)
-            && running.generation == self.generation
-        {
+        let shared = &self.feed.shared;
+        let mut state = shared.lock();
+        if let Some(running) = self.feed.running(&mut state) {
             running.reply = false;
-            state.reply(&self.id, &Exit::Success(Value::Null), &self.shared);
-        }
-    }
-
-    /// Sends a chunk, unless the request is over.
-    fn send_chunk(&self, values: &[Value]) -> bool {
-        let parts = self.shared.parts(envelope::chunk(&self.id, values));
-        let mut state = self.shared.lock();
-        let State {
-            out,
-            running,
-            windows,
-            ..
-        } = &mut *state;
-        let Some(running) = running
-            .get_mut(&self.id)
-            .filter(|running| running.generation == self.generation)
-        else {
-            return false;
-        };
-        let Some(out) = out else {
-            return false;
-        };
-        for part in parts {
-            let _ = out.send(Frame::Text(part));
-        }
-        // A client that batches its acks gets a window on every stream.
-        let window = if self.shared.options.ack_window > 1 {
-            Some(
-                windows
-                    .entry(self.id.clone())
-                    .or_insert_with(|| Window::new(Kind::Count)),
-            )
-        } else {
-            windows.get_mut(&self.id)
-        };
-        running.open = false;
-        if let Some(window) = window {
-            window.push(window.charge(values));
-            running.open = !window.is_full();
-        }
-        true
-    }
-
-    /// Waits until the stream may go on. False when the request is over.
-    async fn opened(&self) -> bool {
-        loop {
-            match self.shared.lock().running.get(&self.id) {
-                Some(running) if running.generation == self.generation => {
-                    if running.open {
-                        return true;
-                    }
-                }
-                _ => return false,
-            }
-            self.wake.notified().await;
+            state.reply(&self.feed.id, &Exit::Success(Value::Null), shared);
         }
     }
 
     fn finish(&self, exit: &Exit) {
-        let mut state = self.shared.lock();
-        match state.running.get(&self.id) {
-            Some(running) if running.generation == self.generation => {}
-            _ => return,
+        let shared = &self.feed.shared;
+        let mut state = shared.lock();
+        if self.feed.running(&mut state).is_none() {
+            return;
         }
-        if let Some(running) = state.running.remove(&self.id)
+        if let Some(running) = state.running.remove(&self.feed.id)
             && running.reply
         {
-            state.reply(&self.id, exit, &self.shared);
+            state.reply(&self.feed.id, exit, shared);
         }
         state.settle();
     }

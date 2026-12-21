@@ -13,12 +13,16 @@ use tokio::sync::Notify;
 #[derive(Debug, Clone, Default)]
 pub struct Revoke(pub Arc<Notify>);
 
-const COUNTING_STREAMS: [&str; 6] = [
+/// The counting streams, registered in both of the ways a stream can be, so
+/// that the recordings check each.
+const PULLED: [&str; 3] = [
     "test.count",
-    "subscribeServerConfig",
     "orchestration.subscribeShell",
-    "orchestration.subscribeThread",
     "terminal.attach",
+];
+const PUSHED: [&str; 3] = [
+    "subscribeServerConfig",
+    "orchestration.subscribeThread",
     "terminal.observe",
 ];
 
@@ -128,7 +132,16 @@ pub fn register(router: &mut Router) {
         let chunks: Vec<_> = chunks.as_array().into_iter().flatten().map(chunk).collect();
         Ok(stream::iter(chunks))
     });
-    for method in COUNTING_STREAMS {
+    for method in PULLED {
         router.stream(method, |payload, _| async move { Ok(counting(&payload)) });
+    }
+    for method in PUSHED {
+        router.push(method, |payload, _, mut sink| async move {
+            let mut chunks = counting(&payload);
+            while let Some(chunk) = chunks.next().await {
+                sink.send(chunk?).await?;
+            }
+            Ok(())
+        });
     }
 }
