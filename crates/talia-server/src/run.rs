@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
-use talia_auth::SessionCheck;
+use talia_auth::{SessionCheck, StartupPairing};
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
 use talia_store::{StateDir, Store};
@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::access;
 use crate::core::Core;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
@@ -68,10 +69,12 @@ impl Error {
 struct Assembled {
     app: App,
     sessions: Arc<dyn SessionCheck>,
+    /// None with a test session.
+    pairing: Option<Arc<dyn StartupPairing>>,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
-fn assemble(features: &[Box<dyn Feature>]) -> Result<Assembled, Error> {
+fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembled, Error> {
     struct Transport;
     impl Feature for Transport {
         fn name(&self) -> &'static str {
@@ -85,6 +88,7 @@ fn assemble(features: &[Box<dyn Feature>]) -> Result<Assembled, Error> {
     }
     registry.add(&Transport);
     let sessions = registry.needs::<dyn SessionCheck>();
+    let pairing = (!test_session).then(|| registry.needs::<dyn StartupPairing>());
     let app = registry.finish()?;
     let misfits = app.rpc.misfits();
     if !misfits.is_empty() {
@@ -93,6 +97,7 @@ fn assemble(features: &[Box<dyn Feature>]) -> Result<Assembled, Error> {
     Ok(Assembled {
         app,
         sessions: Arc::clone(sessions.get()),
+        pairing: pairing.map(|pairing| Arc::clone(pairing.get())),
     })
 }
 
@@ -150,6 +155,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         sockets_stop: CancellationToken::new(),
         sockets: TaskTracker::new(),
         log: Arc::new(MethodLog::default()),
+        headless: options.headless,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -245,6 +251,7 @@ struct Running {
     sockets_stop: CancellationToken,
     sockets: TaskTracker,
     log: Arc<MethodLog>,
+    headless: bool,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -262,12 +269,17 @@ impl Running {
             env: self.env.clone(),
         };
         let mut features = features();
+        let is_test = test_session.is_some();
         if let Some(secret) = test_session {
             tracing::warn!("this server has a test session instead of sign-in");
             TestSession(secret).replace_sign_in(&mut features);
         }
         features.insert(0, Box::new(core));
-        let Assembled { mut app, sessions } = assemble(&features)?;
+        let Assembled {
+            mut app,
+            sessions,
+            pairing,
+        } = assemble(&features, is_test)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
         let socket = Socket {
@@ -308,6 +320,9 @@ impl Running {
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
             tracing::info!("ready on {origin}");
+            if let Some(pairing) = pairing {
+                self.show_the_way_in(&*pairing, origin).await?;
+            }
             self.start(late).await?;
             std::future::pending::<Result<(), Error>>().await
         };
@@ -321,6 +336,22 @@ impl Running {
             published.clear();
         }
         result
+    }
+
+    async fn show_the_way_in(
+        &self,
+        pairing: &dyn StartupPairing,
+        origin: &str,
+    ) -> Result<(), Error> {
+        let shown = if self.headless {
+            access::print_details(pairing, self.server.host.as_deref(), self.server.port).await
+        } else {
+            access::open(pairing, origin, !self.server.no_browser).await
+        };
+        shown.map_err(|source| Error::Start {
+            feature: "auth",
+            source,
+        })
     }
 
     async fn start(&self, hooks: Vec<Start>) -> Result<(), Error> {
@@ -357,7 +388,7 @@ mod tests {
 
     #[test]
     fn a_start_without_a_needed_feature_names_it() {
-        let Err(error) = assemble(&[]) else {
+        let Err(error) = assemble(&[], false) else {
             panic!("nobody checks sessions");
         };
         let text = error.to_string();
@@ -393,7 +424,7 @@ mod tests {
         let mut features = features();
         TestSession("secret".to_owned()).replace_sign_in(&mut features);
         features.push(Box::new(core));
-        if let Err(error) = assemble(&features) {
+        if let Err(error) = assemble(&features, true) {
             panic!("{error}");
         }
         store.close().await;

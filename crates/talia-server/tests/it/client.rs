@@ -161,14 +161,20 @@ impl Client {
         payload
     }
 
-    fn decoded<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T, Outcome> {
-        serde_json::from_value(value.clone()).map_err(|error| {
+    /// Reads an answer as the web app does: the contract's schema first, which
+    /// also expands the compact forms, then the type.
+    fn decoded<R: Rpc>(value: &Value) -> Result<R::Success, Outcome> {
+        let fails = |error: String| {
             let mut text = talia_json::stringify(value);
             if let Some((end, _)) = text.char_indices().nth(400) {
                 text.truncate(end);
             }
             Outcome::Fails(format!("not the contract's type: {error}: {text}"))
-        })
+        };
+        let schema = talia_schema::schema(&format!("rpc:{}:success", R::METHOD))
+            .unwrap_or_else(|| panic!("no schema for the answer of {}", R::METHOD));
+        let decoded = schema.decode(value).map_err(|error| fails(error.message()))?;
+        serde_json::from_value(decoded).map_err(|error| fails(error.to_string()))
     }
 
     /// Calls a one-shot method.
@@ -178,7 +184,7 @@ impl Client {
         let exit = self.next(&id).await["exit"].take();
         let answer = if exit["_tag"] == "Success" {
             // `undefined` is a missing key.
-            Self::decoded(exit.get("value").unwrap_or(&Value::Null))
+            Self::decoded::<R>(exit.get("value").unwrap_or(&Value::Null))
         } else if is_unbuilt(&exit["cause"]) {
             Err(Outcome::Missing)
         } else {
@@ -201,7 +207,7 @@ impl Client {
         };
         let items = match first {
             None => Err(Outcome::Missing),
-            Some(message) => Self::chunk(&message),
+            Some(message) => Self::chunk::<R>(&message),
         };
         let items = self.note(R::METHOD, items)?;
         Some((id, items))
@@ -214,16 +220,16 @@ impl Client {
     )]
     pub async fn items<R: Rpc>(&mut self, id: &str) -> Vec<R::Success> {
         let message = self.next(id).await;
-        Self::chunk(&message)
+        Self::chunk::<R>(&message)
             .unwrap_or_else(|why| panic!("{}: {why:?}\n{}", R::METHOD, self.log.text()))
     }
 
-    fn chunk<T: serde::de::DeserializeOwned>(message: &Value) -> Result<Vec<T>, Outcome> {
+    fn chunk<R: Rpc>(message: &Value) -> Result<Vec<R::Success>, Outcome> {
         let Some(values) = message.get("values").and_then(Value::as_array) else {
             let end = talia_json::stringify(message);
             return Err(Outcome::Fails(format!("the stream ended: {end}")));
         };
-        values.iter().map(Self::decoded).collect()
+        values.iter().map(Self::decoded::<R>).collect()
     }
 
     fn note<T>(&mut self, method: &'static str, answer: Result<T, Outcome>) -> Option<T> {
