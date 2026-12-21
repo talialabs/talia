@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod commands;
+mod guards;
 mod harness;
 mod outbox;
 mod publish;
+mod records;

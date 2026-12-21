@@ -5,6 +5,7 @@
 mod error;
 mod events;
 mod fold;
+mod guards;
 mod outbox;
 mod publish;
 mod receipts;

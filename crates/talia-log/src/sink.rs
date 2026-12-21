@@ -12,6 +12,7 @@ use talia_store::WriteTx;
 
 use crate::error::Failure;
 use crate::events::{self, Range};
+use crate::guards;
 use crate::outbox;
 use crate::publish::Delivery;
 use crate::receipts::{self, Found};
@@ -199,14 +200,30 @@ fn write_events(
     tx: &mut WriteTx<'_>,
     write: Write,
 ) -> Result<Written, Failure> {
-    if !matches!(write.guard, Guard::None) {
-        return Err(Failure::Stored {
-            what: "guard",
-            value: "not built".to_owned(),
+    let refused = Written {
+        committed: false,
+        events: Vec::new(),
+    };
+    let mut events = write.events;
+    if write.skip_unchanged_node && guards::node_is_stored(tx, &events)? {
+        return Ok(Written {
+            committed: true,
+            events: Vec::new(),
         });
     }
-    let mut events = write.events;
-    let own = events.first().map(|event| event.thread_id.clone());
+    // A guard on a run names the thread whose effects the write may cancel.
+    let own = match &write.guard {
+        Guard::RunCurrent { thread_id, .. } => Some(thread_id.clone()),
+        _ => events.first().map(|event| event.thread_id.clone()),
+    };
+    if !guards::holds(tx, write.guard)? {
+        return Ok(refused);
+    }
+    if let Some(imported) = &write.unless_native_thread_owned
+        && guards::native_thread_owned(tx, imported)?
+    {
+        return Ok(refused);
+    }
     place(
         shared,
         tx,

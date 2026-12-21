@@ -1,0 +1,219 @@
+//! Writes that are only made while something still holds.
+
+use serde_json::Value;
+use talia_kernel::{CancelEffects, EventSink, Guard, Write};
+use talia_model::*;
+
+use crate::harness::{Harness, commit, id, note, turn_start};
+use crate::records::*;
+
+/// Writes one note and says whether it was committed.
+async fn guarded(h: &Harness, n: u32, guard: Guard) -> bool {
+    let write = Write {
+        events: vec![note("thread:a", n)],
+        guard,
+        ..Write::default()
+    };
+    let written = h.log.write(write).await.unwrap();
+    assert_eq!(written.events.len(), usize::from(written.committed));
+    written.committed
+}
+
+async fn event_count(h: &Harness) -> String {
+    h.column("SELECT COUNT(*) FROM orchestration_events")
+        .await
+        .remove(0)
+}
+
+fn run_current(attempt: &str, status: &str) -> Guard {
+    Guard::RunCurrent {
+        thread_id: id("thread:a"),
+        run_id: id("run:1"),
+        attempt_id: id(attempt),
+        status: typed(&Value::from(status)),
+        unless_interrupt_requested: None,
+    }
+}
+
+#[tokio::test]
+async fn a_node_that_is_stored_already_is_not_written_again() {
+    let h = Harness::new().await;
+    let running = node("node:1", "thread:a", "running");
+    h.seed_node(&running).await;
+    let write = |event| Write {
+        events: vec![event],
+        skip_unchanged_node: true,
+        ..Write::default()
+    };
+
+    let same = about("thread:a", "event:1", "node.updated", &running);
+    let written = h.log.write(write(same.clone())).await.unwrap();
+    assert!(written.committed && written.events.is_empty());
+    assert_eq!(event_count(&h).await, "0");
+
+    let done = node("node:1", "thread:a", "completed");
+    let changed = about("thread:a", "event:2", "node.updated", &done);
+    let written = h.log.write(write(changed)).await.unwrap();
+    assert_eq!(written.events.len(), 1);
+
+    // Only a write of one node is checked.
+    let mut two = write(same);
+    two.events.push(note("thread:a", 1));
+    assert_eq!(h.log.write(two).await.unwrap().events.len(), 2);
+}
+
+#[tokio::test]
+async fn a_condition_is_asked_inside_the_transaction() {
+    let h = Harness::new().await;
+    assert!(!guarded(&h, 1, Guard::OnlyIf(Box::new(|| false))).await);
+    assert_eq!(event_count(&h).await, "0");
+    assert!(guarded(&h, 2, Guard::OnlyIf(Box::new(|| true))).await);
+    assert_eq!(event_count(&h).await, "1");
+}
+
+#[tokio::test]
+async fn a_write_for_a_run_needs_its_status_and_attempt() {
+    let h = Harness::new().await;
+    assert!(!guarded(&h, 1, run_current("attempt:1", "running")).await);
+    h.seed_run(&run("run:1", "thread:a", "running", "attempt:1"))
+        .await;
+
+    assert!(!guarded(&h, 2, run_current("attempt:2", "running")).await);
+    assert!(!guarded(&h, 3, run_current("attempt:1", "completed")).await);
+    assert!(guarded(&h, 4, run_current("attempt:1", "running")).await);
+}
+
+#[tokio::test]
+async fn a_write_for_a_run_waits_for_a_requested_interrupt_to_be_answered() {
+    let h = Harness::new().await;
+    h.seed_run(&run("run:1", "thread:a", "running", "attempt:1"))
+        .await;
+    let guard = || Guard::RunCurrent {
+        thread_id: id("thread:a"),
+        run_id: id("run:1"),
+        attempt_id: id("attempt:1"),
+        status: RunStatus::Running,
+        unless_interrupt_requested: Some((id("item:request"), id("item:result"))),
+    };
+    let item = user_input_item("item:request", "thread:a", "request:1", "pending");
+
+    assert!(guarded(&h, 1, guard()).await);
+    h.seed_turn_item("item:request", "thread:a", &item).await;
+    assert!(!guarded(&h, 2, guard()).await);
+    h.seed_turn_item("item:result", "thread:a", &item).await;
+    assert!(guarded(&h, 3, guard()).await);
+}
+
+#[tokio::test]
+async fn a_refused_write_cancels_nothing_and_an_accepted_one_cancels_the_runs_thread() {
+    let h = Harness::new().await;
+    let mut queue = commit("command:1", "thread:a", Vec::new());
+    queue.effects = vec![turn_start("effect:1", "thread:a")];
+    h.log.commit_command(queue).await.unwrap();
+    h.seed_run(&run("run:1", "thread:a", "running", "attempt:1"))
+        .await;
+    // The event is another thread's; the guard names the run's.
+    let write = |attempt| Write {
+        events: vec![note("thread:b", 1)],
+        cancel_effects: Some(CancelEffects {
+            thread_ids: Vec::new(),
+            kinds: vec!["provider-turn.start"],
+            reason: "Over.".to_owned(),
+        }),
+        guard: run_current(attempt, "running"),
+        ..Write::default()
+    };
+    let status = "SELECT status FROM orchestration_v2_effect_outbox";
+
+    assert!(!h.log.write(write("attempt:2")).await.unwrap().committed);
+    assert_eq!(h.column(status).await, ["pending"]);
+    assert!(h.log.write(write("attempt:1")).await.unwrap().committed);
+    assert_eq!(h.column(status).await, ["cancelled"]);
+}
+
+#[tokio::test]
+async fn a_write_for_a_provider_thread_needs_its_owning_run_and_ordinal() {
+    let h = Harness::new().await;
+    h.seed_provider_thread(&provider_thread("provider-thread:1", "thread:a", "n1"))
+        .await;
+    h.seed_run(&run("run:1", "thread:a", "running", "attempt:1"))
+        .await;
+    let owner = |attempt, ordinal| Guard::ProviderThreadOwner {
+        provider_thread_id: id("provider-thread:1"),
+        run_id: id("run:1"),
+        attempt_id: id(attempt),
+        last_run_ordinal: ordinal,
+    };
+
+    assert!(!guarded(&h, 1, owner("attempt:2", 2)).await);
+    assert!(!guarded(&h, 2, owner("attempt:1", 1)).await);
+    assert!(guarded(&h, 3, owner("attempt:1", 2)).await);
+}
+
+#[tokio::test]
+async fn a_write_over_a_record_needs_it_unchanged() {
+    let h = Harness::new().await;
+    let thread = provider_thread("provider-thread:1", "thread:a", "n1");
+    let task = subagent("node:2", "thread:a", "running");
+    let item = user_input_item("item:1", "thread:a", "request:1", "pending");
+    h.seed_provider_thread(&thread).await;
+    h.seed_subagent(&task).await;
+    h.seed_turn_item("item:1", "thread:a", &item).await;
+
+    let same = [
+        Guard::ProviderThreadUnchanged(Box::new(typed(&thread))),
+        Guard::SubagentUnchanged(Box::new(typed(&task))),
+        Guard::TurnItemUnchanged(Box::new(typed(&item))),
+    ];
+    for (n, guard) in (1..).zip(same) {
+        assert!(guarded(&h, n, guard).await);
+    }
+    let other = provider_thread("provider-thread:1", "thread:a", "n2");
+    let finished = subagent("node:2", "thread:a", "completed");
+    let answered = user_input_item("item:1", "thread:a", "request:1", "completed");
+    let changed = [
+        Guard::ProviderThreadUnchanged(Box::new(typed(&other))),
+        Guard::SubagentUnchanged(Box::new(typed(&finished))),
+        Guard::TurnItemUnchanged(Box::new(typed(&answered))),
+    ];
+    for (n, guard) in (4..).zip(changed) {
+        assert!(!guarded(&h, n, guard).await);
+    }
+}
+
+#[tokio::test]
+async fn a_native_session_of_another_thread_is_not_taken() {
+    let h = Harness::new().await;
+    h.seed_provider_thread(&provider_thread("provider-thread:1", "thread:a", "n1"))
+        .await;
+    let import = |thread: &str, native: &str| {
+        let wanted = provider_thread("provider-thread:2", thread, native);
+        Write {
+            events: vec![about(
+                thread,
+                &format!("event:{thread}:{native}"),
+                "provider-thread.updated",
+                &wanted,
+            )],
+            unless_native_thread_owned: Some(Box::new(typed(&wanted))),
+            ..Write::default()
+        }
+    };
+
+    let taken = h.log.write(import("thread:b", "n1")).await.unwrap();
+    assert!(!taken.committed && taken.events.is_empty());
+    assert!(
+        h.log
+            .write(import("thread:b", "n2"))
+            .await
+            .unwrap()
+            .committed
+    );
+    assert!(
+        h.log
+            .write(import("thread:a", "n1"))
+            .await
+            .unwrap()
+            .committed
+    );
+}
