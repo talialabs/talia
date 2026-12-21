@@ -12,8 +12,10 @@
 
 mod apply;
 mod error;
+mod inline;
 mod memory;
 mod position;
+mod rules;
 mod turn_item;
 
 use std::sync::Arc;
@@ -23,7 +25,7 @@ use talia_kernel::Overlay;
 
 pub use apply::apply;
 pub use error::{Cause, FoldError};
-pub use memory::MemoryOverlay;
+pub use memory::{MemoryOverlay, apply_to_records};
 pub use position::{Allocation, Placement, allocate, place};
 
 /// Provides the in-memory fold to the crates that decide.
