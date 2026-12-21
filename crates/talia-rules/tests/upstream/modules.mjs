@@ -43,7 +43,29 @@ expose(v2("Orchestrator"), [
   "providerThreadPredatesBoundary",
   "rootProviderThreadsForProvider",
   "lastDeliveredRunForProviderThread",
+  "wakeWorkStartedAt",
+  "pendingThreadTitleGenerationEffect",
+  "delegatedTasksStopEffect",
+  "withoutPreparationResult",
+  "cancelledAppOwnedTask",
+  "decodeUserInputAnswers",
+  "metadataUpdateContinuation",
+  "threadCreateInitialMessage",
+  "mayStartSubagentFollowup",
+  "delegatedCompletionWakeDetail",
+  "parentTaskSyncRetry",
+  "runForSourcePoint",
+  "cancelCoversRun",
+  "ranSince",
+  "reportRunsRead",
+  "hasRunningDelegatedTasks",
+  "WORKSPACE_PREPARATION_INPUT",
+  "RUNTIME_REQUEST_DELIVERY_FAILED_MESSAGE",
+  "QUEUED_TURN_STEER_WINDOW_MS",
+  "DELEGATED_CHILD_RUN_WINDOW",
+  "FRESH_CONTEXT_DETACH_REASON",
 ]);
+expose(v2("UserFacingErrors"), ["providerDisplayName", "policyRejectionMessage"]);
 expose(v2("CommandPolicy"), [
   "ensureQueuedMessages",
   "decideSteeringExecution",
@@ -60,6 +82,11 @@ export const queue = await upstream(v2("QueuedRunOrder"));
 export const boundary = await upstream(v2("contextBoundary"));
 export const modelSwitch = await upstream(v2("modelSwitch"));
 export const mailbox = await upstream(v2("NotificationMailbox"));
+export const background = await upstream("packages/shared/src/orchestrationV2PendingBackgroundWork.ts");
+export const compaction = await upstream(v2("IdleCompaction"));
+export const interrupt = await upstream(v2("runInterruptResult"));
+export const ids = await upstream("packages/provider-core/src/server/IdAllocator.ts");
+export const userErrors = await upstream(v2("UserFacingErrors"));
 export const restart = await upstream(v2("RestartBackgroundNote"));
 export const placeholder = await upstream(v2("placeholderThreadTitle"));
 export const errors = await upstream("packages/shared/src/orchestrationV2ThreadError.ts");

@@ -1,0 +1,372 @@
+//! Whole turns, compared with `tests/fixtures/turns.json`: how the CLI is
+//! started, every line it is sent, and the order of the events.
+
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+use talia_claude_cli::fake::{Script, Step};
+use talia_provider::AdapterError;
+
+use crate::session::{Scripts, Session, Setup, summaries, summary};
+
+/// Answers as the oracle's fake did, in the order upstream asked.
+fn script(run: &Value, play: &Value) -> Script {
+    let mut prompts = play.as_array().into_iter().flatten();
+    let mut script = Script::new();
+    for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
+        if line["type"] == "control_request" {
+            let name = format!("request {index}");
+            let subtype = line["request"]["subtype"].as_str().unwrap();
+            script = script
+                .expect_request(subtype, &name)
+                .reply(&name, json!({}));
+            continue;
+        }
+        script = script.expect_user();
+        for step in prompts
+            .next()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            script = script.step(if let Some(code) = step.get("exit") {
+                Step::Exit(i32::try_from(code.as_i64().unwrap()).unwrap())
+            } else if step.get("kill").is_some() {
+                Step::Crash(9)
+            } else if let Some(text) = step.get("stderr") {
+                Step::Stderr(text.as_str().unwrap().to_owned())
+            } else {
+                Step::Send(step.clone())
+            });
+        }
+    }
+    script
+}
+
+/// Replaces the case's directory, and each random id by its number.
+struct Stable {
+    dir: String,
+    ids: Vec<String>,
+    uuid: regex::Regex,
+}
+
+impl Stable {
+    fn walk(&mut self, value: &Value) -> Value {
+        match value {
+            Value::String(text) => {
+                let text = text.replace(&self.dir, "<dir>");
+                let ids = &mut self.ids;
+                let numbered = self.uuid.replace_all(&text, |found: &regex::Captures<'_>| {
+                    let at = ids.iter().position(|id| *id == found[0]);
+                    let at = at.unwrap_or_else(|| {
+                        ids.push(found[0].to_owned());
+                        ids.len() - 1
+                    });
+                    format!("<id {at}>")
+                });
+                json!(numbered)
+            }
+            Value::Array(items) => items.iter().map(|item| self.walk(item)).collect(),
+            Value::Object(fields) => {
+                let fields = fields.iter();
+                let fields = fields.map(|(key, item)| (key.clone(), self.walk(item)));
+                Value::Object(fields.collect::<Map<_, _>>())
+            }
+            other => other.clone(),
+        }
+    }
+}
+
+/// The lines as text, because the order of the keys counts too.
+fn readable(run: &Value) -> String {
+    let mut text = String::new();
+    for part in ["argv", "lines"] {
+        for item in run[part].as_array().unwrap() {
+            text += &format!("{part} {item}\n");
+        }
+    }
+    format!("{text}cwd {}\nenv {:#}\n", run["cwd"], run["env"])
+}
+
+fn events_of(outcome: &Value) -> String {
+    let mut text = String::new();
+    for (at, step) in outcome.as_array().unwrap().iter().enumerate() {
+        for event in step["events"].as_array().unwrap() {
+            text += &format!("step {at} {event}\n");
+        }
+        text += &format!("step {at} error {}\n", step["error"]);
+    }
+    text
+}
+
+async fn play(case: &Value) -> Result<(), String> {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    for (name, content) in case["files"].as_object().into_iter().flatten() {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content.as_str().unwrap()).unwrap();
+    }
+    let scripts = Scripts::default();
+    let runs = case["runs"].as_array().unwrap();
+    for (at, run) in runs.iter().enumerate() {
+        scripts.push(script(run, &case["play"][at]));
+    }
+    let setup = Setup {
+        config: case.get("settings").cloned().unwrap_or(json!({})),
+        environment: serde_json::from_value(case.get("environment").cloned().unwrap_or(json!({})))
+            .unwrap(),
+        selection: case["selection"].clone(),
+        policy: case["policy"].clone(),
+        title: case["title"].as_str().unwrap().to_owned(),
+    };
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    let expected = case["outcome"].as_array().unwrap();
+    let mut outcome = Vec::new();
+    for step in case["steps"].as_array().unwrap() {
+        if let Some(restart) = step.get("restart") {
+            let transcript = restart.get("transcript").and_then(Value::as_array);
+            match session.restart(transcript.map(Vec::as_slice)).await {
+                Ok(next) => session = next,
+                Err(error) => {
+                    outcome.push(json!({"events": [], "error": reason(&error)}));
+                    return compare(case, &dir, &scripts, &outcome);
+                }
+            }
+            continue;
+        }
+        let from = session.events.len();
+        let result = if let Some(turn) = step.get("turn") {
+            turn_of(&mut session, turn, from).await
+        } else {
+            act(&mut session, step).await
+        };
+        let count = expected
+            .get(outcome.len())
+            .map_or(0, |step| step["events"].as_array().unwrap().len());
+        session.settle(from, count).await;
+        let mut done = json!({"events": summaries(&session.events[from..])});
+        if let Err(error) = result {
+            done["error"] = json!(reason(&error));
+        }
+        outcome.push(done);
+    }
+    session.runtime.close().await;
+    session.rest().await;
+    compare(case, &dir, &scripts, &outcome)
+}
+
+/// The innermost reason, as the oracle takes it.
+fn reason(error: &dyn std::error::Error) -> String {
+    match error.source() {
+        Some(source) => reason(source),
+        None => error.to_string(),
+    }
+}
+
+async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
+    let interrupt = step.get("interrupt").unwrap();
+    session.interrupt(interrupt["restart"] == true).await
+}
+
+async fn turn_of(session: &mut Session, turn: &Value, from: usize) -> Result<(), AdapterError> {
+    session.try_start(turn).await?;
+    let mut result = Ok(());
+    for action in turn["during"].as_array().into_iter().flatten() {
+        let after = &action["after"];
+        let seen = |event: &Value| *after == summary(event);
+        if !session.events[from..].iter().any(seen) {
+            session.until(seen).await;
+        }
+        result = result.and(act(session, action).await);
+    }
+    session.terminal().await;
+    result
+}
+
+fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Result<(), String> {
+    let runs = case["runs"].as_array().unwrap();
+    let played = &scripts.played;
+    let commands = played.commands();
+    let mut lines = played.lines().into_iter();
+    let mut stable = Stable {
+        dir: dir.display().to_string(),
+        ids: Vec::new(),
+        uuid: regex::Regex::new("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}").unwrap(),
+    };
+    let mut ours = String::new();
+    let mut theirs = String::new();
+    for (at, command) in commands.iter().enumerate() {
+        let sent = runs
+            .get(at)
+            .map_or(0, |run| run["lines"].as_array().unwrap().len());
+        let sent: Vec<Value> = lines
+            .by_ref()
+            .take(sent)
+            .map(|line| {
+                let mut line: Value = serde_json::from_str(&line).unwrap();
+                if line.get("request_id").is_some() {
+                    line["request_id"] = json!("");
+                }
+                line
+            })
+            .collect();
+        let env: std::collections::BTreeMap<_, _> = command
+            .env
+            .iter()
+            .map(|(name, value)| (name.to_str().unwrap(), value.to_str().unwrap()))
+            .filter(|(name, _)| *name != "PATH")
+            .collect();
+        // In the order in which the oracle numbered the ids.
+        let argv = stable.walk(&json!(command.args));
+        let cwd = stable.walk(&json!(command.cwd));
+        let sent = stable.walk(&json!(sent));
+        let env = stable.walk(&json!(env));
+        ours += &readable(&json!({"argv": argv, "cwd": cwd, "lines": sent, "env": env}));
+    }
+    for run in runs {
+        theirs += &readable(run);
+    }
+    ours += &lines
+        .map(|line| format!("extra {line}\n"))
+        .collect::<String>();
+    ours += &events_of(&stable.walk(&json!(outcome)));
+    theirs += &events_of(&case["outcome"]);
+    if case["anyOrder"] == true {
+        for text in [&mut ours, &mut theirs] {
+            let mut sorted: Vec<&str> = text.lines().collect();
+            sorted.sort_unstable();
+            *text = sorted.join("\n");
+        }
+    }
+    if ours == theirs {
+        return Ok(());
+    }
+    let mut found = String::new();
+    let (mut a, mut b) = (ours.lines(), theirs.lines());
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => break,
+            (a, b) if a == b => {}
+            (a, b) => {
+                found += &format!("  ours     {}\n", a.unwrap_or("-"));
+                found += &format!("  upstream {}\n", b.unwrap_or("-"));
+            }
+        }
+    }
+    Err(format!("{}\n{found}", case["name"]))
+}
+
+#[tokio::test]
+async fn turns_as_upstream() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    assert!(!cases.is_empty());
+    let only = std::env::var("CASE").ok();
+    let mut found = Vec::new();
+    for case in &cases {
+        if only.as_ref().is_none_or(|only| case["name"] == **only) {
+            found.extend(play(case).await.err());
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// The default host, with real processes: a shell script answers as the CLI.
+#[tokio::test]
+async fn a_turn_with_a_real_process() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let binary = dir.join("claude");
+    let text = r#"#!/bin/sh
+for word in "$@"; do case "$word" in --session-id=*) session=${word#--session-id=} ;; esac; done
+while read -r line; do
+  case "$line" in
+    *'"type":"control_request"'*)
+      id=${line#*'"request_id":"'}
+      printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\n' "${id%%'"'*}" ;;
+    *'"type":"user"'*)
+      printf '{"type":"system","subtype":"init","session_id":"%s","uuid":"u1","permissionMode":"bypassPermissions"}\n' "$session"
+      printf '{"type":"assistant","session_id":"%s","uuid":"u2","parent_tool_use_id":null,"message":{"id":"m","role":"assistant","content":[{"type":"text","text":"In %s"}]}}\n' "$session" "$(pwd)"
+      printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","uuid":"u3","result":""}\n' "$session" ;;
+  esac
+done
+"#;
+    std::fs::write(&binary, text).unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let setup = Setup {
+        config: json!({ "binaryPath": binary }),
+        ..Setup::default()
+    };
+    let real: talia_claude::Spawners = Arc::new(|marker| {
+        Arc::new(talia_claude_cli::ProcessSpawner {
+            marker: Some(marker),
+            ..talia_claude_cli::ProcessSpawner::default()
+        })
+    });
+    let mut session = Session::with(&dir, setup, Scripts::default(), Some(real)).await;
+    session.start(&json!({"text": "Hello"})).await;
+    let end = session.terminal().await;
+    assert_eq!(end["status"], "completed");
+    let said = session
+        .events
+        .iter()
+        .rfind(|event| event["type"] == "message.updated");
+    let expected = format!("In {}", dir.join("work").display());
+    assert_eq!(said.unwrap()["message"]["text"], expected);
+    session.runtime.close().await;
+    session.rest().await;
+}
+
+#[tokio::test]
+async fn a_tool_call_shows_its_command_and_output() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases.iter().find(|case| case["name"] == "tool").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let items = session.events.iter();
+    let command = items
+        .map(|event| &event["turnItem"])
+        .rfind(|item| item["type"] == "command_execution")
+        .unwrap();
+    assert_eq!(command["status"], "completed");
+    assert_eq!(command["input"], "echo hi");
+    assert_eq!(command["output"], "hi");
+    assert!(!session.runtime.has_background_work(None).await);
+}
+
+/// A CLI that does not answer an interrupt is closed after ten seconds.
+#[tokio::test]
+async fn an_interrupt_that_is_not_answered() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let script = Script::new().initialize().expect_user().send(init);
+    scripts.push(script.expect_request("interrupt", "interrupt"));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    let running = "provider_session.updated ready";
+    session.until(|event| summary(event) == running).await;
+    let clock = session.clock.clone();
+    let scripts = session.scripts.clone();
+    let time = async {
+        while !scripts
+            .played
+            .lines()
+            .iter()
+            .any(|line| line.contains("interrupt"))
+        {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(std::time::Duration::from_secs(10)).await;
+    };
+    let (interrupted, ()) = tokio::join!(session.interrupt(false), time);
+    interrupted.unwrap();
+    assert_eq!(session.terminal().await["status"], "interrupted");
+}

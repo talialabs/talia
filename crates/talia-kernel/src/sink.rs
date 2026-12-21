@@ -19,8 +19,8 @@ pub trait EventSink: Send + Sync {
     /// command id with its events (`committed: false`). The engine also reads a
     /// replay this way.
     ///
-    /// A plan without events and effects is stored too: its receipt has the
-    /// thread's last sequence (upstream's `insertIfAbsent` beside the sink).
+    /// A plan with nothing in it is stored too: its receipt has the thread's last
+    /// sequence (upstream's `insertIfAbsent` beside the sink).
     async fn commit_command(&self, commit: CommandCommit) -> Result<Committed, SinkError>;
 
     /// Records that a command was refused, so a retry gets the same answer.
@@ -31,6 +31,25 @@ pub trait EventSink: Send + Sync {
     async fn write(&self, write: Write) -> Result<Written, SinkError>;
 
     async fn receipt(&self, command_id: &CommandId) -> Result<Option<CommandReceipt>, SinkError>;
+
+    /// Gives an item its place in the thread before it is written
+    /// (`TurnItemPositionStore.allocate`): text that is held back until a
+    /// paragraph is complete still comes before the items that began after it.
+    /// An item that has a place keeps it. There is no default that does
+    /// nothing, because text in the wrong order would go unnoticed.
+    async fn reserve_turn_item(
+        &self,
+        _thread_id: &ThreadId,
+        _item_id: &TurnItemId,
+        _run_id: Option<&RunId>,
+    ) -> Result<(), SinkError> {
+        Err(SinkError::Write {
+            event_count: 0,
+            cause: Some(crate::error::cause(
+                "EventSink::reserve_turn_item is not built yet",
+            )),
+        })
+    }
 
     /// The last sequence of one thread, or of the log.
     async fn latest_sequence(&self, thread_id: Option<&ThreadId>) -> Result<i64, SinkError>;

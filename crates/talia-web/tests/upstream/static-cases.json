@@ -1,0 +1,259 @@
+{
+ "mtime": 1767323045.5,
+ "cases": [
+  {
+   "path": "/"
+  },
+  {
+   "path": "/index.html"
+  },
+  {
+   "path": "/thread/abc"
+  },
+  {
+   "path": "/pair"
+  },
+  {
+   "path": "/sub"
+  },
+  {
+   "path": "/sub/"
+  },
+  {
+   "path": "/sub/index.html"
+  },
+  {
+   "path": "/assets/app-AbCd1234.js"
+  },
+  {
+   "path": "/assets/style-XyZ_-789.css"
+  },
+  {
+   "path": "/assets/tiny-Tiny0001.js"
+  },
+  {
+   "path": "/assets/notlisted-12345678.js"
+  },
+  {
+   "path": "/notes.txt"
+  },
+  {
+   "path": "/data.unknownext"
+  },
+  {
+   "path": "/noext"
+  },
+  {
+   "path": "/missing.js"
+  },
+  {
+   "path": "/assets/missing-AAAAaaaa.js"
+  },
+  {
+   "path": "/with%20space.txt"
+  },
+  {
+   "path": "/assets/../index.html"
+  },
+  {
+   "path": "/../index.html"
+  },
+  {
+   "path": "/%2e%2e/notes.txt"
+  },
+  {
+   "path": "/..%2fnotes.txt"
+  },
+  {
+   "path": "/sub/..%2f..%2fnotes.txt"
+  },
+  {
+   "path": "/..notes"
+  },
+  {
+   "path": "/a/..%2f..notes"
+  },
+  {
+   "path": "/notes.txt?x=1"
+  },
+  {
+   "path": "//notes.txt"
+  },
+  {
+   "path": "/.vite/manifest.json"
+  },
+  {
+   "path": "/INDEX.HTML"
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "gzip"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "br"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "deflate"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "zstd;q=0, br"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "gzip;q=0"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "*"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "identity"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "accept-encoding": "bogus;;"
+   }
+  },
+  {
+   "path": "/",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  {
+   "path": "/assets/tiny-Tiny0001.js",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  {
+   "path": "/data.unknownext",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  {
+   "path": "/notes.txt",
+   "headers": {
+    "accept-encoding": "gzip"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "if-none-match": "W/\"528-19b7ca98e7c\""
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "if-none-match": "*"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "if-none-match": "\"nope\""
+   }
+  },
+  {
+   "path": "/notes.txt",
+   "headers": {
+    "if-modified-since": "Fri, 02 Jan 2026 03:04:05 GMT"
+   }
+  },
+  {
+   "path": "/notes.txt",
+   "headers": {
+    "if-modified-since": "Thu, 01 Jan 2026 00:00:00 GMT"
+   }
+  },
+  {
+   "path": "/notes.txt",
+   "headers": {
+    "if-modified-since": "Sat, 03 Jan 2026 00:00:00 GMT",
+    "if-none-match": "\"nope\""
+   }
+  },
+  {
+   "path": "/",
+   "headers": {
+    "if-none-match": "*"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "method": "HEAD"
+  },
+  {
+   "path": "/",
+   "method": "HEAD"
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "method": "HEAD",
+   "headers": {
+    "accept-encoding": "gzip, deflate, br, zstd"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "origin": "https://elsewhere.example"
+   }
+  },
+  {
+   "path": "/",
+   "method": "OPTIONS",
+   "headers": {
+    "origin": "https://elsewhere.example",
+    "access-control-request-method": "GET"
+   }
+  },
+  {
+   "path": "/",
+   "method": "OPTIONS"
+  },
+  {
+   "path": "/",
+   "method": "POST"
+  },
+  {
+   "path": "/",
+   "headers": {
+    "range": "bytes=0-9"
+   }
+  },
+  {
+   "path": "/assets/app-AbCd1234.js",
+   "headers": {
+    "range": "bytes=0-9"
+   }
+  }
+ ]
+}

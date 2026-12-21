@@ -1,0 +1,259 @@
+// Runs upstream's adapter, with its real query runner and the real SDK, against
+// fake-claude.mjs, and records into tests/fixtures/turns.json how it starts the
+// CLI, every line it writes to it, and the order of the events it emits.
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { adapters, bare, crate, load } from "./upstream.mjs";
+import { scenarios } from "./scenarios.mjs";
+
+const Effect = await bare("effect/Effect");
+const Exit = await bare("effect/Exit");
+const FileSystem = await bare("effect/FileSystem");
+const Layer = await bare("effect/Layer");
+const Path = await bare("effect/Path");
+const Result = await bare("effect/Result");
+const Schema = await bare("effect/Schema");
+const SecureRandom = await bare("effect/crypto/SecureRandom");
+const NodeServices = await bare("@effect/platform-node/NodeServices");
+const NodeCrypto = await bare("@effect/platform-node/NodeCrypto");
+const HostProcess = await bare("@t3tools/shared/HostProcess");
+const IdAllocator = await bare("@t3tools/provider-core/server/IdAllocator");
+const Loggers = await bare("@t3tools/provider-core/server/ProviderEventLoggers");
+const Harness = await load("packages/provider-testing/src/adapterHarness.ts");
+const { ClaudeSettings } = await bare("@t3tools/contracts");
+const PortScanner = await load("apps/server/src/preview/PortScanner.ts");
+const Home = await load("apps/server/src/provider/Drivers/ClaudeHome.ts");
+const Adapter = await load(`${adapters}/ClaudeAdapter.ts`);
+
+const fake = fileURLToPath(new URL("./fake-claude.mjs", import.meta.url));
+const runner = Adapter.makeLayerQueryRunner().pipe(
+  Layer.provide(PortScanner.layerTest),
+  Layer.provide(
+    Layer.succeed(Loggers.ProviderEventLoggers, { native: undefined, canonical: undefined }),
+  ),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+
+/** Replaces the case's directory, and each random id by its number. */
+const stable = (dir) => {
+  const ids = [];
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+  const text = (value) =>
+    value.replaceAll(dir, "<dir>").replace(uuid, (id) => {
+      if (!ids.includes(id)) ids.push(id);
+      return `<id ${ids.indexOf(id)}>`;
+    });
+  const walk = (value) => {
+    if (typeof value === "string") return text(value);
+    if (Array.isArray(value)) return value.map(walk);
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item)]));
+  };
+  return walk;
+};
+
+const summary = (event) => {
+  const part = Object.values(event).find((value) => typeof value?.status === "string");
+  const status = event.type === "turn.terminal" ? event.status : part?.status;
+  const phase = event.providerSession?.startupPhase;
+  const failure = event.failure && `(${event.failure.class}) ${event.failure.message}`;
+  return [event.type, part?.type, status, phase, failure].filter(Boolean).join(" ");
+};
+/**
+ * While a CLI is replaced, `launch` shows until `resume` does, but only if the
+ * old one is gone by then. That is a race, so it is left out.
+ */
+const settled = (events) =>
+  events.filter((event, at) => !(event.endsWith(" launch") && events[at + 1]?.endsWith(" resume")));
+
+/** The innermost reason: what upstream wraps differs from case to case. */
+const reason = (error) => {
+  let at = error;
+  while (at.cause instanceof Error) at = at.cause;
+  return at.message;
+};
+
+const transcript = (dir, session, entries) => {
+  const project = path.join(dir, "work").replace(/[^a-zA-Z0-9]/g, "-");
+  const folder = path.join(dir, "home/.claude/projects", project);
+  fs.mkdirSync(folder, { recursive: true });
+  const lines = entries.map((entry) => `${JSON.stringify({ ...entry, sessionId: session })}\n`);
+  fs.writeFileSync(path.join(folder, `${session}.jsonl`), lines.join(""));
+};
+
+/**
+ * Plays the steps up to the next restart in one session. `outcome` collects,
+ * for each step, the events and the error of the call if it failed.
+ */
+const play = (scenario, dir, steps, outcome, state) =>
+  Effect.gen(function* () {
+    const settings = Schema.decodeSync(ClaudeSettings)({ binaryPath: fake, ...scenario.settings });
+    const environment = yield* Home.mergeClaudeProcessEnvironment(settings, undefined, {
+      PATH: process.env.PATH,
+      HOME: path.join(dir, "home"),
+      TALIA_FAKE_DIR: dir,
+      ...scenario.environment,
+    }).pipe(Effect.flatMap((merged) => Home.makeClaudeEnvironment(settings, merged)));
+    const adapter = yield* Adapter.makeClaudeAdapter({
+      instanceId: Adapter.CLAUDE_DEFAULT_INSTANCE_ID,
+      settings,
+      environment,
+      attachmentsDir: path.join(dir, "attachments"),
+      fileSystem: yield* FileSystem.FileSystem,
+      path: yield* Path.Path,
+      random: yield* SecureRandom.SecureRandom,
+      idAllocator: yield* IdAllocator.IdAllocatorV2,
+      queryRunner: yield* Adapter.ClaudeAgentSdkQueryRunner,
+    });
+    // The harness cannot start a resume turn, nor open a thread by resuming it.
+    let resumesTurn = false;
+    const patched = {
+      ...adapter,
+      openSession: (input) =>
+        adapter.openSession(input).pipe(
+          Effect.map((session) => ({
+            ...session,
+            startTurn: (turn) => session.startTurn(resumesTurn ? { ...turn, resume: true } : turn),
+            ensureThread: (thread) =>
+              state.thread === undefined
+                ? session.ensureThread(thread)
+                : session.resumeThread({ ...thread, providerThread: state.thread }),
+          })),
+        ),
+    };
+    const policy = (part) => ({ cwd: path.join(dir, "work"), ...part });
+    const selection = (part) => ({ instanceId: Adapter.CLAUDE_DEFAULT_INSTANCE_ID, ...part });
+    const harness = yield* Harness.open(patched, {
+      threadId: "thread-1",
+      providerSessionId: "session-1",
+      modelSelection: selection(scenario.selection),
+      runtimePolicy: policy(scenario.policy),
+      promptSuggestions: Effect.succeed(false),
+      backgroundCompaction: Effect.succeed(false),
+    });
+    const opened = yield* Effect.result(harness.ensureThread({ title: scenario.title }));
+    if (Result.isFailure(opened)) {
+      outcome.push({ events: [], error: reason(opened.failure) });
+      return false;
+    }
+    const thread = opened.success;
+    let seen = 0;
+    let turn;
+    const report = (result) =>
+      Effect.gen(function* () {
+        // What follows the end of a turn, such as the end of the CLI.
+        yield* Effect.sleep("300 millis");
+        const events = harness.events().slice(seen);
+        seen += events.length;
+        const error = result && Result.isFailure(result) ? { error: reason(result.failure) } : {};
+        outcome.push({ events: settled(events.map(summary)), ...error });
+        state.thread = thread.currentProviderThread();
+      });
+    const act = (step) => {
+      if (step.interrupt) {
+        return turn.interrupt(step.interrupt.restart ? { requestRuntimeRestart: true } : {});
+      }
+      throw new Error(`unknown step ${JSON.stringify(step)}`);
+    };
+    for (const step of steps) {
+      if (!step.turn) {
+        yield* report(yield* Effect.result(act(step)));
+        continue;
+      }
+      const { text, during, ...options } = step.turn;
+      const from = harness.events().length;
+      resumesTurn = options.resume === true;
+      const started = yield* Effect.result(
+        thread.startTurn(text, {
+          ...options,
+          runOrdinal: (state.turns += 1),
+          attemptId: `attempt-${state.turns}`,
+          ...(options.selection && { modelSelection: selection(options.selection) }),
+          ...(options.policy && { runtimePolicy: options.policy }),
+        }),
+      );
+      if (Result.isFailure(started)) {
+        yield* report(started);
+        continue;
+      }
+      turn = started.success;
+      let failed;
+      for (const { after, ...action } of during ?? []) {
+        yield* harness
+          .awaitMatchingEvent(
+            (event) => summary(event) === after && harness.events().indexOf(event) >= from,
+            after,
+          )
+          .pipe(Effect.timeout("20 seconds"));
+        const done = yield* Effect.result(act(action));
+        if (Result.isFailure(done)) failed = done;
+      }
+      yield* turn.awaitTerminal().pipe(Effect.timeout("20 seconds"));
+      yield* report(failed);
+    }
+    return true;
+  }).pipe(
+    Effect.scoped,
+    Effect.provideService(HostProcess.HomeDirectory, path.join(dir, "home")),
+    Effect.provide(runner),
+    Effect.provide(Harness.testLayer({ cwd: dir })),
+    Effect.runPromiseExit,
+  );
+
+const run = async (scenario, dir) => {
+  const outcome = [];
+  const state = { turns: 0, thread: undefined };
+  let steps = [];
+  for (const step of [...scenario.steps, undefined]) {
+    if (step !== undefined && !step.restart) {
+      steps.push(step);
+      continue;
+    }
+    const exit = await play(scenario, dir, steps, outcome, state);
+    if (Exit.isFailure(exit)) throw new Error(`${scenario.name}: ${exit.cause}`);
+    if (!exit.value) break;
+    steps = [];
+    if (step?.restart.transcript) {
+      transcript(dir, state.thread.nativeThreadRef.nativeId, step.restart.transcript);
+    }
+  }
+  return outcome;
+};
+
+const only = process.argv.slice(2);
+const recorded = [];
+for (const scenario of scenarios) {
+  if (only.length > 0 && !only.includes(scenario.name)) continue;
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "talia-turns-")));
+  try {
+    for (const name of ["home", "work", "attachments"]) fs.mkdirSync(path.join(dir, name));
+    for (const [name, content] of Object.entries(scenario.files ?? {})) {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), content);
+    }
+    fs.writeFileSync(path.join(dir, "play.json"), JSON.stringify(scenario.play));
+    const outcome = await run(scenario, dir);
+    const runs = [];
+    for (let at = 0; fs.existsSync(path.join(dir, `run-${at}.json`)); at += 1) {
+      const { env, ...rest } = JSON.parse(fs.readFileSync(path.join(dir, `run-${at}.json`)));
+      // PWD and OLDPWD come from the shell between the SDK and the CLI.
+      // The marker is the spawner's own and not part of what the adapter asks for.
+      for (const name of ["PATH", "PWD", "OLDPWD", "TALIA_FAKE_DIR", "T3CODE_CLAUDE_CLI"])
+        delete env[name];
+      for (const line of rest.lines) if ("request_id" in line) line.request_id = "";
+      const sorted = Object.fromEntries(Object.entries(env).toSorted());
+      runs.push({ ...rest, env: sorted });
+    }
+    // The ids are numbered across the whole case.
+    const walk = stable(dir);
+    recorded.push({ ...scenario, runs: walk(runs), outcome: walk(outcome) });
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
+}
+const text = `${JSON.stringify(recorded, null, 1)}\n`;
+if (only.length > 0) console.log(text);
+else fs.writeFileSync(`${crate}tests/fixtures/turns.json`, text);
+process.exit(0);

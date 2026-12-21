@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use talia_claude_events::Models;
-use talia_contracts::{ProviderOptionSelectionValue, ProviderOptionSelections};
+use talia_contracts::ProviderOptionSelectionValue;
 use talia_model::ModelSelection;
 use talia_prims::js;
 
@@ -284,33 +284,21 @@ fn api_model_id(model: Option<&Model>, slug: &str, descriptors: &[Descriptor]) -
 }
 
 fn chosen_options(selection: &ModelSelection) -> Vec<(String, OptionValue)> {
-    match &selection.options {
-        Some(ProviderOptionSelections::Array(options)) => options
-            .iter()
-            .map(|option| {
-                let value = match &option.value {
-                    ProviderOptionSelectionValue::TrimmedNonEmptyString(text) => {
-                        OptionValue::Text(text.as_str().to_owned())
-                    }
-                    ProviderOptionSelectionValue::Bool(flag) => OptionValue::Flag(*flag),
-                };
-                (option.id.as_str().to_owned(), value)
-            })
-            .collect(),
-        // The older `{id: value}` form.
-        Some(options) => match serde_json::to_value(options) {
-            Ok(Value::Object(options)) => options
-                .into_iter()
-                .filter_map(|(id, value)| match value {
-                    Value::String(text) => Some((id, OptionValue::Text(text))),
-                    Value::Bool(flag) => Some((id, OptionValue::Flag(flag))),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        },
-        None => Vec::new(),
-    }
+    // The older `{id: value}` form has already become this list when it was read.
+    selection
+        .options
+        .iter()
+        .flat_map(|options| options.iter())
+        .map(|option| {
+            let value = match &option.value {
+                ProviderOptionSelectionValue::TrimmedNonEmptyString(text) => {
+                    OptionValue::Text(text.as_str().to_owned())
+                }
+                ProviderOptionSelectionValue::Bool(flag) => OptionValue::Flag(*flag),
+            };
+            (option.id.as_str().to_owned(), value)
+        })
+        .collect()
 }
 
 /// The first value of an id counts, as `Array.prototype.find` gives it.
@@ -538,6 +526,61 @@ fn custom_entries(custom: &[Value]) -> Vec<CustomModel> {
         });
     }
     entries
+}
+
+/// What a model list says about one of the models upstream ships, and which
+/// versions of Claude Code can run it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+    pub slug: String,
+    pub name: String,
+    #[serde(default)]
+    pub short_name: Option<String>,
+    #[serde(default)]
+    pub sub_provider: Option<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub is_legacy: bool,
+    /// An ISO timestamp; the model is shown as new for a week after it.
+    #[serde(default)]
+    pub released_at: Option<String>,
+    #[serde(default)]
+    pub min_version: Option<String>,
+    #[serde(default)]
+    pub max_version_exclusive: Option<String>,
+    /// As upstream writes them.
+    #[serde(default)]
+    pub option_descriptors: Vec<Value>,
+    #[serde(default)]
+    runtime: Runtime,
+}
+
+impl Listed {
+    /// The effort sent for a chosen one, `None` when choosing it sends none.
+    pub fn run_effort<'a>(&'a self, chosen: &'a str) -> Option<&'a str> {
+        match self.runtime.effort_map.get(chosen) {
+            Some(mapped) => mapped.as_deref(),
+            None => Some(chosen),
+        }
+    }
+}
+
+/// The bundled models, in upstream's order.
+pub fn listed() -> &'static [Listed] {
+    static LISTED: OnceLock<Vec<Listed>> = OnceLock::new();
+    #[derive(Deserialize)]
+    struct File {
+        models: Vec<Listed>,
+    }
+    LISTED.get_or_init(|| {
+        serde_json::from_str::<File>(include_str!("../data/model-catalog.json"))
+            .expect("the embedded catalog is generated and tested")
+            .models
+    })
 }
 
 /// Drops `-YYYYMMDD` at the end.

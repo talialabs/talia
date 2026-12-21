@@ -1,0 +1,209 @@
+//! The reads that decisions and turns make ([`Reads`]): the records of one
+//! thread, single records and facts, and what startup recovery looks at.
+//! They answer as upstream's `ProjectionStore.ts` does on the same database.
+//!
+//! Every read is one snapshot of the database.
+
+mod command_runs;
+mod control;
+mod error;
+mod order;
+mod query;
+mod records;
+mod recovery;
+mod support;
+mod turn_start;
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_app::{Feature, Need, Registry};
+use talia_kernel::{ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
+use talia_model::*;
+use talia_store::Store;
+use talia_store::rusqlite::Connection;
+
+use crate::error::Failure;
+
+/// [`Reads`] over the server's database.
+pub struct SqlReads {
+    store: Need<Store>,
+}
+
+/// Provides [`Reads`]; needs the [`Store`].
+pub struct ReadsFeature;
+
+impl Feature for ReadsFeature {
+    fn name(&self) -> &'static str {
+        "reads"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let store = app.needs::<Store>();
+        app.provides::<dyn Reads>(Arc::new(SqlReads { store }));
+    }
+}
+
+impl SqlReads {
+    pub fn new(store: Store) -> Self {
+        Self {
+            store: Need::ready(Arc::new(store)),
+        }
+    }
+
+    async fn read<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Connection) -> Result<T, Failure> + Send + 'static,
+    ) -> Result<T, ReadError> {
+        Ok(self.store.get().read(work).await?)
+    }
+}
+
+#[async_trait]
+impl Reads for SqlReads {
+    async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| records::thread(conn, &thread_id))
+            .await
+    }
+
+    async fn thread_records(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        let thread_id = thread_id.clone();
+        let fields = fields.to_vec();
+        self.read(move |conn| records::thread_records(conn, &thread_id, &fields, &filter))
+            .await
+    }
+
+    async fn turn_item(
+        &self,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
+    ) -> Result<Option<TurnItem>, ReadError> {
+        let (thread_id, item_id) = (thread_id.clone(), item_id.clone());
+        self.read(move |conn| control::turn_item(conn, &thread_id, &item_id))
+            .await
+    }
+
+    async fn next_turn_item_ordinal(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::next_turn_item_ordinal(conn, &thread_id))
+            .await
+    }
+
+    async fn app_owned_children(&self, thread_id: &ThreadId) -> Result<Vec<ThreadId>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::app_owned_children(conn, &thread_id))
+            .await
+    }
+
+    async fn has_provider_thread(
+        &self,
+        _thread_id: &ThreadId,
+        provider_thread_id: &ProviderThreadId,
+    ) -> Result<bool, ReadError> {
+        let provider_thread_id = provider_thread_id.clone();
+        self.read(move |conn| control::has_provider_thread(conn, &provider_thread_id))
+            .await
+    }
+
+    async fn live_nested_threads(
+        &self,
+        thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::live_nested_threads(conn, &thread_id))
+            .await
+    }
+
+    async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))
+            .await
+    }
+
+    async fn has_provider_thread(
+        &self,
+        _thread_id: &ThreadId,
+        provider_thread_id: &ProviderThreadId,
+    ) -> Result<bool, ReadError> {
+        let provider_thread_id = provider_thread_id.clone();
+        self.read(move |conn| control::has_provider_thread(conn, &provider_thread_id))
+            .await
+    }
+
+    async fn live_nested_threads(
+        &self,
+        thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::live_nested_threads(conn, &thread_id))
+            .await
+    }
+
+    async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_to_recover).await
+    }
+
+    async fn recovery_records(&self, thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| recovery::recovery_records(conn, &thread_id))
+            .await
+    }
+
+    async fn command_effects(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<Vec<StoredEffect>, ReadError> {
+        let command_id = command_id.clone();
+        self.read(move |conn| control::command_effects(conn, &command_id))
+            .await
+    }
+
+    async fn stored_effect(&self, effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
+        let effect_id = effect_id.to_owned();
+        self.read(move |conn| control::stored_effect(conn, &effect_id))
+            .await
+    }
+
+    async fn effect_created_at(&self, effect_id: &str) -> Result<Timestamp, ReadError> {
+        let effect_id = effect_id.to_owned();
+        self.read(move |conn| control::effect_created_at(conn, &effect_id))
+            .await
+    }
+
+    async fn message_count(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::message_count(conn, &thread_id))
+            .await
+    }
+
+    async fn effect_is_unsettled(&self, effect_id: &str) -> Result<bool, ReadError> {
+        let effect_id = effect_id.to_owned();
+        self.read(move |conn| control::effect_is_unsettled(conn, &effect_id))
+            .await
+    }
+
+    async fn command_has_unsettled_effects(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        let command_id = command_id.clone();
+        self.read(move |conn| control::command_has_unsettled_effects(conn, &command_id))
+            .await
+    }
+
+    async fn turn_start(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<TurnStartContext, ReadError> {
+        let (thread_id, run_id) = (thread_id.clone(), run_id.clone());
+        self.read(move |conn| turn_start::turn_start(conn, &thread_id, &run_id))
+            .await
+    }
+}

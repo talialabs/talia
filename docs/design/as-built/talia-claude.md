@@ -1,74 +1,64 @@
 # talia-claude
 
-Meant to be the Claude `DriverFactory` and session (T10b). **So far it is only
-two of its inputs. There is no driver, no session, and no turn can run.**
+The Claude `DriverFactory` and session (T10b), on top of `talia-claude-cli` (the
+process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## What exists
 
-- `launch`: the user's launch arguments. Flags, `--add-dir`, `--plugin-dir`,
-  the `--settings` value or file, and `--append-system-prompt-file`, with
-  upstream's error texts.
-- `catalog`: the models upstream ships (`data/model-catalog.json`, generated),
-  custom models, and `compile`, which turns a model selection into the API model
-  id, effort, settings and prompt effort. `can_become` and `live_settings` say
-  whether a running process can take over a new selection, and with what
-  settings. `Catalog` implements `Models` of `talia-claude-events`.
-- Proof: `tests/oracle/regenerate.sh` runs upstream's functions under Node.
-  `upstream.mjs` loads its modules and can export private ones in memory
-  (`exposing`), so the next oracles need no patched checkout.
+- `ClaudeFactory::new(Host)`: `Host` is what the server gives (time, ids, its
+  environment, the places of settings files, the attachments directory, how to
+  spawn). `Host::new` runs real CLIs.
+- `session/`: one adapter session. `mod.rs` holds the state behind one lock and
+  does the `Action`s of the event translation; `open.rs` starts a turn and
+  decides which CLI gets it (`openQuery`: keep, change live, or replace);
+  `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI.
+- What goes into a CLI: `settings` (instance, environment, Claude's settings
+  files), `launch` (the user's arguments), `catalog` (models), `policy`
+  (permission mode), `instructions` (system prompt), `prompt` (attachments, app
+  context, commands), `query_options` (all of it together).
+- **Compared with upstream** (`tests/it/turns.rs`): `tests/oracle/turns.mjs` runs
+  upstream's adapter with its real query runner and the real SDK against a fake
+  `claude`, and records the arguments, the environment, every line written to
+  the CLI and the order of the events. The cases (`scenarios.mjs`): text turns, a
+  tool call in `full-access`, a second turn on the same process, the runtime
+  modes, plan mode, model options, launch arguments, workspace folders,
+  attachments, app context, changes of model, effort, thinking and mode between
+  turns; an interrupt during text, during a tool and after the turn; a CLI that
+  dies before its first line, during text, during a tool, between turns, or ends
+  without a result; a restart with and without a transcript, and a turn that
+  resumes a cut-off one. `CASE="restart" cargo test …` runs one of them.
+- One more turn runs over a real process, and `examples/live.rs` runs one with
+  the installed `claude`. It worked with 2.1.353 on the first try; it
+  costs money, so it is not a test.
+- `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
+  and when the CLI must not repeat the last request by itself.
+- `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
+  export upstream's private functions in memory (`exposing`).
+
+## Written, not tested
+
+- `permissions.rs`: permission requests, questions, plan approval, the dialog
+  before a costly resume.
+- Closing a session while a turn runs.
 
 ## What is missing
 
-In the order of T10b; none of it is started:
+- Answered with a plain error: steer, compaction, rollback, fork, snapshots.
+  Elicitations are cancelled.
+- Not there at all: MCP servers for the CLI, agent feedback and the hook for
+  subagents, idle and background compaction, skill discovery, Chrome, turns that
+  a background task starts, the text taken out of attachments, the downloaded
+  model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
+  for a CLI program that was updated, usage limits.
 
-1. Open a new session and run a text turn.
-2. `canUseTool`: permission requests and questions.
-3. Interrupt.
-4. End and death of the process.
-5. Resume after a restart.
-6. Steer.
-7. Model and mode changes. Only the decision (`can_become`) exists.
+## Where talia differs on purpose
 
-The recording stub that compares command lines and written lines with upstream
-is not ported either. Start from the first attempt's
-`crates/talia-claude/tests/oracle/launch-oracle.mjs`; `makeClaudeQueryOptions`
-and `makeLayerQueryRunner` are now in `Adapters/ClaudeAdapter.ts`.
-
-Not in the catalog: the downloaded model manifest and the ids of cloud backends
-(`withClaudeCodeModelRoutes`).
-
-T10b leaves out elicitation, hooks for MCP, compaction, rollback and fork. Each
-must return the plain error. Steer cannot yet move a running tool to the
-background (`ClaudeAdapter.ts:11130`): `talia-claude-events` does not expose the
-state of tool calls.
-
-## Where upstream decides what
-
-Read at the pin while preparing the session, not yet built or tested. Lines are
-of `ClaudeAdapter.ts` unless a file is named.
-
-- **Options**, 2691-2939. Settings merge from weakest to strongest: launch
-  settings, selection, `autoCompactWindow`, an `env` block,
-  `showThinkingSummaries`. Permission mode: launch `permission-mode`, then
-  `dangerously-skip-permissions`, then the policy (about 4029).
-- **Environment**: `instanceEnvironment.ts`, then `ClaudeHome.ts`, then the
-  policy's. A resuming process also gets `MCP_CONNECTION_NONBLOCKING=0`.
-  `CLAUDE_CODE_RESUME_INTERRUPTED_TURN` and `CLAUDE_CODE_RESUME_REASON` are only
-  for a resume turn, and only if the history does not end on a failed request.
-- **System prompt**: `packages/provider-core/src/server/runtimeInstructions.ts`,
-  then the launch file's text without one trailing newline, then the inline text.
-- **`openQuery`**, 15545-15897: a continuation keeps the live process; the same
-  identity reuses it; otherwise a live change; otherwise a new process. Running
-  background work blocks the replacement. Files are read before the old process
-  is closed.
-- **Resume or new**: resume if the head is pinned, the thread was opened before,
-  or `nativeThreadHasTurns ?? providerTurnOrdinal > 1`.
-- **Interrupt**, 16750: 10 s for the control request, close, then 10 s for the
-  exit, else `InterruptTimeout`.
-- **Approval cards**, 10708: opened as node, runtime request, turn item;
-  withdrawn as runtime request, node, turn item.
-- **Bypass mode**, `ClaudeModeAvailability.ts`: a settings file that cannot be
-  read disables it.
+- A CLI that cannot be started is an error of `start_turn`, not a failed turn.
+- The cause in that error has the sentence upstream shows the user; upstream
+  picks it by the error's tag (`knownProviderFailureMessage`). Whoever shows the
+  error must take the text of the cause.
+- A CLI is only replaced once the old one of the same thread is gone, or ten
+  seconds have passed.
 
 ## What surprised us
 
@@ -80,3 +70,12 @@ of `ClaudeAdapter.ts` unless a file is named.
 - A custom model named like an alias (`opus`) takes it from the shipped model,
   and going to or from it needs a new process.
 - Removing an effort needs a new process, setting one does not.
+- A thread carries the title and the attachments its Claude session has
+  (`nativeMetadata`). After a restart they must be read from there before the
+  first turn, or the title is sent again.
+- Every turn publishes the thread once more after its prompt, even if the prompt
+  used nothing (`reserveClaudePdfBudget`).
+- While a CLI is replaced, upstream shows `launch` before `resume` only if the old
+  one is gone early enough. The comparison leaves that event out.
+- The settings files are read by upstream (for the entrypoint and what is
+  forbidden) and again by the CLI itself; nothing of them is on the command line.

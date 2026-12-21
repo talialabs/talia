@@ -64,11 +64,8 @@ fn answer(case: &Case) -> Value {
         "provider_thread_predates_boundary" => json!(
             r().provider_threads
                 .iter()
-                .map(
-                    |thread| [0, 1, 3].map(|boundary| rules::provider_thread_predates_boundary(
-                        thread, boundary
-                    ))
-                )
+                .map(|thread| [0, 1, 3]
+                    .map(|boundary| rules::provider_thread_predates_boundary(thread, boundary)))
                 .collect::<Vec<_>>()
         ),
         "conversation_provider_thread" => thread_id(rules::conversation_provider_thread(r())),
@@ -138,7 +135,9 @@ fn answer(case: &Case) -> Value {
                 .map(rules::is_shown_user_message_item)
                 .collect::<Vec<_>>()
         ),
-        "is_model_switch_candidate" => per_run(r(), |run| json!(rules::is_model_switch_candidate(run))),
+        "is_model_switch_candidate" => {
+            per_run(r(), |run| json!(rules::is_model_switch_candidate(run)))
+        }
         "anchors_model_switch" => {
             let shown: HashSet<&str> = r()
                 .turn_items

@@ -241,9 +241,20 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
   // What the decision hands to the sink, before the sink places turn items and
   // stores it. Every service holds this same object.
   let plan;
+  // What is stored without a command while `log` is set: reactions, effects.
+  const writes = [];
+  for (const [method, write] of Object.entries(eventSink)) {
+    if (!method.startsWith("write") || typeof write !== "function") continue;
+    eventSink[method] = (input, ...rest) => {
+      if (log !== undefined) {
+        writes.push({ method, readsBefore: log.length, ...plain(input) });
+      }
+      return write(input, ...rest);
+    };
+  }
   const { commitCommand } = eventSink;
   eventSink.commitCommand = (input) => {
-    if (log !== undefined && input.commandId === testCase.command.commandId) {
+    if (log !== undefined && input.commandId === testCase.command?.commandId) {
       const { events, effects, commandId: _c, threadId: _t, commandType: _y, acceptedAt: _a, ...rest } =
         input;
       plan = plain({ events, effects, ...rest });
@@ -275,8 +286,15 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       found.map((row) => plain({ ...row })),
     );
 
+  /** The server's own commands have no exported schema, but their times are still `DateTime`s. */
+  const withTimes = (value, key = "") => {
+    if (typeof value === "string") return key.endsWith("At") ? DateTime.makeUnsafe(value) : value;
+    if (Array.isArray(value)) return value.map((entry) => withTimes(entry));
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withTimes(v, k)]));
+  };
   /** A command of the client is decoded; the server's own have no exported schema. */
-  const commandOf = (wire) => (clientTypes.has(wire.type) ? decodeCommand(wire) : wire);
+  const commandOf = (wire) => (clientTypes.has(wire.type) ? decodeCommand(wire) : withTimes(wire));
   const dispatch = (wire, limit) =>
     orchestrator
       .dispatch(commandOf(wire))
@@ -392,7 +410,34 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
   const effectsBefore = new Map((yield* rows(EFFECTS)).map((row) => [row.effect_id, row]));
   const now = DateTime.formatIso(yield* DateTime.now);
 
+  const providersOut = Object.fromEntries(
+    Object.entries(testCase.providers ?? { claudeAgent: {} }).map(([key, config], i) => [
+      key,
+      {
+        ...config,
+        driver: adapters[i].driver,
+        capabilities: capabilitiesOf(adapters[i].driver, config.capabilities),
+      },
+    ]),
+  );
+
   log = [];
+  if (testCase.watch !== undefined) {
+    for (const [index, step] of testCase.watch.entries()) yield* perform(step, index);
+    const output = {
+      name: testCase.name,
+      now,
+      ...(testCase.settings === undefined ? {} : { settings: testCase.settings }),
+      providers: providersOut,
+      watch: testCase.watch,
+      before: { sequence, threads, ...(testCase.tables === undefined ? {} : { tables }) },
+      reads: testCase.reads === false ? undefined : log,
+      writes,
+      events: yield* rows(EVENTS, `sequence > ${sequence}`),
+      effects: (yield* rows(EFFECTS)).filter((row) => !effectsBefore.has(row.effect_id)),
+    };
+    return JSON.stringify(output, null, 1).replaceAll(workspace, WORKSPACE);
+  }
   const result = yield* dispatch(testCase.command, testCase.limit).pipe(
     Effect.map((done) => ({
       ok: { sequence: done.sequence, replayed: done.replayed === true },
@@ -425,16 +470,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     now,
     ...(testCase.settings === undefined ? {} : { settings: testCase.settings }),
     ...(testCase.managedPolicy === undefined ? {} : { managedPolicy: testCase.managedPolicy }),
-    providers: Object.fromEntries(
-      Object.entries(testCase.providers ?? { claudeAgent: {} }).map(([key, config], i) => [
-        key,
-        {
-          ...config,
-          driver: adapters[i].driver,
-          capabilities: capabilitiesOf(adapters[i].driver, config.capabilities),
-        },
-      ]),
-    ),
+    providers: providersOut,
     command: testCase.command,
     ...(testCase.limit === undefined ? {} : { limit: testCase.limit }),
     before: { sequence, threads, ...(testCase.tables === undefined ? {} : { tables }) },
@@ -473,7 +509,7 @@ for (const testCase of cases) {
     NodeFS.writeFileSync(NodePath.join(outDir, `${testCase.name}.json`), `${text}\n`);
     const { result, events, effects } = JSON.parse(text);
     const outcome =
-      result.ok === undefined
+      result !== undefined && result.ok === undefined
         ? `${result.error.tag}: ${result.error.cause?.message ?? result.error.cause ?? result.error.message}`
         : `${events.length} events, ${effects.length} effects`;
     console.log(`${testCase.name}: ${outcome}`);

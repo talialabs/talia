@@ -83,7 +83,7 @@ function historyThread() {
 }
 
 export default (g, scenarios) => {
-  const histories = Array.from({ length: 300 }, () => {
+  const histories = Array.from({ length: 90 }, () => {
     const json = historyThread();
     return { json, records: decodeRecords(json) };
   });

@@ -1,0 +1,59 @@
+# talia-projects
+
+Projects: their rows and events, `projects.mutate`, and what the rest of the
+server asks about them.
+
+## What exists
+
+- `ProjectsFeature` serves `projects.mutate` (create, update, delete) with
+  upstream's command ids, receipts, events, rows, answers and errors.
+- It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
+  `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
+  `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.
+- With `auto_bootstrap_project_from_cwd` it adds the folder the server started
+  in, once, in the `Welcome` phase.
+- Deleting a project with `force` deletes its threads first, one
+  `thread.delete` each, with upstream's command ids.
+
+## What others have to do
+
+- **`talia-settings`:** implement `dyn ProjectSettings` (new port in
+  `talia-kernel`). Without it those defaults stay in the project row, and the
+  clients, which read them from the settings, do not see them.
+- **`talia-cmd-thread` with `talia-engine`:** `thread.delete`. Without a
+  `Dispatcher` a project with threads cannot be deleted.
+- **The server's start:** upstream then launches a "New thread" in a new
+  bootstrap project and names both in the lifecycle `welcome` event. Neither is
+  done.
+
+## Proof
+
+`upstream/make-fixtures.mjs` runs `upstream/scenario.mjs` through upstream's
+project service and records each answer, the project rows, events and receipts
+and the settings overrides; `tests/it/scenario.rs` compares all of them.
+`upstream/make-monogram-fixtures.mjs` records 1,526 monogram lengths.
+
+## What is missing
+
+- Repository identity and favicon are always `null` (no enrichment yet).
+- `discoverTrackedFolders` and folder scanning. Folders a client lists are
+  stored; the ones upstream finds inside a project folder are not.
+- Cloning, managed (scratch) folders and session import.
+- A payload that does not decode is a defect with serde's text, not upstream's
+  schema text. The contracts crate does not check upstream's monogram pattern or
+  the length limits.
+- Not compared with upstream: the change feed, a failing settings write, and a
+  run against the web app.
+
+## Surprises
+
+- There is no command that reorders projects: the web app keeps their order
+  itself. `listShells` orders by creation time.
+- A refused command is stored with the last log sequence, so a retry is told the
+  same thing although the refusal no longer applies.
+- `unicode-segmentation` 1.14 has Unicode 18 and joins conjuncts that upstream's
+  segmenter (Unicode 17) keeps apart, so `Cargo.lock` holds 1.13.3. The monogram
+  test fails if it moves.
+- Upstream deletes a project's threads without cascading; `thread.delete` takes
+  side chats and subagents along, so a later delete in the same cascade may find
+  its thread gone and skips it.

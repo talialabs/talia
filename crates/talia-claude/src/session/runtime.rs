@@ -1,0 +1,310 @@
+//! The session as its callers see it (`ProviderAdapterV2SessionRuntime`).
+
+use std::path::Path;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::json;
+use talia_claude_cli::transcripts::TranscriptState;
+use talia_claude_events::TurnError;
+use talia_kernel::cause;
+use talia_model::*;
+use talia_prims::js;
+use talia_provider::*;
+
+use super::open::turn_error;
+use super::{Shared, TEN_SECONDS, native_id, record};
+use crate::adapter::{DRIVER, driver, protocol};
+
+pub(super) struct ClaudeSession(Arc<Shared>);
+
+impl ClaudeSession {
+    pub(super) fn new(shared: Arc<Shared>) -> Self {
+        Self(shared)
+    }
+}
+
+impl Drop for ClaudeSession {
+    fn drop(&mut self) {
+        self.0.end();
+    }
+}
+
+/// `normalizeClaudeSessionTitle`: the contract has no blank titles.
+fn stored_title(title: &str) -> Option<&str> {
+    Some(js::trim(title)).filter(|title| !title.is_empty())
+}
+
+impl Shared {
+    /// Closes the CLI and the stream of events.
+    fn end(&self) {
+        self.ended.cancel();
+        let live = {
+            let mut state = self.lock();
+            // Dropping the answers' senders ends the questions.
+            state.requests.clear();
+            state.mark_stopping()
+        };
+        if let Some((_, query, _)) = live {
+            query.close();
+        }
+    }
+
+    async fn resume(&self, input: &ResumeThread) -> Result<ProviderThread, AdapterError> {
+        let mut thread = input.provider_thread.clone();
+        if let Some(native) = native_id(&thread) {
+            let (live, missing) = {
+                let state = self.lock();
+                let live = state
+                    .live
+                    .as_ref()
+                    .is_some_and(|live| live.native == native);
+                (live, state.missing.contains(native))
+            };
+            // A live CLI has the conversation even before it is written down.
+            if !live {
+                if missing {
+                    return Err(protocol(format!(
+                        "Claude Code has no conversation {native} to resume."
+                    )));
+                }
+                let cwd = input.runtime_policy.as_ref().and_then(|it| it.cwd.clone());
+                let cwd = cwd.unwrap_or_else(|| self.session.cwd.as_str().to_owned());
+                let found = self.transcripts.state(native, Path::new(&cwd)).await;
+                // One that cannot be read is left for the CLI to judge.
+                let found = found.unwrap_or(TranscriptState::Unreadable);
+                let gone = match found {
+                    TranscriptState::Empty | TranscriptState::Missing => true,
+                    TranscriptState::Unreadable => input.imported_native_session,
+                    TranscriptState::Conversation => false,
+                };
+                if gone {
+                    return Err(protocol(format!(
+                        "Claude session {native} has no conversation to resume."
+                    )));
+                }
+                if found == TranscriptState::Conversation {
+                    self.lock().opened.insert(native.to_owned());
+                }
+            }
+        }
+        thread.provider_session_id = Some(self.session_id.clone());
+        thread.status = record(json!("idle"))?;
+        thread.updated_at = self.adapter.host.env.now();
+        Ok(thread)
+    }
+
+    /// `interruptTurn`.
+    async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, AdapterError> {
+        let native = native_id(&input.provider_thread);
+        let process = {
+            let mut state = self.lock();
+            let native = native.map(|native| state.events.native_thread_id(native).to_owned());
+            let idle = state.events.active_turn().is_none();
+            if idle && input.request_runtime_restart {
+                let live = state.live.as_ref();
+                if native.is_none() || live.map(|live| &live.native) != native.as_ref() {
+                    return Ok(true);
+                }
+                None
+            } else if let Some(live) = &state.live {
+                let process = live.process;
+                state
+                    .events
+                    .interrupt(&input.provider_turn_id)
+                    .map_err(|error: TurnError| turn_error(error))?;
+                Some(process)
+            } else {
+                return Err(protocol(format!(
+                    "Claude provider thread {} has no live query.",
+                    input.provider_thread.id
+                )));
+            }
+        };
+        match process {
+            Some(process) => self
+                .stop(process)
+                .await
+                .map_err(|error| AdapterError::Protocol {
+                    driver: driver(),
+                    detail: error.to_string(),
+                    reason: None,
+                    payload: None,
+                    cause: Some(Arc::new(error)),
+                }),
+            // Nothing runs; the next turn gets a new CLI.
+            None => {
+                self.close_live().await;
+                Ok(true)
+            }
+        }
+    }
+
+    /// `closeLiveQueryForNativeThread`.
+    async fn close_live(&self) {
+        let live = self.lock().mark_stopping();
+        if let Some((_, query, closed)) = live {
+            query.close();
+            let clock = &self.adapter.host.env.clock;
+            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+        }
+    }
+}
+
+#[async_trait]
+impl SessionRuntime for ClaudeSession {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.0.adapter.id
+    }
+
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.0.adapter.driver
+    }
+
+    fn provider_session(&self) -> &ProviderSession {
+        &self.0.session
+    }
+
+    fn features(&self) -> SessionFeatures {
+        SessionFeatures {
+            resume_turn: true,
+            background_tasks_end_with_process: true,
+            ..SessionFeatures::default()
+        }
+    }
+
+    async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
+        let session = &self.0;
+        let native = session.adapter.host.env.uuids.v4();
+        let now = session.adapter.host.env.now();
+        let mut thread = json!({
+            "id": derive::provider_thread(&driver(), Some(&session.adapter.id), &native),
+            "driver": DRIVER,
+            "providerInstanceId": session.adapter.id,
+            "providerSessionId": session.session_id,
+            "appThreadId": input.thread_id,
+            "ownerNodeId": null,
+            "nativeThreadRef": { "driver": DRIVER, "nativeId": native, "strength": "strong" },
+            "nativeConversationHeadRef": null,
+            "status": "idle",
+            "firstRunOrdinal": null,
+            "lastRunOrdinal": null,
+            "handoffIds": [],
+            "forkedFrom": null,
+            "createdAt": now,
+            "updatedAt": now,
+        });
+        if let Some(title) = &input.title {
+            thread["nativeMetadata"] = json!({ "title": stored_title(title) });
+        }
+        record(thread).map_err(|error| AdapterError::EnsureThread {
+            driver: driver(),
+            thread: input.thread_id,
+            cause: Some(cause(error)),
+        })
+    }
+
+    async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError> {
+        let resumed = self.0.resume(&input).await;
+        resumed.map_err(|error| AdapterError::ResumeThread {
+            driver: driver(),
+            session: self.0.session_id.clone(),
+            thread: input.provider_thread.id,
+            cause: Some(cause(error)),
+        })
+    }
+
+    async fn start_turn(&self, input: StartTurn) -> Result<(), AdapterError> {
+        self.0.start_turn(input).await
+    }
+
+    /// Not built yet. The caller keeps the message and sends it as a turn.
+    async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
+        Err(AdapterError::SteerUnsupported {
+            driver: driver(),
+            thread: input.provider_thread.id,
+        })
+    }
+
+    async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
+        match self.0.interrupt(&input).await {
+            Ok(true) => Ok(()),
+            // The turn stays open: Claude may still work, and the user decides
+            // whether to force it.
+            Ok(false) => Err(AdapterError::InterruptTimeout {
+                driver: driver(),
+                thread: input.provider_thread.id,
+                turn: input.provider_turn_id,
+                timeout_ms: 10_000,
+            }),
+            Err(error) => Err(AdapterError::Interrupt {
+                driver: driver(),
+                thread: input.provider_thread.id,
+                turn: input.provider_turn_id,
+                cause: Some(cause(error)),
+            }),
+        }
+    }
+
+    async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError> {
+        self.0.respond(input)
+    }
+
+    async fn read_thread_snapshot(
+        &self,
+        thread: &ProviderThread,
+    ) -> Result<ThreadSnapshot, AdapterError> {
+        Err(AdapterError::ReadThreadSnapshot {
+            driver: driver(),
+            thread: thread.id.clone(),
+            cause: Some(cause("Claude V2 adapter does not implement snapshots.")),
+        })
+    }
+
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        let checkpoint = match input.target {
+            RollbackTarget::ThreadStart { checkpoint }
+            | RollbackTarget::Turn { checkpoint, .. } => checkpoint,
+        };
+        Err(AdapterError::RollbackThread {
+            driver: driver(),
+            thread: input.provider_thread.id,
+            checkpoint: Some(checkpoint),
+            cause: Some(cause("Rolling back a Claude thread is not supported yet.")),
+        })
+    }
+
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        Err(AdapterError::ForkThread {
+            driver: driver(),
+            thread: input.source.id,
+            cause: Some(cause("Forking a Claude thread is not supported yet.")),
+        })
+    }
+
+    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
+        let state = self.0.lock();
+        let live = state.live.as_ref();
+        live.is_some_and(|live| live.background.is_running())
+    }
+
+    async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {
+        Err(AdapterError::CompactionUnsupported {
+            driver: driver(),
+            thread: input.provider_thread.id,
+        })
+    }
+
+    async fn close(&self) {
+        self.0.end();
+        let live = {
+            let state = self.0.lock();
+            state.live.as_ref().map(|live| live.closed.clone())
+        };
+        if let Some(closed) = live {
+            let clock = &self.0.adapter.host.env.clock;
+            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+        }
+        self.0.lock().out = None;
+    }
+}
