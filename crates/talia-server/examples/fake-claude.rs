@@ -47,7 +47,11 @@ impl Cli {
     fn uuid(&mut self) -> String {
         self.lines += 1;
         // Not the same in the next process of the session.
-        format!("{:08x}-0000-4000-8000-{:012}", std::process::id(), self.lines)
+        format!(
+            "{:08x}-0000-4000-8000-{:012}",
+            std::process::id(),
+            self.lines
+        )
     }
 
     fn record(&mut self, line: &Value) {
@@ -94,11 +98,13 @@ impl Cli {
 
     fn answer(&mut self, text: &str) {
         self.assistant(json!({"type": "text", "text": text}));
-        self.send(json!({"type": "result", "subtype": "success", "is_error": false,
+        self.send(
+            json!({"type": "result", "subtype": "success", "is_error": false,
             "duration_ms": 10, "duration_api_ms": 8, "num_turns": 1, "result": text,
             "stop_reason": "end_turn", "total_cost_usd": 0.01,
             "usage": {"input_tokens": 10, "output_tokens": 5},
-            "modelUsage": {}, "permission_denials": []}));
+            "modelUsage": {}, "permission_denials": []}),
+        );
     }
 
     fn prompt(&mut self, message: Value) {
@@ -118,10 +124,12 @@ impl Cli {
             self.waiting = true;
         } else if prompt.contains("tool") {
             let id = self.command("echo hi");
-            self.send(json!({"type": "user", "message": {"role": "user", "content": [
+            self.send(
+                json!({"type": "user", "message": {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": id, "content": "hi", "is_error": false},
             ]}, "tool_use_result": {"stdout": "hi", "stderr": "", "interrupted": false,
-                "isImage": false}}));
+                "isImage": false}}),
+            );
             self.answer("It said hi.");
         } else {
             self.answer(&format!("You said: {prompt}"));
@@ -143,14 +151,18 @@ impl Cli {
         if request["subtype"] != "interrupt" || !std::mem::take(&mut self.waiting) {
             return false;
         }
-        self.send(json!({"type": "user", "message": {"role": "user", "content": [
-            {"type": "text", "text": "[Request interrupted by user for tool use]"},
-        ]}}));
-        self.send(json!({"type": "result", "subtype": "error_during_execution",
+        self.send(
+            json!({"type": "user", "message": {"role": "user", "content": [
+                {"type": "text", "text": "[Request interrupted by user for tool use]"},
+            ]}}),
+        );
+        self.send(
+            json!({"type": "result", "subtype": "error_during_execution",
             "is_error": true, "duration_ms": 10, "duration_api_ms": 8, "num_turns": 1,
             "terminal_reason": "aborted_tools", "stop_reason": null, "total_cost_usd": 0.01,
             "usage": {"input_tokens": 10, "output_tokens": 5},
-            "modelUsage": {}, "permission_denials": [], "errors": []}));
+            "modelUsage": {}, "permission_denials": [], "errors": []}),
+        );
         true
     }
 }

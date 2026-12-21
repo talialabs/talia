@@ -1655,6 +1655,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-providers"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-provider",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-reads"
 version = "0.0.0"
 dependencies = [
@@ -1765,14 +1781,32 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-cmd-control",
+ "talia-cmd-message",
+ "talia-cmd-thread",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-engine",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-log",
  "talia-prims",
+ "talia-projects",
+ "talia-providers",
+ "talia-reads",
  "talia-rpc",
+ "talia-run",
  "talia-schema",
+ "talia-session-effects",
+ "talia-sessions",
+ "talia-settings",
+ "talia-shell",
  "talia-store",
+ "talia-thread-stream",
+ "talia-turn-start",
  "tempfile",
  "thiserror",
  "tokio",
