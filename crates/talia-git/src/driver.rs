@@ -4,9 +4,10 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, Semaphore};
 use tokio_util::sync::CancellationToken;
 
+use crate::core::KeyedLocks;
 use crate::error::{Error, Result};
 use crate::vcs::{GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
 
@@ -55,6 +56,10 @@ pub struct GitDriver {
     pub(crate) vcs: VcsProcess,
     pub(crate) ids: Arc<dyn IdSource>,
     pub(crate) remerge: Arc<OnceCell<bool>>,
+    /// The limit of the worktree and panel commands, apart from the driver's.
+    pub(crate) permits: Arc<Semaphore>,
+    pub(crate) config_locks: KeyedLocks,
+    pub(crate) creation_locks: KeyedLocks,
 }
 
 impl GitDriver {
@@ -63,6 +68,9 @@ impl GitDriver {
             vcs: VcsProcess::new(settings),
             ids,
             remerge: Arc::default(),
+            permits: Arc::new(Semaphore::new(crate::core::CONCURRENCY)),
+            config_locks: KeyedLocks::default(),
+            creation_locks: KeyedLocks::default(),
         }
     }
 

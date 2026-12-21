@@ -1,0 +1,106 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/dirty-<hash>",
+   "refName": "dirty"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/locked-<hash>",
+   "refName": "locked"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/gone-<hash>",
+   "refName": "gone"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/stale-<hash>",
+   "refName": "stale"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: '$ROOT/t3/worktrees/repo/dirty-<hash>' contains modified or untracked files, use --force to delete it"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: cannot remove a locked working tree, lock reason: keep me\nuse 'remove -f -f' to override or unlock first"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: cannot remove a locked working tree (t3-create-0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f). If T3 worktree creation was interrupted, confirm this is still your lock and that Git and all hooks have stopped. Save any local work, run 'git worktree unlock -- .' from the worktree root, then retry cleanup."
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): git worktree remove failed"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): git worktree remove failed"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "pruneWorktrees",
+  "ok": null
+ },
+ {
+  "op": "removeWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.removeWorktree ($ROOT/repo): fatal: '$ROOT/t3/worktrees/repo/dirty-<hash>' contains modified or untracked files, use --force to delete it"
+  }
+ },
+ {
+  "op": "removeWorktree",
+  "ok": null
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\nworktree $ROOT/t3/worktrees/repo/locked-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/locked\nlocked t3-create-0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f\n\n== refs\nrefs/heads/dirty 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/gone 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/locked 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/stale 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\n== worktree $ROOT/t3/worktrees/repo/locked-<hash>\nrefs/heads/locked\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== folders\n../t3/worktrees/repo\n../t3/worktrees/repo/locked-<hash>\n"
+ }
+]

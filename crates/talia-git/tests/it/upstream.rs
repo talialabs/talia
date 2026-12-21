@@ -12,6 +12,7 @@ use talia_git::{
 };
 
 use crate::support::{driver, env};
+use crate::worktree_ops::{self, Made};
 
 fn upstream_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream")
@@ -80,8 +81,13 @@ async fn answer(
 ) -> Result<Value, Error> {
     let target = |key: &str| text(input, key).unwrap();
     Ok(match op {
-        "snapshot" => {
-            let script = std::fs::read_to_string(upstream_dir().join("snapshot.sh")).unwrap();
+        "snapshot" | "worktreeSnapshot" => {
+            let name = if op == "snapshot" {
+                "snapshot.sh"
+            } else {
+                "worktree-snapshot.sh"
+            };
+            let script = std::fs::read_to_string(upstream_dir().join(name)).unwrap();
             json!(sh(env, cwd, &script))
         }
         "detectRepository" => match git.detect_repository(cwd).await? {
@@ -240,11 +246,13 @@ async fn run_case(name: &str) {
     )
     .unwrap();
     let env = env(&root.join("home"));
-    let shell = |cwd: &Path, script: &Value| {
-        sh(&env, cwd, &format!("set -e\n{}", lines(script).join("\n")))
+    let shell = |made: &Made, cwd: &Path, script: &Value| {
+        let script = made.expand_text(&lines(script).join("\n"));
+        sh(&env, cwd, &format!("set -e\n{script}"))
     };
+    let mut made = Made::new(&root);
     if !lines(&case["setup"]).is_empty() {
-        shell(&root.join("repo"), &case["setup"]);
+        shell(&made, &root.join("repo"), &case["setup"]);
     }
 
     let git = driver(env.clone());
@@ -253,7 +261,7 @@ async fn run_case(name: &str) {
     for (number, step) in case["steps"].as_array().unwrap().iter().enumerate() {
         let cwd = root.join(step["cwd"].as_str().unwrap_or(default_cwd));
         if step.get("sh").is_some() {
-            shell(&cwd, &step["sh"]);
+            shell(&made, &cwd, &step["sh"]);
             continue;
         }
         let op = step["op"].as_str().unwrap();
@@ -265,16 +273,19 @@ async fn run_case(name: &str) {
                 }
             }
         }
-        let actual = match answer(&git, &env, &cwd, op, &input).await {
+        made.expand(&mut input);
+        let answered = match worktree_ops::answer(&git, &mut made, &cwd, op, &input).await {
+            Some(answered) => answered,
+            None => answer(&git, &env, &cwd, op, &input).await,
+        };
+        let actual = match answered {
             Ok(value) => json!({ "op": op, "ok": value }),
             Err(error) => json!({
                 "op": op,
                 "error": { "tag": error.tag(), "message": error.to_string() },
             }),
         };
-        let actual: Value =
-            serde_json::from_str(&actual.to_string().replace(root.to_str().unwrap(), "$ROOT"))
-                .unwrap();
+        let actual: Value = serde_json::from_str(&made.normalize(&actual.to_string())).unwrap();
         let expected = answers.next().unwrap();
         // Compared line by line, so a failure shows where two outputs part.
         if let (Some(ours), Some(theirs)) = (actual["ok"].as_str(), expected["ok"].as_str()) {
@@ -326,6 +337,19 @@ cases!(
     index_locked,
     not_a_repository,
     bare_and_remotes,
+    worktree_new_branch,
+    worktree_folder_names,
+    worktree_settings,
+    worktree_subfolder,
+    worktree_hooks,
+    worktree_sparse,
+    worktree_remote,
+    worktree_remove,
+    worktree_force_remove,
+    worktree_submodules,
+    worktree_branches,
+    worktree_no_repository,
+    branch_names,
 );
 
 #[test]

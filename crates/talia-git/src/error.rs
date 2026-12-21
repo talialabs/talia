@@ -34,6 +34,86 @@ impl FailureKind {
     }
 }
 
+/// Why git failed, where upstream can tell (`GitCommandFailureReason`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GitFailureReason {
+    NotARepository,
+    TagWouldBeClobbered,
+    BranchCheckedOutInWorktree,
+    BranchAlreadyExists,
+    RefNameConflict,
+    ConfigLocked,
+    AuthenticationFailed,
+    HostKeyUnverified,
+    RemoteUnreachable,
+    PathAlreadyExists,
+    RefNotFound,
+    PushRejectedByRemote,
+    PushRejectedNonFastForward,
+}
+
+impl GitFailureReason {
+    pub fn wire_name(self) -> &'static str {
+        match self {
+            Self::NotARepository => "not_a_repository",
+            Self::TagWouldBeClobbered => "tag_would_be_clobbered",
+            Self::BranchCheckedOutInWorktree => "branch_checked_out_in_worktree",
+            Self::BranchAlreadyExists => "branch_already_exists",
+            Self::RefNameConflict => "ref_name_conflict",
+            Self::ConfigLocked => "config_locked",
+            Self::AuthenticationFailed => "authentication_failed",
+            Self::HostKeyUnverified => "host_key_unverified",
+            Self::RemoteUnreachable => "remote_unreachable",
+            Self::PathAlreadyExists => "path_already_exists",
+            Self::RefNotFound => "ref_not_found",
+            Self::PushRejectedByRemote => "push_rejected_by_remote",
+            Self::PushRejectedNonFastForward => "push_rejected_non_fast_forward",
+        }
+    }
+}
+
+/// `GitCommandError`: the failure of the worktree and panel operations.
+#[derive(Clone, Debug, thiserror::Error)]
+#[error(
+    "Git command failed in {operation} ({}): {detail}{}",
+    cwd.display(),
+    reason.map(|r| format!(" ({})", r.wire_name())).unwrap_or_default()
+)]
+pub struct GitCommandError {
+    pub operation: &'static str,
+    pub command: &'static str,
+    pub cwd: PathBuf,
+    pub detail: String,
+    pub reason: Option<GitFailureReason>,
+    pub argument_count: Option<usize>,
+    pub exit_code: Option<i32>,
+    /// UTF-16 units, as JavaScript counts.
+    pub stdout_length: Option<usize>,
+    pub stderr_length: Option<usize>,
+}
+
+impl GitCommandError {
+    /// An error an operation raises itself.
+    pub(crate) fn new(
+        operation: &'static str,
+        command: &'static str,
+        cwd: &Path,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            operation,
+            command,
+            cwd: cwd.to_owned(),
+            detail: detail.into(),
+            reason: None,
+            argument_count: None,
+            exit_code: None,
+            stdout_length: None,
+            stderr_length: None,
+        }
+    }
+}
+
 /// `VcsProcessExitError`.
 #[derive(Clone, Debug)]
 pub struct ExitError {
@@ -120,6 +200,8 @@ pub enum Error {
         stage: &'static str,
         source: io::Error,
     },
+    #[error(transparent)]
+    Git(Box<GitCommandError>),
     /// Upstream interrupts the fiber instead, which has no message.
     #[error("The Git operation was cancelled.")]
     Cancelled,
@@ -139,6 +221,7 @@ impl Error {
             Self::RepositoryDetection { .. } => "VcsRepositoryDetectionError",
             Self::Unsupported { .. } => "VcsUnsupportedOperationError",
             Self::CheckpointStorage { .. } => "VcsCheckpointStorageError",
+            Self::Git(_) => "GitCommandError",
             Self::Cancelled => "Cancelled",
         }
     }
@@ -173,3 +256,9 @@ impl Error {
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+impl From<GitCommandError> for Error {
+    fn from(error: GitCommandError) -> Self {
+        Self::Git(Box::new(error))
+    }
+}

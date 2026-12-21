@@ -2,12 +2,17 @@
 //! library that knows nothing about threads or RPC.
 
 mod checkpoints;
+mod core;
 mod diffs;
 mod driver;
 mod error;
+mod naming;
 mod patch_path;
 mod process;
+mod project_file;
+mod text;
 mod vcs;
+mod worktrees;
 
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
@@ -17,6 +22,19 @@ pub use diffs::{
     DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,
 };
 pub use driver::{GitDriver, IdSource, RandomIds, Remote, Repository, WorkspaceFiles};
-pub use error::{Error, ExitError, FailureKind, Invocation, Result};
+pub use error::{
+    Error, ExitError, FailureKind, GitCommandError, GitFailureReason, Invocation, Result,
+};
+pub use naming::{
+    BranchNaming, flatten_temporary_worktree_branch_name, format_generated_branch_name,
+    is_temporary_worktree_branch, local_branch_name_from_remote_ref,
+    resolve_auto_feature_branch_name, sanitize_branch_fragment, sanitize_feature_branch_name,
+    temporary_worktree_branch_name,
+};
 pub use process::{Env, OutputMode, OutputStream};
+pub use project_file::SubmoduleMode;
 pub use vcs::{GIT_INDEX_LOCKED_DETAIL, GitSettings};
+pub use worktrees::{
+    BaseCommit, NewWorktree, RemoteBranch, RemoveWorktree, Worktree, WorktreeEvent,
+    WorktreeProgress, WorktreeSettings,
+};

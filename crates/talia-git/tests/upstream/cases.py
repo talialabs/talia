@@ -293,6 +293,227 @@ case("bare_and_remotes", [
     {"op": "detectRepository", "cwd": "missing"},
 ])
 
+# Worktrees. "$WT0" is the folder of the case's first created worktree, and so on.
+WT = op("worktreeSnapshot")
+
+
+def create(ref, new=None, **more):
+    if new:
+        more["newRefName"] = new
+    return op("createWorktree", refName=ref, **more)
+
+
+def remove(path, **more):
+    return op("removeWorktree", path=path, **more)
+
+
+MAIN = ["git init -q", *BASE, "git branch feature/x"]
+
+case("worktree_new_branch", MAIN, [
+    create("main", "t3/0a1b2c3d", baseRefName="main"),
+    WT,
+    create("main", "t3/0a1b2c3d", baseRefName="main"),
+    create("main"),
+    create("feature/x"),
+    create("HEAD~0", "from-revision", baseRefName="HEAD"),
+    create("nope", "never"),
+    create("main", "-x"),
+    create("--detach"),
+    op("listWorktreePaths"),
+    WT,
+])
+case("worktree_folder_names", MAIN, [
+    create("main", "feature/ünïcode-a-very-long-branch-name-€€€€"),
+    create("main", "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p"),
+    create("main", "relative", path="../custom/here"),
+    create("main", "reused"),
+    remove("$WT3", force=True),
+    op("deleteLocalBranch", refName="reused", force=True),
+    sh("mkdir -p \"$WT3\""),
+    create("main", "reused"),
+    WT,
+])
+case("worktree_settings", MAIN, [
+    create("main", "elsewhere", options={"worktreesDirectory": "$ROOT/elsewhere"}),
+    create("main", "at-home", options={"worktreesDirectory": "~/trees"}),
+    create("main", "relative", options={"worktreesDirectory": "rel/trees"}),
+    create("main", "at-root", options={"worktreesDirectory": "/"}),
+    WT,
+])
+case("worktree_subfolder", [*MAIN, "mkdir scratch && echo x > scratch/x.txt"], [
+    {"op": "createWorktree", "cwd": "repo/scratch",
+     "input": {"refName": "main", "newRefName": "from-untracked"}},
+    {"op": "createWorktree", "cwd": "repo/dir",
+     "input": {"refName": "main", "newRefName": "from-package"}},
+    WT,
+])
+case("worktree_hooks", [
+    *MAIN,
+    "printf '#!/bin/sh\\necho hook >&2\\nexit 1\\n' > .git/hooks/post-checkout",
+    "chmod +x .git/hooks/post-checkout",
+], [
+    create("main", "hooked"),
+    WT,
+])
+case("worktree_sparse", [
+    *MAIN,
+    "mkdir big && echo big > big/file",
+    "printf '/*\\n!/big/\\n' > patterns",
+    "echo '// sparse\\n{ \"worktreeSparsePatternsPath\": \"./patterns\", }' > t3.json",
+    "git add -A && git commit -qm sparse",
+    "git checkout -q -b broken",
+    "echo '{ \"worktreeSparsePatternsPath\": \"gone\" }' > t3.json",
+    "git commit -qam broken",
+    "git checkout -q -b invalid",
+    "echo '{ \"worktreeSparsePatternsPath\": \"patterns\", \"scripts\": 1 }' > t3.json",
+    "git commit -qam invalid",
+    "git checkout -q main",
+], [
+    create("main", "sparse"),
+    create("broken", "from-broken"),
+    create("invalid", "from-invalid"),
+    create("-"),
+    WT,
+])
+case("worktree_remote", [
+    "git init -q --bare ../origin.git",
+    "git init -q", *BASE,
+    "git remote add origin ../origin.git",
+    "git push -q origin main",
+    "git push -q origin main:shared",
+    "git fetch -q origin",
+    "git branch -q --set-upstream-to=origin/main main",
+    "git branch local-only",
+    "git remote add fork ../origin.git",
+    "git fetch -q fork",
+], [
+    create("origin/main", "t3/aaaa1111", baseRefName="origin/main"),
+    create("shared", "from-short", baseRefName="shared"),
+    create("fork/shared", "from-fork", baseRefName="fork/shared"),
+    op("resolveWorktreeBaseRemote", refName="main"),
+    op("resolveWorktreeBaseRemote", refName="local-only"),
+    op("resolveWorktreeBaseRemote", refName="fork/shared"),
+    op("resolveWorktreeBaseRemote", refName="HEAD"),
+    op("resolveWorktreeBaseRemote", refName="HEAD~1"),
+    op("resolveWorktreeBaseRemote", refName="origin/HEAD"),
+    sh(
+        "git clone -q ../origin.git ../other",
+        "cd ../other && echo upstream > up.txt && git add -A && git commit -qm upstream",
+        "git push -q origin main",
+    ),
+    op("fetchWorktreeBaseCommit", refName="main"),
+    op("fetchWorktreeBaseCommit", refName="never-pushed"),
+    op("resolveRemoteTrackingCommit", refName="main", fallbackRemoteName="origin"),
+    op("resolveRemoteTrackingCommit", refName="fork/shared", fallbackRemoteName="origin"),
+    op("resolveRemoteTrackingCommit", refName="nope", fallbackRemoteName="origin"),
+    sh("git remote set-url origin ../nowhere.git"),
+    op("fetchWorktreeBaseCommit", refName="main"),
+    WT,
+])
+case("worktree_remove", MAIN, [
+    create("main", "dirty"),
+    create("main", "locked"),
+    create("main", "gone"),
+    create("main", "stale"),
+    sh(
+        "echo change >> \"$WT0/a.txt\"",
+        "git worktree lock \"$WT1\"",
+        "rm -rf \"$WT2\"",
+        "rm -rf \"$WT3\"",
+        "mkdir ../plain && ln -s \"$WT0\" ../alias",
+    ),
+    remove("$WT0"),
+    remove("$WT1"),
+    remove("$WT1", force=True),
+    sh("git worktree unlock \"$WT1\" && git worktree lock --reason 'keep me' \"$WT1\""),
+    remove("$WT1"),
+    sh(
+        "git worktree unlock \"$WT1\"",
+        "git worktree lock --reason t3-create-0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f \"$WT1\"",
+    ),
+    remove("$WT1"),
+    remove("$ROOT/plain"),
+    remove("$ROOT/repo"),
+    remove("$WT2"),
+    remove("$WT2"),
+    op("pruneWorktrees"),
+    sh("echo new > \"$WT0/untracked.txt\" && git -C \"$WT0\" checkout -q a.txt"),
+    remove("$WT0"),
+    remove("$ROOT/alias", allowUntracked=True),
+    WT,
+])
+case("worktree_force_remove", MAIN, [
+    create("main", "dirty"),
+    sh("echo change >> \"$WT0/a.txt\" && echo new > \"$WT0/new.txt\""),
+    remove("$WT0", force=True),
+    WT,
+])
+SUBMODULES = [
+    "git init -q ../inner && (cd ../inner && echo inner > inner.txt && git add -A && git commit -qm inner)",
+    "git init -q ../lib && (cd ../lib && echo lib > lib.txt && git add -A && git commit -qm lib)",
+    "(cd ../lib && git submodule --quiet add ../inner inner >/dev/null 2>&1 && git commit -qm nested)",
+    "git init -q", *BASE,
+    "git submodule --quiet add ../lib lib >/dev/null 2>&1",
+    "git submodule --quiet add ../inner 'od[d]' >/dev/null 2>&1",
+    "git add -A && git commit -qm modules",
+]
+case("worktree_submodules", [
+    *SUBMODULES,
+    "git checkout -q -b off",
+    "echo '{ \"worktreeSubmodules\": \"none\" }' > t3.json",
+    "git add t3.json && git commit -qm off",
+    "git checkout -q main",
+], [
+    create("main", "recursive"),
+    create("main", "shallow", options={"submodules": "top-level"}),
+    create("off", "disabled"),
+    create("off", "forced", options={"submodules": "recursive"}),
+    WT,
+    remove("$WT0"),
+    remove("$WT2"),
+    remove("$WT0", force=True),
+    WT,
+])
+case("worktree_branches", [
+    *MAIN,
+    "git branch t3/0a1b2c3d",
+    "git branch t3-fix",
+    "git branch Taken",
+    "git branch nested/child",
+    "git branch merged",
+    "git checkout -q -b unmerged && git commit -q --allow-empty -m ahead && git checkout -q main",
+    "git branch t3/11111111 && git branch t3/22222222 && git branch t3/33333333",
+    "git branch t3/44444444 && git branch t3/55555555",
+], [
+    op("renameBranch", oldBranch="t3/11111111", newBranch="t3-fix"),
+    op("renameBranch", oldBranch="t3/22222222", newBranch="taken"),
+    op("renameBranch", oldBranch="t3/33333333", newBranch="nested"),
+    op("renameBranch", oldBranch="t3/44444444", newBranch="feature/x/deeper"),
+    op("renameBranch", oldBranch="t3/55555555", newBranch="t3-fix", exactName=True),
+    op("renameBranch", oldBranch="merged", newBranch="merged"),
+    op("renameBranch", oldBranch="missing", newBranch="other"),
+    op("deleteLocalBranch", refName="unmerged"),
+    op("deleteLocalBranch", refName="unmerged", force=True),
+    op("deleteLocalBranch", refName="merged"),
+    op("deleteLocalBranch", refName="main", force=True),
+    WT,
+])
+case("worktree_no_repository", [], [
+    create("main", "nowhere"),
+    op("listWorktreePaths"),
+    op("pruneWorktrees"),
+])
+
+NAMES = [
+    "", "  ", "Fix the Login Bug", "fix/the--login//bug", "'quoted' \"name\" `tick`",
+    "...leading/_ and trailing-_./", "Tìm kiếm Ünïcode Đường Łódź Øre straße ŉ Ŀ",
+    "日本語 branch", "ß" * 70, "a" * 70, "a" * 63 + "-b", "UPPER/CASE Name",
+    "feat: add (parens) & stuff!", "t3/0a1b2c3d", "T3-0A1B2C3D", "t3code/0a1b2c3d",
+    "t3code/0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f", "t3/0a1b2c3", "  t3/0a1b2c3d  ",
+    "origin/feature/x", "/x", "x/", "İstanbul ﬁx", "\u00a0nbsp\ufeff", "ΟΔΟΣ",
+]
+case("branch_names", [], [op("naming", names=NAMES)])
+
 data = {
     "gitconfig": [
         "[user]", "name = Test", "email = test@example.com",

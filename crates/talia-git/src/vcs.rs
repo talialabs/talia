@@ -33,7 +33,7 @@ pub const WORKSPACE_HARDENED_CONFIG: [&str; 4] = [
 ];
 
 /// Variables that would point git somewhere other than its `cwd`.
-const REPOSITORY_SELECTORS: [&str; 6] = [
+pub(crate) const REPOSITORY_SELECTORS: [&str; 6] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_COMMON_DIR",
@@ -42,7 +42,7 @@ const REPOSITORY_SELECTORS: [&str; 6] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 ];
 
-const SERVER_GIT_CONFIG: [(&str, &str); 3] = [
+pub(crate) const SERVER_GIT_CONFIG: [(&str, &str); 3] = [
     ("safe.bareRepository", "explicit"),
     ("maintenance.auto", "false"),
     ("gc.auto", "0"),
@@ -325,6 +325,7 @@ impl VcsProcess {
                 ""
             },
             cancel: &self.cancel,
+            on_stderr: None,
             on_stdout: match invoke.on_stdout.as_mut() {
                 Some(sink) => Some(&mut **sink),
                 None => None,

@@ -6,6 +6,7 @@
 // absolute path, and packages resolve from apps/server's node_modules.
 
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCryptoBuiltin from "node:crypto";
 import * as NodeFS from "node:fs";
 import { createRequire } from "node:module";
 import * as NodeOS from "node:os";
@@ -29,6 +30,13 @@ const VcsProcess = await importFile("src/vcs/VcsProcess.ts");
 const Diffs = await importFile("src/checkpointing/Diffs.ts");
 const binary = await importFile("src/vcs/binaryFormatDiff.ts");
 const CheckpointService = await importFile("src/orchestration-v2/CheckpointService.ts");
+const ServerConfig = await importFile("src/config.ts");
+const HostProcess = await import(
+  pathToFileURL(NodePath.join(process.env.TALIA_UPSTREAM, "packages/shared/src/HostProcess.ts")).href
+);
+const naming = await import(
+  pathToFileURL(NodePath.join(process.env.TALIA_UPSTREAM, "packages/shared/src/git.ts")).href
+);
 
 /** The environment of both sides: nothing of the user's, fixed dates. */
 const environment = (root) => ({
@@ -43,6 +51,44 @@ const environment = (root) => ({
 const only = process.argv[2] ?? "";
 const cases = JSON.parse(NodeFS.readFileSync(NodePath.join(here, "cases.json"), "utf8"));
 const snapshot = NodeFS.readFileSync(NodePath.join(here, "snapshot.sh"), "utf8");
+const worktreeSnapshot = NodeFS.readFileSync(NodePath.join(here, "worktree-snapshot.sh"), "utf8");
+
+const CORE_OPS = new Set([
+  "createWorktree",
+  "removeWorktree",
+  "pruneWorktrees",
+  "deleteLocalBranch",
+  "renameBranch",
+  "listWorktreePaths",
+  "resolveWorktreeBaseRemote",
+  "fetchWorktreeBaseCommit",
+  "resolveRemoteTrackingCommit",
+]);
+
+const nameAnswers = (names) => ({
+  sanitized: names.map((name) => naming.sanitizeBranchFragment(name)),
+  semantic: names.map((name) =>
+    naming.formatGeneratedBranchName(name, { mode: "semantic", prefix: "t3" }),
+  ),
+  prefixed: names.map((name) =>
+    naming.formatGeneratedBranchName("Fix it", { mode: "static", prefix: name }),
+  ),
+  custom: names.map((name) =>
+    naming.formatGeneratedBranchName(name, { mode: "custom", prefix: "t3" }),
+  ),
+  feature: names.map((name) => naming.sanitizeFeatureBranchName(name)),
+  autoFeature: names.map((name) =>
+    naming.resolveAutoFeatureBranchName(
+      ["feature/update", "Feature/Fix-The-Login-Bug", "feature/x", "fix/the-login/bug/more"],
+      name,
+    ),
+  ),
+  localFromRemote: names.map((name) => naming.deriveLocalBranchNameFromRemoteRef(name)),
+  localFromOrigin: names.map((name) => naming.deriveLocalBranchNameFromRemoteRef(name, "origin")),
+  temporary: names.map((name) => naming.isTemporaryWorktreeBranch(name)),
+  flattened: names.map((name) => naming.flattenTemporaryWorktreeBranchName(name)),
+  built: names.map((name) => naming.buildTemporaryWorktreeBranchName(() => name)),
+});
 
 const describeError = (error) => ({
   tag: error?._tag ?? null,
@@ -98,17 +144,61 @@ async function record(test) {
       ),
     );
 
+  // Made only for the cases that need it.
+  let core;
+  let coreRuntime;
+  const coreDriver = async () => {
+    if (core === undefined) {
+      coreRuntime = ManagedRuntime.make(
+        GitVcsDriver.layer.pipe(
+          Layer.provideMerge(ServerConfig.layerTest(repo, NodePath.join(root, "t3"))),
+          // A reference's default is read once per process; each case has its own home.
+          Layer.provideMerge(
+            Layer.succeed(HostProcess.HomeDirectory, NodePath.join(root, "home")),
+          ),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      );
+      core = await coreRuntime.runPromise(
+        Effect.gen(function* () {
+          return yield* GitVcsDriver.GitVcsDriver;
+        }),
+      );
+    }
+    return core;
+  };
+  const runCore = (effect, show = (value) => value) =>
+    coreRuntime.runPromise(
+      effect.pipe(
+        Effect.match({
+          onFailure: (error) => ({ error: describeError(error) }),
+          onSuccess: (value) => ({ ok: show(value) ?? null }),
+        }),
+      ),
+    );
+
+  // The folders of the worktrees created so far, as "$WT0" names them, and the
+  // hashes in their names, which depend on where the case runs.
+  const created = [];
+  const hashes = new Set();
+  const expand = (value) =>
+    typeof value === "string"
+      ? created
+          .reduce((text, path, index) => text.replaceAll(`$WT${index}`, path), value)
+          .replaceAll("$ROOT", root)
+      : value;
   const answers = [];
   for (const step of test.steps) {
     const cwd = NodePath.join(root, step.cwd ?? test.cwd ?? "repo");
     if (step.sh) {
-      shell(step.sh, cwd);
+      shell(step.sh.map(expand), cwd);
       continue;
     }
     const input = {};
     for (const [key, value] of Object.entries(step.input ?? {})) {
-      input[key] = value === "$HEAD" ? sh("git rev-parse HEAD", cwd).trim() : value;
+      input[key] = value === "$HEAD" ? sh("git rev-parse HEAD", cwd).trim() : expand(value);
     }
+    if (CORE_OPS.has(step.op)) await coreDriver();
     let answer;
     switch (step.op) {
       case "snapshot":
@@ -187,6 +277,64 @@ async function record(test) {
           binary.collapseBinaryFormatPatches,
         );
         break;
+      case "createWorktree": {
+        const { options, ...request } = input;
+        const branch = request.newRefName ?? request.refName;
+        const identity = `${NodePath.join(root, "repo/.git")}\0${branch}`;
+        hashes.add(
+          NodeCryptoBuiltin.createHash("sha256").update(identity).digest("hex").slice(0, 16),
+        );
+        answer = await runCore(
+          core.createWorktree(
+            { path: null, ...request, cwd },
+            options === undefined
+              ? undefined
+              : {
+                  ...options,
+                  ...(options.worktreesDirectory === undefined
+                    ? {}
+                    : { worktreesDirectory: expand(options.worktreesDirectory) }),
+                },
+          ),
+          ({ worktree }) => ({ path: worktree.path, refName: worktree.refName }),
+        );
+        if (answer.ok) created.push(answer.ok.path);
+        break;
+      }
+      case "removeWorktree":
+        answer = await runCore(core.removeWorktree({ cwd, ...input }), () => null);
+        break;
+      case "pruneWorktrees":
+        answer = await runCore(core.pruneWorktrees({ cwd }), () => null);
+        break;
+      case "deleteLocalBranch":
+        answer = await runCore(core.deleteLocalBranch({ cwd, ...input }), () => null);
+        break;
+      case "renameBranch":
+        answer = await runCore(core.renameBranch({ cwd, ...input }), ({ branch }) => branch);
+        break;
+      case "listWorktreePaths":
+        answer = await runCore(core.listWorktreePaths(cwd));
+        break;
+      case "resolveWorktreeBaseRemote":
+        answer = await runCore(core.resolveWorktreeBaseRemote({ cwd, ...input }), (found) =>
+          found === null ? null : { remote: found.remoteName, branch: found.branchName },
+        );
+        break;
+      case "fetchWorktreeBaseCommit":
+      case "resolveRemoteTrackingCommit":
+        answer = await runCore(core[step.op]({ cwd, ...input }), (found) =>
+          found === null
+            ? null
+            : { commitSha: found.commitSha, remoteRefName: found.remoteRefName },
+        );
+        break;
+      case "worktreeSnapshot":
+        answer = { ok: sh(worktreeSnapshot, cwd) };
+        break;
+      case "naming":
+        answer = { ok: nameAnswers(input.names) };
+        break;
       case "checkpointRef":
         answer = await run(CheckpointService.checkpointRefForScopeOrdinal(input));
         break;
@@ -196,7 +344,12 @@ async function record(test) {
     answers.push({ op: step.op, ...answer });
   }
   await runtime.dispose();
-  const text = JSON.stringify(answers, null, 1).replaceAll(root, "$ROOT") + "\n";
+  await coreRuntime?.dispose();
+  const text =
+    [...hashes].reduce(
+      (all, hash) => all.replaceAll(`-${hash}`, "-<hash>"),
+      JSON.stringify(answers, null, 1).replaceAll(root, "$ROOT"),
+    ) + "\n";
   NodeFS.writeFileSync(NodePath.join(here, "expected", `${test.name}.json`), text);
   NodeFS.rmSync(root, { recursive: true, force: true });
   console.log(`recorded ${test.name}`);

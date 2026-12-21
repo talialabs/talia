@@ -2276,6 +2276,888 @@
      "cwd": "missing"
     }
    ]
+  },
+  {
+   "name": "worktree_new_branch",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "baseRefName": "main",
+      "newRefName": "t3/0a1b2c3d"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "baseRefName": "main",
+      "newRefName": "t3/0a1b2c3d"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "feature/x"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "HEAD~0",
+      "baseRefName": "HEAD",
+      "newRefName": "from-revision"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "nope",
+      "newRefName": "never"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "-x"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "--detach"
+     }
+    },
+    {
+     "op": "listWorktreePaths",
+     "input": {}
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_folder_names",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "feature/ünïcode-a-very-long-branch-name-€€€€"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "path": "../custom/here",
+      "newRefName": "relative"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "reused"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT3",
+      "force": true
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "reused",
+      "force": true
+     }
+    },
+    {
+     "sh": [
+      "mkdir -p \"$WT3\""
+     ]
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "reused"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_settings",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "$ROOT/elsewhere"
+      },
+      "newRefName": "elsewhere"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "~/trees"
+      },
+      "newRefName": "at-home"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "rel/trees"
+      },
+      "newRefName": "relative"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "worktreesDirectory": "/"
+      },
+      "newRefName": "at-root"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_subfolder",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "mkdir scratch && echo x > scratch/x.txt"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "cwd": "repo/scratch",
+     "input": {
+      "refName": "main",
+      "newRefName": "from-untracked"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "cwd": "repo/dir",
+     "input": {
+      "refName": "main",
+      "newRefName": "from-package"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_hooks",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "printf '#!/bin/sh\\necho hook >&2\\nexit 1\\n' > .git/hooks/post-checkout",
+    "chmod +x .git/hooks/post-checkout"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "hooked"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_sparse",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "mkdir big && echo big > big/file",
+    "printf '/*\\n!/big/\\n' > patterns",
+    "echo '// sparse\\n{ \"worktreeSparsePatternsPath\": \"./patterns\", }' > t3.json",
+    "git add -A && git commit -qm sparse",
+    "git checkout -q -b broken",
+    "echo '{ \"worktreeSparsePatternsPath\": \"gone\" }' > t3.json",
+    "git commit -qam broken",
+    "git checkout -q -b invalid",
+    "echo '{ \"worktreeSparsePatternsPath\": \"patterns\", \"scripts\": 1 }' > t3.json",
+    "git commit -qam invalid",
+    "git checkout -q main"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "sparse"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "broken",
+      "newRefName": "from-broken"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "invalid",
+      "newRefName": "from-invalid"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "-"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_remote",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git remote add origin ../origin.git",
+    "git push -q origin main",
+    "git push -q origin main:shared",
+    "git fetch -q origin",
+    "git branch -q --set-upstream-to=origin/main main",
+    "git branch local-only",
+    "git remote add fork ../origin.git",
+    "git fetch -q fork"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "origin/main",
+      "baseRefName": "origin/main",
+      "newRefName": "t3/aaaa1111"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "shared",
+      "baseRefName": "shared",
+      "newRefName": "from-short"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "fork/shared",
+      "baseRefName": "fork/shared",
+      "newRefName": "from-fork"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "local-only"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "fork/shared"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "HEAD"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "HEAD~1"
+     }
+    },
+    {
+     "op": "resolveWorktreeBaseRemote",
+     "input": {
+      "refName": "origin/HEAD"
+     }
+    },
+    {
+     "sh": [
+      "git clone -q ../origin.git ../other",
+      "cd ../other && echo upstream > up.txt && git add -A && git commit -qm upstream",
+      "git push -q origin main"
+     ]
+    },
+    {
+     "op": "fetchWorktreeBaseCommit",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "fetchWorktreeBaseCommit",
+     "input": {
+      "refName": "never-pushed"
+     }
+    },
+    {
+     "op": "resolveRemoteTrackingCommit",
+     "input": {
+      "refName": "main",
+      "fallbackRemoteName": "origin"
+     }
+    },
+    {
+     "op": "resolveRemoteTrackingCommit",
+     "input": {
+      "refName": "fork/shared",
+      "fallbackRemoteName": "origin"
+     }
+    },
+    {
+     "op": "resolveRemoteTrackingCommit",
+     "input": {
+      "refName": "nope",
+      "fallbackRemoteName": "origin"
+     }
+    },
+    {
+     "sh": [
+      "git remote set-url origin ../nowhere.git"
+     ]
+    },
+    {
+     "op": "fetchWorktreeBaseCommit",
+     "input": {
+      "refName": "main"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_remove",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "dirty"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "locked"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "gone"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "stale"
+     }
+    },
+    {
+     "sh": [
+      "echo change >> \"$WT0/a.txt\"",
+      "git worktree lock \"$WT1\"",
+      "rm -rf \"$WT2\"",
+      "rm -rf \"$WT3\"",
+      "mkdir ../plain && ln -s \"$WT0\" ../alias"
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1",
+      "force": true
+     }
+    },
+    {
+     "sh": [
+      "git worktree unlock \"$WT1\" && git worktree lock --reason 'keep me' \"$WT1\""
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1"
+     }
+    },
+    {
+     "sh": [
+      "git worktree unlock \"$WT1\"",
+      "git worktree lock --reason t3-create-0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f \"$WT1\""
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$ROOT/plain"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$ROOT/repo"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT2"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT2"
+     }
+    },
+    {
+     "op": "pruneWorktrees",
+     "input": {}
+    },
+    {
+     "sh": [
+      "echo new > \"$WT0/untracked.txt\" && git -C \"$WT0\" checkout -q a.txt"
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$ROOT/alias",
+      "allowUntracked": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_force_remove",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "dirty"
+     }
+    },
+    {
+     "sh": [
+      "echo change >> \"$WT0/a.txt\" && echo new > \"$WT0/new.txt\""
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0",
+      "force": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_submodules",
+   "setup": [
+    "git init -q ../inner && (cd ../inner && echo inner > inner.txt && git add -A && git commit -qm inner)",
+    "git init -q ../lib && (cd ../lib && echo lib > lib.txt && git add -A && git commit -qm lib)",
+    "(cd ../lib && git submodule --quiet add ../inner inner >/dev/null 2>&1 && git commit -qm nested)",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git submodule --quiet add ../lib lib >/dev/null 2>&1",
+    "git submodule --quiet add ../inner 'od[d]' >/dev/null 2>&1",
+    "git add -A && git commit -qm modules",
+    "git checkout -q -b off",
+    "echo '{ \"worktreeSubmodules\": \"none\" }' > t3.json",
+    "git add t3.json && git commit -qm off",
+    "git checkout -q main"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "recursive"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "options": {
+       "submodules": "top-level"
+      },
+      "newRefName": "shallow"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "off",
+      "newRefName": "disabled"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "off",
+      "options": {
+       "submodules": "recursive"
+      },
+      "newRefName": "forced"
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT2"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0",
+      "force": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_branches",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x",
+    "git branch t3/0a1b2c3d",
+    "git branch t3-fix",
+    "git branch Taken",
+    "git branch nested/child",
+    "git branch merged",
+    "git checkout -q -b unmerged && git commit -q --allow-empty -m ahead && git checkout -q main",
+    "git branch t3/11111111 && git branch t3/22222222 && git branch t3/33333333",
+    "git branch t3/44444444 && git branch t3/55555555"
+   ],
+   "steps": [
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/11111111",
+      "newBranch": "t3-fix"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/22222222",
+      "newBranch": "taken"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/33333333",
+      "newBranch": "nested"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/44444444",
+      "newBranch": "feature/x/deeper"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "t3/55555555",
+      "newBranch": "t3-fix",
+      "exactName": true
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "merged",
+      "newBranch": "merged"
+     }
+    },
+    {
+     "op": "renameBranch",
+     "input": {
+      "oldBranch": "missing",
+      "newBranch": "other"
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "unmerged"
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "unmerged",
+      "force": true
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "merged"
+     }
+    },
+    {
+     "op": "deleteLocalBranch",
+     "input": {
+      "refName": "main",
+      "force": true
+     }
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "worktree_no_repository",
+   "setup": [],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "nowhere"
+     }
+    },
+    {
+     "op": "listWorktreePaths",
+     "input": {}
+    },
+    {
+     "op": "pruneWorktrees",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "branch_names",
+   "setup": [],
+   "steps": [
+    {
+     "op": "naming",
+     "input": {
+      "names": [
+       "",
+       "  ",
+       "Fix the Login Bug",
+       "fix/the--login//bug",
+       "'quoted' \"name\" `tick`",
+       "...leading/_ and trailing-_./",
+       "Tìm kiếm Ünïcode Đường Łódź Øre straße ŉ Ŀ",
+       "日本語 branch",
+       "ßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßß",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b",
+       "UPPER/CASE Name",
+       "feat: add (parens) & stuff!",
+       "t3/0a1b2c3d",
+       "T3-0A1B2C3D",
+       "t3code/0a1b2c3d",
+       "t3code/0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f",
+       "t3/0a1b2c3",
+       "  t3/0a1b2c3d  ",
+       "origin/feature/x",
+       "/x",
+       "x/",
+       "İstanbul ﬁx",
+       " nbsp﻿",
+       "ΟΔΟΣ"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

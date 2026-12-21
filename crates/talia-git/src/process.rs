@@ -43,7 +43,7 @@ impl std::fmt::Display for OutputStream {
     }
 }
 
-/// Sees every chunk of stdout, including what the output limit drops.
+/// Sees every chunk of a stream, including what the output limit drops.
 pub type ChunkSink<'a> = &'a mut (dyn FnMut(&[u8]) + Send);
 
 pub struct Spec<'a> {
@@ -59,6 +59,7 @@ pub struct Spec<'a> {
     pub truncated_marker: &'a str,
     pub cancel: &'a CancellationToken,
     pub on_stdout: Option<ChunkSink<'a>>,
+    pub on_stderr: Option<ChunkSink<'a>>,
     pub on_spawn: Option<&'a mut (dyn FnMut() + Send)>,
 }
 
@@ -270,7 +271,7 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
                     spec.max_output_bytes,
                     spec.output_mode,
                     spec.truncated_marker,
-                    None,
+                    spec.on_stderr,
                 ),
                 write,
             )?;
