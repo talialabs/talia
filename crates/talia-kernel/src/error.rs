@@ -17,6 +17,7 @@ pub enum DispatchError {
     Dispatch {
         command_id: CommandId,
         command_type: &'static str,
+        #[source]
         cause: Option<Cause>,
     },
     /// The command is not allowed now. Recorded in the receipt, so sending the
@@ -25,6 +26,7 @@ pub enum DispatchError {
     Rejected {
         command_id: CommandId,
         command_type: &'static str,
+        #[source]
         cause: Option<Cause>,
     },
     #[error("Thread {thread_id} already exists. Use a new thread id.")]
@@ -35,14 +37,19 @@ pub enum DispatchError {
     #[error("Failed to load orchestration projection for thread {thread_id}.")]
     Projection {
         thread_id: ThreadId,
+        #[source]
         cause: Option<Cause>,
     },
     #[error("Failed while streaming orchestration domain events.")]
-    EventStream { cause: Option<Cause> },
+    EventStream {
+        #[source]
+        cause: Option<Cause>,
+    },
     #[error("Provider adapter failed while dispatching orchestration command {command_id}.")]
     Adapter {
         command_id: CommandId,
         provider_instance_id: ProviderInstanceId,
+        #[source]
         cause: Option<Cause>,
     },
     #[error(

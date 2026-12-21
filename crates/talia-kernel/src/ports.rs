@@ -6,11 +6,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
+use talia_app::ClientSession;
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime, StartTurn,
     TurnMessage,
 };
+use tokio::sync::OwnedMutexGuard;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
@@ -52,6 +54,38 @@ pub struct Dispatched {
     pub events: Vec<Arc<StoredEvent>>,
     /// The command id had been accepted before.
     pub replayed: bool,
+}
+
+/// Holds back clients' commands until startup has repaired what the last
+/// process left behind, and refuses them once the server stops
+/// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
+/// dispatches on its own does not ask. `talia-engine`.
+#[async_trait]
+pub trait CommandGate: Send + Sync {
+    /// Waits for the turn of one client command. The caller keeps the pass
+    /// until the command is done: those that came too early run one by one, in
+    /// the order they came.
+    async fn enter(&self) -> Result<CommandPass, Cause>;
+}
+
+/// See [`CommandGate::enter`].
+#[must_use]
+#[derive(Debug, Default)]
+pub struct CommandPass(pub Option<OwnedMutexGuard<()>>);
+
+/// What happens to a client's command before it is dispatched: uploaded files
+/// are claimed, a disabled provider is refused, and a command that is a service
+/// call is carried out (`ThreadMessageIntake.dispatchCommand`,
+/// `ThreadManagementService.dispatch`, `prepared-run.retry` in `ws.ts:3219`).
+/// Without it the engine dispatches the command as it is and refuses the ones
+/// with files. Always `wants`. `talia-launch`.
+#[async_trait]
+pub trait CommandIntake: Send + Sync {
+    async fn dispatch(
+        &self,
+        command: ClientCommand,
+        session: &ClientSession,
+    ) -> Result<Dispatched, DispatchError>;
 }
 
 /// The server settings as they are now. `talia-settings`.
@@ -101,6 +135,33 @@ pub trait QueueControl: Send + Sync {
     fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
         None
     }
+
+    /// The same with upstream's options. The engine calls it around commands
+    /// that move the queue.
+    async fn start_next_with(
+        &self,
+        lock: &ThreadGuard,
+        _options: StartNext,
+    ) -> Result<bool, DispatchError> {
+        self.start_next(lock).await
+    }
+
+    /// Puts every unread message of the thread back into the queue, as a write
+    /// of its own (`requeueUnreadSteers` without run ids).
+    async fn requeue_all_unread_steers(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
+        Ok(())
+    }
+}
+
+/// The options of `startNextQueuedRunOnce`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StartNext {
+    /// The user asked for it, so a held queue starts too.
+    pub user_started: bool,
+    /// This run instead of the next one.
+    pub queued_run_id: Option<RunId>,
+    /// Treat the latest executed run as the one that just ended.
+    pub latest_run_ended: bool,
 }
 
 /// Threads whose worktree is still being prepared
@@ -123,6 +184,12 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Offers completions that wait for delivery to the parent `lock` holds
+    /// (`offerDelegatedCompletionDeliveries`, `Orchestrator.ts:2539`). The engine
+    /// calls it after commands that can free one.
+    async fn offer_deliveries(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
+        Ok(())
+    }
 }
 
 /// Checkpoint scopes and baselines in git. `talia-checkpoints`.
@@ -194,7 +261,10 @@ pub enum RunError {
     #[error(transparent)]
     Adapter(#[from] AdapterError),
     #[error("Failed to start the run.")]
-    Failed { cause: Cause },
+    Failed {
+        #[source]
+        cause: Cause,
+    },
 }
 
 pub struct RootRun {
@@ -335,6 +405,7 @@ pub enum SessionError {
         /// `open`, `close` or `release`.
         action: &'static str,
         id: ProviderSessionId,
+        #[source]
         cause: Option<Cause>,
     },
 }
