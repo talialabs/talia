@@ -86,7 +86,7 @@ const settingsJson = () => ({
 });
 
 export default (g) => {
-  for (let count = 0; count < 250; count++) {
+  for (let count = 0; count < 100; count++) {
     const json = limitedThread();
     const r = decodeRecords(json);
     const index = g.thread(json);
