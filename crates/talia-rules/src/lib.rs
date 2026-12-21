@@ -1,0 +1,36 @@
+//! Pure helpers that several orchestration handlers share: upstream's
+//! functions of the same names, without I/O, clocks or random numbers.
+//!
+//! A function that reads one list takes it as a slice; a function that reads
+//! several takes [`talia_model::ThreadRecords`], of which the lists it names
+//! must have been read.
+
+mod context;
+mod mailbox;
+mod messages;
+mod model_selection;
+mod model_switch;
+mod policy;
+mod providers;
+mod pull_request_wakes;
+mod queue;
+mod runs;
+mod sessions;
+mod titles;
+mod turn_items;
+mod usage;
+
+pub use context::*;
+pub use mailbox::*;
+pub use messages::*;
+pub use model_selection::*;
+pub use model_switch::*;
+pub use policy::*;
+pub use providers::*;
+pub use pull_request_wakes::*;
+pub use queue::*;
+pub use runs::*;
+pub use sessions::*;
+pub use titles::*;
+pub use turn_items::*;
+pub use usage::*;

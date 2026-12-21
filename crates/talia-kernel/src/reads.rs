@@ -54,6 +54,24 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("turn_start"))
     }
 
+    /// How many messages the thread has, of any role (`getMessageCount`).
+    async fn message_count(&self, _thread_id: &ThreadId) -> Result<u64, ReadError> {
+        Err(ReadError::NotBuilt("message_count"))
+    }
+
+    /// Whether this effect is stored as pending or running.
+    async fn effect_is_unsettled(&self, _effect_id: &str) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("effect_is_unsettled"))
+    }
+
+    /// Whether an effect this command asked for is pending or running.
+    async fn command_has_unsettled_effects(
+        &self,
+        _command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("command_has_unsettled_effects"))
+    }
+
     /// Threads with a run that is not over, for startup recovery.
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("threads_to_recover"))

@@ -103,6 +103,19 @@ pub trait QueueControl: Send + Sync {
     /// (`startNextQueuedRunOnce`, `Orchestrator.ts:2922-3933`). True when one
     /// started.
     async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError>;
+
+    /// The queued run that starts once a rewind of this thread is done
+    /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
+    fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
+        None
+    }
+}
+
+/// Threads whose worktree is still being prepared
+/// (`WorktreeSetupTracker.workspaceIsHeld`, `WorktreeSetupTracker.ts:375`).
+/// Always `wants`: without it nothing prepares a worktree.
+pub trait WorkspaceHolds: Send + Sync {
+    fn is_held(&self, thread_id: &ThreadId) -> bool;
 }
 
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
