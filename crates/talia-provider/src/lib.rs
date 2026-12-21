@@ -18,6 +18,6 @@ pub use event::{
 };
 pub use input::*;
 pub use session::{
-    AdapterCatalog, AdapterEvents, OpenAdapterSession, ProviderAdapter, SessionFeatures,
-    SessionRuntime,
+    AdapterCatalog, AdapterEvents, InstanceMetadata, OpenAdapterSession, ProviderAdapter,
+    SessionFeatures, SessionRuntime,
 };

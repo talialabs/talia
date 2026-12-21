@@ -1,0 +1,85 @@
+//! `orchestration.dispatchCommand` (`ws.ts:3190-3258`).
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_app::{RpcError, RpcRequest, Want};
+use talia_contracts::OrchestrationV2Actor as Actor;
+use talia_contracts::OrchestrationV2CreationSource as CreationSource;
+use talia_kernel::{
+    CommandGate, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher,
+};
+use talia_model::{ClientCommand, Command};
+
+use crate::{policy, text};
+
+pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
+
+#[derive(Clone)]
+pub struct DispatchCommand {
+    pub engine: Arc<dyn Dispatcher>,
+    pub gate: Arc<dyn CommandGate>,
+    pub intake: Want<dyn CommandIntake>,
+}
+
+impl DispatchCommand {
+    pub async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        let command: ClientCommand = serde_json::from_value(request.payload)
+            .map_err(|error| RpcError::Die(error.to_string()))?;
+        let command = from_user(command);
+        let known = Command::from(command.clone());
+        let fail = |error: &(dyn std::error::Error + 'static)| {
+            RpcError::Fail(text::wire(known.command_id(), known.kind(), error))
+        };
+        let _turn = match self.gate.enter().await {
+            Ok(turn) => turn,
+            Err(closed) => return Err(fail(closed.as_ref())),
+        };
+        let done = match self.intake.get() {
+            Some(intake) => intake.dispatch(command, &request.session).await,
+            None => self.dispatch(command.into()).await,
+        };
+        match done {
+            Ok(done) => Ok(json!({ "sequence": done.sequence })),
+            Err(error) => Err(fail(&text::as_upstream(&known, error))),
+        }
+    }
+
+    async fn dispatch(&self, command: Command) -> Result<Dispatched, DispatchError> {
+        if policy::has_pending_upload(&command) {
+            let why = "Uploaded files are not available on this server yet";
+            return Err(DispatchError::rejected(&command, why));
+        }
+        self.engine
+            .dispatch(command, DispatchOptions::default())
+            .await
+    }
+}
+
+/// `withCreationProvenance`: a command from a client is the user's, and the
+/// fields only the server fills when it launches a thread are dropped.
+fn from_user(mut command: ClientCommand) -> ClientCommand {
+    // The fields are required where upstream's fallback `web` would apply, except
+    // for an answer.
+    match &mut command {
+        ClientCommand::ThreadCreate(create) => {
+            create.created_by = Actor::User;
+            create.link_origin = None;
+            create.delegated_from = None;
+            create.initial_message = None;
+            create.review_pull_request = None;
+            create.workflow_run = None;
+        }
+        ClientCommand::MessageDispatch(message) => message.created_by = Actor::User,
+        ClientCommand::RuntimeRequestRespond(answer) => {
+            answer.created_by = Some(Some(Actor::User));
+            let source = policy::set(&answer.creation_source).copied();
+            answer.creation_source = Some(Some(source.unwrap_or(CreationSource::Web)));
+        }
+        ClientCommand::ThreadFork(fork) => fork.created_by = Actor::User,
+        ClientCommand::ThreadMergeBack(merge) => merge.created_by = Actor::User,
+        ClientCommand::DelegatedTaskRequest(task) => task.created_by = Actor::User,
+        _ => {}
+    }
+    command
+}

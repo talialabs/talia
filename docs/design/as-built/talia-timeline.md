@@ -1,0 +1,36 @@
+# talia-timeline
+
+One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
+`threadHistoryPaging.ts`, `WireProjection.ts`, `threadSnapshotBody.ts`.
+
+## What exists
+
+- `read.rs`, `records.rs`, `window.rs`, `visibility.rs`: the whole and the
+  windowed reads of one thread, fork history included. The SQL is upstream's.
+- `wire.rs`, `tool_output.rs`, `dedupe.rs`: what is cut before the wire, and
+  the compact forms a client opts into.
+- `bounded.rs`, `paging.rs`: the bounded projection, page selection, cursors.
+- `response.rs`: `bounded_snapshot` and `full_snapshot`, the encoded items.
+
+`Item` is an `Arc`: `turnItems` and `visibleTurnItems` share one, which
+omitting the local rows relies on, as upstream relies on object identity.
+
+Compared with upstream through `talia-thread-stream`'s fixtures.
+
+## Missing
+
+- History pages (`getThreadHistoryPage`): `paging::select_older` and `Cursor`
+  are there; reading the older rows and the jump and detached pages are not.
+- Deferred work and deferred turns: left out by the task. A client that
+  accepts them gets the plain window.
+- `getTurnItem` detail bounding, search, transcript export.
+- Hydrating a migrated (V1) thread's transcript before the first read.
+
+## What surprised
+
+- Upstream writes `progress: null` on every subagent item that has none,
+  because the wire projection sets the key to `undefined`.
+- Byte budgets count the stored form (absent keys left out), not the wire
+  form: `talia_contracts::stored::with`.
+- Upstream's notification source kind `command` is `background_command` in
+  the talia contract types.
