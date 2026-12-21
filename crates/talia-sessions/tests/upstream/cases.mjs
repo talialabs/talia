@@ -54,10 +54,6 @@ const providerThread = (id, appThreadId, providerSessionId, more = {}) =>
     lastRunOrdinal: 1,
     handoffIds: [],
     forkedFrom: null,
-    // Upstream's store answers these even if they were not stored.
-    contextUsage: null,
-    nativeMetadata: null,
-    goal: null,
     createdAt: at,
     updatedAt: at,
     ...more,

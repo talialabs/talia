@@ -404,6 +404,22 @@ pub trait Sessions: Send + Sync {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError>;
+    /// [`Sessions::detach`] for a thread that another session is about to take
+    /// over (`handoffProviderThread`): fails unless this one has let go of the
+    /// native thread, because two agents must not write to it.
+    async fn detach_for_handoff(
+        &self,
+        id: &ProviderSessionId,
+        _thread_id: &ThreadId,
+        _detail: Option<String>,
+        _provider_thread: &ProviderThread,
+    ) -> Result<(), SessionError> {
+        Err(SessionError::Failed {
+            action: "release",
+            id: id.clone(),
+            cause: None,
+        })
+    }
     /// The session must load this native thread again before its next turn, not
     /// assume that it still has it (`forgetLoadedProviderThread`). Does nothing
     /// when the session has loaded another one for the thread since.

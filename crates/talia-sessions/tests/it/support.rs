@@ -82,10 +82,6 @@ impl Store {
         *locked(&self.failing) = failing;
     }
 
-    pub fn records(&self, thread: &str) -> ThreadRecords {
-        locked(&self.records).threads[&id::<ThreadId>(thread)].clone()
-    }
-
     pub fn effects(&self) -> Vec<PendingEffect> {
         locked(&self.effects).clone()
     }
@@ -353,6 +349,7 @@ pub struct Adapter {
     clock: ManualClock,
     pub behaviour: Arc<Mutex<Behaviour>>,
     pub agents: Mutex<Vec<Arc<Agent>>>,
+    pub opened: Mutex<Vec<OpenSession>>,
 }
 
 #[async_trait]
@@ -384,6 +381,7 @@ impl ProviderAdapter for Adapter {
             gate.cancelled().await;
         }
         let mut session = session(&input.provider_session_id, exclusive);
+        locked(&self.opened).push(input);
         let now = talia_prims::Clock::now_millis(&self.clock);
         session.created_at = Timestamp::from_epoch_millis(now).expect("a time");
         session.updated_at = session.created_at;
@@ -566,8 +564,12 @@ impl World {
     }
 
     pub fn empty() -> Self {
+        Self::on(Arc::default())
+    }
+
+    /// A server that starts on what another one left.
+    pub fn on(store: Arc<Store>) -> Self {
         let clock = ManualClock::at(0);
-        let store = Arc::new(Store::default());
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
         let adapter = Arc::new(Adapter {
@@ -576,6 +578,7 @@ impl World {
             clock: clock.clone(),
             behaviour: Arc::default(),
             agents: Mutex::default(),
+            opened: Mutex::default(),
         });
         let env = Env {
             clock: Arc::new(clock.clone()),

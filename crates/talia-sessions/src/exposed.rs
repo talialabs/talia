@@ -30,18 +30,25 @@ impl LoadKey {
         selection: Option<&ModelSelection>,
         policy: Option<&RuntimePolicy>,
     ) -> Self {
-        let native = thread.native_thread_ref.as_ref();
         Self {
-            thread: native.map_or_else(
-                || thread.id.to_string(),
-                |native| {
-                    let id = native.native_id.as_ref().map_or("null", |id| id.as_str());
-                    format!("{}:{id}", native.driver)
-                },
-            ),
+            thread: Self::native(thread),
             selection: selection.cloned(),
             policy: policy.cloned(),
         }
+    }
+
+    fn native(thread: &ProviderThread) -> String {
+        thread.native_thread_ref.as_ref().map_or_else(
+            || thread.id.to_string(),
+            |native| {
+                let id = native.native_id.as_ref().map_or("null", |id| id.as_str());
+                format!("{}:{id}", native.driver)
+            },
+        )
+    }
+
+    pub fn is_of(&self, thread: &ProviderThread) -> bool {
+        self.thread == Self::native(thread)
     }
 }
 
@@ -112,13 +119,7 @@ impl Exposed {
     fn agent_feedback(&self) -> String {
         let settings = self.inner.deps.settings.get();
         let mode = settings.map(|settings| settings.current().agent_feedback.mode);
-        match mode {
-            None => "off",
-            // The default of the schema.
-            Some(None) => "on-request",
-            Some(Some(mode)) => mode.as_str(),
-        }
-        .to_owned()
+        mode.map_or("off", |mode| mode.as_str()).to_owned()
     }
 }
 
