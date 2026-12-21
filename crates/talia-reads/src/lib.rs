@@ -106,6 +106,27 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn message_count(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::message_count(conn, &thread_id))
+            .await
+    }
+
+    async fn effect_is_unsettled(&self, effect_id: &str) -> Result<bool, ReadError> {
+        let effect_id = effect_id.to_owned();
+        self.read(move |conn| control::effect_is_unsettled(conn, &effect_id))
+            .await
+    }
+
+    async fn command_has_unsettled_effects(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        let command_id = command_id.clone();
+        self.read(move |conn| control::command_has_unsettled_effects(conn, &command_id))
+            .await
+    }
+
     async fn turn_start(
         &self,
         thread_id: &ThreadId,

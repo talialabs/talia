@@ -24,6 +24,7 @@ function plainReads(threadId) {
     read("nextTurnItemOrdinal", { threadId }),
     read("appOwnedChildren", { threadId }),
     read("hasUnsettledCapture", { threadId }),
+    read("messageCount", { threadId }),
   ];
 }
 
@@ -57,6 +58,13 @@ const edgeReads = () => [
   read("turnItem", { threadId: "thread:other", itemId: "item:u1" }),
   read("turnItem", { threadId: "thread:main", itemId: "item:none" }),
   ...edgeFilterReads(),
+  ...[...edgeOutbox.map((effect) => effect.effectId), "effect:none"].flatMap((effectId) => [
+    read("effectIsUnsettled", { threadId: "thread:main", effectId }),
+    read("commandHasUnsettledEffects", {
+      threadId: "thread:main",
+      commandId: `command:${effectId}`,
+    }),
+  ]),
 ];
 
 /** The turn start of each run of every thread. */

@@ -19,6 +19,34 @@ use crate::query::Sql;
 /// `trim` has to be told to take off to match JavaScript's.
 pub(crate) const TRIM_WHITESPACE: &str = " \t\n\r\u{b}\u{c}\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
 
+/// `getMessageCount`: messages of any role.
+pub(crate) fn message_count(conn: &Connection, thread_id: &ThreadId) -> Result<u64, Failure> {
+    let mut sql =
+        Sql::new("SELECT COUNT(*) FROM orchestration_v2_projection_messages WHERE thread_id =");
+    sql.bind(thread_id.as_str());
+    let count = sql.column::<i64>(conn)?.into_iter().next().unwrap_or(0);
+    Ok(u64::try_from(count).unwrap_or(0))
+}
+
+/// `EffectOutbox.get`, narrowed to the status its callers look at.
+pub(crate) fn effect_is_unsettled(conn: &Connection, effect_id: &str) -> Result<bool, Failure> {
+    let mut sql = Sql::new("SELECT 1 FROM orchestration_v2_effect_outbox WHERE effect_id =");
+    sql.bind(effect_id)
+        .push("AND status IN ('pending', 'running') LIMIT 1");
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
+/// `EffectOutbox.listByCommandId`, narrowed the same way.
+pub(crate) fn command_has_unsettled_effects(
+    conn: &Connection,
+    command_id: &CommandId,
+) -> Result<bool, Failure> {
+    let mut sql = Sql::new("SELECT 1 FROM orchestration_v2_effect_outbox WHERE command_id =");
+    sql.bind(command_id.as_str())
+        .push("AND status IN ('pending', 'running') LIMIT 1");
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
 pub(crate) fn turn_item(
     conn: &Connection,
     thread_id: &ThreadId,

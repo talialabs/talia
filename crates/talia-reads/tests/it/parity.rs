@@ -36,6 +36,10 @@ struct Call {
     #[serde(default)]
     run_id: Option<String>,
     #[serde(default)]
+    effect_id: Option<String>,
+    #[serde(default)]
+    command_id: Option<String>,
+    #[serde(default)]
     fields: Vec<String>,
     #[serde(default)]
     filter: Option<Value>,
@@ -129,6 +133,18 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
                 Err(ReadError::NotFound(_)) => json!({ "error": "notFound" }),
                 Err(error) => return Err(error.into()),
             }
+        }
+        "messageCount" => reads.message_count(&thread_id).await?.into(),
+        "effectIsUnsettled" => {
+            let effect_id = call.effect_id.as_deref().context("effectId")?;
+            reads.effect_is_unsettled(effect_id).await?.into()
+        }
+        "commandHasUnsettledEffects" => {
+            let command_id = CommandId::new(call.command_id.clone().context("commandId")?)?;
+            reads
+                .command_has_unsettled_effects(&command_id)
+                .await?
+                .into()
         }
         "turnStart" => {
             let run_id = RunId::new(call.run_id.clone().context("runId")?)?;
