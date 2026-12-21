@@ -29,9 +29,7 @@ use talia_provider::ProviderAdapter;
 use talia_rules as rules;
 use talia_rules::GoalCommand;
 
-use crate::context::{active_provider_thread, conversation_provider_thread};
 use crate::refuse::{failed, projection, unbuilt, value};
-use crate::selection::queue_tail_selection;
 use crate::{Services, guards, queue, start};
 
 /// Queued agent messages older than this keep other agents from steering past
@@ -279,7 +277,7 @@ impl Send<'_, '_> {
         let records = &self.records;
         let chosen = value(&self.message.model_selection);
         let destination = chosen.unwrap_or(&records.thread.model_selection);
-        let queued = chosen.unwrap_or_else(|| queue_tail_selection(records));
+        let queued = chosen.unwrap_or_else(|| rules::queue_tail_model_selection(records));
         let transfers = records.context_transfers.iter().any(|transfer| {
             matches!(
                 transfer.r#type,
@@ -313,7 +311,7 @@ impl Send<'_, '_> {
         if self.is_fresh() {
             active_provider_thread(&self.records)
         } else {
-            conversation_provider_thread(&self.records)
+            rules::conversation_provider_thread(&self.records)
         }
     }
 
@@ -323,7 +321,7 @@ impl Send<'_, '_> {
         let records = &self.records;
         let source = records.runs.iter().find(|run| &run.id == run_id);
         let resumable = source.is_some_and(|run| {
-            let failure = start::latest_root_failure(run, &records.turn_items);
+            let failure = rules::latest_root_provider_failure(Some(run), &records.turn_items);
             run.status == RunStatus::Interrupted
                 || failure.is_some_and(|failure| {
                     failure.class
@@ -746,7 +744,7 @@ impl Send<'_, '_> {
         };
         let records = &self.records;
         let status = rules::provider_thread_for_run(&records.provider_threads, target)
-            .and_then(|thread| value(&thread.goal))
+            .and_then(|thread| thread.goal.as_ref())
             .map(|goal| goal.status);
         let maintenance = { records.messages.iter() }
             .find(|message| message.id == target.user_message_id)
@@ -827,7 +825,7 @@ impl Send<'_, '_> {
         let names_no_model = value(&self.message.model_selection).is_none();
         let scheduled = value(&self.message.scheduled_task_id).is_some();
         if behind.is_some() && names_no_model {
-            let tail = queue_tail_selection(&self.records);
+            let tail = rules::queue_tail_model_selection(&self.records);
             // A queued run can name an instance that was removed since.
             let known = match self.services.adapters.get() {
                 Some(adapters) => adapters.list().await.contains(&tail.instance_id),
@@ -934,6 +932,11 @@ impl Send<'_, '_> {
                 && transfer.status == TransferStatus::Pending
         })
     }
+}
+
+fn active_provider_thread(records: &ThreadRecords) -> Option<&ProviderThread> {
+    let active = records.thread.active_provider_thread_id.as_ref()?;
+    records.provider_threads.iter().find(|t| &t.id == active)
 }
 
 /// `ProviderAdapterRegistryLookupError`.

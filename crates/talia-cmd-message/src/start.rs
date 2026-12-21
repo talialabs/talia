@@ -20,11 +20,9 @@ use talia_model::*;
 use talia_provider::ProviderAdapter;
 use talia_rules as rules;
 
-use crate::context::context_boundary;
 use crate::dispatch::{Delivery, Send};
 use crate::records::NewRun;
 use crate::refuse::{failed, optional, projection, value};
-use crate::selection::model_switch_since;
 
 const PREPARING: &str = "Preparing workspace";
 
@@ -167,7 +165,7 @@ async fn refuse_other_contexts(
     let completed = { records.runs.iter() }.any(|run| run.status == RunStatus::Completed);
     if value(&records.thread.history_origin) == Some(&HistoryOrigin::V1Import)
         && !send.is_fresh()
-        && context_boundary(records) == 0
+        && rules::context_boundary_ordinal(records) == 0
         && !native
         && !completed
     {
@@ -339,34 +337,6 @@ async fn next_item_ordinal(send: &Send<'_, '_>) -> Result<u64, DispatchError> {
     Ok(loaded.max().unwrap_or(0).max(stored))
 }
 
-/// The failure that ended a run, of its root node (`latestRootProviderFailure`).
-pub(crate) fn latest_root_failure<'a>(
-    run: &Run,
-    items: &'a [TurnItem],
-) -> Option<&'a ProviderFailure> {
-    if run.status != RunStatus::Failed {
-        return None;
-    }
-    let errors = items.iter().filter_map(|item| match item {
-        TurnItem::Error(item) => Some(item.as_ref()),
-        _ => None,
-    });
-    errors
-        .filter(|item| {
-            item.status == ItemStatus::Failed
-                && item.run_id.as_ref() == Some(&run.id)
-                && item.node_id == run.root_node_id
-        })
-        .max_by_key(|item| {
-            (
-                item.updated_at.epoch_millis(),
-                item.ordinal,
-                item.id.as_str(),
-            )
-        })
-        .map(|item| &item.failure)
-}
-
 fn resumed() -> Option<Notification> {
     Some(Notification {
         source: Source::System(System {
@@ -455,7 +425,7 @@ fn prompt_item(
         text_omitted: None,
         context: optional(&sent.context),
         attachments: sent.attachments.clone(),
-        model_switch: model_switch_since(&send.records, &new.selection).map(Some),
+        model_switch: rules::model_switch_since(&send.records, &new.selection, None).map(Some),
     }))
 }
 

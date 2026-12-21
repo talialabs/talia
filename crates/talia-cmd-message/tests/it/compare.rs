@@ -26,12 +26,34 @@ fn differences(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) 
     }
 }
 
+/// Upstream leaves these out of a provider thread it has just made, and its
+/// decoder fills them in. `talia-contracts` has only the filled-in form.
+fn with_decoding_defaults(plan: &Value) -> Value {
+    let mut plan = plan.clone();
+    for event in plan["events"].as_array_mut().into_iter().flatten() {
+        if event["type"] != "provider-thread.updated" {
+            continue;
+        }
+        let payload = event["payload"].as_object_mut().unwrap();
+        for key in ["contextUsage", "nativeMetadata", "goal"] {
+            payload.entry(key).or_insert(Value::Null);
+        }
+        payload.entry("pendingBackgroundTasks").or_insert(json!([]));
+    }
+    plan
+}
+
 async fn check(name: &str) {
     let answer = answer(name);
     let decided = decide(&answer, services(&answer)).await;
     let mut wrong = Vec::new();
     match (&decided.outcome, answer["result"].get("error")) {
-        (Ok(plan), None) => differences("plan", &plan_json(plan), &answer["plan"], &mut wrong),
+        (Ok(plan), None) => differences(
+            "plan",
+            &plan_json(plan),
+            &with_decoding_defaults(&answer["plan"]),
+            &mut wrong,
+        ),
         (Err(error), Some(theirs)) => {
             let cause = &theirs["cause"];
             let cause = cause.get("message").unwrap_or(cause);

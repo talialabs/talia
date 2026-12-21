@@ -17,13 +17,11 @@ use talia_kernel::{
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
 
-mod context;
 mod dispatch;
 mod guards;
 mod queue;
 mod records;
 mod refuse;
-mod selection;
 mod start;
 
 /// What a message asks other crates for.

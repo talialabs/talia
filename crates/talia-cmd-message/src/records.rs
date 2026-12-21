@@ -189,7 +189,7 @@ impl NewRun<'_> {
             last_run_ordinal: run_ordinal,
             handoff_ids: Vec::new(),
             forked_from: None,
-            pending_background_tasks: None,
+            pending_background_tasks: Vec::new(),
             context_usage: None,
             native_metadata: None,
             goal: None,

@@ -12,13 +12,9 @@ use talia_kernel::{DispatchError, RecordFilter};
 use talia_model::*;
 use talia_rules as rules;
 
-use crate::context::{
-    latest_root_thread, ran_on_several_instances, retired_by_compaction, sent_by_schedule,
-};
 use crate::dispatch::{Delivery, Send};
 use crate::records::NewRun;
 use crate::refuse::{failed, optional, projection, value};
-use crate::selection::queue_position;
 
 /// `behind` is the run that comes first; `setup_failed` when that one never got
 /// its worktree, `released` when this message resumed a held queue.
@@ -73,7 +69,10 @@ pub(crate) async fn queue(
     } else if instance == &current.provider_instance_id {
         Some(current)
     } else {
-        latest_root_thread(records, instance, &retired(&send).await?)
+        let compactions = compactions(&send).await?;
+        let retired = rules::provider_threads_retired_by_compaction(records, &compactions);
+        let roots = rules::root_provider_threads_for_provider(records, instance, &retired);
+        roots.first().copied()
     };
     let adapter = send.dispatch_adapter(instance).await?;
     let session = target
@@ -157,10 +156,17 @@ pub(crate) async fn queue(
     Ok(())
 }
 
-/// `readProviderThreadsRetiredByCompaction`.
-async fn retired(send: &Send<'_, '_>) -> Result<HashSet<ProviderThreadId>, DispatchError> {
-    if !ran_on_several_instances(&send.records) {
-        return Ok(HashSet::new());
+/// The compactions that may have retired a provider thread
+/// (`readProviderThreadsRetiredByCompaction`): none while the thread's own
+/// conversation ran on one instance.
+async fn compactions(send: &Send<'_, '_>) -> Result<Vec<TurnItem>, DispatchError> {
+    let records = &send.records;
+    let roots = records.provider_threads.iter().filter(|thread| {
+        thread.app_thread_id.as_ref() == Some(&records.thread.id) && thread.owner_node_id.is_none()
+    });
+    let instances: HashSet<_> = roots.map(|thread| &thread.provider_instance_id).collect();
+    if instances.len() < 2 {
+        return Ok(Vec::new());
     }
     let filter = RecordFilter {
         turn_item_types: Some(vec!["compaction"]),
@@ -169,11 +175,13 @@ async fn retired(send: &Send<'_, '_>) -> Result<HashSet<ProviderThreadId>, Dispa
     };
     let thread_id = &send.message.thread_id;
     let read = { send.cx.reads }.thread_records(thread_id, &[RecordField::TurnItems], filter);
-    let compactions = read.await.map_err(|error| projection(thread_id, error))?;
-    Ok(retired_by_compaction(
-        &send.records,
-        &compactions.turn_items,
-    ))
+    let read = read.await.map_err(|error| projection(thread_id, error))?;
+    Ok(read.turn_items)
+}
+
+/// Where a queued run stands among the messages.
+fn queue_position(run: &Run) -> u64 {
+    value(&run.queue_position).copied().unwrap_or(run.ordinal)
 }
 
 /// A provider's own messages and the next occurrence of a running schedule do
@@ -187,8 +195,9 @@ async fn skips_hold(send: &Send<'_, '_>) -> Result<bool, DispatchError> {
     let from_provider =
         message.created_by == Actor::Agent && message.creation_source == CreationSource::Provider;
     let same_schedule = send.is_fresh()
-        && value(&message.scheduled_task_id)
-            .is_some_and(|task| sent_by_schedule(active, &records.turn_items, task));
+        && value(&message.scheduled_task_id).is_some_and(|task| {
+            rules::scheduled_run_task_id(active, &records.turn_items) == Some(task.as_str())
+        });
     Ok(
         !rules::worktree_setup_pending(&records.thread, &records.runs)
             && (from_provider || same_schedule)
