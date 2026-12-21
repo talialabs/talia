@@ -258,11 +258,8 @@ fn retained_messages(
 
     let mut reply_runs = runs;
     for provider_thread in &projection.provider_threads {
-        let tasks = provider_thread
-            .pending_background_tasks
-            .as_ref()
-            .and_then(Option::as_ref);
-        reply_runs.extend(tasks.into_iter().flatten().filter_map(pending_task_run));
+        let tasks = provider_thread.pending_background_tasks.iter();
+        reply_runs.extend(tasks.filter_map(pending_task_run));
     }
     for checkpoint in &projection.checkpoints {
         reply_runs.extend(checkpoint.run_id.as_ref().map(ToString::to_string));
