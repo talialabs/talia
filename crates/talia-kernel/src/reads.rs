@@ -55,7 +55,10 @@ pub enum ReadError {
     #[error("Orchestration thread {0} was not found.")]
     NotFound(ThreadId),
     #[error("Failed to read orchestration records.")]
-    Failed { cause: Cause },
+    Failed {
+        #[source]
+        cause: Cause,
+    },
     #[error("the read {0} is not built yet")]
     NotBuilt(&'static str),
 }
