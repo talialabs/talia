@@ -28,4 +28,5 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
+serde.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }

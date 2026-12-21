@@ -239,6 +239,16 @@ impl EventSink for FakeSink {
         })
     }
 
+    /// The fake keeps no order of items.
+    async fn reserve_turn_item(
+        &self,
+        _thread_id: &ThreadId,
+        _item_id: &TurnItemId,
+        _run_id: Option<&RunId>,
+    ) -> Result<(), SinkError> {
+        Ok(())
+    }
+
     async fn receipt(&self, command_id: &CommandId) -> Result<Option<CommandReceipt>, SinkError> {
         Ok(self.log().receipts.get(command_id).cloned())
     }

@@ -4,8 +4,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_model::{ProviderDriverKind, Timestamp};
+use talia_provider::AdapterError;
 use talia_provider::failure::*;
-use talia_provider::{AdapterError, Cause};
+
+type Cause = std::sync::Arc<dyn std::error::Error + Send + Sync>;
 
 /// A plain error of no known type.
 #[derive(Debug, thiserror::Error)]

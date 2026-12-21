@@ -1430,6 +1430,7 @@ dependencies = [
  "futures-util",
  "indexmap",
  "regex",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",

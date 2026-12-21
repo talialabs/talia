@@ -31,13 +31,20 @@ pub trait EventSink: Send + Sync {
     /// Gives an item its place in the thread before it is written
     /// (`TurnItemPositionStore.allocate`): text that is held back until a
     /// paragraph is complete still comes before the items that began after it.
+    /// An item that has a place keeps it. There is no default that does
+    /// nothing, because text in the wrong order would go unnoticed.
     async fn reserve_turn_item(
         &self,
         _thread_id: &ThreadId,
         _item_id: &TurnItemId,
         _run_id: Option<&RunId>,
     ) -> Result<(), SinkError> {
-        Ok(())
+        Err(SinkError::Write {
+            event_count: 0,
+            cause: Some(crate::error::cause(
+                "EventSink::reserve_turn_item is not built yet",
+            )),
+        })
     }
 
     /// The last sequence of one thread, or of the log.

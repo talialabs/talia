@@ -24,7 +24,8 @@ use talia_prims::{DateTimeUtc, js};
 use unicode_segmentation::UnicodeSegmentation;
 use url::Url;
 
-use crate::{AdapterError, Cause};
+use crate::AdapterError;
+use crate::error::Cause;
 
 const MAX_MESSAGE: usize = 4_096;
 const MAX_CODE: usize = 128;
