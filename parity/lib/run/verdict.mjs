@@ -63,6 +63,16 @@ export function judge(reference, target, ignored) {
       });
     }
   }
+  // Event types a client is told of but no server stores have no rows to
+  // compare, so the streams that carried them stand for them.
+  const stored = new Set(reference.records.filter((record) => record.kind === "event").flatMap((record) => record.rows));
+  for (const [index, record] of reference.records.entries()) {
+    if (record.kind !== "stream" || steps[index].status !== "pass") continue;
+    for (const item of record.value.items) {
+      const row = item.kind === "event" && `event:${item.event.type}`;
+      if (row && !stored.has(row) && !steps[index].rows.includes(row)) steps[index].rows = [...steps[index].rows, row];
+    }
+  }
   for (const extra of byLabel.values()) {
     // An event type with no events upstream.
     if (extra.kind === "event" && extra.value.length === 0) continue;

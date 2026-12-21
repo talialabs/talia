@@ -30,7 +30,25 @@ export default {
     await sendMessage(t, threadId, "write", "PARITY WRITE a file");
     await turnEnds(thread, "completed", 2);
     await thread.waitFor(eventOf("checkpoint.captured"), "a checkpoint");
+
+    await sendMessage(t, threadId, "plan", "PARITY PLAN the work");
+    await turnEnds(thread, "completed", 3);
+    const attached = thread.items.find(eventOf("provider-session.attached"));
+    if (attached) {
+      await t.dispatch("detach the session", {
+        type: "provider-session.detach",
+        commandId: t.id("detach"),
+        threadId,
+        providerSessionId: attached.event.payload.id,
+      });
+    }
     await thread.close();
+
+    // A link to a file of the thread's folder, and what it serves.
+    const link = await t.call("asset link", "assets.createUrl", {
+      resource: { _tag: "media-file", threadId, path: "logo.svg" },
+    });
+    if (link.ok) await t.http("asset", { path: link.value.relativeUrl });
 
     const reloaded = await t.subscribe("thread, reloaded", "orchestration.subscribeThread", threadPayload(threadId));
     await reloaded.waitFor(synchronized, "synchronized");
@@ -38,6 +56,9 @@ export default {
     const projection = await t.call("thread projection", "orchestration.getThreadProjection", { threadId });
     const item = projection.value?.turnItems?.[0];
     if (item) await t.call("a turn item", "orchestration.getTurnItem", { threadId, itemId: item.id });
-    await t.http("thread snapshot", { path: `/api/orchestration/threads/${threadId}/bounded` });
+    await t.http("thread snapshot", {
+      path: `/api/orchestration/threads/${threadId}/bounded`,
+      headers: { "x-t3-orchestration-protocol": "2" },
+    });
   },
 };

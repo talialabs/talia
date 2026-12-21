@@ -7,3 +7,6 @@
 http:*	headers.date	The clock of the moment the answer was written, to the second.
 http:*	headers.content-length	Follows from the body, which is compared, and from the number of digits in the port.
 *	**.pid	Process ids are assigned by the kernel.
+rpc:assets.createUrl	exit.value.fileRevision	The device, inode, size and times of the file on disk, which no two copies share.
+http:GET /api/assets/*	headers.etag	A weak tag made of the size and the modification time of the file on disk.
+http:GET /api/assets/*	headers.last-modified	The modification time of the file on disk, which no two copies share.

@@ -6,6 +6,7 @@
 //   PARITY HOLD    say something, then wait to be interrupted
 //   PARITY TOOL    ask permission to run a command, then report the answer
 //   PARITY WRITE   write parity.txt in the working directory
+//   PARITY PLAN    write a two-step to-do list
 //   anything else  answer in two paragraphs
 //
 // `PARITY WAIT` in any of them holds the whole turn back until the scenario
@@ -193,7 +194,7 @@ async function turn(prompt) {
     initialized = true;
   }
   await beat();
-  const word = /PARITY (HOLD|TOOL|WRITE)\b/.exec(prompt)?.[1];
+  const word = /PARITY (HOLD|TOOL|WRITE|PLAN)\b/.exec(prompt)?.[1];
   if (word === "HOLD") {
     await text("Holding until interrupted.");
     held = true;
@@ -212,6 +213,7 @@ async function turn(prompt) {
     await beat();
     const allowed = answer.response?.behavior === "allow";
     log({ permission: answer.response?.behavior });
+    await beat();
     toolResult(id, allowed ? "parity" : (answer.response?.message ?? "refused"), !allowed);
     await beat();
     const reply = allowed ? "The command ran." : "The command was refused.";
@@ -226,6 +228,19 @@ async function turn(prompt) {
     await beat();
     await text("Wrote parity.txt.");
     await finish("Wrote parity.txt.");
+  } else if (word === "PLAN") {
+    const id = nextId("toolu");
+    const input = {
+      todos: [
+        { content: "Read the project", status: "in_progress", activeForm: "Reading the project" },
+        { content: "Say what it is", status: "pending", activeForm: "Saying what it is" },
+      ],
+    };
+    await say({ type: "tool_use", id, name: "TodoWrite", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    toolResult(id, "Todos have been modified successfully", false);
+    await beat();
+    await text("Planned.");
+    await finish("Planned.");
   } else {
     await text("Hello from the parity CLI.\n\n", "This is the second paragraph.");
     await finish("Hello from the parity CLI.\n\nThis is the second paragraph.");

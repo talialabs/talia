@@ -1,6 +1,6 @@
 // parity/run: plays scenarios against upstream and against a target, compares
 // what each did, and writes the statuses into list.tsv. See README.md.
-import { readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -23,6 +23,7 @@ const usage = `usage: parity/run <scenario>... | --priority N | --all
   --serial             start the two servers one after the other
   --verbose            every failing step, not only the first
   --keep               keep the sandboxes (their paths are printed)
+  --dump <directory>   write both sides' records there, as JSON
   --list               name the scenarios and stop`;
 
 let options;
@@ -38,6 +39,7 @@ try {
       serial: { type: "boolean" },
       verbose: { type: "boolean" },
       keep: { type: "boolean" },
+      dump: { type: "string" },
       list: { type: "boolean" },
       help: { type: "boolean" },
     },
@@ -105,6 +107,12 @@ async function play(scenario) {
     const [reference, target] = values.serial
       ? [await runSide(sides[0]), await runSide(sides[1])]
       : await Promise.all(sides.map(runSide));
+    if (values.dump) {
+      mkdirSync(values.dump, { recursive: true });
+      for (const [name, side] of [["upstream", reference], ["target", target]]) {
+        writeFileSync(join(values.dump, `${scenario.name}.${name}.json`), JSON.stringify(side.records, null, 2));
+      }
+    }
     // A scenario that does not work against upstream says nothing about the target.
     if (reference.error) return { error: `against upstream itself: ${reference.error.message}`, steps: [] };
     return { steps: judge(reference, target, ignored), error: target.error?.message };

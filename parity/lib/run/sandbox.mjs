@@ -85,6 +85,10 @@ export function createSandbox(root, side) {
   };
 
   writeFileSync(join(paths.project, "README.md"), "# parity\n\nA project for the parity scenarios.\n");
+  writeFileSync(
+    join(paths.project, "logo.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>\n',
+  );
   const git = (...args) => execFileSync("git", args, { cwd: paths.project, env, encoding: "utf8" });
   git("init", "--quiet");
   git("add", "-A");
