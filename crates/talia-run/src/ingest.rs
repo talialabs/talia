@@ -1,0 +1,737 @@
+//! One event of an agent becomes the events that are stored
+//! (`ProviderEventIngestor.ts:1-541` and the switch in `normalize`).
+
+use std::sync::Arc;
+
+use talia_app::Need;
+use talia_contracts::{
+    OrchestrationV2ExecutionNodeKind as NodeKind, OrchestrationV2NotificationSource as Source,
+    OrchestrationV2RuntimeRequestKind as RequestKind,
+    OrchestrationV2RuntimeRequestKindVariant1 as OtherRequestKind,
+    OrchestrationV2RuntimeRequestResponseCapability as ResponseCapability,
+    OrchestrationV2RuntimeRequestStatus as RequestStatus,
+    OrchestrationV2TurnItemStatus as ItemStatus, ProviderOptionSelection,
+    ProviderOptionSelectionValue as OptionValue, ProviderOptionSelections as Options, lit,
+};
+use talia_kernel::{
+    Cause, Dispatcher, Env, EventSink, Guard, ReadError, Reads, RecordFilter, SinkError, Write,
+    cause,
+};
+use talia_model::*;
+use talia_provider::failure::{FailurePlace, failure_item};
+use talia_provider::{AdapterEvent, SelectionChange, SteerStatus, TerminalStatus};
+
+use crate::bounds::{bound_for_storage, with_step_durations};
+use crate::items::{End, ItemFields, given, is_ended_turn};
+
+pub(crate) struct Ingestor {
+    pub sink: Need<dyn EventSink>,
+    pub reads: Need<dyn Reads>,
+    pub dispatcher: Need<dyn Dispatcher>,
+    pub env: Need<Env>,
+}
+
+/// Whose turn the events belong to.
+pub(crate) struct Origin {
+    pub driver: ProviderDriverKind,
+    pub instance: ProviderInstanceId,
+    pub thread: ThreadId,
+    pub run: RunId,
+    pub run_ordinal: u64,
+    pub attempt: RunAttemptId,
+    pub node: NodeId,
+    pub provider_thread: ProviderThreadId,
+}
+
+/// What must still hold when the events are committed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum While {
+    Always,
+    /// The attempt is the run's current one and the run is running.
+    Running,
+    /// No later run has used the native conversation.
+    OwnsThread,
+}
+
+impl Origin {
+    pub fn running(&self) -> Guard {
+        Guard::RunCurrent {
+            thread_id: self.thread.clone(),
+            run_id: self.run.clone(),
+            attempt_id: self.attempt.clone(),
+            status: RunStatus::Running,
+            unless_interrupt_requested: None,
+        }
+    }
+
+    fn guard(&self, condition: While) -> Guard {
+        match condition {
+            While::Always => Guard::None,
+            While::Running => self.running(),
+            While::OwnsThread => Guard::ProviderThreadOwner {
+                provider_thread_id: self.provider_thread.clone(),
+                run_id: self.run.clone(),
+                attempt_id: self.attempt.clone(),
+                last_run_ordinal: self.run_ordinal,
+            },
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum IngestError {
+    #[error("Failed to normalize provider event {event} for thread {thread}.")]
+    Normalize {
+        event: &'static str,
+        thread: ThreadId,
+        #[source]
+        cause: Cause,
+    },
+    #[error("Failed to publish {count} normalized provider event(s).")]
+    Publish {
+        count: usize,
+        #[source]
+        cause: SinkError,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("talia does not handle {0} yet")]
+struct NotBuilt(&'static str);
+
+/// Whether an error is, or was caused by, one whose text contains `text`.
+/// SQLite's errors reach this crate behind interfaces, as text.
+pub(crate) fn mentions(error: &(dyn std::error::Error + 'static), text: &str) -> bool {
+    let mut next = Some(error);
+    while let Some(error) = next {
+        if error.to_string().contains(text) {
+            return true;
+        }
+        next = error.source();
+    }
+    false
+}
+
+/// A write that gives up on a lock has changed nothing, so it is repeated: a
+/// run must not fail over a moment of contention.
+const LOCK_RETRIES: usize = 2;
+
+fn event_name(event: &AdapterEvent) -> &'static str {
+    match event {
+        AdapterEvent::AppThreadCreated { .. } => "app_thread.created",
+        AdapterEvent::SessionUpdated(_) => "provider_session.updated",
+        AdapterEvent::ThreadUpdated { .. } => "provider_thread.updated",
+        AdapterEvent::ModelSelectionUpdated { .. } => "thread_model_selection.updated",
+        AdapterEvent::TurnUpdated { .. } => "provider_turn.updated",
+        AdapterEvent::NodeUpdated(_) => "node.updated",
+        AdapterEvent::SubagentUpdated { .. } => "subagent.updated",
+        AdapterEvent::MessageUpdated(_) => "message.updated",
+        AdapterEvent::TurnItemUpdated { .. } => "turn_item.updated",
+        AdapterEvent::SteerUpdated { .. } => "steer.updated",
+        AdapterEvent::BackgroundWorkUpdated { .. } => "background_work.updated",
+        AdapterEvent::BackgroundWorkLost { .. } => "background_work.lost",
+        AdapterEvent::CommandOutput { .. } => "command_output.delta",
+        AdapterEvent::PromptSuggestion { .. } => "prompt_suggestion.updated",
+        AdapterEvent::RuntimeRequestUpdated { .. } => "runtime_request.updated",
+        AdapterEvent::PlanUpdated(_) => "plan.updated",
+        AdapterEvent::TurnTerminal { .. } => "turn.terminal",
+    }
+}
+
+/// `opensLiveTurnQuestion`: a question a running turn waits on.
+fn opens_question(request: &RuntimeRequest) -> bool {
+    request.status == RequestStatus::Pending
+        && request.kind == RequestKind::Variant1(OtherRequestKind::UserInput)
+        && matches!(request.response_capability, ResponseCapability::Live(_))
+        && request.provider_turn_id.is_some()
+}
+
+pub(crate) fn end_of(status: &TerminalStatus) -> End {
+    match status {
+        TerminalStatus::Completed { .. } => End::Completed,
+        TerminalStatus::Interrupted { .. } => End::Interrupted,
+        TerminalStatus::Cancelled { .. } => End::Cancelled,
+        TerminalStatus::Failed(_) => End::Failed,
+    }
+}
+
+impl Ingestor {
+    /// Stores what the event means and returns it. Empty when it meant nothing
+    /// new, or when `condition` did not hold.
+    pub async fn ingest(
+        &self,
+        origin: &Origin,
+        event: &AdapterEvent,
+        condition: While,
+    ) -> Result<Vec<Arc<StoredEvent>>, IngestError> {
+        // Decisions about these read what is written here under the same lock.
+        let locked = match event {
+            AdapterEvent::AppThreadCreated { thread, .. } => Some(&thread.id),
+            AdapterEvent::ModelSelectionUpdated { thread, .. } => Some(thread),
+            AdapterEvent::RuntimeRequestUpdated { thread, request } if opens_question(request) => {
+                Some(thread.as_ref().unwrap_or(&origin.thread))
+            }
+            _ => None,
+        };
+        let _lock = match locked {
+            Some(thread) => Some(self.dispatcher.get().lock_thread(thread).await),
+            None => None,
+        };
+        let events =
+            self.normalize(origin, event)
+                .await
+                .map_err(|cause| IngestError::Normalize {
+                    event: event_name(event),
+                    thread: origin.thread.clone(),
+                    cause,
+                })?;
+        if events.is_empty() {
+            return Ok(Vec::new());
+        }
+        let count = events.len();
+        let moved = match (event, &events[0].body) {
+            (
+                AdapterEvent::SteerUpdated {
+                    status: SteerStatus::Completed,
+                    at_prompt_start: true,
+                    ..
+                },
+                EventBody::TurnItemUpdated(item),
+            ) if matches!(**item, TurnItem::UserMessage(_)) => Some(item.id().clone()),
+            _ => None,
+        };
+        let write = |events| Write {
+            events,
+            guard: origin.guard(condition),
+            guard_pending_request_cancellations: match event {
+                AdapterEvent::TurnTerminal { .. } | AdapterEvent::TurnUpdated { .. } => true,
+                AdapterEvent::RuntimeRequestUpdated { request, .. } => {
+                    request.kind == RequestKind::Variant1(OtherRequestKind::UserInput)
+                }
+                _ => false,
+            },
+            // Agents send an unchanged node again with every few words.
+            skip_unchanged_node: matches!(event, AdapterEvent::NodeUpdated(_)),
+            move_turn_item_to_end: moved.clone(),
+            ..Write::default()
+        };
+        for _ in 0..LOCK_RETRIES {
+            match self.sink.get().write(write(events.clone())).await {
+                Err(error) if mentions(&error, "database is locked") => {}
+                Err(cause) => return Err(IngestError::Publish { count, cause }),
+                Ok(written) => return Ok(written.events),
+            }
+        }
+        let written = self.sink.get().write(write(events)).await;
+        written
+            .map(|written| written.events)
+            .map_err(|cause| IngestError::Publish { count, cause })
+    }
+
+    async fn normalize(&self, origin: &Origin, event: &AdapterEvent) -> Result<Vec<Event>, Cause> {
+        let at = self.env.get().now();
+        let draft = |thread: &ThreadId, run: Option<&RunId>, node: Option<&NodeId>, body| {
+            let draft = EventDraft::new(thread.clone(), at, body)
+                .run(run.unwrap_or(&origin.run).clone())
+                .node(node.unwrap_or(&origin.node).clone())
+                .instance(origin.instance.clone());
+            let draft = EventDraft {
+                driver: Some(origin.driver.clone()),
+                ..draft
+            };
+            draft.with_id(self.env.get().event_id())
+        };
+        Ok(match event {
+            AdapterEvent::AppThreadCreated {
+                thread: offered,
+                create_only,
+            } => {
+                let body = match self
+                    .reads
+                    .get()
+                    .find_thread(&offered.id)
+                    .await
+                    .map_err(cause)?
+                {
+                    None => EventBody::ThreadCreated(offered.clone()),
+                    Some(stored)
+                        if *create_only
+                            || (stored.title == offered.title
+                                && same_selection(
+                                    &stored.model_selection,
+                                    &offered.model_selection,
+                                )) =>
+                    {
+                        return Ok(Vec::new());
+                    }
+                    Some(stored) => EventBody::ThreadMetadataUpdated(Box::new(Thread {
+                        title: offered.title.clone(),
+                        model_selection: offered.model_selection.clone(),
+                        updated_at: at,
+                        ..stored
+                    })),
+                };
+                vec![draft(&offered.id, None, None, body)]
+            }
+            AdapterEvent::ModelSelectionUpdated {
+                thread,
+                instance,
+                model,
+                changes,
+            } => {
+                let stored = self.reads.get().find_thread(thread).await.map_err(cause)?;
+                let Some(stored) = stored.filter(|t| t.model_selection.instance_id == *instance)
+                else {
+                    return Ok(Vec::new());
+                };
+                let Some(selection) = changed_selection(&stored.model_selection, model, changes)
+                else {
+                    return Ok(Vec::new());
+                };
+                let body = EventBody::ThreadModelSelectionUpdated(Box::new(Thread {
+                    model_selection: selection,
+                    updated_at: at,
+                    ..stored
+                }));
+                vec![draft(thread, None, None, body)]
+            }
+            AdapterEvent::SessionUpdated(session) => {
+                let body = EventBody::ProviderSessionUpdated(session.clone());
+                vec![draft(&origin.thread, None, None, body)]
+            }
+            AdapterEvent::ThreadUpdated {
+                thread,
+                retained_native_turn_ids,
+                ..
+            } => {
+                if retained_native_turn_ids.is_some() {
+                    return Err(cause(NotBuilt("a conversation rewound by its agent")));
+                }
+                let app_thread = thread.app_thread_id.as_ref().unwrap_or(&origin.thread);
+                let body = EventBody::ProviderThreadUpdated(thread.clone());
+                vec![draft(app_thread, None, None, body)]
+            }
+            AdapterEvent::TurnUpdated {
+                thread,
+                turn,
+                retained_requests,
+            } => {
+                let thread = thread.as_ref().unwrap_or(&origin.thread);
+                if self.repeats_ended_turn(thread, turn).await? {
+                    return Ok(Vec::new());
+                }
+                let mut events = Vec::new();
+                if is_ended_turn(turn.status) {
+                    let kept = retained_requests.as_deref().unwrap_or_default();
+                    events = self
+                        .dismiss_requests(thread, &turn.id, kept, at, &draft)
+                        .await?;
+                }
+                let body = EventBody::ProviderTurnUpdated(turn.clone());
+                events.push(draft(thread, None, Some(&turn.node_id), body));
+                events
+            }
+            AdapterEvent::NodeUpdated(node) => vec![draft(
+                &node.thread_id,
+                node.run_id.as_ref(),
+                Some(&node.id),
+                EventBody::NodeUpdated(node.clone()),
+            )],
+            AdapterEvent::SubagentUpdated { subagent, .. } => vec![draft(
+                &subagent.thread_id,
+                subagent.run_id.as_ref(),
+                Some(&subagent.id),
+                EventBody::SubagentUpdated(subagent.clone()),
+            )],
+            AdapterEvent::MessageUpdated(message) => vec![draft(
+                &message.thread_id,
+                message.run_id.as_ref(),
+                message.node_id.as_ref(),
+                EventBody::MessageUpdated(message.clone()),
+            )],
+            AdapterEvent::TurnItemUpdated { item, .. } => {
+                let mut item = item.clone();
+                bound_for_storage(&mut item);
+                vec![item_event(&draft, item)]
+            }
+            AdapterEvent::RuntimeRequestUpdated { thread, request } => vec![draft(
+                thread.as_ref().unwrap_or(&origin.thread),
+                None,
+                Some(&request.node_id),
+                EventBody::RuntimeRequestUpdated(request.clone()),
+            )],
+            AdapterEvent::PlanUpdated(plan) => {
+                let mut plan = plan.clone();
+                if let Plan::TodoList(list) = &mut *plan {
+                    let previous = self.stored_plan(&list.thread_id, &list.id).await?;
+                    with_step_durations(list, previous.as_ref(), at);
+                    list.reported_by_run_id = Some(Some(origin.run.clone()));
+                }
+                let (thread, run, node) = match &*plan {
+                    Plan::ProposedPlan(plan) => (&plan.thread_id, &plan.run_id, &plan.node_id),
+                    Plan::TodoList(plan) => (&plan.thread_id, &plan.run_id, &plan.node_id),
+                };
+                let (thread, run, node) = (thread.clone(), run.clone(), node.clone());
+                let body = EventBody::PlanUpdated(plan);
+                vec![draft(&thread, run.as_ref(), Some(&node), body)]
+            }
+            AdapterEvent::SteerUpdated {
+                thread,
+                run,
+                message,
+                status,
+                ..
+            } => {
+                let id = derive::user_turn_item(message);
+                let item = self
+                    .reads
+                    .get()
+                    .turn_item(thread, &id)
+                    .await
+                    .map_err(cause)?;
+                match item.and_then(|item| steered(&item, run, *status, at)) {
+                    Some(item) => vec![item_event(&draft, Box::new(item))],
+                    None => Vec::new(),
+                }
+            }
+            AdapterEvent::BackgroundWorkUpdated { .. }
+            | AdapterEvent::BackgroundWorkLost { .. }
+            | AdapterEvent::CommandOutput { .. }
+            | AdapterEvent::PromptSuggestion { .. } => Vec::new(),
+            AdapterEvent::TurnTerminal {
+                provider_thread,
+                turn,
+                status,
+                prompt_dropped,
+                retained_requests,
+                ..
+            } => {
+                let kept = retained_requests.as_deref().unwrap_or_default();
+                let thread = &origin.thread;
+                let mut events = self
+                    .dismiss_requests(thread, turn, kept, at, &draft)
+                    .await?;
+                let ended = self.end_turn(thread, turn, end_of(status), *prompt_dropped, at);
+                if let Some(turn) = ended.await? {
+                    let node = turn.node_id.clone();
+                    let body = EventBody::ProviderTurnUpdated(Box::new(turn));
+                    events.push(draft(thread, None, Some(&node), body));
+                }
+                if let TerminalStatus::Failed(failed) = status {
+                    let place = FailurePlace {
+                        id: failed.item_id.clone(),
+                        driver: origin.driver.clone(),
+                        thread: thread.clone(),
+                        run: Some(origin.run.clone()),
+                        node: Some(origin.node.clone()),
+                        provider_thread: provider_thread.clone(),
+                        provider_turn: turn.clone(),
+                        ordinal: failed.item_ordinal.unsigned_abs(),
+                    };
+                    let item = failure_item(
+                        place,
+                        failed.failure.clone(),
+                        failed.retry.clone(),
+                        failed.retry_started_at,
+                        at,
+                    );
+                    events.push(item_event(&draft, Box::new(item)));
+                }
+                events
+            }
+        })
+    }
+
+    /// Lists of a thread; `None` when it is not stored.
+    async fn records(
+        &self,
+        thread: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<Option<ThreadRecords>, Cause> {
+        match self
+            .reads
+            .get()
+            .thread_records(thread, fields, filter)
+            .await
+        {
+            Ok(records) => Ok(Some(records)),
+            Err(ReadError::NotFound(_)) => Ok(None),
+            Err(error) => Err(cause(error)),
+        }
+    }
+
+    async fn stored_turn(
+        &self,
+        thread: &ThreadId,
+        turn: &ProviderTurnId,
+    ) -> Result<Option<ProviderTurn>, Cause> {
+        let filter = RecordFilter {
+            provider_turn_ids: Some(vec![turn.clone()]),
+            ..RecordFilter::default()
+        };
+        let records = self
+            .records(thread, &[RecordField::ProviderTurns], filter)
+            .await?;
+        let mut turns = records
+            .into_iter()
+            .flat_map(|records| records.provider_turns);
+        Ok(turns.find(|stored| stored.id == *turn))
+    }
+
+    async fn stored_plan(
+        &self,
+        thread: &ThreadId,
+        id: &PlanId,
+    ) -> Result<Option<talia_contracts::OrchestrationV2PlanArtifactTodoList>, Cause> {
+        let filter = RecordFilter::default();
+        let records = self.records(thread, &[RecordField::Plans], filter).await?;
+        let mut plans = records.into_iter().flat_map(|records| records.plans);
+        Ok(plans.find_map(|plan| match plan {
+            Plan::TodoList(plan) if plan.id == *id => Some(plan),
+            _ => None,
+        }))
+    }
+
+    /// `endRootProviderTurn`: an agent need not report its turn as ended when it
+    /// already said how the turn ended.
+    async fn end_turn(
+        &self,
+        thread: &ThreadId,
+        turn: &ProviderTurnId,
+        end: End,
+        prompt_dropped: bool,
+        at: Timestamp,
+    ) -> Result<Option<ProviderTurn>, Cause> {
+        let Some(stored) = self.stored_turn(thread, turn).await? else {
+            return Ok(None);
+        };
+        let was_dropped = given(&stored.prompt_dropped).is_some();
+        let dropped = prompt_dropped || was_dropped;
+        if stored.status == end.into() && stored.completed_at.is_some() && dropped == was_dropped {
+            return Ok(None);
+        }
+        Ok(Some(ProviderTurn {
+            status: end.into(),
+            completed_at: stored.completed_at.or(Some(at)),
+            prompt_dropped: dropped.then_some(Some(lit::True)),
+            ..stored
+        }))
+    }
+
+    /// `repeatsEndedRootTurn`: the turn's own last update after its terminal.
+    async fn repeats_ended_turn(
+        &self,
+        thread: &ThreadId,
+        turn: &ProviderTurn,
+    ) -> Result<bool, Cause> {
+        if turn.run_attempt_id.is_none() || !is_ended_turn(turn.status) {
+            return Ok(false);
+        }
+        let Some(stored) = self.stored_turn(thread, &turn.id).await? else {
+            return Ok(false);
+        };
+        // The end time is this server's, and an update may leave out the usage.
+        let usage = given(&turn.token_usage).or(given(&stored.token_usage));
+        let incoming = ProviderTurn {
+            completed_at: stored.completed_at,
+            token_usage: usage.cloned().map(Some),
+            ..turn.clone()
+        };
+        let json = talia_contracts::stored::to_value;
+        Ok(json(&incoming).map_err(cause)? == json(&stored).map_err(cause)?)
+    }
+
+    /// `dismissNativeRequests`: nobody waits for the answer to a question or
+    /// an approval of a turn that ended.
+    async fn dismiss_requests(
+        &self,
+        thread: &ThreadId,
+        turn: &ProviderTurnId,
+        retained: &[RuntimeRequestId],
+        at: Timestamp,
+        draft: &(impl Fn(&ThreadId, Option<&RunId>, Option<&NodeId>, EventBody) -> Event + Sync),
+    ) -> Result<Vec<Event>, Cause> {
+        let filter = RecordFilter {
+            runtime_request_statuses: Some(vec!["pending"]),
+            ..RecordFilter::default()
+        };
+        let fields = [RecordField::RuntimeRequests];
+        let Some(records) = self.records(thread, &fields, filter).await? else {
+            return Ok(Vec::new());
+        };
+        let mut requests = records.runtime_requests;
+        requests.retain(|request| {
+            request.status == RequestStatus::Pending
+                && request.provider_turn_id.as_ref() == Some(turn)
+                && matches!(
+                    request.kind,
+                    RequestKind::ProviderRequestKind(_)
+                        | RequestKind::Variant1(OtherRequestKind::UserInput)
+                )
+                && !matches!(request.response_capability, ResponseCapability::Message(_))
+                && !retained.contains(&request.id)
+        });
+        if requests.is_empty() {
+            return Ok(Vec::new());
+        }
+        let node_ids = requests
+            .iter()
+            .map(|request| request.node_id.clone())
+            .collect();
+        let filter = RecordFilter {
+            node_ids: Some(node_ids),
+            turn_item_types: Some(vec!["approval_request", "user_input_request"]),
+            turn_item_statuses: Some(vec!["pending", "running", "waiting"]),
+            ..RecordFilter::default()
+        };
+        let fields = [RecordField::Nodes, RecordField::TurnItems];
+        let Some(mut records) = self.records(thread, &fields, filter).await? else {
+            return Ok(Vec::new());
+        };
+        records.nodes.retain(|node| {
+            matches!(
+                node.kind,
+                NodeKind::ApprovalRequest | NodeKind::UserInputRequest
+            ) && requests.iter().any(|request| request.node_id == node.id)
+        });
+        // An approval below a child stays: only the agent knows whether the
+        // child's own child still waits.
+        let nested = self.nested_approvals(thread, &records.nodes).await?;
+        requests.retain(|request| !nested.contains(&request.node_id));
+        records.nodes.retain(|node| !nested.contains(&node.id));
+
+        let mut events = Vec::new();
+        for request in &requests {
+            let body = EventBody::RuntimeRequestUpdated(Box::new(RuntimeRequest {
+                status: RequestStatus::Cancelled,
+                resolved_at: Some(at),
+                ..request.clone()
+            }));
+            events.push(draft(thread, None, Some(&request.node_id), body));
+        }
+        for node in records.nodes {
+            let (run, id) = (node.run_id.clone(), node.id.clone());
+            let body = EventBody::NodeUpdated(Box::new(Node {
+                status: End::Cancelled.into(),
+                completed_at: Some(at),
+                ..node
+            }));
+            events.push(draft(thread, run.as_ref(), Some(&id), body));
+        }
+        for item in &records.turn_items {
+            let request = match item {
+                TurnItem::ApprovalRequest(item) => &item.request_id,
+                TurnItem::UserInputRequest(item) => &item.request_id,
+                _ => continue,
+            };
+            if item.is_active()
+                && item.provider_turn_id() == Some(turn)
+                && requests.iter().any(|dismissed| dismissed.id == *request)
+            {
+                let ended = item.ended(ItemStatus::Cancelled, at);
+                events.push(item_event(draft, Box::new(ended)));
+            }
+        }
+        Ok(events)
+    }
+
+    async fn nested_approvals(
+        &self,
+        thread: &ThreadId,
+        nodes: &[Node],
+    ) -> Result<Vec<NodeId>, Cause> {
+        let approvals = nodes.iter().filter(|n| n.kind == NodeKind::ApprovalRequest);
+        let parents: Vec<(NodeId, NodeId)> = approvals
+            .filter_map(|node| Some((node.id.clone(), node.parent_node_id.clone()?)))
+            .collect();
+        if parents.is_empty() {
+            return Ok(Vec::new());
+        }
+        let filter = RecordFilter {
+            subagent_ids: Some(parents.iter().map(|(_, parent)| parent.clone()).collect()),
+            ..RecordFilter::default()
+        };
+        let records = self
+            .records(thread, &[RecordField::Subagents], filter)
+            .await?;
+        let children = records.map(|records| records.subagents).unwrap_or_default();
+        Ok(parents
+            .into_iter()
+            .filter(|(_, parent)| children.iter().any(|child| child.id == *parent))
+            .map(|(node, _)| node)
+            .collect())
+    }
+}
+
+fn item_event(
+    draft: &impl Fn(&ThreadId, Option<&RunId>, Option<&NodeId>, EventBody) -> Event,
+    item: Box<TurnItem>,
+) -> Event {
+    let (thread, run) = (item.thread_id().clone(), item.run_id().cloned());
+    let node = item.node_id().cloned();
+    let body = EventBody::TurnItemUpdated(item);
+    draft(&thread, run.as_ref(), node.as_ref(), body)
+}
+
+/// The item of a message sent to a running turn, with what became of it.
+fn steered(item: &TurnItem, run: &RunId, status: SteerStatus, at: Timestamp) -> Option<TurnItem> {
+    let launch_notice = match item {
+        TurnItem::UserMessage(_) => false,
+        TurnItem::Notification(item) => matches!(&item.source, Source::System(source)
+            if given(&source.launched_thread_id).is_some()),
+        _ => return None,
+    };
+    let status = match status {
+        SteerStatus::Pending => ItemStatus::Pending,
+        SteerStatus::Completed => ItemStatus::Completed,
+        // Stays pending, so that it is queued again.
+        SteerStatus::Cancelled if launch_notice => return None,
+        SteerStatus::Cancelled => ItemStatus::Cancelled,
+    };
+    let open = matches!(item.status(), ItemStatus::Pending | ItemStatus::Completed);
+    (item.run_id() == Some(run) && item.status() != status && open).then(|| item.ended(status, at))
+}
+
+/// `modelSelectionsEqual`: the order of the options does not matter.
+fn same_selection(left: &ModelSelection, right: &ModelSelection) -> bool {
+    fn options(selection: &ModelSelection) -> Vec<&ProviderOptionSelection> {
+        let mut options: Vec<_> = match &selection.options {
+            Some(Options::Array(options)) => options.iter().collect(),
+            _ => Vec::new(),
+        };
+        options.sort_by(|a, b| a.id.encode_utf16().cmp(b.id.encode_utf16()));
+        options
+    }
+    left.instance_id == right.instance_id
+        && left.model == right.model
+        && options(left) == options(right)
+}
+
+/// What the agent changed itself, where the thread still has the old value.
+fn changed_selection(
+    current: &ModelSelection,
+    model: &Option<(String, String)>,
+    changes: &[SelectionChange],
+) -> Option<ModelSelection> {
+    let mut next = current.clone();
+    if let Some((from, to)) = model
+        && **from == *current.model
+    {
+        next.model = to.as_str().try_into().ok()?;
+    }
+    if let Some(Options::Array(options)) = &mut next.options {
+        for option in options {
+            let change = changes.iter().find(|change| {
+                *change.id == *option.id
+                    && matches!(&option.value, OptionValue::TrimmedNonEmptyString(value)
+                        if **value == *change.from)
+            });
+            if let Some(change) = change {
+                option.value =
+                    OptionValue::TrimmedNonEmptyString(change.to.as_str().try_into().ok()?);
+            }
+        }
+    }
+    (next != *current).then_some(next)
+}
