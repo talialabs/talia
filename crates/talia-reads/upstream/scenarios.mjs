@@ -1,0 +1,1035 @@
+// The databases the reads are compared on, as lists of events for upstream's
+// projection store: recordings from `verifier/expected`, and one made to hold
+// the cases the recordings do not (ties, missing values, every record type).
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+const expected = NodePath.resolve(
+  NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
+  "../../../verifier/expected",
+);
+
+/** The events of one recording, as the current upstream decodes them. */
+export function recording(path) {
+  const { result } = JSON.parse(NodeFS.readFileSync(NodePath.join(expected, path), "utf8"));
+  return result.storedEvents.map(({ event }) => {
+    // The recordings are older than the pin: these keys used to be sent as null.
+    if (event.payload.historyOrigin === null) delete event.payload.historyOrigin;
+    if (event.payload.sourceTokenUsage === null) delete event.payload.sourceTokenUsage;
+    for (const point of [event.payload.sourcePoint, event.payload.basePoint]) {
+      for (const [key, value] of Object.entries(point ?? {})) {
+        if (value === null) delete point[key];
+      }
+    }
+    return event;
+  });
+}
+
+const templates = new Map();
+
+/** The first recorded record of one kind, to take the required fields from. */
+function template(path, eventType, itemType) {
+  const key = `${path} ${eventType} ${itemType}`;
+  if (!templates.has(key)) {
+    const found = recording(path).find(
+      (event) =>
+        event.type === eventType && (itemType === undefined || event.payload.type === itemType),
+    );
+    if (!found) throw new Error(`no ${eventType} ${itemType ?? ""} in ${path}`);
+    templates.set(key, found.payload);
+  }
+  return structuredClone(templates.get(key));
+}
+
+const SUBAGENT = "claudeAgent/subagent.json";
+
+const at = (seconds) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString();
+
+const threadRecord = (id, over) => {
+  const thread = template(SUBAGENT, "thread.created");
+  delete thread.historyOrigin;
+  return {
+    ...thread,
+    id,
+    projectId: "project:reads",
+    title: id,
+    lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
+    forkedFrom: null,
+    activeProviderThreadId: null,
+    createdAt: at(0),
+    updatedAt: at(0),
+    ...over,
+  };
+};
+
+const run = (threadId, ordinal, over) => ({
+  ...template(SUBAGENT, "run.updated"),
+  id: `run:${ordinal}`,
+  threadId,
+  ordinal,
+  providerThreadId: "pt:1",
+  userMessageId: `msg:u${ordinal}`,
+  rootNodeId: `node:r${ordinal}`,
+  activeAttemptId: `att:${ordinal}`,
+  status: "completed",
+  requestedAt: at(ordinal * 100),
+  startedAt: at(ordinal * 100 + 1),
+  completedAt: at(ordinal * 100 + 50),
+  checkpointId: null,
+  contextHandoffId: null,
+  ...over,
+});
+
+const attempt = (id, runId, attemptOrdinal, over) => ({
+  ...template(SUBAGENT, "run-attempt.updated"),
+  id,
+  runId,
+  attemptOrdinal,
+  rootNodeId: runId.replace("run:", "node:r"),
+  providerThreadId: "pt:1",
+  status: "completed",
+  ...over,
+});
+
+const node = (threadId, id, runId, over) => ({
+  ...template(SUBAGENT, "node.updated"),
+  id,
+  threadId,
+  runId,
+  parentNodeId: null,
+  rootNodeId: id,
+  kind: "root_turn",
+  status: "completed",
+  providerThreadId: null,
+  checkpointScopeId: null,
+  startedAt: at(1),
+  completedAt: at(2),
+  ...over,
+});
+
+const subagent = (threadId, id, runId, over) => ({
+  ...template(SUBAGENT, "subagent.updated"),
+  id,
+  threadId,
+  runId,
+  parentNodeId: runId.replace("run:", "node:r"),
+  origin: "app_owned",
+  providerThreadId: null,
+  childThreadId: null,
+  status: "completed",
+  startedAt: at(1),
+  completedAt: at(2),
+  ...over,
+});
+
+const session = (id, over) => ({
+  ...template(SUBAGENT, "provider-session.attached"),
+  id,
+  ...over,
+});
+
+const providerThread = (id, appThreadId, over) => ({
+  ...template(SUBAGENT, "provider-thread.updated"),
+  id,
+  appThreadId,
+  providerSessionId: null,
+  ownerNodeId: null,
+  status: "idle",
+  firstRunOrdinal: null,
+  lastRunOrdinal: null,
+  ...over,
+});
+
+const providerTurn = (id, providerThreadId, runAttemptId, ordinal, over) => ({
+  ...template(SUBAGENT, "provider-turn.updated"),
+  id,
+  providerThreadId,
+  runAttemptId,
+  nodeId: "node:r1",
+  nativeTurnRef: { driver: "claudeAgent", nativeId: id, strength: "weak" },
+  ordinal,
+  status: "completed",
+  ...over,
+});
+
+const message = (threadId, id, runId, seconds, over) => ({
+  ...template(SUBAGENT, "message.updated"),
+  id,
+  threadId,
+  runId,
+  nodeId: null,
+  text: `text of ${id}`,
+  createdAt: at(seconds),
+  updatedAt: at(seconds),
+  ...over,
+});
+
+const ITEM_SOURCES = {
+  user_message: SUBAGENT,
+  assistant_message: SUBAGENT,
+  reasoning: "claudeAgent/thread_rollback.json",
+  command_execution: "claudeAgent/command_output_streaming.json",
+  error: "acpRegistry/stop_background_work_after_failed_turn.json",
+  notification: "claudeAgent/claude_background_monitor_wake.json",
+  todo_list: "acpRegistry/todo_list.json",
+  run_interrupt_request: "acpRegistry/stop_background_work_after_failed_turn.json",
+  approval_request: "claudeAgent/tool_call_restricted_granular.json",
+  file_change: "claudeAgent/claude_auto_mode.json",
+  web_search: "claudeAgent/web_search.json",
+};
+
+/** A turn item of `type`; `ordinal` also dates it. */
+const item = (threadId, type, id, runId, ordinal, over) => ({
+  ...template(ITEM_SOURCES[type], "turn-item.updated", type),
+  id,
+  threadId,
+  runId,
+  nodeId: null,
+  providerThreadId: "pt:1",
+  providerTurnId: null,
+  nativeItemRef: null,
+  parentItemId: null,
+  ordinal,
+  status: "completed",
+  startedAt: at(ordinal),
+  completedAt: at(ordinal),
+  updatedAt: at(ordinal),
+  ...over,
+});
+
+const userItem = (threadId, id, runId, ordinal, messageId, over) =>
+  item(threadId, "user_message", id, runId, ordinal, {
+    messageId,
+    text: `text of ${messageId}`,
+    inputIntent: "turn_start",
+    attachments: [],
+    ...over,
+  });
+
+const plan = (threadId, id, runId, over) => ({
+  ...template("acpRegistry/todo_list.json", "plan.updated"),
+  id,
+  threadId,
+  runId,
+  nodeId: "node:r5",
+  ...over,
+});
+
+const request = (id, createdSeconds, over) => ({
+  ...template("claudeAgent/tool_call_restricted_granular.json", "runtime-request.updated"),
+  id,
+  nodeId: "node:approval",
+  providerTurnId: "turn:6b",
+  createdAt: at(createdSeconds),
+  ...over,
+});
+
+const scope = (threadId, id, runId, over) => ({
+  ...template(SUBAGENT, "checkpoint-scope.created"),
+  id,
+  threadId,
+  runId,
+  nodeId: "node:r1",
+  providerThreadId: "pt:1",
+  ...over,
+});
+
+const checkpoint = (threadId, id, scopeId, runId, ordinalWithinScope, over) => ({
+  ...template(SUBAGENT, "checkpoint.captured"),
+  id,
+  threadId,
+  scopeId,
+  runId,
+  nodeId: "node:r1",
+  ordinalWithinScope,
+  appRunOrdinal: ordinalWithinScope === 0 ? null : ordinalWithinScope,
+  ...over,
+});
+
+const handoff = (threadId, id, targetRunId, status, over) => ({
+  id,
+  threadId,
+  targetRunId,
+  fromProviderThreadIds: ["pt:1"],
+  toProviderThreadId: "pt:2",
+  coveredRunOrdinals: { from: 1, to: 2 },
+  strategy: "full_thread_summary",
+  status,
+  summaryMessageId: null,
+  summaryText: `summary of ${id}`,
+  createdByProviderInstanceId: "claudeAgent",
+  createdAt: at(10),
+  updatedAt: at(10),
+  ...over,
+});
+
+const transfer = (id, sourceThreadId, targetThreadId, status, over) => ({
+  id,
+  type: "fork",
+  sourceThreadId,
+  targetThreadId,
+  sourcePoint: { threadId: sourceThreadId },
+  basePoint: null,
+  sourceProviderInstanceId: "claudeAgent",
+  targetProviderInstanceId: null,
+  targetRunId: null,
+  status,
+  resolution: null,
+  createdBy: "user",
+  error: null,
+  createdAt: at(10),
+  updatedAt: at(10),
+  consumedAt: null,
+  ...over,
+});
+
+const MAIN = "thread:main";
+const OTHER = "thread:other";
+
+const HISTORY = "thread:history";
+
+/**
+ * A long idle thread with a queued run: the case where a queued start leaves
+ * out completed runs, and where prompts decide what a model switch is
+ * measured from.
+ */
+function historyEvents(add) {
+  const put = (type, payload) => add(type, HISTORY, payload);
+  put("thread.created", threadRecord(HISTORY, {}));
+  const historyRun = (n, over) =>
+    put(
+      "run.created",
+      run(HISTORY, n, {
+        id: `run:h${n}`,
+        providerThreadId: "pt:h",
+        userMessageId: `msg:h${n}`,
+        rootNodeId: `node:h${n}`,
+        activeAttemptId: `att:h${n}`,
+        requestedAt: at(n * 100),
+        startedAt: at(n * 100 + 1),
+        completedAt: at(n * 100 + 50),
+        ...over,
+      }),
+    );
+  historyRun(1, {});
+  historyRun(2, {});
+  historyRun(3, {});
+  historyRun(4, { status: "cancelled", startedAt: null, activeAttemptId: null });
+  historyRun(5, { contextHandoffId: "handoff:h" });
+  historyRun(6, {});
+  historyRun(7, { status: "failed" });
+  historyRun(8, { status: "rolled_back" });
+  historyRun(9, {});
+  historyRun(10, {
+    userMessageId: "async-answer:h10",
+    completedAt: at(2000),
+  });
+  historyRun(11, { userMessageId: "msg:h11" });
+  historyRun(12, {
+    status: "queued",
+    queuePosition: 1,
+    startedAt: null,
+    completedAt: null,
+    activeAttemptId: null,
+    rootNodeId: null,
+  });
+  for (const n of [1, 2, 5, 9, 11]) {
+    put("run-attempt.created", attempt(`att:h${n}`, `run:h${n}`, 1, { providerThreadId: "pt:h" }));
+    put("provider-turn.updated", providerTurn(`turn:h${n}`, "pt:h", `att:h${n}`, n, {}));
+    put("node.updated", node(HISTORY, `node:h${n}`, `run:h${n}`, { startedAt: at(n * 100) }));
+  }
+  put("provider-thread.updated", providerThread("pt:h", HISTORY, {}));
+
+  const prompt = (n, ordinal, messageId, over) => {
+    put("message.updated", message(HISTORY, messageId, `run:h${n}`, n * 100, {}));
+    put(
+      "turn-item.updated",
+      userItem(HISTORY, `item:h${n}`, `run:h${n}`, ordinal, messageId, over),
+    );
+  };
+  prompt(1, 100, "msg:h1", {});
+  prompt(2, 200, "msg:h2", {});
+  prompt(3, 300, "msg:h3", {});
+  // Cancelled before it started: its prompt went into the next run.
+  put("message.updated", message(HISTORY, "msg:h4", "run:h5", 400, {}));
+  put(
+    "turn-item.updated",
+    userItem(HISTORY, "item:h4", "run:h5", 400, "msg:h4", { inputIntent: "steer" }),
+  );
+  prompt(5, 500, "msg:h5", {});
+  prompt(6, 600, "msg:h6", { text: "  /Compact\u00a0" });
+  prompt(7, 700, "msg:h7", {});
+  put(
+    "turn-item.updated",
+    item(HISTORY, "error", "item:h7e", "run:h7", 701, { status: "failed" }),
+  );
+  prompt(8, 800, "msg:h8", {});
+  prompt(9, 900, "msg:h9", {});
+  prompt(10, 1000, "async-answer:h10", {});
+  put(
+    "message.updated",
+    message(HISTORY, "msg:h11", "run:h11", 1100, {
+      delegatedCompletion: { parentRunId: "run:h2", generation: 1, taskIds: [] },
+    }),
+  );
+  put("turn-item.updated", userItem(HISTORY, "item:h11", "run:h11", 1100, "msg:h11", {}));
+  put("turn-item.updated", item(HISTORY, "assistant_message", "item:h11a", "run:h11", 1101, {
+    messageId: "msg:h11a",
+  }));
+  put(
+    "message.updated",
+    message(HISTORY, "msg:h11a", "run:h11", 1101, { role: "assistant" }),
+  );
+  put("message.updated", message(HISTORY, "msg:h12", "run:h12", 1200, {}));
+}
+
+/** The events of the made-up database, in the order they are applied. */
+export function edgeEvents() {
+  const events = [];
+  const add = (type, threadId, payload) => {
+    events.push({
+      id: `event:${events.length + 1}`,
+      type,
+      threadId,
+      occurredAt: at(events.length),
+      payload,
+    });
+  };
+  const main = (type, payload) => add(type, MAIN, payload);
+
+  add("thread.created", MAIN, threadRecord(MAIN, {}));
+  add("thread.created", OTHER, threadRecord(OTHER, {}));
+  add("thread.created", "thread:empty", threadRecord("thread:empty", {}));
+
+  main("provider-session.attached", session("ps:b", { updatedAt: at(5) }));
+  main("provider-session.attached", session("ps:a", { updatedAt: at(9) }));
+  add("provider-session.attached", OTHER, session("ps:a", { updatedAt: at(9) }));
+  add("provider-session.attached", OTHER, session("ps:other", { updatedAt: at(1) }));
+
+  main(
+    "provider-thread.updated",
+    providerThread("pt:1", MAIN, {
+      providerSessionId: "ps:a",
+      firstRunOrdinal: 1,
+      pendingBackgroundTasks: [
+        { taskId: "task:1", kind: "command", description: "sleep", runId: "run:6" },
+      ],
+    }),
+  );
+  main(
+    "provider-thread.updated",
+    providerThread("pt:2", MAIN, { providerSessionId: "ps:b", firstRunOrdinal: 6 }),
+  );
+
+  // Runs: an ordinary one, a fresh context, one cancelled before it started, a
+  // failed one, one that left work behind, a running one and two queued.
+  const delegated = (over) => ({
+    disposition: "open",
+    nextGeneration: 2,
+    delivery: { generation: 1, messageId: "msg:wake", taskIds: ["sub:settled"] },
+    ...over,
+  });
+  main("run.created", run(MAIN, 1, { delegatedCompletion: delegated({ delivery: null }) }));
+  main("run.created", run(MAIN, 2, { freshContext: true }));
+  main(
+    "run.created",
+    run(MAIN, 3, { status: "cancelled", startedAt: null, activeAttemptId: null }),
+  );
+  main("run.created", run(MAIN, 4, { status: "failed" }));
+  main("run.created", run(MAIN, 5, { delegatedCompletion: delegated({}) }));
+  main(
+    "run.created",
+    run(MAIN, 6, { status: "running", completedAt: null, activeAttemptId: "att:6b" }),
+  );
+  main(
+    "run.created",
+    run(MAIN, 7, {
+      status: "queued",
+      queuePosition: 1,
+      startedAt: null,
+      completedAt: null,
+      activeAttemptId: null,
+      rootNodeId: null,
+    }),
+  );
+  main(
+    "run.created",
+    run(MAIN, 8, {
+      status: "queued",
+      queuePosition: 2,
+      queueHeld: true,
+      startedAt: null,
+      completedAt: null,
+      activeAttemptId: null,
+      rootNodeId: null,
+    }),
+  );
+  add(
+    "run.created",
+    OTHER,
+    run(OTHER, 9, { id: "run:other", ordinal: 1, userMessageId: "msg:other" }),
+  );
+
+  main("run-attempt.created", attempt("att:6b", "run:6", 2, { status: "running" }));
+  main("run-attempt.created", attempt("att:6a", "run:6", 1, { status: "failed" }));
+  for (const n of [1, 2, 4, 5]) main("run-attempt.created", attempt(`att:${n}`, `run:${n}`, 1, {}));
+
+  // Nodes: roots, finished and live leaves of old and live runs, and ties.
+  for (const n of [1, 2, 4, 5]) {
+    main("node.updated", node(MAIN, `node:r${n}`, `run:${n}`, { startedAt: at(n * 100) }));
+  }
+  main(
+    "node.updated",
+    node(MAIN, "node:r6", "run:6", { status: "running", startedAt: at(600), completedAt: null }),
+  );
+  main(
+    "node.updated",
+    node(MAIN, "node:old-leaf", "run:1", { kind: "tool_call", rootNodeId: "node:r1" }),
+  );
+  main(
+    "node.updated",
+    node(MAIN, "node:live-leaf", "run:6", { kind: "tool_call", rootNodeId: "node:r6" }),
+  );
+  main(
+    "node.updated",
+    node(MAIN, "node:live-running", "run:6", {
+      kind: "tool_call",
+      status: "running",
+      rootNodeId: "node:r6",
+      completedAt: null,
+    }),
+  );
+  main(
+    "node.updated",
+    node(MAIN, "node:approval", "run:6", {
+      kind: "approval_request",
+      status: "waiting",
+      parentNodeId: "node:r6",
+      runtimeRequestId: "request:pending",
+      completedAt: null,
+      startedAt: null,
+    }),
+  );
+  main(
+    "node.updated",
+    node(MAIN, "node:Reason", "run:5", { kind: "reasoning", startedAt: null }),
+  );
+  main("node.updated", node(MAIN, "node:plain", null, { kind: "system", startedAt: null }));
+
+  // Tasks: settled, live, one the provider runs, and a second one of the same
+  // child that was never reported back.
+  const delivery = (state) => ({ state, observedByRunId: null });
+  const tasks = [
+    subagent(MAIN, "sub:settled", "run:1", {
+      childThreadId: "thread:child1",
+      providerThreadId: "pt:shared",
+      completionDelivery: delivery("acknowledged"),
+      startedAt: at(11),
+    }),
+    subagent(MAIN, "sub:running", "run:6", {
+      childThreadId: "thread:child2",
+      status: "running",
+      completedAt: null,
+      startedAt: at(12),
+    }),
+    subagent(MAIN, "sub:native", "run:6", {
+      origin: "provider_native",
+      childThreadId: "thread:child3",
+      providerThreadId: "pt:sub",
+      completionDelivery: delivery("delivered"),
+      startedAt: at(10),
+    }),
+    subagent(MAIN, "sub:again", "run:1", {
+      childThreadId: "thread:child1",
+      completionDelivery: delivery("pending"),
+      startedAt: null,
+    }),
+  ];
+  for (const task of tasks) {
+    main(
+      "node.updated",
+      node(MAIN, task.id, task.runId, {
+        kind: "subagent",
+        status: task.status,
+        startedAt: task.startedAt,
+      }),
+    );
+    main("subagent.updated", task);
+  }
+
+  main(
+    "provider-thread.updated",
+    providerThread("pt:owned", "thread:child3", { ownerNodeId: "sub:native" }),
+  );
+  main("provider-thread.updated", providerThread("pt:sub", null, {}));
+  main(
+    "provider-thread.updated",
+    providerThread("pt:shared", "thread:child1", { providerSessionId: "ps:a" }),
+  );
+  add(
+    "provider-thread.updated",
+    OTHER,
+    providerThread("pt:other", OTHER, { providerSessionId: "ps:other", firstRunOrdinal: 1 }),
+  );
+
+  main("provider-turn.updated", providerTurn("turn:6b", "pt:1", "att:6b", 6, { status: "running" }));
+  main("provider-turn.updated", providerTurn("turn:6a", "pt:1", "att:6a", 5, {}));
+  main("provider-turn.updated", providerTurn("turn:1", "pt:1", "att:1", 1, {}));
+  main("provider-turn.updated", providerTurn("turn:2", "pt:1", "att:2", 2, {}));
+  main("provider-turn.updated", providerTurn("turn:5", "pt:2", "att:5", 1, {}));
+  main("provider-turn.updated", providerTurn("turn:free", "pt:owned", null, 1, {}));
+
+  main("runtime-request.updated", request("request:pending", 20, {}));
+  main(
+    "runtime-request.updated",
+    request("request:done", 20, { status: "resolved", resolvedAt: at(21) }),
+  );
+
+  // Messages: ties that byte order and `localeCompare` order differently, one
+  // queued early whose turn item comes late, and some without items.
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    main("message.updated", message(MAIN, `msg:u${n}`, `run:${n}`, n * 100, {}));
+  }
+  main("message.updated", message(MAIN, "msg:u7", "run:7", 15, {}));
+  main("message.updated", message(MAIN, "msg:u8", "run:8", 801, {}));
+  for (const n of [1, 2]) {
+    main(
+      "message.updated",
+      message(MAIN, `msg:a${n}`, `run:${n}`, n * 100 + 9, { role: "assistant" }),
+    );
+  }
+  main(
+    "message.updated",
+    message(MAIN, "msg:a6", "run:6", 609, { role: "assistant", streaming: true }),
+  );
+  main("message.updated", message(MAIN, "msg:Loose-b", null, 50, { role: "assistant" }));
+  main("message.updated", message(MAIN, "msg:loose-a", null, 50, { role: "system" }));
+  add("message.updated", OTHER, message(OTHER, "msg:other", "run:other", 1, {}));
+
+  const put = (value) => main("turn-item.updated", value);
+  put(userItem(MAIN, "item:u1", "run:1", 100, "msg:u1", {}));
+  put(item(MAIN, "command_execution", "item:cmd1", "run:1", 101, { nodeId: "node:old-leaf" }));
+  put(item(MAIN, "assistant_message", "item:a1", "run:1", 102, { messageId: "msg:a1" }));
+  put(userItem(MAIN, "item:u2", "run:2", 200, "msg:u2", {}));
+  put(item(MAIN, "assistant_message", "item:a2", "run:2", 201, { messageId: "msg:a2" }));
+  put(item(MAIN, "web_search", "item:search", "run:2", 202, {}));
+  put(userItem(MAIN, "item:u3", "run:3", 300, "msg:u3", { status: "cancelled" }));
+  put(userItem(MAIN, "item:u4", "run:4", 400, "msg:u4", {}));
+  put(item(MAIN, "error", "item:error", "run:4", 401, { status: "failed", nodeId: "node:r4" }));
+  put(userItem(MAIN, "item:u5", "run:5", 500, "msg:u5", {}));
+  put(item(MAIN, "reasoning", "item:think", "run:5", 501, { nodeId: "node:Reason" }));
+  put(item(MAIN, "todo_list", "item:todo", "run:5", 502, { planId: "plan:todo" }));
+  put(item(MAIN, "file_change", "item:file", "run:5", 502, {}));
+  put(userItem(MAIN, "item:u6", "run:6", 600, "msg:u6", {}));
+  put(
+    item(MAIN, "command_execution", "item:cmd6", "run:6", 601, {
+      input: " \ufeffsleep 100 && echo done  ",
+      status: "running",
+      nodeId: "node:live-running",
+      completedAt: null,
+    }),
+  );
+  put(
+    item(MAIN, "command_execution", "item:cmd6b", "run:6", 602, {
+      input: "ls -la /tmp",
+      nodeId: "node:live-leaf",
+    }),
+  );
+  const notice = (id, ordinal, over) =>
+    item(MAIN, "notification", id, "run:6", ordinal, {
+      source: { kind: "command" },
+      summary: 'Command "sleep 100 &&…" finished (exit 0)',
+      outcome: "completed",
+      detail: undefined,
+      ...over,
+    });
+  put(notice("item:notice", 603, {}));
+  put(notice("item:notice-detail", 604, { detail: "already known" }));
+  put(notice("item:notice-blank", 605, { detail: "  ", summary: 'Command "ls…" failed' }));
+  put(notice("item:notice-none", 606, { summary: 'Command "cat…" finished' }));
+  put(
+    item(MAIN, "approval_request", "item:approval", "run:6", 607, {
+      requestId: "request:pending",
+      status: "waiting",
+      nodeId: "node:approval",
+    }),
+  );
+  put(
+    item(MAIN, "assistant_message", "item:a6", "run:6", 608, {
+      messageId: "msg:a6",
+      status: "running",
+      streaming: true,
+      completedAt: null,
+    }),
+  );
+  put(
+    userItem(MAIN, "item:u7", "run:7", 700, "msg:u7", {
+      inputIntent: "queued_turn",
+      status: "pending",
+    }),
+  );
+  put(item(MAIN, "run_interrupt_request", "item:stop", null, 900, {}));
+  add(
+    "turn-item.updated",
+    OTHER,
+    userItem(OTHER, "item:other", "run:other", 1, "msg:other", {}),
+  );
+
+  main("plan.updated", plan(MAIN, "plan:todo", "run:5", {}));
+  main("plan.updated", plan(MAIN, "plan:Proposed", "run:4", { status: "completed" }));
+
+  main(
+    "checkpoint-scope.created",
+    scope(MAIN, "scope:manual", "run:2", { kind: "manual", ordinalWithinParent: 1 }),
+  );
+  main("checkpoint-scope.created", scope(MAIN, "scope:root", "run:1", {}));
+  main("checkpoint.captured", checkpoint(MAIN, "cp:2", "scope:root", "run:2", 2, {}));
+  main("checkpoint.captured", checkpoint(MAIN, "cp:0", "scope:root", null, 0, {}));
+  main("checkpoint.captured", checkpoint(MAIN, "cp:1", "scope:root", "run:1", 1, {}));
+  main("checkpoint.captured", checkpoint(MAIN, "cp:m", "scope:manual", "run:2", 1, {}));
+
+  main("context-handoff.updated", handoff(MAIN, "handoff:z", "run:2", "ready", {}));
+  main("context-handoff.updated", handoff(MAIN, "handoff:a", "run:6", "pending", {}));
+
+  main("context-transfer.created", transfer("transfer:out", MAIN, OTHER, "pending", {}));
+  add(
+    "context-transfer.created",
+    OTHER,
+    transfer("transfer:in", OTHER, MAIN, "consumed", {}),
+  );
+
+  historyEvents(add);
+
+  return events;
+}
+
+export const edgeOutbox = [
+  { effectId: "effect:checkpoint.capture:run:5", threadId: MAIN, type: "checkpoint.capture", status: "pending" },
+  { effectId: "effect:checkpoint.capture:run:1", threadId: MAIN, type: "checkpoint.capture", status: "succeeded" },
+  { effectId: "effect:restart-continuation:run:4", threadId: MAIN, type: "provider-runtime.continue", status: "running" },
+  { effectId: "effect:checkpoint.capture:run:other", threadId: OTHER, type: "checkpoint.capture", status: "failed" },
+];
+
+/**
+ * One thread for each way a turn start reads: with a native conversation the
+ * provider holds it leaves completed runs out, unless something since the last
+ * accepted prompt exposes them.
+ */
+export function turnStartScenario() {
+  const events = [];
+  const calls = [];
+  const add = (type, threadId, payload) => {
+    events.push({
+      id: `event:${events.length + 1}`,
+      type,
+      threadId,
+      occurredAt: at(events.length),
+      payload,
+    });
+  };
+
+  const make = (name, options = {}) => {
+    const threadId = `thread:ts-${name}`;
+    const pt = `pt:${name}`;
+    const native = `native:${name}`;
+    const id = (kind, n) => `${kind}:${name}:${n}`;
+    const put = (type, payload) => add(type, threadId, payload);
+    put("thread.created", threadRecord(threadId, options.thread?.(id) ?? {}));
+    put("provider-session.attached", session(`ps:${name}`, { updatedAt: at(3) }));
+    put(
+      "provider-thread.updated",
+      providerThread(pt, threadId, {
+        providerSessionId: `ps:${name}`,
+        nativeThreadRef: options.unbounded
+          ? null
+          : { driver: "claudeAgent", nativeId: native, strength: "strong" },
+        firstRunOrdinal: 3,
+        ...options.providerThread,
+      }),
+    );
+    const runRecord = (n, over) =>
+      run(threadId, n, {
+        id: id("run", n),
+        providerThreadId: pt,
+        userMessageId: id("msg", n),
+        rootNodeId: id("node", n),
+        activeAttemptId: id("att", n),
+        ...over,
+      });
+    const addRun = (n, over = {}, parts = {}) => {
+      put("run.created", runRecord(n, over));
+      put(
+        "node.updated",
+        node(threadId, id("node", n), id("run", n), {
+          providerThreadId: pt,
+          checkpointScopeId: id("scope", n),
+        }),
+      );
+      put("checkpoint-scope.created", {
+        ...scope(threadId, id("scope", n), id("run", n), {
+          nodeId: id("node", n),
+          providerThreadId: pt,
+        }),
+      });
+      if (parts.attempt !== false) {
+        put(
+          "run-attempt.created",
+          attempt(id("att", n), id("run", n), 1, {
+            providerThreadId: pt,
+            rootNodeId: id("node", n),
+            nativeThreadId: native,
+            startedAt: at(n * 100 + 1),
+            completedAt: at(n * 100 + 50),
+            ...parts.attempt,
+          }),
+        );
+      }
+      if (parts.turn !== false) {
+        put(
+          "provider-turn.updated",
+          providerTurn(id("turn", n), pt, id("att", n), n, {
+            nodeId: id("node", n),
+            ...parts.turn,
+          }),
+        );
+      }
+      put("message.updated", message(threadId, id("msg", n), id("run", n), n * 100, parts.message ?? {}));
+      put(
+        "turn-item.updated",
+        userItem(threadId, id("item", n), id("run", n), n * 100, id("msg", n), {
+          providerThreadId: pt,
+          ...parts.item,
+        }),
+      );
+    };
+
+    const last = options.last ?? {};
+    for (let n = 1; n <= 6; n++) {
+      const own = options.runs?.[n] ?? (n === 6 ? last : {});
+      addRun(n, own.run, own.parts);
+    }
+    const starting = options.starting ?? 7;
+    if (starting === 7) {
+      addRun(
+        7,
+        { status: "starting", completedAt: null, startedAt: null, ...options.start },
+        { turn: false, attempt: { status: "running", startedAt: null, completedAt: null } },
+      );
+    }
+    options.more?.({ put, id, addRun, threadId, pt, native });
+    for (const runId of [id("run", starting), id("run", 6), "run:none"]) {
+      calls.push({ read: "turnStart", threadId, runId });
+    }
+    return { id, threadId, pt };
+  };
+
+  make("plain", {
+    // The usage of an old turn is newer than the last one's.
+    runs: {
+      2: { parts: { turn: { tokenUsage: { usedTokens: 5, updatedAt: at(5000) } } } },
+      4: { run: { delegatedCompletion: { disposition: "stopped", nextGeneration: 1, delivery: null } } },
+      5: { run: { restartCancelledBackgroundWork: [] } },
+    },
+  });
+  make("manual", {
+    last: { run: { status: "interrupted" }, parts: { turn: false } },
+    start: { manualContinuationOfRunId: "run:manual:6" },
+  });
+  make("manual-chain", {
+    runs: { 5: { run: { status: "interrupted" }, parts: { turn: false } } },
+    last: {
+      run: { status: "interrupted", manualContinuationOfRunId: "run:manual-chain:5" },
+      parts: { turn: false },
+    },
+    start: { manualContinuationOfRunId: "run:manual-chain:6" },
+  });
+  make("manual-restarted", {
+    last: { run: { status: "interrupted" } },
+    start: { manualContinuationOfRunId: "run:manual-restarted:6" },
+    more: ({ put, id, pt }) =>
+      put(
+        "run-attempt.created",
+        attempt(id("att", "6b"), id("run", 6), 2, {
+          providerThreadId: pt,
+          rootNodeId: id("node", 6),
+          reason: "steering_restart",
+          status: "interrupted",
+        }),
+      ),
+  });
+  make("manual-delivered", {
+    last: { run: { status: "interrupted" } },
+    start: { manualContinuationOfRunId: "run:manual-delivered:6" },
+  });
+  make("rolled-back", {
+    starting: 8,
+    more: ({ addRun }) => {
+      addRun(8, { status: "starting", completedAt: null, startedAt: null }, { turn: false });
+      addRun(9, { status: "rolled_back", ordinal: 9 });
+    },
+  });
+  make("dropped", { last: { parts: { turn: { promptDropped: true } } } });
+  make("turn-failed", { last: { parts: { turn: { status: "failed" } } } });
+  make("native", { last: { parts: { attempt: { nativeThreadId: "native:elsewhere" } } } });
+  make("unaccepted", { last: { parts: { attempt: { startedAt: null } } } });
+  make("unstarted", { last: { run: { startedAt: null } } });
+  make("restarted", { last: { run: { restartContinuationOfRunId: "run:restarted:5" } } });
+  make("elsewhere", { last: { run: { providerThreadId: "pt:other" } } });
+  make("ran-after", { runs: { 2: { run: { completedAt: at(9000) } } } });
+  make("earlier", {
+    starting: 3,
+    runs: { 3: { run: { status: "starting", completedAt: null } } },
+  });
+  make("slash", {
+    runs: { 2: { parts: { message: { text: "\u00a0\t/compact keep" } } } },
+    last: { parts: { message: { text: " /help" } } },
+  });
+  make("slash-path", { last: { parts: { message: { text: "/src/a.ts is wrong" } } } });
+  const handoffCase = (name, over) =>
+    make(name, {
+      more: ({ put, id, threadId, pt }) => {
+        put(
+          "context-handoff.updated",
+          handoff(threadId, id("handoff", 1), id("run", 2), "ready", {
+            toProviderThreadId: pt,
+            fromProviderThreadIds: ["pt:other"],
+            transferId: id("transfer", 1),
+            ...over(id),
+          }),
+        );
+        put(
+          "context-transfer.updated",
+          transfer(id("transfer", 1), "thread:ts-plain", threadId, "consumed", {
+            type: "provider_handoff",
+          }),
+        );
+      },
+    });
+  handoffCase("handoff-ready", () => ({}));
+  handoffCase("handoff-injected", () => ({
+    delivery: { status: "injected", nativeThreadId: "native:handoff-injected", itemIds: [] },
+  }));
+  handoffCase("handoff-pending", () => ({
+    delivery: { status: "pending", nativeThreadId: "native:handoff-pending", itemIds: [] },
+  }));
+  handoffCase("handoff-target", (id) => ({
+    targetRunId: id("run", 7),
+    delivery: { status: "injected", nativeThreadId: "native:handoff-target", itemIds: [] },
+  }));
+  make("unbounded", { unbounded: true });
+  make("fresh", {
+    runs: {
+      1: { run: { freshContext: true }, parts: { item: { ordinal: 9000 } } },
+      3: { run: { freshContext: true } },
+    },
+    start: { freshContext: true },
+  });
+  const watch = (stoppedAt) => ({
+    startedAt: at(1),
+    headSha: null,
+    failedChecks: [],
+    passed: false,
+    passedChecks: [],
+    remarksThrough: at(1),
+    remarkIds: [],
+    conflicting: false,
+    wakes: 0,
+    stoppedAt,
+  });
+  const watched = (stoppedAt) => () => ({
+    pullRequests: [
+      {
+        host: "github.com",
+        repository: "owner/name",
+        number: 1,
+        url: "https://github.com/owner/name/pull/1",
+        source: "manual",
+        linkedAt: at(1),
+        snapshot: null,
+        stack: null,
+        endedWatch: watch(stoppedAt),
+      },
+    ],
+  });
+  make("watch-stopped", { thread: watched(at(600)) });
+  make("watch-earlier", { thread: watched(at(599)) });
+
+  // Forks: whether the provider thread begins with the source's conversation.
+  const fork = (name, resolution, history) => {
+    const threadId = `thread:ts-${name}`;
+    add(
+      "thread.created",
+      threadId,
+      threadRecord(threadId, {
+        forkedFrom: { type: "run", threadId: "thread:ts-plain", runId: "run:plain:1" },
+      }),
+    );
+    add(
+      "context-transfer.created",
+      threadId,
+      transfer(`transfer:${name}`, "thread:ts-plain", threadId, "consumed", { resolution }),
+    );
+    if (history) {
+      add(
+        "context-handoff.updated",
+        threadId,
+        handoff(threadId, `handoff:${name}`, `run:${name}:1`, "ready", { history }),
+      );
+    }
+    add(
+      "message.updated",
+      threadId,
+      message(threadId, `msg:${name}`, `run:${name}:1`, 1, { text: " /COMPACT ", attachments: [] }),
+    );
+    calls.push({ read: "turnStart", threadId, runId: `run:${name}:1` });
+  };
+  const portable = (name) => ({
+    strategy: "portable_context",
+    contextHandoffId: `handoff:${name}`,
+  });
+  const history = (messages) => ({ messages, coverage: "complete", omittedItems: 0 });
+  fork("fork-empty", portable("fork-empty"), history([]));
+  fork(
+    "fork-history",
+    portable("fork-history"),
+    history([
+      {
+        role: "user",
+        text: "before",
+        threadId: "thread:ts-plain",
+        runId: "run:plain:1",
+        itemId: "item:plain:1",
+        providerThreadId: "pt:plain",
+        status: "completed",
+        kind: "user_message",
+      },
+    ]),
+  );
+  fork("fork-native", {
+    strategy: "native_fork",
+    providerThreadRef: { driver: "claudeAgent", nativeId: "native:fork", strength: "strong" },
+  });
+  fork("fork-unresolved", null);
+
+  // Subagents that can still report: provider-native and completed only.
+  const routed = make("routable", {});
+  const routable = (n, over) =>
+    add(
+      "subagent.updated",
+      routed.threadId,
+      subagent(routed.threadId, `sub:routable:${n}`, routed.id("run", 1), {
+        origin: "provider_native",
+        providerThreadId: routed.pt,
+        childThreadId: `thread:child:${n}`,
+        ...over,
+      }),
+    );
+  routable(2, {});
+  routable(1, { childThreadId: null, providerThreadId: null });
+  routable(3, { status: "running" });
+  routable(4, { origin: "app_owned" });
+
+  calls.push({ read: "turnStart", threadId: "thread:none", runId: "run:plain:7" });
+  return { events, calls };
+}

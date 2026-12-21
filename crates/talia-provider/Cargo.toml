@@ -12,7 +12,16 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+regex.workspace = true
 serde_json.workspace = true
+talia-contracts = { path = "../talia-contracts" }
 talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
 thiserror.workspace = true
 tokio.workspace = true
+unicode-segmentation.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json.workspace = true
