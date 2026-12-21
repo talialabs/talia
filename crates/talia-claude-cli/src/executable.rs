@@ -93,6 +93,15 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
 
 /// Runs `claude --version`. `None` when it succeeds but names no version.
 pub async fn version(executable: &str, env: &Env) -> Result<Option<String>, VersionError> {
+    version_in(executable, env, None).await
+}
+
+/// [`version`] run in a directory: a `claude` wrapper may refuse some.
+pub async fn version_in(
+    executable: &str,
+    env: &Env,
+    cwd: Option<&Path>,
+) -> Result<Option<String>, VersionError> {
     let mut command = if crate::command::is_script(executable) {
         let mut command = Command::new("node");
         command.arg(executable);
@@ -110,6 +119,9 @@ pub async fn version(executable: &str, env: &Env) -> Result<Option<String>, Vers
         .stderr(Stdio::piped())
         .process_group(0)
         .kill_on_drop(true);
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
     let output = tokio::time::timeout(VERSION_TIMEOUT, command.output())
         .await
         .map_err(|_| VersionError::Timeout)??;

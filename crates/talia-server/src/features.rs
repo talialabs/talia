@@ -1,0 +1,30 @@
+use talia_app::Feature;
+
+/// Every feature crate, one line each: `Box::new(talia_x::X)`. The order is the
+/// order of the start hooks within a phase; stop hooks run in reverse, so
+/// whoever runs turns comes after the sessions they run in.
+pub fn features() -> Vec<Box<dyn Feature>> {
+    vec![
+        Box::new(talia_auth::AuthFeature::default()),
+        Box::new(talia_settings::Settings),
+        Box::new(talia_fold::Fold),
+        Box::new(talia_log::LogFeature),
+        Box::new(talia_reads::ReadsFeature),
+        Box::new(talia_engine::EngineFeature),
+        Box::new(talia_projects::ProjectsFeature),
+        Box::new(talia_claude::ClaudeFeature),
+        Box::new(talia_providers::ProvidersFeature),
+        Box::new(talia_sessions::SessionsFeature),
+        Box::new(talia_session_effects::SessionEffects),
+        Box::new(talia_run::RunFeature),
+        Box::new(talia_turn_start::TurnStartFeature),
+        Box::new(talia_cmd_thread::CmdThread),
+        Box::new(talia_cmd_message::CmdMessage),
+        Box::new(talia_cmd_control::CmdControl),
+        Box::new(talia_cmd_queue::CmdQueue),
+        Box::new(talia_shell::ShellFeature),
+        Box::new(talia_thread_stream::ThreadStreamFeature),
+        Box::new(talia_web::WebFeature::new()),
+        Box::new(talia_config::ConfigFeature::new()),
+    ]
+}

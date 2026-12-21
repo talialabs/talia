@@ -88,10 +88,12 @@ impl Default for Setup {
 
 pub struct Session {
     pub dir: PathBuf,
+    pub clock: ManualClock,
     pub scripts: Scripts,
     pub runtime: Arc<dyn SessionRuntime>,
     pub thread: ProviderThread,
     pub events: Vec<Value>,
+    adapter: Arc<dyn ProviderAdapter>,
     incoming: AdapterEvents,
     setup: Setup,
     turns: i64,
@@ -185,15 +187,57 @@ impl Session {
         let adapter = ClaudeFactory::new(host)
             .adapter(&read(json!("claudeAgent")), &json!({"config": config}))
             .unwrap();
-        Self::on(dir, setup, scripts, adapter).await
+        Self::on(dir, setup, scripts, clock, adapter, None)
+            .await
+            .unwrap()
+    }
+
+    pub fn native_thread(&self) -> String {
+        let native = self.thread.native_thread_ref.as_ref().unwrap();
+        native.native_id.as_ref().unwrap().as_str().to_owned()
+    }
+
+    /// Opens the thread again, as after a restart of the server, with the
+    /// transcript Claude Code left, if any.
+    pub async fn restart(mut self, transcript: Option<&[Value]>) -> Result<Self, AdapterError> {
+        self.runtime.close().await;
+        self.rest().await;
+        if let Some(rows) = transcript {
+            let native = self.native_thread();
+            let work = self.dir.join("work").display().to_string();
+            let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+            let folder = self.dir.join("home/.claude/projects").join(project);
+            std::fs::create_dir_all(&folder).unwrap();
+            let rows = rows.iter().map(|row| {
+                let mut row = row.clone();
+                row["sessionId"] = json!(native);
+                format!("{row}\n")
+            });
+            let text = rows.collect::<String>();
+            std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+        }
+        let (scripts, thread) = (self.scripts, Some(self.thread));
+        let mut next = Self::on(
+            &self.dir,
+            self.setup,
+            scripts,
+            self.clock,
+            self.adapter,
+            thread,
+        )
+        .await?;
+        next.turns = self.turns;
+        Ok(next)
     }
 
     async fn on(
         dir: &Path,
         setup: Setup,
         scripts: Scripts,
+        clock: ManualClock,
         adapter: Arc<dyn ProviderAdapter>,
-    ) -> Self {
+        resumed: Option<ProviderThread>,
+    ) -> Result<Self, AdapterError> {
         let input = OpenSession {
             thread_id: read(json!("thread-1")),
             provider_session_id: read(json!("session-1")),
@@ -206,26 +250,38 @@ impl Session {
             item_identity_v2: false,
         };
         let opened = adapter.open_session(input.clone()).await.unwrap();
-        let thread = opened.runtime.ensure_thread(EnsureThread {
-            thread_id: input.thread_id,
-            title: Some(setup.title.clone()),
-            model_selection: input.model_selection,
-            runtime_policy: input.runtime_policy,
-            provider_session_id: Some(input.provider_session_id),
-            existing: None,
-            force_new: false,
-        });
-        let thread = soon("the thread", thread).await.unwrap();
-        Self {
+        let thread = match resumed {
+            None => opened.runtime.ensure_thread(EnsureThread {
+                thread_id: input.thread_id,
+                title: Some(setup.title.clone()),
+                model_selection: input.model_selection,
+                runtime_policy: input.runtime_policy,
+                provider_session_id: Some(input.provider_session_id),
+                existing: None,
+                force_new: false,
+            }),
+            Some(thread) => opened.runtime.resume_thread(ResumeThread {
+                provider_thread: thread,
+                thread_id: Some(input.thread_id),
+                model_selection: Some(input.model_selection),
+                runtime_policy: Some(input.runtime_policy),
+                imported_native_session: false,
+                restart_continuation_run: None,
+            }),
+        };
+        let thread = soon("the thread", thread).await?;
+        Ok(Self {
             dir: dir.to_owned(),
+            clock,
             scripts,
             runtime: opened.runtime,
             thread,
             events: Vec::new(),
+            adapter,
             incoming: opened.events,
             setup,
             turns: 0,
-        }
+        })
     }
 
     /// The next turn: `text` and the parts that differ from the setup.
@@ -295,25 +351,56 @@ impl Session {
     }
 
     pub async fn start(&mut self, options: &Value) {
+        self.try_start(options).await.unwrap();
+    }
+
+    pub async fn try_start(&mut self, options: &Value) -> Result<(), AdapterError> {
         let turn = self.turn(options);
-        soon("the start of a turn", self.runtime.start_turn(turn))
-            .await
-            .unwrap();
+        soon("the start of a turn", self.runtime.start_turn(turn)).await
+    }
+
+    /// Interrupts the last turn that an event was about.
+    pub async fn interrupt(&mut self, restart: bool) -> Result<(), AdapterError> {
+        let turns = self.events.iter().rev();
+        let id = turns
+            .map(|event| &event["providerTurn"]["id"])
+            .find(|id| id.is_string());
+        let input = InterruptTurn {
+            provider_thread: self.thread.clone(),
+            provider_turn_id: read(id.unwrap().clone()),
+            request_runtime_restart: restart,
+        };
+        soon("the interrupt", self.runtime.interrupt_turn(input)).await
     }
 
     /// Reads events until `wanted` is one of them, and returns it.
     pub async fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
         loop {
-            let event = soon("an event", self.incoming.recv()).await;
-            let event = event.expect("the stream goes on").unwrap();
-            if let AdapterEvent::ThreadUpdated { thread, .. } = &event {
-                self.thread = (**thread).clone();
-            }
-            let event = encode::event(&event);
-            self.events.push(event.clone());
+            let event = self.next().await;
             if wanted(&event) {
                 return event;
             }
+        }
+    }
+
+    async fn next(&mut self) -> Value {
+        let event = self.incoming.recv();
+        let Ok(event) = tokio::time::timeout(Duration::from_secs(20), event).await else {
+            panic!("no event comes after {:#?}", summaries(&self.events));
+        };
+        let event = event.expect("the stream goes on").unwrap();
+        if let AdapterEvent::ThreadUpdated { thread, .. } = &event {
+            self.thread = (**thread).clone();
+        }
+        let event = encode::event(&event);
+        self.events.push(event.clone());
+        event
+    }
+
+    /// Reads on until there are `count` events after the first `from`.
+    pub async fn settle(&mut self, from: usize, count: usize) {
+        while summaries(&self.events[from..]).len() < count {
+            self.next().await;
         }
     }
 
@@ -330,7 +417,7 @@ impl Session {
 }
 
 /// An event in few words, as `turns.mjs` writes it.
-fn summary(event: &Value) -> String {
+pub fn summary(event: &Value) -> String {
     let fields = event.as_object().unwrap();
     // The records have a status of their own; upstream has them last.
     let part = fields.values().find(|value| value["status"].is_string());
@@ -346,7 +433,13 @@ fn summary(event: &Value) -> String {
         status,
         &event["providerSession"]["startupPhase"],
     ];
-    let words: Vec<&str> = words.into_iter().filter_map(Value::as_str).collect();
+    let mut words: Vec<&str> = words.into_iter().filter_map(Value::as_str).collect();
+    let failure = &event["failure"];
+    let failure = failure.is_object().then(|| {
+        let [class, message] = ["class", "message"].map(|key| failure[key].as_str().unwrap());
+        format!("({class}) {message}")
+    });
+    words.extend(failure.as_deref());
     words.join(" ")
 }
 

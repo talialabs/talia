@@ -63,6 +63,8 @@ a run that a live fork still shows and the unreadable effect.
 
 - A subagent prompt that repeats is stored as `""` with `promptSequence`, the
   row that holds the text, and put back on read.
-- A command that changes nothing is an error, unless it queues an effect.
+- For upstream's sink a command that changes nothing is an error, unless it
+  queues an effect; its dispatcher stores that receipt itself. Here
+  `commit_command` stores it, if the plan cancels nothing either.
 - Upstream takes a cancelled effect's running token from memory: after a
   restart there is none, and `reconcile_after_process_loss` settles the rows.

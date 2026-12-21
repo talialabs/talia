@@ -204,6 +204,15 @@ async fn a_command_with_nothing_to_do_writes_nothing() {
     let committed = harness.log.commit_command(command).await.unwrap();
     assert!(committed.committed);
     assert_eq!(committed.receipt.result_sequence, 1);
+
+    // So is a command that was allowed to change nothing.
+    for first in [true, false] {
+        let command = commit("command:4", "thread:a", Vec::new());
+        let stored = harness.log.commit_command(command).await.unwrap();
+        assert_eq!(stored.committed, first);
+        assert_eq!(stored.receipt.result_sequence, 1);
+        assert_eq!(stored.receipt.status, ReceiptStatus::Accepted);
+    }
 }
 
 #[tokio::test]
