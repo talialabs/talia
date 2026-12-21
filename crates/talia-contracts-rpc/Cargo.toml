@@ -1,0 +1,19 @@
+[package]
+name = "talia-contracts-rpc"
+version = "0.0.0"
+description = "The payload, success and error types of upstream's RPC methods, generated from its schemas."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-contracts = { path = "../talia-contracts" }

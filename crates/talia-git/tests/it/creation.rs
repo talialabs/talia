@@ -1,0 +1,115 @@
+//! What only shows while a worktree is being made: progress, and the cleanup
+//! after a cancel.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use talia_git::{Error, NewWorktree, WorktreeEvent, WorktreeProgress, WorktreeSettings};
+use tokio_util::sync::CancellationToken;
+
+use crate::support::{driver, env};
+
+fn shell(env: &talia_git::Env, cwd: &Path, script: &str) -> String {
+    let output = std::process::Command::new("sh")
+        .args(["-c", &format!("set -e\n{script}")])
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{script}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn repository(root: &Path) -> talia_git::Env {
+    std::fs::create_dir_all(root.join("home")).unwrap();
+    std::fs::create_dir_all(root.join("repo")).unwrap();
+    let env = env(&root.join("home"));
+    shell(
+        &env,
+        &root.join("repo"),
+        "git -c init.defaultBranch=main init -q
+         git config user.name Test && git config user.email test@example.com
+         echo one > a.txt && git add -A && git commit -qm base",
+    );
+    env
+}
+
+fn request(root: &Path, branch: &str) -> NewWorktree {
+    NewWorktree {
+        cwd: root.join("repo"),
+        ref_name: "main".into(),
+        new_ref_name: Some(branch.into()),
+        base_ref_name: Some("main".into()),
+        path: None,
+    }
+}
+
+fn settings(root: &Path) -> WorktreeSettings {
+    WorktreeSettings {
+        default_directory: root.join("worktrees"),
+        home: root.join("home"),
+        ..WorktreeSettings::default()
+    }
+}
+
+#[tokio::test]
+async fn reports_progress() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let env = repository(&root);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let progress: WorktreeProgress = Arc::new({
+        let seen = Arc::clone(&seen);
+        move |event: WorktreeEvent<'_>| seen.lock().unwrap().push(format!("{event:?}"))
+    });
+    let made = driver(env)
+        .create_worktree(&request(&root, "shown"), &settings(&root), Some(&progress))
+        .await
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.first().unwrap(), "BranchCreated", "{seen:?}");
+    assert!(
+        seen.iter()
+            .any(|e| e == "Checkout { percent: 100, completed: 1, total: 1 }"),
+        "{seen:?}"
+    );
+    assert_eq!(seen.last().unwrap(), &format!("Claimed({:?})", made.path));
+}
+
+#[tokio::test]
+async fn cancel_removes_what_was_half_made() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let env = repository(&root);
+    let ready = root.join("ready");
+    shell(
+        &env,
+        &root,
+        &format!(
+            "mkfifo '{}'
+             printf '#!/bin/sh\\necho > \"{}\"\\nsleep 600\\n' > repo/.git/hooks/post-checkout
+             chmod +x repo/.git/hooks/post-checkout",
+            ready.display(),
+            ready.display()
+        ),
+    );
+    let cancel = CancellationToken::new();
+    let running = tokio::spawn({
+        let git = driver(env.clone()).with_cancel(cancel.clone());
+        let (request, settings) = (request(&root, "dropped"), settings(&root));
+        async move { git.create_worktree(&request, &settings, None).await }
+    });
+    tokio::fs::read(&ready).await.unwrap();
+    cancel.cancel();
+    assert!(matches!(running.await.unwrap(), Err(Error::Cancelled)));
+
+    let repo = root.join("repo");
+    assert_eq!(shell(&env, &repo, "git branch --list dropped"), "");
+    let listed = shell(&env, &repo, "git worktree list --porcelain");
+    assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
+    let left = std::fs::read_dir(root.join("worktrees/repo"))
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(left, 0);
+}

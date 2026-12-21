@@ -1,0 +1,343 @@
+//! Calls from one orchestration crate into another. A crate that needs one asks
+//! for `needs::<dyn X>()`, or `wants::<dyn X>()` where the server must run
+//! without it.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use futures_util::future::BoxFuture;
+use talia_model::*;
+use talia_provider::{
+    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime, StartTurn,
+    TurnMessage,
+};
+
+use crate::decide::Decide;
+use crate::effect::EffectError;
+use crate::error::{Cause, DispatchError};
+use crate::lock::ThreadGuard;
+
+/// Applies events to records in memory by the same rules as the stored
+/// projection. `talia-fold`.
+pub trait Overlay: Send + Sync {
+    fn apply(&self, records: &mut ThreadRecords, events: &[Event]);
+}
+
+/// Runs commands: receipt, locks, decision, commit. `talia-engine`.
+#[async_trait]
+pub trait Dispatcher: Send + Sync {
+    /// Must not be called from inside a decision; use [`Decide::nested`].
+    async fn dispatch(
+        &self,
+        command: Command,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError>;
+
+    /// The lock every decision about a thread holds. For work that must not
+    /// overlap a decision and is not a command itself.
+    async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard;
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DispatchOptions {
+    /// Refuse if the thread's modes are above these at decision time
+    /// (`DispatchModeLimit.ts`): an agent may not act on a thread that may do
+    /// more than itself.
+    pub mode_limit: Option<(RuntimeMode, ProviderInteractionMode)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Dispatched {
+    pub sequence: i64,
+    pub events: Vec<Arc<StoredEvent>>,
+    /// The command id had been accepted before.
+    pub replayed: bool,
+}
+
+/// The server settings as they are now. `talia-settings`.
+pub trait SettingsReader: Send + Sync {
+    fn current(&self) -> Arc<ServerSettings>;
+}
+
+/// Project folders. `talia-projects`.
+#[async_trait]
+pub trait ProjectFolders: Send + Sync {
+    /// `None` for a project that does not exist or was deleted.
+    async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+}
+
+/// Mode, folder and environment a thread's turns run with
+/// (`RuntimePolicy.ts:72-78`). `talia-sessions`.
+#[async_trait]
+pub trait PolicyResolver: Send + Sync {
+    async fn resolve(
+        &self,
+        thread: &Thread,
+        selection: &ModelSelection,
+        include_workspace: bool,
+    ) -> Result<RuntimePolicy, Cause>;
+}
+
+/// The queue of a thread. `talia-cmd-queue`.
+#[async_trait]
+pub trait QueueControl: Send + Sync {
+    /// Puts messages the agent never read back into the queue, as part of a
+    /// decision that ends `run_id` (`requeueUnreadSteers`,
+    /// `Orchestrator.ts:4229-4393`).
+    async fn requeue_unread_steers(
+        &self,
+        cx: &mut Decide<'_>,
+        command: &Command,
+        run_id: &RunId,
+    ) -> Result<(), DispatchError>;
+
+    /// Starts the next queued run if nothing holds the queue
+    /// (`startNextQueuedRunOnce`, `Orchestrator.ts:2922-3933`). True when one
+    /// started.
+    async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError>;
+}
+
+/// Delegated tasks as the rest of the server sees them. Always `wants`.
+/// `talia-cmd-delegation`.
+#[async_trait]
+pub trait DelegationHooks: Send + Sync {
+    /// A run of a child thread ended: complete the parent's task and wake it.
+    /// The caller holds no thread lock; this takes the parent's.
+    async fn child_run_ended(&self, child: &ThreadId, run: &Run) -> Result<(), DispatchError>;
+    /// Part of the decision that stops or archives `cx.lock()`'s thread.
+    async fn parent_stopped(
+        &self,
+        cx: &mut Decide<'_>,
+        command: &Command,
+    ) -> Result<(), DispatchError>;
+}
+
+/// Checkpoint scopes and baselines in git. `talia-checkpoints`.
+#[async_trait]
+pub trait CheckpointScopes: Send + Sync {
+    async fn prepare_root_run_scope(&self, input: RootScopeInput)
+    -> Result<CheckpointScope, Cause>;
+    /// Snapshots the folder before a run changes it.
+    async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause>;
+}
+
+#[derive(Clone, Debug)]
+pub struct RootScopeInput {
+    pub thread_id: ThreadId,
+    pub run_id: RunId,
+    pub root_node_id: NodeId,
+    pub provider_thread_id: ProviderThreadId,
+    pub cwd: String,
+    pub created_at: Timestamp,
+}
+
+#[derive(Clone, Debug)]
+pub struct BaselineInput {
+    pub scope: CheckpointScope,
+    pub ordinal_within_scope: u64,
+    /// An earlier checkpoint that still holds this baseline.
+    pub source_ordinal_within_scope: Option<u64>,
+    pub project_id: ProjectId,
+    pub worktree_path: Option<String>,
+}
+
+/// Prepares a stored run and hands it to the agent
+/// (`ProviderTurnStartService.ts:440-457`). `talia-turn-start`.
+#[async_trait]
+pub trait TurnStarter: Send + Sync {
+    /// Returns once the agent accepted the turn. Without another attempt
+    /// (`will_retry` false) a failure is also recorded on the run.
+    async fn start(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+        will_retry: bool,
+    ) -> Result<(), EffectError>;
+    async fn fail_starting_run(&self, run: StartingRun) -> Result<(), EffectError>;
+}
+
+#[derive(Clone, Debug)]
+pub struct StartingRun {
+    pub thread_id: ThreadId,
+    pub run_id: RunId,
+    pub attempt_id: RunAttemptId,
+    pub root_node_id: NodeId,
+    pub message: Option<String>,
+}
+
+/// Follows one turn from the prompt to the run's final events
+/// (`RunExecutionService.ts:703-778`). `talia-run`.
+#[async_trait]
+pub trait RunExecutor: Send + Sync {
+    /// Returns when the agent accepted the prompt. The rest of the turn runs in
+    /// a task the executor owns.
+    async fn start_root_run(&self, run: RootRun) -> Result<(), RunError>;
+    /// Starts the baseline while the session is still opening.
+    fn fork_baseline(&self, input: BaselineInput) -> BoxFuture<'static, ()>;
+}
+
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum RunError {
+    #[error(transparent)]
+    Adapter(#[from] AdapterError),
+    #[error("Failed to start the run.")]
+    Failed { cause: Cause },
+}
+
+pub struct RootRun {
+    pub command_id: CommandId,
+    pub app_thread: Thread,
+    pub provider_session_id: ProviderSessionId,
+    pub session: Arc<dyn SessionRuntime>,
+    pub run: Run,
+    pub root_node: Node,
+    pub checkpoint_scope: CheckpointScope,
+    pub provider_thread: ProviderThread,
+    pub attempt: RunAttempt,
+    /// From [`RunExecutor::fork_baseline`]; without it the run captures one.
+    pub baseline: Option<BoxFuture<'static, ()>>,
+    pub provider_turn_ordinal: u64,
+    pub native_thread_has_turns: Option<bool>,
+    pub resume: bool,
+    pub related_thread_ids: Vec<ThreadId>,
+    pub related_provider_thread_ids: Vec<ProviderThreadId>,
+    pub message: TurnMessage,
+    pub inline_context_length: Option<usize>,
+    pub model_selection: ModelSelection,
+    pub runtime_policy: RuntimePolicy,
+    pub controls: Arc<dyn RunControls>,
+}
+
+/// Questions a running turn asks about stored state that may have changed since
+/// it started (`makeRunControls`, `ProviderTurnStartService.ts:511-610`, and the
+/// `load*` callbacks of `RunExecutionService.ts:703-764`). `talia-turn-start`
+/// implements it for each run.
+#[async_trait]
+pub trait RunControls: Send + Sync {
+    async fn should_start_turn(&self) -> Result<bool, Cause>;
+    async fn should_finalize(&self) -> Result<bool, Cause>;
+    async fn has_unpaired_interrupt_request(&self) -> bool;
+    async fn interrupt_reason(&self) -> Option<String>;
+    async fn latest_provider_turn_ordinal(&self) -> Result<u64, Cause>;
+    async fn workspace_moved(&self) -> bool {
+        false
+    }
+    async fn dropped_inline_handoffs(&self) -> Vec<ContextHandoff> {
+        Vec::new()
+    }
+    /// Unfinished nodes, items and subagents of a thread, as stored now.
+    async fn unsettled_work(
+        &self,
+        _thread_id: &ThreadId,
+        _node_ids: &[NodeId],
+    ) -> Result<Option<ThreadRecords>, Cause> {
+        Ok(None)
+    }
+    /// A new native session when the old one is gone, or `None` to fail.
+    async fn recover_lost_session(
+        &self,
+        _turn: &StartTurn,
+        _error: &AdapterError,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        Ok(None)
+    }
+}
+
+/// The live agent processes (`ProviderSessionManager.ts:264-358`).
+/// `talia-sessions`.
+#[async_trait]
+pub trait Sessions: Send + Sync {
+    /// Returns the live session of that id, or opens it.
+    async fn open(&self, input: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError>;
+    async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>>;
+    async fn release(
+        &self,
+        id: &ProviderSessionId,
+        reason: ReleaseReason,
+        detail: Option<String>,
+    ) -> Result<(), SessionError>;
+    /// Takes one thread off a session; the process ends when it was the last.
+    async fn detach(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+    ) -> Result<(), SessionError>;
+    /// Keeps the session from being released as idle until the guard drops.
+    async fn hold_for_turn(
+        &self,
+        id: &ProviderSessionId,
+        provider_thread_id: &ProviderThreadId,
+        run_ordinal: u64,
+    ) -> TurnHold;
+    /// The adapter events of one run's turn, from now on. Called before the
+    /// prompt is sent, so nothing is missed.
+    async fn turn_events(
+        &self,
+        id: &ProviderSessionId,
+        provider_thread_ids: &[ProviderThreadId],
+    ) -> Result<talia_provider::AdapterEvents, SessionError>;
+    async fn shutdown(&self);
+}
+
+/// Ends the hold when dropped.
+pub struct TurnHold(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for TurnHold {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReleaseReason {
+    IdleTimeout,
+    RuntimeError,
+    ManualShutdown,
+    ServerShutdown,
+}
+
+impl ReleaseReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::IdleTimeout => "idle_timeout",
+            Self::RuntimeError => "runtime_error",
+            Self::ManualShutdown => "manual_shutdown",
+            Self::ServerShutdown => "server_shutdown",
+        }
+    }
+}
+
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum SessionError {
+    #[error(transparent)]
+    Adapter(#[from] AdapterError),
+    /// The thread's folder is gone.
+    #[error("{0}")]
+    WorkspaceMissing(String),
+    #[error("Failed to {action} provider session {id}.")]
+    Failed {
+        /// `open`, `close` or `release`.
+        action: &'static str,
+        id: ProviderSessionId,
+        cause: Option<Cause>,
+    },
+}
+
+/// Builds the adapter of one driver from an instance's settings. Each adapter
+/// crate puts one into [`DriverList`]; `talia-providers` turns them into the
+/// `AdapterCatalog`.
+pub trait DriverFactory: Send + Sync {
+    fn driver(&self) -> &'static str;
+    /// `config` is the instance's entry in the server settings.
+    fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &serde_json::Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause>;
+}
+
+#[derive(Clone, Default)]
+pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);

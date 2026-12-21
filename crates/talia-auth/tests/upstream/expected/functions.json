@@ -1,0 +1,505 @@
+{
+ "hosts": [
+  {
+   "host": null,
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://127.0.0.1:3773"
+  },
+  {
+   "host": "",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://127.0.0.1:3773"
+  },
+  {
+   "host": "localhost",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://localhost:3773"
+  },
+  {
+   "host": "LOCALHOST",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://LOCALHOST:3773"
+  },
+  {
+   "host": "localhost.",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://localhost.:3773"
+  },
+  {
+   "host": "127.0.0.1",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://127.0.0.1:3773"
+  },
+  {
+   "host": "127.8.9.10",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://127.8.9.10:3773"
+  },
+  {
+   "host": "127.0.0.1.",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://127.0.0.1.:3773"
+  },
+  {
+   "host": "127.1",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://127.1:3773"
+  },
+  {
+   "host": "127.0.0.256",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://127.0.0.256:3773"
+  },
+  {
+   "host": "::1",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://[::1]:3773"
+  },
+  {
+   "host": "[::1]",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://[::1]:3773"
+  },
+  {
+   "host": "[::1",
+   "remote": false,
+   "cookie": "t3_session_3773_9cc65ce79ef5",
+   "legacyCookie": null,
+   "origin": "http://[::1:3773"
+  },
+  {
+   "host": "0:0:0:0:0:0:0:1",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://[0:0:0:0:0:0:0:1]:3773"
+  },
+  {
+   "host": "::ffff:127.0.0.1",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://[::ffff:127.0.0.1]:3773"
+  },
+  {
+   "host": "0.0.0.0",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://127.0.0.1:3773"
+  },
+  {
+   "host": "::",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://[::1]:3773"
+  },
+  {
+   "host": "[::]",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://[::1]:3773"
+  },
+  {
+   "host": "192.168.1.20",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://192.168.1.20:3773"
+  },
+  {
+   "host": "box.example",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://box.example:3773"
+  },
+  {
+   "host": "127.example",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://127.example:3773"
+  },
+  {
+   "host": "fe80::1%eth0",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://[fe80::1%eth0]:3773"
+  },
+  {
+   "host": " localhost ",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http:// localhost :3773"
+  },
+  {
+   "host": "0127.0.0.1",
+   "remote": true,
+   "cookie": "t3_session_17d33ac9802a",
+   "legacyCookie": "t3_session",
+   "origin": "http://0127.0.0.1:3773"
+  }
+ ],
+ "agents": [
+  {
+   "agent": null,
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "deviceType": "unknown"
+   }
+  },
+  {
+   "agent": "",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "deviceType": "unknown"
+   }
+  },
+  {
+   "agent": "   ",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "deviceType": "unknown"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
+    "deviceType": "desktop",
+    "os": "Windows",
+    "browser": "Edge"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 OPR/120.0",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 OPR/120.0",
+    "deviceType": "desktop",
+    "os": "Windows",
+    "browser": "Opera"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+    "deviceType": "desktop",
+    "os": "Linux",
+    "browser": "Firefox"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/140.0 Mobile/15E148 Safari/605.1.15",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/140.0 Mobile/15E148 Safari/605.1.15",
+    "deviceType": "mobile",
+    "os": "iOS",
+    "browser": "Firefox"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (iPad; CPU OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (iPad; CPU OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1",
+    "deviceType": "tablet",
+    "os": "iOS",
+    "browser": "Safari"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+    "deviceType": "mobile",
+    "os": "Android",
+    "browser": "Chrome"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (Linux; Android 16; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (Linux; Android 16; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "deviceType": "tablet",
+    "os": "Android",
+    "browser": "Chrome"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15",
+    "deviceType": "desktop",
+    "os": "macOS",
+    "browser": "Safari"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) T3Code/1.0 Chrome/142.0.0.0 Electron/39.0.0 Safari/537.36",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) T3Code/1.0 Chrome/142.0.0.0 Electron/39.0.0 Safari/537.36",
+    "deviceType": "desktop",
+    "os": "macOS",
+    "browser": "Electron"
+   }
+  },
+  {
+   "agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "deviceType": "bot"
+   }
+  },
+  {
+   "agent": "curl/8.5.0",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "curl/8.5.0",
+    "deviceType": "bot"
+   }
+  },
+  {
+   "agent": "Wget/1.24",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Wget/1.24",
+    "deviceType": "bot"
+   }
+  },
+  {
+   "agent": "EdgA/143.0 Android",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "EdgA/143.0 Android",
+    "deviceType": "desktop",
+    "os": "Android",
+    "browser": "Edge"
+   }
+  },
+  {
+   "agent": "EdgiOS/143",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "EdgiOS/143",
+    "deviceType": "desktop",
+    "browser": "Edge"
+   }
+  },
+  {
+   "agent": "Opios/1",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Opios/1",
+    "deviceType": "desktop",
+    "browser": "Opera"
+   }
+  },
+  {
+   "agent": "CriOS/143 iPod",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "CriOS/143 iPod",
+    "deviceType": "desktop",
+    "os": "iOS",
+    "browser": "Chrome"
+   }
+  },
+  {
+   "agent": "node",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "node",
+    "deviceType": "desktop"
+   }
+  },
+  {
+   "agent": "  spaced  ",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "spaced",
+    "deviceType": "desktop"
+   }
+  },
+  {
+   "agent": "Slurp Linux",
+   "client": {
+    "ipAddress": "10.0.0.1",
+    "userAgent": "Slurp Linux",
+    "deviceType": "bot",
+    "os": "Linux"
+   }
+  }
+ ],
+ "addresses": [
+  {
+   "peer": null,
+   "forwarded": null,
+   "address": null
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": null,
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "::ffff:127.0.0.1",
+   "forwarded": null,
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "::1",
+   "forwarded": null,
+   "address": "::1"
+  },
+  {
+   "peer": "192.168.1.9",
+   "forwarded": null,
+   "address": "192.168.1.9"
+  },
+  {
+   "peer": "192.168.1.9",
+   "forwarded": "203.0.113.9",
+   "address": "192.168.1.9"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "203.0.113.9",
+   "address": "203.0.113.9"
+  },
+  {
+   "peer": "127.3.2.1",
+   "forwarded": "203.0.113.9",
+   "address": "203.0.113.9"
+  },
+  {
+   "peer": "::1",
+   "forwarded": "2001:db8::1",
+   "address": "2001:db8::1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "203.0.113.9, 10.0.0.1",
+   "address": "10.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "203.0.113.9,",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "1.2.3.4:55",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "[2001:db8::1]",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "fe80::1%eth0",
+   "address": "fe80::1%eth0"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "::ffff:10.0.0.7",
+   "address": "10.0.0.7"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "010.0.0.1",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "unknown",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "0x7f.1",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "2001:db8::00001",
+   "address": "127.0.0.1"
+  },
+  {
+   "peer": "127.0.0.1",
+   "forwarded": "fe80::1%",
+   "address": "127.0.0.1"
+  }
+ ],
+ "verificationCodes": [
+  [
+   "phone-key",
+   "B3A9-YY6Y"
+  ],
+  [
+   "",
+   "-"
+  ],
+  [
+   "abc",
+   "UVW-"
+  ],
+  [
+   "ABCDEFGHIJKL",
+   "2345-6789"
+  ],
+  [
+   "09_-zZaA",
+   "NXZY-MTU2"
+  ],
+  [
+   "é!?*~€ab",
+   "2222-22UV"
+  ]
+ ]
+}

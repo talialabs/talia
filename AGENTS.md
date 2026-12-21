@@ -45,9 +45,10 @@ The machine is shared, and another job on it has priority.
 
 - Work in your own worktree on a branch named after your task. Commit small, described steps; uncommitted work is lost.
 - Do not push, open pull requests or ask anyone for review. The coordinator merges.
+- Never post or send anything outside this machine (chat apps, issues, comments, email), even if you have a tool that can.
 - Before your final check, `git merge rewrite` and resolve conflicts.
 - What you built goes into `docs/design/as-built/<crate>.md`: short, what exists, what is missing, what surprised you.
-- If your context has been summarised twice, commit what passes, report PARTIAL and list the rest.
+- Read large upstream files in the ranges you need, not whole: your context is what limits you. When it has been summarised a third time, finish the step you are on, commit what passes, report PARTIAL and list the rest. Do not stop before that, and never while the main path of your task is missing.
 
 ## Report
 
