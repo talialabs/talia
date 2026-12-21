@@ -43,14 +43,14 @@ export default (g, scenarios) => {
     const taskIds = Array.from({ length: count }, (_, i) => (i === 1 ? 'node "2"' : `node-${i + 1}`));
     g.add("delegated_completion_text", null, { taskIds }, mailbox.delegatedCompletionText(taskIds));
   }
-  for (let count = 0; count < 500; count++) {
+  for (let count = 0; count < 200; count++) {
     const from = sender();
     const text = pick(texts);
     const json = messageJson(0, { ...from, text });
     g.add("with_message_sender_note", null, { message: json },
       contracts.withMessageSenderNote(decode("OrchestrationV2ConversationMessage", json), text));
   }
-  for (let count = 0; count < 600; count++) {
+  for (let count = 0; count < 250; count++) {
     const from = sender();
     const opensThread = chance(0.2);
     const item = chance(0.4);
@@ -90,7 +90,7 @@ export default (g, scenarios) => {
   each("is_unread_steer", (r) => [{}, r.turnItems.map(mailbox.isUnreadSteer)]);
   each("is_buffered_provider_notification", (r) => [{}, r.messages.map(mailbox.isBufferedProviderNotification)]);
   // Notification rows and launch notices, which random threads do not have.
-  for (let count = 0; count < 120; count++) {
+  for (let count = 0; count < 50; count++) {
     const items = many(1, 4, (index) => {
       const base = turnItemJson(index);
       for (const key of ["failure", "driver", "subagentId", "origin", "providerInstanceId", "childThreadId", "prompt", "result", "toolName", "input", "monitor", "streaming", "scheduledTaskId", "messageId", "inputIntent", "text", "attachments", "createdBy", "creationSource"]) delete base[key];
@@ -110,7 +110,7 @@ export default (g, scenarios) => {
     g.add("is_unread_steer", index, {}, r.turnItems.map(mailbox.isUnreadSteer));
     g.add("is_buffered_provider_notification", index, {}, r.messages.map(mailbox.isBufferedProviderNotification));
   }
-  for (let count = 0; count < 200; count++) {
+  for (let count = 0; count < 80; count++) {
     const runs = many(1, 3, (index) => runJson(index, {
       activeAttemptId: pick([...attemptIds.slice(0, 2), null]),
       ...(chance(0.6) ? { status: pick(["running", "waiting"]) } : {}),

@@ -1,5 +1,4 @@
 use serde_json::{Value, json};
-use talia_model::*;
 use talia_rules as rules;
 
 use crate::support::{check, events_json, id, run_ids, stored};
