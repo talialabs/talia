@@ -92,7 +92,8 @@ fn totals(files: &[FileSummary]) -> FileTotals {
 fn without_bulk(item: &TurnItem) -> Option<TurnItem> {
     match item {
         TurnItem::Notification(v) => {
-            if !matches!(v.source, NotificationSource::Command(_)) {
+            // Upstream's `command`, which talia holds in its stored spelling.
+            if !matches!(v.source, NotificationSource::BackgroundCommand(_)) {
                 return None;
             }
             let detail = cut(v.detail.as_ref()?.as_deref()?)?;
@@ -158,24 +159,14 @@ fn without_bulk(item: &TurnItem) -> Option<TurnItem> {
             Some(TurnItem::FileChange(v))
         }
         TurnItem::Subagent(v) => {
-            let prompt = cut(&v.prompt);
-            let progress = v
-                .progress
-                .as_ref()
-                .and_then(Option::as_deref)
-                .and_then(cut);
-            let result = v.result.as_deref().and_then(cut);
-            if prompt.is_none() && progress.is_none() && result.is_none() {
-                return None;
-            }
             let mut v = v.clone();
-            if let Some(prompt) = prompt {
+            if let Some(prompt) = cut(&v.prompt) {
                 v.prompt = prompt;
             }
-            if let Some(progress) = progress {
-                v.progress = Some(Some(progress));
-            }
-            if let Some(result) = result {
+            // Upstream always sets `progress`; an absent one goes out as null.
+            let progress = v.progress.take().flatten();
+            v.progress = Some(progress.map(|progress| cut(&progress).unwrap_or(progress)));
+            if let Some(result) = v.result.as_deref().and_then(cut) {
                 v.result = Some(result);
             }
             Some(TurnItem::Subagent(v))

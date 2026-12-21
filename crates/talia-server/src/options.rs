@@ -48,6 +48,8 @@ pub struct Options {
     /// `port` is set once the listener has one.
     pub server: ServerOptions,
     pub port: Port,
+    /// Started with `serve`.
+    pub headless: bool,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
@@ -311,6 +313,7 @@ pub fn parse(
             Some((name, value)) => port(&name, &value)?,
             None => Port::Automatic,
         },
+        headless,
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,

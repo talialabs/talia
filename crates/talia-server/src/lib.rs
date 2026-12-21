@@ -2,6 +2,7 @@
 //! [`features`], and serves them over HTTP and `/ws`. It knows nothing about
 //! what they do; a feature reaches a client by being in that list.
 
+mod access;
 mod core;
 mod features;
 mod front;

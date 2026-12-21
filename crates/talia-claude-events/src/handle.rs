@@ -80,7 +80,7 @@ fn next_goal(current: Option<&Goal>, message: &talia_claude_cli::Message) -> Opt
         let text = frames::text_of(frames::content(message));
         let text = js::trim(&text);
         if let Some(objective) = text.strip_prefix("Goal set: ") {
-            return non_blank(js::trim(objective)).map(|objective| {
+            return non_blank(objective).map(|objective| {
                 Some(Goal {
                     checks: Some(Some(0)),
                     ..new_goal(objective)

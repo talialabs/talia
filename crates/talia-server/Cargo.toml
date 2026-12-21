@@ -14,7 +14,6 @@ workspace = true
 [[bin]]
 name = "talia"
 path = "src/main.rs"
-
 [dependencies]
 anyhow.workspace = true
 async-trait.workspace = true
@@ -29,6 +28,7 @@ talia-claude = { path = "../talia-claude" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-message = { path = "../talia-cmd-message" }
 talia-cmd-thread = { path = "../talia-cmd-thread" }
+talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
 talia-engine = { path = "../talia-engine" }
 talia-fold = { path = "../talia-fold" }
@@ -49,6 +49,7 @@ talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-turn-start = { path = "../talia-turn-start" }
+talia-web = { path = "../talia-web" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

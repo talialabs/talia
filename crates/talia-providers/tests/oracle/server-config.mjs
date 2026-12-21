@@ -9,6 +9,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const upstream = process.env.TALIA_UPSTREAM;
 const [root, port] = process.argv.slice(2);
@@ -120,6 +121,37 @@ async function main() {
   }
   const recording = JSON.stringify({ first, settled }, null, 1).split(root).join("<root>");
   fs.writeFileSync(path.join(here, "../fixtures/upstream-config.json"), `${recording}\n`);
+  await writeData(settled);
+}
+
+/** What talia embeds: the other drivers as upstream lists them while they are
+ * off, and the Claude Code versions upstream rates. */
+async function writeData(settled) {
+  const data = (name, value) =>
+    fs.writeFileSync(path.join(here, "../../data", name), `${JSON.stringify(value, null, 2)}\n`);
+  const drivers = {};
+  for (const id of ["codex", "cursor", "fx", "opencode", "antigravity", "kiro", "pi", "muse", "agent"]) {
+    const found = settled.find((provider) => provider.instanceId === id);
+    // The instance, its home and the time are talia's to fill in; usage limits
+    // are not built.
+    const { instanceId, continuation, usageLimits, ...template } = found;
+    delete template.checkedAt;
+    if (template.versionAdvisory) delete template.versionAdvisory.checkedAt;
+    delete template.driver;
+    drivers[found.driver] = template;
+  }
+  data("disabled.json", drivers);
+
+  const { satisfiesSemverRange } = await import(
+    pathToFileURL(path.join(upstream, "packages/shared/src/semver.ts")).href
+  );
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(upstream, file), "utf8"));
+  const release = read("apps/server/package.json").version;
+  const policy = read("apps/server/src/provider/model-manifest.json").compatibility.find(
+    (entry) => entry.driver === "claudeAgent" && satisfiesSemverRange(release, entry.t3CodeRange),
+  );
+  const { recommendedRange, recommendedVersion, ranges } = policy;
+  data("claude-policy.json", { recommendedVersion, recommendedRange, ranges });
 }
 
 try {

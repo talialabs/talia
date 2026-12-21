@@ -1,9 +1,12 @@
 //! Scopes: who has which, and how they look to a client.
 //! Upstream: `packages/contracts/src/auth.ts`.
 
+mod calls;
+mod table;
+
+pub(crate) use calls::authorize;
+
 use serde::Serialize;
-use serde_json::Value;
-use talia_app::{ClientSession, RpcError};
 use talia_contracts::AuthEnvironmentScope as Scope;
 
 /// What a pairing code gives when nobody says otherwise.
@@ -99,13 +102,4 @@ impl From<Scope> for Required {
             required_permission: scope,
         }
     }
-}
-
-/// Until the table of methods is in, nobody may call anything.
-pub(crate) fn authorize(
-    _session: &ClientSession,
-    _method: &str,
-    _payload: &Value,
-) -> Result<(), RpcError> {
-    Err(RpcError::Die("no scopes yet".to_owned()))
 }

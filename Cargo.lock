@@ -12,6 +12,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc-no-stdlib"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc7bb162ec39d46ab1ca8c77bf72e890535becd1751bb45f64c597edb4c8c6b3"
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e76a019e91224d279006ff972f1e984179a6e9feb050adba6ce8274aef23195"
+dependencies = [
+ "alloc-no-stdlib",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -120,6 +135,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "brotli"
+version = "8.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5cc91aac060a7a1e25823bdccbfb6af1875b88f17c6daac97894eed8207166b3"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
+]
+
+[[package]]
+name = "brotli-decompressor"
+version = "5.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a32acac15fe1967bc3986b2a6347dffc965602354ea6f450ad07e8bfd253583"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -138,6 +174,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
 dependencies = [
  "find-msvc-tools",
+ "jobserver",
+ "libc",
  "shlex",
 ]
 
@@ -754,6 +792,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobserver"
+version = "0.1.36"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
+dependencies = [
+ "getrandom 0.4.4",
+ "libc",
+]
+
+[[package]]
 name = "js-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1340,6 +1388,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-app",
  "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",
@@ -1451,6 +1500,25 @@ dependencies = [
  "talia-provider",
  "talia-rules",
  "tokio",
+]
+
+[[package]]
+name = "talia-config"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-web",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -1596,6 +1664,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-placeholders"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde_json",
+ "talia-app",
+ "talia-config",
+ "talia-contracts",
+ "talia-json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "talia-prims"
 version = "0.1.0"
 dependencies = [
@@ -1660,14 +1743,23 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
  "talia-contracts",
+ "talia-json",
  "talia-kernel",
  "talia-model",
+ "talia-prims",
  "talia-provider",
+ "tempfile",
  "tokio",
+ "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -1686,10 +1778,31 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-store",
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "talia-recovery"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -1787,6 +1900,7 @@ dependencies = [
  "talia-cmd-control",
  "talia-cmd-message",
  "talia-cmd-thread",
+ "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",
@@ -1808,6 +1922,7 @@ dependencies = [
  "talia-store",
  "talia-thread-stream",
  "talia-turn-start",
+ "talia-web",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1823,14 +1938,18 @@ name = "talia-session-effects"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "talia-app",
+ "talia-contracts",
  "talia-kernel",
  "talia-model",
+ "talia-prims",
  "talia-provider",
  "thiserror",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
@@ -1944,6 +2063,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-model",
+ "talia-prims",
  "talia-store",
  "talia-timeline",
  "tempfile",
@@ -1993,6 +2113,36 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "url",
+]
+
+[[package]]
+name = "talia-web"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64",
+ "brotli",
+ "flate2",
+ "futures-util",
+ "hmac",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "zstd",
 ]
 
 [[package]]
@@ -2606,3 +2756,31 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zstd"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "7.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.0+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
+dependencies = [
+ "cc",
+ "pkg-config",
+]

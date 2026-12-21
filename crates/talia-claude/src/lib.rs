@@ -5,6 +5,9 @@
 //! The server makes a [`ClaudeFactory`] from a [`Host`] and gets sessions from
 //! it. `docs/design/as-built/talia-claude.md` lists what is missing.
 
+// `AdapterError` is the size it is; every method of the interface returns it.
+#![allow(clippy::result_large_err)]
+
 mod adapter;
 pub mod approvals;
 mod background;

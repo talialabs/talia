@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerates tests/fixtures/upstream-config.json from upstream's real server.
+# Regenerates tests/fixtures/upstream-config.json and data/ from upstream's real
+# server.
 # Needs the upstream checkout (scripts/setup-upstream.sh); `cargo test` does
 # not. Takes about a minute. The port can be given as the first argument.
 set -eo pipefail

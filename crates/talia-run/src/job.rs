@@ -24,7 +24,7 @@ use crate::ingest::{Ingestor, Origin, mentions};
 
 /// What every run uses.
 pub(crate) struct Services {
-    pub ingestor: Ingestor,
+    pub ingestor: Arc<Ingestor>,
     pub sessions: Need<dyn Sessions>,
     pub settings: Need<dyn SettingsReader>,
     pub checkpoints: Want<dyn CheckpointScopes>,

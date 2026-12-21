@@ -40,6 +40,8 @@ struct Faults {
 #[derive(Default)]
 struct State {
     rows: Vec<Row>,
+    /// Held up by an effect of another lane.
+    blocked: Vec<ThreadId>,
     faults: Faults,
 }
 
@@ -118,6 +120,13 @@ impl FakeOutbox {
         self.with(name, |row| row.status)
     }
 
+    pub fn block(&self, thread: &str) {
+        self.state().blocked.push(id(thread));
+    }
+    pub fn unblock(&self) {
+        self.state().blocked.clear();
+    }
+
     pub fn fail_claims(&self, count: usize) {
         self.state().faults.claims = count;
     }
@@ -166,6 +175,7 @@ impl Outbox for FakeOutbox {
             .filter(of_lane)
             .filter(|row| row.status == Status::Running)
             .map(|row| row.effect.thread_id.clone())
+            .chain(state.blocked.iter().cloned())
             .collect();
         let row = state.rows.iter_mut().find(|row| {
             of_lane(&&**row)

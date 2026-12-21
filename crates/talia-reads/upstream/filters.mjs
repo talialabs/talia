@@ -138,3 +138,67 @@ export function edgeFilterReads() {
     }),
   ];
 }
+
+/**
+ * The reads Stop makes (`interruptRun`, `Orchestrator.ts`), for each run of a
+ * thread.
+ */
+export function stopReads(events, threadId) {
+  const runs = new Map(
+    events
+      .filter((event) => event.type.startsWith("run.") && event.threadId === threadId)
+      .filter((event) => event.type === "run.created" || event.type === "run.updated")
+      .map((event) => [event.payload.id, event.payload]),
+  );
+  const active = ["pending", "running", "waiting"];
+  return [...runs.values()].flatMap((run) => {
+    const attempts = run.activeAttemptId === null ? [] : [run.activeAttemptId];
+    return [
+      records(threadId, ["turnItems"], {
+        turnItemTypes: ["command_execution", "dynamic_tool", "subagent", "assistant_message", "reasoning"],
+        turnItemStatuses: active,
+      }),
+      records(
+        threadId,
+        ["runs", "providerThreads", "attempts", "subagents", "runtimeRequests"],
+        { stopRunIds: [run.id], runtimeRequestStatuses: ["pending"] },
+      ),
+      records(threadId, ["nodes"], { nodeIds: run.rootNodeId === null ? [] : [run.rootNodeId] }),
+      records(threadId, ["providerTurns"], { providerTurnAttemptIds: attempts }),
+      records(threadId, ["providerTurns"], {
+        providerTurnThreadIds: run.providerThreadId === null ? [] : [run.providerThreadId],
+        latestProviderTurnOnly: true,
+      }),
+      records(threadId, ["nodes", "messages"], {
+        nodeRunId: run.id,
+        messageRunIds: [run.id],
+        omitSettledLeafNodes: true,
+      }),
+      records(threadId, ["messages"], { messageIds: [run.userMessageId] }),
+      records(threadId, ["turnItems"], {
+        turnItemTypes: ["link_request"],
+        turnItemStatuses: ["waiting"],
+        messageRoles: [],
+      }),
+      records(threadId, ["turnItems"], {
+        turnItemTypes: ["secret_request"],
+        turnItemRunId: run.id,
+        turnItemStatuses: ["waiting"],
+      }),
+      records(threadId, ["turnItems"], {
+        turnItemTypes: ["approval_request", "user_input_request"],
+        turnItemRunIds: [run.id],
+        turnItemStatuses: ["waiting"],
+      }),
+      records(threadId, ["turnItems"], {
+        turnItemTypes: ["run_interrupt_request"],
+        turnItemStatuses: ["completed"],
+        turnItemRunIds: [run.id],
+      }),
+      records(threadId, ["turnItems"], {
+        turnItemRunIds: [null],
+        turnItemStatuses: active,
+      }),
+    ];
+  });
+}

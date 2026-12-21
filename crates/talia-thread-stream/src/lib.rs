@@ -2,6 +2,7 @@
 //! the web app can open a thread and watch it live.
 
 mod coalesce;
+mod delta;
 mod encode;
 mod input;
 mod replay;

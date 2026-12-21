@@ -137,7 +137,7 @@ impl Inner {
                 .await
                 .map_err(follow(command))?;
         }
-        let plan = match self.decide(held, command).await {
+        let plan = match self.decide(held, command, &options).await {
             Ok(plan) => plan,
             Err(Stopped::Refused(error)) => return Err(self.refuse(command, error).await),
             Err(Stopped::Panicked) => return Err(broke(command)),
@@ -178,7 +178,12 @@ impl Inner {
         }
     }
 
-    async fn decide(&self, held: &Held, command: &Command) -> Result<Plan, Stopped> {
+    async fn decide(
+        &self,
+        held: &Held,
+        command: &Command,
+        options: &DispatchOptions,
+    ) -> Result<Plan, Stopped> {
         let services = &self.services;
         let mut cx = Decide::new(
             &held.thread,
@@ -187,6 +192,7 @@ impl Inner {
             services.overlay.get(),
             services.commands.get(),
         );
+        cx.mode_limit = options.mode_limit;
         // `nested` finds the handler, or refuses a command nobody has built.
         match contained(cx.nested(command)).await {
             Ok(decided) => decided.map_err(Stopped::Refused)?,

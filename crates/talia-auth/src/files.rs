@@ -119,3 +119,105 @@ pub fn environment_id(state_dir: &Path, uuids: &dyn UuidSource) -> Result<String
     };
     create().map_err(failed("environment id", &path))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+    use super::*;
+
+    /// Different bytes and ids each time.
+    #[derive(Default)]
+    struct Counting(AtomicU8);
+
+    impl Random for Counting {
+        fn next_f64(&self) -> f64 {
+            unreachable!()
+        }
+        fn fill(&self, bytes: &mut [u8]) {
+            bytes.fill(self.0.fetch_add(1, Ordering::Relaxed) + 1);
+        }
+    }
+
+    impl UuidSource for Counting {
+        fn v4(&self) -> String {
+            format!("id-{}", self.0.fetch_add(1, Ordering::Relaxed))
+        }
+        fn v7(&self) -> String {
+            unreachable!()
+        }
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn only_the_owner_can_read_the_key() {
+        let state = tempfile::tempdir().unwrap();
+        let chance = Counting::default();
+        let key = signing_key(state.path(), &chance, &chance).unwrap();
+        assert_eq!(key.len(), KEY_BYTES);
+        let secrets = state.path().join("secrets");
+        assert_eq!(mode(&secrets), 0o700);
+        assert_eq!(mode(&secrets.join("server-signing-key.bin")), 0o600);
+        // Nothing else is left beside it.
+        assert_eq!(fs::read_dir(&secrets).unwrap().count(), 1);
+        assert_eq!(signing_key(state.path(), &chance, &chance).unwrap(), key);
+    }
+
+    #[test]
+    fn a_directory_open_to_others_is_closed() {
+        let state = tempfile::tempdir().unwrap();
+        let secrets = state.path().join("secrets");
+        fs::create_dir(&secrets).unwrap();
+        fs::set_permissions(&secrets, Permissions::from_mode(0o755)).unwrap();
+        let chance = Counting::default();
+        signing_key(state.path(), &chance, &chance).unwrap();
+        assert_eq!(mode(&secrets), 0o700);
+    }
+
+    #[test]
+    fn an_empty_key_is_never_used() {
+        let state = tempfile::tempdir().unwrap();
+        let secrets = state.path().join("secrets");
+        fs::create_dir(&secrets).unwrap();
+        fs::write(secrets.join("server-signing-key.bin"), "").unwrap();
+        let chance = Counting::default();
+        let key = signing_key(state.path(), &chance, &chance).unwrap();
+        assert_eq!(key.len(), KEY_BYTES);
+        assert_eq!(mode(&secrets.join("server-signing-key.bin")), 0o600);
+    }
+
+    #[test]
+    fn servers_that_start_together_agree_on_the_key() {
+        let state = tempfile::tempdir().unwrap();
+        let chance = Counting::default();
+        let keys: Vec<Vec<u8>> = std::thread::scope(|scope| {
+            let start = || signing_key(state.path(), &chance, &chance).unwrap();
+            let threads: Vec<_> = (0..8).map(|_| scope.spawn(start)).collect();
+            threads.into_iter().map(|one| one.join().unwrap()).collect()
+        });
+        assert!(keys.iter().all(|key| *key == keys[0]));
+    }
+
+    #[test]
+    fn the_environment_keeps_its_id() {
+        let state = tempfile::tempdir().unwrap();
+        let chance = Counting::default();
+        let id = environment_id(state.path(), &chance).unwrap();
+        assert_eq!(environment_id(state.path(), &chance).unwrap(), id);
+        fs::write(state.path().join("environment-id"), " \n").unwrap();
+        let fresh = environment_id(state.path(), &chance).unwrap();
+        assert!(!fresh.is_empty() && fresh != id);
+    }
+
+    #[test]
+    fn an_error_does_not_say_what_the_key_is() {
+        let state = tempfile::tempdir().unwrap();
+        fs::write(state.path().join("secrets"), "not a directory").unwrap();
+        let chance = Counting::default();
+        let error = signing_key(state.path(), &chance, &chance).unwrap_err();
+        assert!(error.to_string().starts_with("secrets directory at "));
+    }
+}
