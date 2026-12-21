@@ -16,6 +16,9 @@ anyhow = "1.0.105"
 async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["ws"] }
 base64 = "0.22.1"
+# Static files are compressed with what upstream offers: zstd and brotli here,
+# gzip and deflate from flate2.
+brotli = "8.0.4"
 # Hands the two extra pipes of the Claude process-group launcher to the child.
 command-fds = { version = "0.3.4", features = ["tokio"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
@@ -83,6 +86,7 @@ url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 # The YAML front matter of Claude skills, which upstream reads with `yaml`.
 yaml-rust2 = "0.13.2"
+zstd = "0.13.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

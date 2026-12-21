@@ -1,0 +1,77 @@
+//! `server-runtime.json`: how other programs of this user find the running
+//! server (upstream's `serverRuntimeState.ts`).
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use talia_app::ServerOptions;
+
+use crate::front;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeState<'a> {
+    version: u8,
+    pid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host: Option<&'a str>,
+    port: u16,
+    origin: String,
+    started_at: String,
+    owner_id: &'a str,
+}
+
+/// The published file. It is removed by [`Self::clear`], unless another
+/// server has written its own since.
+pub struct Published {
+    path: PathBuf,
+    owner_id: String,
+}
+
+impl Published {
+    pub fn write(
+        options: &ServerOptions,
+        started_at: String,
+        owner_id: String,
+    ) -> std::io::Result<Self> {
+        // Upstream writes `host` only when it is not empty.
+        let host = options.host.as_deref().filter(|host| !host.is_empty());
+        let state = RuntimeState {
+            version: 1,
+            pid: std::process::id(),
+            host,
+            port: options.port,
+            origin: front::origin(host, options.port),
+            started_at,
+            owner_id: &owner_id,
+        };
+        let path = options.state_dir.join("server-runtime.json");
+        // Readable by its owner alone, and never seen half written.
+        let mut file = tempfile::NamedTempFile::new_in(&options.state_dir)?;
+        let text = talia_json::to_string(&state).map_err(std::io::Error::other)?;
+        writeln!(file, "{text}")?;
+        file.persist(&path)?;
+        Ok(Self { path, owner_id })
+    }
+
+    pub fn clear(self) {
+        if owner_of(&self.path).as_deref() == Some(self.owner_id.as_str())
+            && let Err(error) = std::fs::remove_file(&self.path)
+        {
+            tracing::warn!(%error, "could not remove the runtime state");
+        }
+    }
+}
+
+fn owner_of(path: &Path) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Owner {
+        #[serde(rename = "ownerId")]
+        owner_id: String,
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    talia_json::from_str::<Owner>(&text)
+        .ok()
+        .map(|owner| owner.owner_id)
+}

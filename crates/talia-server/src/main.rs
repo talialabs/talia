@@ -1,0 +1,99 @@
+use std::io::IsTerminal;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
+use tokio::signal::unix::{SignalKind, signal};
+use tracing_subscriber::EnvFilter;
+
+fn main() -> ExitCode {
+    let command = std::env::current_dir()
+        .map_err(anyhow::Error::from)
+        .and_then(|cwd| {
+            let around = Surroundings {
+                env: &|name| std::env::var(name).ok(),
+                home: std::env::home_dir(),
+                cwd,
+            };
+            Ok(parse(std::env::args_os().skip(1), &around)?)
+        });
+    let options = match command {
+        Ok(Command::Run(options)) => *options,
+        Ok(Command::Help) => {
+            print!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => {
+            eprintln!("{error}\n\n{USAGE}");
+            return ExitCode::from(1);
+        }
+    };
+    let filter = EnvFilter::builder()
+        .with_default_directive(options.log_level.into())
+        .from_env_lossy();
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .init();
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let code = runtime.block_on(serve(options));
+    // What still blocks a thread now has nothing left to finish.
+    runtime.shutdown_background();
+    code
+}
+
+async fn serve(options: Options) -> ExitCode {
+    let interrupted = Arc::new(AtomicBool::new(false));
+    let (mut terminate, mut interrupt) = match (
+        signal(SignalKind::terminate()),
+        signal(SignalKind::interrupt()),
+    ) {
+        (Ok(terminate), Ok(interrupt)) => (terminate, interrupt),
+        (Err(error), _) | (_, Err(error)) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    tokio::spawn({
+        let interrupted = Arc::clone(&interrupted);
+        async move {
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = interrupt.recv() => interrupted.store(true, Ordering::Relaxed),
+            }
+            let _ = stop.send(());
+            // Whoever asks twice does not want to wait.
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = interrupt.recv() => {}
+            }
+            tracing::warn!("asked to stop twice: leaving at once");
+            std::process::exit(130);
+        }
+    });
+    let result = talia_server::run(options, async {
+        let _ = stopped.await;
+    })
+    .await;
+    match result {
+        // As upstream's process ends after each signal.
+        Ok(()) if interrupted.load(Ordering::Relaxed) => ExitCode::from(130),
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!("{error}");
+            ExitCode::from(error.exit_code())
+        }
+    }
+}

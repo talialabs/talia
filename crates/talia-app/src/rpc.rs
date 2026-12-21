@@ -157,6 +157,31 @@ impl RpcTable {
         }
     }
 
+    pub fn has_placeholder(&self, method: &str) -> bool {
+        self.placeholders.contains_key(method)
+    }
+
+    /// Everything that gets an answer other than "unknown", by name.
+    pub fn methods(&self) -> BTreeMap<String, MethodKind> {
+        self.known
+            .keys()
+            .chain(self.unary.keys())
+            .chain(self.streams.keys())
+            .chain(self.placeholders.keys())
+            .filter_map(|method| Some((method.clone(), self.kind(method)?)))
+            .collect()
+    }
+
+    /// Methods registered as one kind that the contract has as the other, or
+    /// does not have: a typing mistake no client could reach.
+    pub fn misfits(&self) -> Vec<String> {
+        self.methods()
+            .into_iter()
+            .filter(|(method, kind)| self.known.get(method) != Some(kind))
+            .map(|(method, _)| method)
+            .collect()
+    }
+
     /// Known methods without a handler, for the parity list.
     pub fn unbuilt(&self) -> impl Iterator<Item = &str> {
         self.known
@@ -203,5 +228,28 @@ impl RpcTable {
         }
         request.cancelled.cancelled().await;
         Err(RpcError::Interrupted)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn misfits_are_methods_the_contract_does_not_have_that_way() {
+        let mut table = RpcTable::default();
+        for (name, kind) in [
+            ("a", MethodKind::Unary),
+            ("b", MethodKind::Stream),
+            ("c", MethodKind::Stream),
+        ] {
+            table.known.insert(name.to_owned(), kind);
+        }
+        let empty = || Placeholder::Value(Value::Null);
+        table.placeholders.insert("a".to_owned(), empty());
+        table.placeholders.insert("b".to_owned(), empty());
+        table.placeholders.insert("typo".to_owned(), empty());
+        assert_eq!(table.misfits(), ["b", "typo"]);
+        assert_eq!(table.methods().len(), 4);
     }
 }
