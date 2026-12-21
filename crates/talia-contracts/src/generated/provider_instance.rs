@@ -21,7 +21,7 @@ pub struct ProviderInstanceConfig {
     #[serde(rename = "accentColor", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub accent_color: Option<Option<TrimmedNonEmptyString>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub environment: Option<ProviderInstanceEnvironment>,
+    pub environment: Option<Vec<ProviderInstanceEnvironmentVariable>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     #[serde(rename = "usageAccess", default, skip_serializing_if = "Option::is_none")]
@@ -29,9 +29,6 @@ pub struct ProviderInstanceConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<serde_json::Value>,
 }
-
-/// Upstream `ProviderInstanceEnvironment`, `packages/contracts/src/providerInstance.ts`.
-pub type ProviderInstanceEnvironment = Vec<ProviderInstanceEnvironmentVariable>;
 
 /// Upstream `ProviderInstanceEnvironmentVariable`, `packages/contracts/src/providerInstance.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
