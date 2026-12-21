@@ -36,3 +36,6 @@ fn js_trim(text: &str) -> &str {
 fn utf16_len(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
 }
+
+#[cfg(test)]
+mod tests;
