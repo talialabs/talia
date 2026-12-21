@@ -106,7 +106,7 @@ impl Place {
         let mut settings = GitSettings::new(self.environment());
         settings.ceiling = Some(self.root.join("state"));
         if let Some(git) = git {
-            settings.program = git.into();
+            settings.program = git;
         }
         Checkpoints::new(
             GitDriver::new(settings, Arc::clone(&env.uuids)),
