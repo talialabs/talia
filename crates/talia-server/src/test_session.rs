@@ -17,6 +17,16 @@ use tokio_util::sync::CancellationToken;
 
 pub struct TestSession(pub String);
 
+/// The name of `talia-auth`'s feature, which provides the same service.
+const SIGN_IN: &str = "auth";
+
+impl TestSession {
+    pub fn replace_sign_in(self, features: &mut Vec<Box<dyn Feature>>) {
+        features.retain(|feature| feature.name() != SIGN_IN);
+        features.push(Box::new(self));
+    }
+}
+
 struct Check(String);
 
 impl Feature for TestSession {

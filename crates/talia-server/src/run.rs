@@ -22,7 +22,7 @@ use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
 use crate::runtime_state::Published;
 use crate::test_session::TestSession;
 use crate::ws::{self, Socket};
-use crate::{features::FEATURES, watch as intervals};
+use crate::{features::features, watch as intervals};
 
 /// How long a stopping server waits for its sockets to have said goodbye.
 const SOCKETS_CLOSE: Duration = Duration::from_secs(1);
@@ -71,7 +71,7 @@ struct Assembled {
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
-fn assemble(features: &[&dyn Feature]) -> Result<Assembled, Error> {
+fn assemble(features: &[Box<dyn Feature>]) -> Result<Assembled, Error> {
     struct Transport;
     impl Feature for Transport {
         fn name(&self) -> &'static str {
@@ -81,7 +81,7 @@ fn assemble(features: &[&dyn Feature]) -> Result<Assembled, Error> {
     }
     let mut registry = Registry::new();
     for feature in features {
-        registry.add(*feature);
+        registry.add(&**feature);
     }
     registry.add(&Transport);
     let sessions = registry.needs::<dyn SessionCheck>();
@@ -261,13 +261,12 @@ impl Running {
             store: self.store.clone(),
             env: self.env.clone(),
         };
-        let test_session = test_session.map(TestSession);
-        let mut features: Vec<&dyn Feature> = vec![&core];
-        features.extend(FEATURES);
-        if let Some(test_session) = &test_session {
+        let mut features = features();
+        if let Some(secret) = test_session {
             tracing::warn!("this server has a test session instead of sign-in");
-            features.push(test_session);
+            TestSession(secret).replace_sign_in(&mut features);
         }
+        features.insert(0, Box::new(core));
         let Assembled { mut app, sessions } = assemble(&features)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
@@ -302,7 +301,7 @@ impl Running {
                 .into_iter()
                 .partition(|(phase, ..)| *phase >= Phase::Background);
             self.start(early).await?;
-            self.stage.send_replace(Stage::Ready(routes));
+            self.stage.send_replace(Stage::Ready(Box::new(routes)));
             let started_at = self.env.now().to_string();
             match Published::write(&self.server, started_at, self.env.uuids.v4()) {
                 Ok(file) => published = Some(file),
@@ -356,6 +355,18 @@ impl Running {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_start_without_a_needed_feature_names_it() {
+        let Err(error) = assemble(&[]) else {
+            panic!("nobody checks sessions");
+        };
+        let text = error.to_string();
+        assert!(
+            text.contains("/ws needs") && text.contains("SessionCheck"),
+            "{text}"
+        );
+    }
+
     #[tokio::test]
     async fn the_features_fit_together() {
         let home = tempfile::tempdir().unwrap();
@@ -379,9 +390,9 @@ mod tests {
                 clock,
             },
         };
-        let test_session = TestSession("secret".to_owned());
-        let mut features: Vec<&dyn Feature> = vec![&core, &test_session];
-        features.extend(FEATURES);
+        let mut features = features();
+        TestSession("secret".to_owned()).replace_sign_in(&mut features);
+        features.push(Box::new(core));
         if let Err(error) = assemble(&features) {
             panic!("{error}");
         }
