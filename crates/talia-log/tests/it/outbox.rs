@@ -9,7 +9,7 @@ use talia_kernel::{
 };
 use talia_store::{Query, rusqlite};
 
-use crate::harness::{Harness, at, commit, effect, id, turn_start};
+use crate::harness::{Harness, at, commit, effect, id, note, turn_start};
 
 const ROWS: &str = "SELECT effect_id || ' ' || status || ' ' || attempt_count || ' ' \
     || COALESCE(last_error, '-') FROM orchestration_v2_effect_outbox ORDER BY rowid";
@@ -328,7 +328,7 @@ async fn waiting_for_an_effect_ends_when_it_does() {
     assert!(!succeeding.await.unwrap());
 
     assert!(!cancelled.is_finished());
-    let mut stop = commit("command:2", "thread:c", Vec::new());
+    let mut stop = commit("command:2", "thread:c", vec![note("thread:c", 1)]);
     stop.cancel_effects = Some(CancelEffects {
         thread_ids: Vec::new(),
         kinds: vec!["provider-turn.start"],
