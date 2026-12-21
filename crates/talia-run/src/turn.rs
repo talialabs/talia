@@ -251,9 +251,8 @@ impl Turn {
             } if thread.id == self.job.origin.provider_thread => {
                 if stored {
                     self.job.set_thread((**thread).clone());
-                    let tasks = given(&thread.pending_background_tasks);
                     self.pending_work = *pending_background_work == Some(true)
-                        || tasks.is_some_and(|tasks| !tasks.is_empty());
+                        || !thread.pending_background_tasks.is_empty();
                 }
             }
             AdapterEvent::TurnItemUpdated { item, .. }

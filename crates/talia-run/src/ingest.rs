@@ -11,7 +11,7 @@ use talia_contracts::{
     OrchestrationV2RuntimeRequestResponseCapability as ResponseCapability,
     OrchestrationV2RuntimeRequestStatus as RequestStatus,
     OrchestrationV2TurnItemStatus as ItemStatus, ProviderOptionSelection,
-    ProviderOptionSelectionValue as OptionValue, ProviderOptionSelections as Options, lit,
+    ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
     Cause, Dispatcher, Env, EventSink, Guard, ReadError, Reads, RecordFilter, SinkError, Write,
@@ -696,10 +696,11 @@ fn steered(item: &TurnItem, run: &RunId, status: SteerStatus, at: Timestamp) -> 
 /// `modelSelectionsEqual`: the order of the options does not matter.
 fn same_selection(left: &ModelSelection, right: &ModelSelection) -> bool {
     fn options(selection: &ModelSelection) -> Vec<&ProviderOptionSelection> {
-        let mut options: Vec<_> = match &selection.options {
-            Some(Options::Array(options)) => options.iter().collect(),
-            _ => Vec::new(),
-        };
+        let mut options: Vec<_> = selection
+            .options
+            .iter()
+            .flat_map(|all| all.iter())
+            .collect();
         options.sort_by(|a, b| a.id.encode_utf16().cmp(b.id.encode_utf16()));
         options
     }
@@ -720,8 +721,8 @@ fn changed_selection(
     {
         next.model = to.as_str().try_into().ok()?;
     }
-    if let Some(Options::Array(options)) = &mut next.options {
-        for option in options {
+    if let Some(options) = &mut next.options {
+        for option in options.iter_mut() {
             let change = changes.iter().find(|change| {
                 *change.id == *option.id
                     && matches!(&option.value, OptionValue::TrimmedNonEmptyString(value)
