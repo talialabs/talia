@@ -1,1 +1,7 @@
+//! The adapter catalog, and the provider list compared with upstream's.
+#![allow(clippy::unwrap_used)]
+
 mod adapters;
+mod machine;
+mod refresh;
+mod upstream;
