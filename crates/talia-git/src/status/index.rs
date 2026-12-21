@@ -1,0 +1,189 @@
+//! Saving stale stat data without holding `index.lock` while git re-hashes
+//! files (`saveIndexRefresh`): a private copy is refreshed and swapped in.
+
+use std::collections::HashMap;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use crate::core::Exec;
+use crate::driver::GitDriver;
+
+const CAPACITY: usize = 2_048;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stamp {
+    device: u64,
+    inode: u64,
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+fn stamp(path: &Path) -> io::Result<Stamp> {
+    let meta = std::fs::metadata(path)?;
+    Ok(Stamp {
+        device: meta.dev(),
+        inode: meta.ino(),
+        size: meta.size(),
+        modified: (meta.mtime(), meta.mtime_nsec()),
+        changed: (meta.ctime(), meta.ctime_nsec()),
+    })
+}
+
+/// The indexes refreshed, and when: while `.git/index` is unchanged another
+/// refresh would do nothing.
+#[derive(Debug, Default)]
+pub(crate) struct Refreshed {
+    entries: Mutex<HashMap<PathBuf, (Stamp, i64)>>,
+    copies: AtomicU64,
+}
+
+impl Refreshed {
+    fn record(&self, index: &Path, stamp: Stamp, at_second: i64) {
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if entries.len() >= CAPACITY {
+            entries.clear();
+        }
+        entries.insert(index.to_owned(), (stamp, at_second));
+    }
+
+    fn current(&self, index: &Path, now_second: i64) -> bool {
+        let entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.get(index).is_some_and(|(recorded, at_second)| {
+            // Waiting for the next second avoids ambiguity on file systems
+            // without nanoseconds.
+            now_second > *at_second && stamp(index).is_ok_and(|current| current == *recorded)
+        })
+    }
+
+    pub fn forget(&self, index: &Path) {
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.remove(index);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Saved {
+    Refreshed,
+    /// Nothing was done: the last refresh still holds.
+    Skipped,
+}
+
+pub(crate) fn lock_path(index: &Path) -> PathBuf {
+    let mut path = index.as_os_str().to_owned();
+    path.push(".lock");
+    path.into()
+}
+
+/// Copies `index` to `copy`, keeping its time: a newer one can make git trust
+/// racily clean entries.
+fn copy_index(index: &Path, copy: &Path) -> io::Result<()> {
+    let modified = std::fs::metadata(index)?.modified()?;
+    let mut from = std::fs::File::open(index)?;
+    let mut to = std::fs::File::create_new(copy)?;
+    io::copy(&mut from, &mut to)?;
+    to.set_times(std::fs::FileTimes::new().set_modified(modified))
+}
+
+/// Moves `copy` over `index` under git's own lock, unless the index moved on.
+fn swap_in(copy: &Path, index: &Path, original: Stamp) -> io::Result<Option<Stamp>> {
+    let lock = lock_path(index);
+    std::fs::File::create_new(&lock)?;
+    let swapped = (|| {
+        if stamp(index)? != original {
+            return Ok(None);
+        }
+        std::fs::rename(copy, index)?;
+        stamp(index).map(Some)
+    })();
+    let _ = std::fs::remove_file(&lock);
+    swapped
+}
+
+impl GitDriver {
+    pub(crate) async fn save_index_refresh(
+        &self,
+        cwd: &Path,
+        index: &Path,
+        may_reuse: bool,
+    ) -> Saved {
+        let state = &self.status.index;
+        let second = || self.clock.now_millis().div_euclid(1000);
+        if may_reuse && state.current(index, second()) {
+            return Saved::Skipped;
+        }
+        let Ok(original) = stamp(index) else {
+            return Saved::Refreshed;
+        };
+        let number = state.copies.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut copy = index.as_os_str().to_owned();
+        copy.push(format!(".talia-refresh-{}-{number}", std::process::id()));
+        let copy = PathBuf::from(copy);
+        if let Err(error) = copy_index(index, &copy) {
+            tracing::debug!(%error, "could not copy the index to refresh it");
+            let _ = std::fs::remove_file(&copy);
+            return Saved::Refreshed;
+        }
+        if let Err(error) = self.refresh_copy(cwd, index, &copy, original).await {
+            tracing::debug!(%error, "failed to save the refreshed index");
+        }
+        let _ = std::fs::remove_file(&copy);
+        Saved::Refreshed
+    }
+
+    async fn refresh_copy(
+        &self,
+        cwd: &Path,
+        index: &Path,
+        copy: &Path,
+        original: Stamp,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let state = &self.status.index;
+        let copied = stamp(copy)?;
+        let exec = Exec::new(
+            "GitVcsDriver.statusDetails.refreshIndex",
+            cwd,
+            [
+                // fsmonitor stays off for index writes.
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.untrackedCache=keep",
+                // The real index keeps its shared index until the swap.
+                "-c",
+                "splitIndex.sharedIndexExpire=never",
+                "update-index",
+                "-q",
+                "--ignore-submodules",
+                "--refresh",
+            ],
+        )
+        .var("GIT_INDEX_FILE", copy)
+        .allow_failure();
+        let ran = self.run_git(exec).await?;
+        if ran.exit_code != 0 && ran.exit_code != 1 {
+            return Ok(());
+        }
+        let refreshed = stamp(copy)?;
+        let second = self.clock.now_millis().div_euclid(1000);
+        if refreshed == copied {
+            state.record(index, original, second);
+            return Ok(());
+        }
+        // A size change can mean git dropped an extension.
+        if refreshed.size != original.size {
+            return Ok(());
+        }
+        if tokio::fs::read(copy).await? == tokio::fs::read(index).await? {
+            state.record(index, original, second);
+            return Ok(());
+        }
+        if let Some(swapped) = swap_in(copy, index, original)? {
+            state.record(index, swapped, second);
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,232 @@
+//! The threads an answer starts from, read the way the decision reads them.
+
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use talia_kernel::{ReadError, Reads, RecordFilter, SettledSubagents};
+use talia_model::*;
+
+/// Answers a read with what upstream's store answered to the same read, and
+/// otherwise from the threads as they were.
+pub struct Stored {
+    before: Value,
+    reads: Vec<Value>,
+    /// Reads that upstream did not make in this case.
+    pub own: Mutex<Vec<Value>>,
+}
+
+impl Stored {
+    pub fn new(answer: &Value) -> Self {
+        Self {
+            before: answer["before"].clone(),
+            reads: answer["reads"].as_array().cloned().unwrap_or_default(),
+            own: Mutex::default(),
+        }
+    }
+
+    fn thread(&self, thread_id: &ThreadId) -> Option<&Value> {
+        self.before["threads"].get(thread_id.as_str())
+    }
+
+    fn effects(&self) -> &[Value] {
+        let rows = &self.before["tables"]["orchestration_v2_effect_outbox"];
+        rows.as_array().map_or(&[], Vec::as_slice)
+    }
+
+    fn any_unsettled(&self, column: &str, wanted: &str) -> bool {
+        self.effects().iter().any(|row| {
+            row[column] == wanted && (row["status"] == "pending" || row["status"] == "running")
+        })
+    }
+}
+
+const LISTS: [(RecordField, &str); 15] = [
+    (RecordField::Runs, "runs"),
+    (RecordField::Attempts, "attempts"),
+    (RecordField::Nodes, "nodes"),
+    (RecordField::Subagents, "subagents"),
+    (RecordField::ProviderSessions, "providerSessions"),
+    (RecordField::ProviderThreads, "providerThreads"),
+    (RecordField::ProviderTurns, "providerTurns"),
+    (RecordField::RuntimeRequests, "runtimeRequests"),
+    (RecordField::Messages, "messages"),
+    (RecordField::Plans, "plans"),
+    (RecordField::TurnItems, "turnItems"),
+    (RecordField::CheckpointScopes, "checkpointScopes"),
+    (RecordField::Checkpoints, "checkpoints"),
+    (RecordField::ContextHandoffs, "contextHandoffs"),
+    (RecordField::ContextTransfers, "contextTransfers"),
+];
+
+fn parse<T: DeserializeOwned>(value: &Value) -> T {
+    serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{error}: {value:#}"))
+}
+
+/// The filter as upstream's caller writes it, for the fields this crate uses.
+fn filter_json(filter: &RecordFilter) -> Value {
+    let mut out = json!({});
+    let mut used = RecordFilter::default();
+    macro_rules! list {
+        ($($field:ident => $name:literal),* $(,)?) => {$(
+            if let Some(list) = &filter.$field {
+                out[$name] = json!(list);
+                used.$field = filter.$field.clone();
+            }
+        )*};
+    }
+    macro_rules! flag {
+        ($($field:ident => $name:literal),* $(,)?) => {$(
+            if filter.$field {
+                out[$name] = json!(true);
+                used.$field = true;
+            }
+        )*};
+    }
+    list!(
+        turn_item_types => "turnItemTypes", turn_item_statuses => "turnItemStatuses",
+        turn_item_run_id => "turnItemRunId", turn_item_run_ids => "turnItemRunIds",
+        message_roles => "messageRoles", message_ids => "messageIds",
+        subagent_ids => "subagentIds", context_transfer_statuses => "contextTransferStatuses",
+    );
+    flag!(
+        omit_settled_leaf_nodes => "omitSettledLeafNodes",
+        omit_settled_subagent_records => "omitSettledSubagentRecords",
+    );
+    if filter.omit_settled_subagents == SettledSubagents::Omit {
+        out["omitSettledSubagents"] = json!(true);
+        used.omit_settled_subagents = SettledSubagents::Omit;
+    }
+    if let Some(recent) = &filter.recent_command_runs {
+        out["recentCommandRuns"] = json!({
+            "keepRunIds": recent.keep_run_ids,
+            "keepMessageId": recent.keep_message_id,
+            "omitOlderCompletedRuns": if recent.for_dispatch { json!("dispatch") } else { json!(true) },
+        });
+        used.recent_command_runs = filter.recent_command_runs.clone();
+    }
+    assert_eq!(&used, filter, "a filter these tests do not know");
+    out
+}
+
+/// Whether the filter keeps a row of a list. The settled rows upstream may leave
+/// out are kept: only the read upstream made shows those.
+fn keeps(filter: &Value, list: &str, row: &Value) -> bool {
+    let one_of = |name: &str, column: &str| match filter.get(name) {
+        Some(allowed) => allowed.as_array().unwrap().contains(&row[column]),
+        None => true,
+    };
+    match list {
+        "turnItems" => {
+            one_of("turnItemTypes", "type")
+                && one_of("turnItemStatuses", "status")
+                && one_of("turnItemRunIds", "runId")
+                && filter
+                    .get("turnItemRunId")
+                    .is_none_or(|id| *id == row["runId"])
+        }
+        "messages" => one_of("messageRoles", "role") && one_of("messageIds", "id"),
+        "subagents" => one_of("subagentIds", "id"),
+        "contextTransfers" => one_of("contextTransferStatuses", "status"),
+        _ => true,
+    }
+}
+
+#[async_trait]
+impl Reads for Stored {
+    async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        Ok(self
+            .thread(thread_id)
+            .map(|thread| parse(&thread["thread"])))
+    }
+
+    async fn thread_records(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        let filter = filter_json(&filter);
+        let names = LISTS.iter().filter(|(field, _)| fields.contains(field));
+        let names: Vec<&str> = names.map(|(_, name)| *name).collect();
+        let recorded = self.reads.iter().find(|read| {
+            let asked = read["args"][1].as_array();
+            read["method"] == "getThreadRecords"
+                && read["args"][0] == json!(thread_id)
+                && asked.is_some_and(|asked| {
+                    asked.len() == names.len() && names.iter().all(|n| asked.contains(&json!(n)))
+                })
+                && read["args"].get(2).unwrap_or(&json!({})) == &filter
+        });
+        let mut found = match recorded {
+            Some(read) => read["result"].clone(),
+            None => {
+                { self.own.lock().unwrap() }.push(json!([names, filter]));
+                let thread = self.thread(thread_id);
+                let mut all = { thread.cloned() }.ok_or(ReadError::NotFound(thread_id.clone()))?;
+                for name in &names {
+                    let rows = all[name].as_array_mut().unwrap();
+                    rows.retain(|row| keeps(&filter, name, row));
+                }
+                all
+            }
+        };
+        let mut records = ThreadRecords::of(parse(&found["thread"]));
+        for name in names {
+            let rows = found[name].take();
+            match name {
+                "runs" => records.runs = parse(&rows),
+                "attempts" => records.attempts = parse(&rows),
+                "nodes" => records.nodes = parse(&rows),
+                "subagents" => records.subagents = parse(&rows),
+                "providerSessions" => records.provider_sessions = parse(&rows),
+                "providerThreads" => records.provider_threads = parse(&rows),
+                "providerTurns" => records.provider_turns = parse(&rows),
+                "runtimeRequests" => records.runtime_requests = parse(&rows),
+                "messages" => records.messages = parse(&rows),
+                "turnItems" => records.turn_items = parse(&rows),
+                "checkpointScopes" => records.checkpoint_scopes = parse(&rows),
+                "contextTransfers" => records.context_transfers = parse(&rows),
+                other => panic!("this crate does not read {other}"),
+            }
+        }
+        Ok(records)
+    }
+
+    async fn turn_item(
+        &self,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
+    ) -> Result<Option<TurnItem>, ReadError> {
+        let items = self.thread(thread_id).map(|thread| &thread["turnItems"]);
+        let items = items.and_then(Value::as_array).into_iter().flatten();
+        Ok(items
+            .into_iter()
+            .find(|item| item["id"] == json!(item_id))
+            .map(parse))
+    }
+
+    async fn next_turn_item_ordinal(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        let items = self.thread(thread_id).map(|thread| &thread["turnItems"]);
+        let items = items.and_then(Value::as_array).into_iter().flatten();
+        let last = items.filter_map(|item| item["ordinal"].as_u64()).max();
+        Ok(last.unwrap_or(0) + 1)
+    }
+
+    async fn message_count(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        let messages = self.thread(thread_id).map(|thread| &thread["messages"]);
+        Ok(messages.and_then(Value::as_array).map_or(0, Vec::len) as u64)
+    }
+
+    async fn effect_is_unsettled(&self, effect_id: &str) -> Result<bool, ReadError> {
+        Ok(self.any_unsettled("effect_id", effect_id))
+    }
+
+    async fn command_has_unsettled_effects(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        Ok(self.any_unsettled("command_id", command_id.as_str()))
+    }
+}

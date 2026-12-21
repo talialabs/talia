@@ -1,0 +1,16 @@
+[
+ {
+  "op": "listRefs",
+  "ok": {
+   "refs": [],
+   "isRepo": false,
+   "hasPrimaryRemote": false,
+   "nextCursor": null,
+   "totalCount": 0
+  }
+ },
+ {
+  "op": "refSnapshot",
+  "ok": null
+ }
+]

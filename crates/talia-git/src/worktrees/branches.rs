@@ -45,6 +45,12 @@ fn available_name(existing: &str, wanted: &str) -> String {
 
 impl GitDriver {
     pub async fn delete_local_branch(&self, cwd: &Path, name: &str, force: bool) -> Result<()> {
+        let done = self.delete_local_branch_inner(cwd, name, force).await;
+        self.invalidate_refs(cwd).await;
+        done
+    }
+
+    async fn delete_local_branch_inner(&self, cwd: &Path, name: &str, force: bool) -> Result<()> {
         let flag = if force { "-D" } else { "-d" };
         let exec = Exec::new(
             "GitVcsDriver.deleteLocalBranch",
@@ -61,6 +67,18 @@ impl GitDriver {
     /// Renames a branch and returns the name it got, which has a suffix when
     /// `exact` is false and the wanted one is taken.
     pub async fn rename_branch(
+        &self,
+        cwd: &Path,
+        old: &str,
+        wanted: &str,
+        exact: bool,
+    ) -> Result<String> {
+        let done = self.rename_branch_inner(cwd, old, wanted, exact).await;
+        self.invalidate_refs(cwd).await;
+        done
+    }
+
+    async fn rename_branch_inner(
         &self,
         cwd: &Path,
         old: &str,
