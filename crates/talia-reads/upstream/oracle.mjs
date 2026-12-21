@@ -93,6 +93,16 @@ const answer = Effect.fn("answer")(function* (store, sql, call, strings) {
     }
     case "findThread":
       return record("thread")(yield* store.findThread(call.threadId));
+    case "turnStart": {
+      const { omittedCompletedRuns, hasConversation, routableSubagents, ...records } =
+        yield* store.getTurnStartContext(call.threadId, call.runId);
+      return {
+        omittedCompletedRuns,
+        hasConversation,
+        routableSubagents,
+        records: encodeRecords(records, strings),
+      };
+    }
     case "turnItem":
       return record("turnItems")(
         yield* store.getTurnItem({ threadId: call.threadId, itemId: call.itemId }),

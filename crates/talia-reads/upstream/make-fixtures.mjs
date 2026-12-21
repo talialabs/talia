@@ -7,7 +7,7 @@ import * as NodeURL from "node:url";
 
 import { commandReads, edgeFilterReads } from "./filters.mjs";
 import { FIELDS, run } from "./oracle.mjs";
-import { edgeEvents, edgeOutbox, recording } from "./scenarios.mjs";
+import { edgeEvents, edgeOutbox, recording, turnStartScenario } from "./scenarios.mjs";
 
 const read = (name, rest) => ({ read: name, ...rest });
 const records = (threadId, fields, filter) => read("threadRecords", { threadId, fields, filter });
@@ -38,6 +38,7 @@ const threadsOf = (events) => [
 
 function scenario(name, events, outbox, more = () => []) {
   const calls = [
+    ...turnStarts(events),
     ...threadsOf(events).flatMap((threadId) => [
       ...plainReads(threadId),
       ...commandReads(threadId, runsOf(events, threadId)),
@@ -58,6 +59,14 @@ const edgeReads = () => [
   ...edgeFilterReads(),
 ];
 
+/** The turn start of each run of every thread. */
+const turnStarts = (events) =>
+  threadsOf(events).flatMap((threadId) =>
+    runsOf(events, threadId).map((runId) => read("turnStart", { threadId, runId })),
+  );
+
+const turnStart = turnStartScenario();
+
 const scenarios = [
   scenario("edges", edgeEvents(), edgeOutbox, edgeReads),
   ...[
@@ -66,6 +75,7 @@ const scenarios = [
     ["rollback", "claudeAgent/thread_rollback.json"],
     ["fork", "kiro/kiro_fork_from_turn.json"],
   ].map(([name, path]) => scenario(name, recording(path), [])),
+  { name: "turn-start", events: turnStart.events, calls: turnStart.calls },
 ];
 
 const directory = NodeURL.fileURLToPath(new URL("../tests/fixtures/", import.meta.url));

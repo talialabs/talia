@@ -84,7 +84,7 @@ fn command_starting_with(
     Ok((commands.len() == 1).then(|| commands.swap_remove(0)))
 }
 
-fn pattern(source: &str) -> Regex {
+pub(crate) fn pattern(source: &str) -> Regex {
     Regex::new(source).expect("the patterns in this file are valid")
 }
 

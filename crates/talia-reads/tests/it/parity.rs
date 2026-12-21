@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use talia_kernel::{ReadError, Reads, RecordFilter};
+use talia_kernel::{ReadError, Reads, RecordFilter, TurnStartContext};
 use talia_model::*;
 use talia_reads::SqlReads;
 use talia_store::rusqlite::params_from_iter;
@@ -33,6 +33,8 @@ struct Call {
     thread_id: String,
     #[serde(default)]
     item_id: Option<String>,
+    #[serde(default)]
+    run_id: Option<String>,
     #[serde(default)]
     fields: Vec<String>,
     #[serde(default)]
@@ -128,6 +130,14 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
                 Err(error) => return Err(error.into()),
             }
         }
+        "turnStart" => {
+            let run_id = RunId::new(call.run_id.clone().context("runId")?)?;
+            match reads.turn_start(&thread_id, &run_id).await {
+                Ok(context) => turn_start(&context)?,
+                Err(ReadError::NotFound(_)) => json!({ "error": "notFound" }),
+                Err(error) => return Err(error.into()),
+            }
+        }
         "turnItem" => {
             let item_id = TurnItemId::new(call.item_id.clone().context("itemId")?)?;
             match reads.turn_item(&thread_id, &item_id).await? {
@@ -149,6 +159,53 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
     Ok(answer)
 }
 
+/// The lists upstream's turn start context has.
+const TURN_START_LISTS: [&str; 11] = [
+    "runs",
+    "attempts",
+    "nodes",
+    "providerSessions",
+    "providerThreads",
+    "providerTurns",
+    "messages",
+    "checkpointScopes",
+    "contextHandoffs",
+    "contextTransfers",
+    "turnItems",
+];
+
+fn turn_start(context: &TurnStartContext) -> Result<Value> {
+    let records = &context.records;
+    anyhow::ensure!(
+        records.subagents.is_empty()
+            && records.runtime_requests.is_empty()
+            && records.plans.is_empty()
+            && records.checkpoints.is_empty(),
+        "a list upstream does not read"
+    );
+    let mut answer = serde_json::Map::new();
+    answer.insert("thread".into(), stored(&records.thread)?.into());
+    for name in TURN_START_LISTS {
+        answer.insert(name.into(), list(records, field(name)?)?);
+    }
+    let routable = context
+        .routable_subagents
+        .iter()
+        .map(|subagent| {
+            json!({
+                "childThreadId": subagent.child_thread_id.as_ref().map(|id| id.as_str()),
+                "providerThreadId": subagent.provider_thread_id.as_ref().map(|id| id.as_str()),
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({
+        "omittedCompletedRuns": context.omitted_completed_runs,
+        "hasConversation": context.has_conversation,
+        "routableSubagents": routable,
+        "records": answer,
+    }))
+}
+
 /// The fixture's answer with the records its indexes name.
 fn expected(call: &Call, strings: &[String]) -> Result<Value> {
     let text = |index: &Value| -> Result<Value> {
@@ -160,24 +217,29 @@ fn expected(call: &Call, strings: &[String]) -> Result<Value> {
             }
         }
     };
+    let records = |records: &Value| -> Result<Value> {
+        let mut answer = serde_json::Map::new();
+        for (name, value) in records.as_object().context("records")? {
+            let value = match value {
+                Value::Array(indexes) => {
+                    indexes.iter().map(text).collect::<Result<Vec<_>>>()?.into()
+                }
+                index => text(index)?,
+            };
+            answer.insert(name.clone(), value);
+        }
+        Ok(answer.into())
+    };
+    if call.expect.get("error").is_some() {
+        return Ok(call.expect.clone());
+    }
     match call.read.as_str() {
         "findThread" | "turnItem" => text(&call.expect),
-        "threadRecords" => {
-            let records = call.expect.as_object().context("records")?;
-            if records.contains_key("error") {
-                return Ok(call.expect.clone());
-            }
-            let mut answer = serde_json::Map::new();
-            for (name, value) in records {
-                let value = match value {
-                    Value::Array(indexes) => {
-                        indexes.iter().map(text).collect::<Result<Vec<_>>>()?.into()
-                    }
-                    index => text(index)?,
-                };
-                answer.insert(name.clone(), value);
-            }
-            Ok(answer.into())
+        "threadRecords" => records(&call.expect),
+        "turnStart" => {
+            let mut answer = call.expect.clone();
+            answer["records"] = records(&call.expect["records"])?;
+            Ok(answer)
         }
         _ => Ok(call.expect.clone()),
     }
