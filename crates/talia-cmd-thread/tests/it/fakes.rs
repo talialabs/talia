@@ -1,7 +1,7 @@
 //! Stand-ins for the store, the adapters and the live sessions, filled from
 //! the records upstream had when it decided.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -53,15 +53,16 @@ impl Reads for TestReads {
 
     async fn has_provider_thread(
         &self,
-        thread_id: &ThreadId,
+        _thread_id: &ThreadId,
         provider_thread_id: &ProviderThreadId,
     ) -> Result<bool, ReadError> {
-        Ok(self.0.threads.get(thread_id).is_some_and(|records| {
-            records
-                .provider_threads
-                .iter()
-                .any(|thread| thread.id == *provider_thread_id)
-        }))
+        // Of any thread; upstream's id names the reader only for errors.
+        Ok(self
+            .0
+            .threads
+            .values()
+            .flat_map(|records| &records.provider_threads)
+            .any(|thread| thread.id == *provider_thread_id))
     }
 
     async fn has_unsettled_capture(&self, _thread_id: &ThreadId) -> Result<bool, ReadError> {
@@ -164,12 +165,12 @@ impl AdapterCatalog for Adapters {
     }
 }
 
-/// A session whose agent is idle and takes a new model while it runs, like
-/// upstream's stub.
-struct Idle(ProviderSession);
+/// A session that takes a new model while it runs, like upstream's stub. The
+/// flag says whether the agent has background work.
+struct Stub(ProviderSession, bool);
 
 #[async_trait]
-impl SessionRuntime for Idle {
+impl SessionRuntime for Stub {
     fn instance_id(&self) -> &ProviderInstanceId {
         &self.0.provider_instance_id
     }
@@ -184,6 +185,9 @@ impl SessionRuntime for Idle {
             apply_model_selection: true,
             ..SessionFeatures::default()
         }
+    }
+    async fn has_background_work(&self, _: Option<&ProviderThread>) -> bool {
+        self.1
     }
     async fn ensure_thread(&self, _: EnsureThread) -> Result<ProviderThread, AdapterError> {
         unreachable!()
@@ -218,22 +222,19 @@ impl SessionRuntime for Idle {
     async fn close(&self) {}
 }
 
-pub struct LiveSessions(pub HashMap<ProviderSessionId, ProviderSession>);
+pub struct LiveSessions {
+    live: HashMap<ProviderSessionId, ProviderSession>,
+    pub busy: bool,
+}
 
 impl LiveSessions {
     pub fn from_threads<'a>(threads: impl Iterator<Item = &'a ThreadRecords>) -> Self {
-        let mut stopped = HashSet::new();
-        let mut live = HashMap::new();
-        for session in threads.flat_map(|records| &records.provider_sessions) {
-            let status = serde_json::to_value(session.status).unwrap_or_default();
-            if status == "stopped" || status == "error" {
-                stopped.insert(session.id.clone());
-            } else {
-                live.insert(session.id.clone(), session.clone());
-            }
-        }
-        live.retain(|id, _| !stopped.contains(id));
-        Self(live)
+        let live = threads
+            .flat_map(|records| &records.provider_sessions)
+            .filter(|session| !["stopped", "error"].contains(&session.status.as_str()))
+            .map(|session| (session.id.clone(), session.clone()))
+            .collect();
+        Self { live, busy: false }
     }
 }
 
@@ -243,8 +244,8 @@ impl Sessions for LiveSessions {
         unreachable!()
     }
     async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
-        let session = self.0.get(id)?.clone();
-        Some(Arc::new(Idle(session)))
+        let session = self.live.get(id)?.clone();
+        Some(Arc::new(Stub(session, self.busy)))
     }
     async fn release(
         &self,
