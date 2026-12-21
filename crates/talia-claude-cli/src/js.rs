@@ -179,9 +179,7 @@ fn repair_surrogates(text: &str) -> Option<String> {
             continue;
         }
         match escape_at(at) {
-            Some(0xD800..=0xDBFF)
-                if matches!(escape_at(at + 6), Some(0xDC00..=0xDFFF)) =>
-            {
+            Some(0xD800..=0xDBFF) if matches!(escape_at(at + 6), Some(0xDC00..=0xDFFF)) => {
                 at += 12;
             }
             Some(0xD800..=0xDFFF) => {
@@ -238,6 +236,9 @@ mod tests {
     #[test]
     fn half_a_surrogate_pair_is_replaced() {
         let value = parse(r#"{"a":"x\ud83d","b":"\ud83d\ude00","c":"\\ud800"}"#).unwrap();
-        assert_eq!(value, json!({"a": "x\u{fffd}", "b": "\u{1f600}", "c": "\\ud800"}));
+        assert_eq!(
+            value,
+            json!({"a": "x\u{fffd}", "b": "\u{1f600}", "c": "\\ud800"})
+        );
     }
 }

@@ -167,11 +167,13 @@ impl ContentBlock {
             Some("text") => text("text").map(|text| Self::Text { text }),
             Some("thinking") => text("thinking").map(|thinking| Self::Thinking { thinking }),
             Some("redacted_thinking") => Some(Self::RedactedThinking),
-            Some("tool_use") => text("id").zip(text("name")).map(|(id, name)| Self::ToolUse {
-                id,
-                name,
-                input: value.get("input").cloned().unwrap_or(Value::Null),
-            }),
+            Some("tool_use") => text("id")
+                .zip(text("name"))
+                .map(|(id, name)| Self::ToolUse {
+                    id,
+                    name,
+                    input: value.get("input").cloned().unwrap_or(Value::Null),
+                }),
             Some("tool_result") => text("tool_use_id").map(|tool_use_id| Self::ToolResult {
                 tool_use_id,
                 content: value.get("content").cloned(),

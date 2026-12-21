@@ -93,10 +93,7 @@ fn check_launchable(command: &Command) -> Result<(), Error> {
     } else {
         Err(io_error(io::Error::new(
             io::ErrorKind::NotFound,
-            format!(
-                "Claude Code executable not found at {}",
-                program.display()
-            ),
+            format!("Claude Code executable not found at {}", program.display()),
         )))
     }
 }
@@ -116,18 +113,16 @@ impl Spawner for ProcessSpawner {
             .arg("-c")
             .arg(GROUP_WATCH)
             .arg("talia-claude")
-            .arg(
-                command
-                    .cwd
-                    .as_deref()
-                    .map_or_else(|| "./.".into(), |cwd| {
-                        if cwd.is_absolute() {
-                            cwd.to_path_buf()
-                        } else {
-                            std::path::Path::new(".").join(cwd)
-                        }
-                    }),
-            )
+            .arg(command.cwd.as_deref().map_or_else(
+                || "./.".into(),
+                |cwd| {
+                    if cwd.is_absolute() {
+                        cwd.to_path_buf()
+                    } else {
+                        std::path::Path::new(".").join(cwd)
+                    }
+                },
+            ))
             .arg(&command.program)
             .args(&command.args)
             .env_clear()
@@ -324,10 +319,13 @@ impl ProcessControl for Running {
     async fn wait(&self) -> ExitStatus {
         let mut exit = self.exit.clone();
         let status = exit.wait_for(Option::is_some).await;
-        status.ok().and_then(|status| *status).unwrap_or(ExitStatus {
-            code: None,
-            signal: None,
-        })
+        status
+            .ok()
+            .and_then(|status| *status)
+            .unwrap_or(ExitStatus {
+                code: None,
+                signal: None,
+            })
     }
 
     async fn stderr_tail(&self) -> String {

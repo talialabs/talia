@@ -601,9 +601,7 @@ struct PendingRequest {
 
 impl PendingRequest {
     async fn answer(mut self) -> Result<Value, Error> {
-        let envelope = (&mut self.receiver)
-            .await
-            .unwrap_or(Err(Error::Closed))?;
+        let envelope = (&mut self.receiver).await.unwrap_or(Err(Error::Closed))?;
         if envelope.get("subtype").and_then(Value::as_str) == Some("success") {
             Ok(envelope.get("response").cloned().unwrap_or(Value::Null))
         } else {
@@ -692,12 +690,15 @@ impl Core {
             match state.pending.remove(&id) {
                 Some(pending) => {
                     let redeliver: Vec<Value> = if pending.initialize {
-                        ["pending_permission_requests", "pending_user_dialog_requests"]
-                            .iter()
-                            .filter_map(|key| envelope.get(*key).and_then(Value::as_array))
-                            .flatten()
-                            .cloned()
-                            .collect()
+                        [
+                            "pending_permission_requests",
+                            "pending_user_dialog_requests",
+                        ]
+                        .iter()
+                        .filter_map(|key| envelope.get(*key).and_then(Value::as_array))
+                        .flatten()
+                        .cloned()
+                        .collect()
                     } else {
                         Vec::new()
                     };
@@ -846,9 +847,7 @@ impl Core {
                     return Ok(None);
                 };
                 let dialog: UserDialogRequest = parse(&request)?;
-                let result = handler
-                    .show(dialog, request_id.to_owned(), cancel)
-                    .await?;
+                let result = handler.show(dialog, request_id.to_owned(), cancel).await?;
                 Ok(result.map(|result| Body(Some(result.into_value()))))
             }
             "oauth_token_refresh" => fail("getOAuthToken callback is not provided.".to_owned()),
@@ -997,10 +996,7 @@ fn start_initialize(core: &Arc<Core>, options: Options, hooks: Option<Value>) {
     let core = Arc::clone(core);
     let finish = |core: Arc<Core>, pending: Result<PendingRequest, Error>| async move {
         let result = match pending {
-            Ok(pending) => pending
-                .answer()
-                .await
-                .map(|raw| InitializeResponse { raw }),
+            Ok(pending) => pending.answer().await.map(|raw| InitializeResponse { raw }),
             Err(error) => Err(error),
         };
         core.initialization.send_if_modified(|slot| {
@@ -1042,7 +1038,9 @@ async fn capture_manifests(core: &Core) -> Option<Value> {
         }
     });
     let _ = tokio::time::timeout(MANIFEST_DEADLINE, futures_util::future::join_all(captures)).await;
-    let mut captured = captured.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let mut captured = captured
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
     let manifests: Map<String, Value> = servers
         .iter()
         .filter_map(|(name, _)| Some((name.clone(), captured.remove(name)?)))
@@ -1067,7 +1065,12 @@ async fn capture_manifest(server: &dyn SdkMcpServer) -> Option<Value> {
             },
         },
     });
-    let initialized = server.handle(initialize).await.ok()?.get_mut("result")?.take();
+    let initialized = server
+        .handle(initialize)
+        .await
+        .ok()?
+        .get_mut("result")?
+        .take();
     let _ = server
         .handle(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         .await;
@@ -1114,15 +1117,18 @@ impl FailureText {
         } else if success {
             text("result").map(str::to_owned)
         } else {
-            message.get("errors").and_then(Value::as_array).map(|errors| {
-                errors
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::trim)
-                    .filter(|error| !error.is_empty())
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            })
+            message
+                .get("errors")
+                .and_then(Value::as_array)
+                .map(|errors| {
+                    errors
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|error| !error.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                })
         };
         self.last = error.filter(|error| !error.is_empty());
         self.startup_reason = is_error
@@ -1167,7 +1173,12 @@ impl Core {
             failure.take_result(message);
             let mut state = self.state();
             state.run.result_received = true;
-            if state.run.session_state.as_deref().is_none_or(|s| s == "idle") || !self.has_callbacks
+            if state
+                .run
+                .session_state
+                .as_deref()
+                .is_none_or(|s| s == "idle")
+                || !self.has_callbacks
             {
                 self.end_run(&mut state);
             } else {

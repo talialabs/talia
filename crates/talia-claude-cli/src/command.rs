@@ -61,14 +61,15 @@ fn validate(options: &Options) -> Result<(), Error> {
             "canUseTool callback cannot be used with permissionPromptToolName. Please use one or the other.",
         );
     }
-    if options.fallback_model.is_some()
-        && options.fallback_model == options.model
-    {
+    if options.fallback_model.is_some() && options.fallback_model == options.model {
         return invalid(
             "Fallback model cannot be the same as the main model. Please specify a different model for fallbackModel option.",
         );
     }
-    if options.supported_dialog_kinds.as_ref().is_some_and(|k| !k.is_empty())
+    if options
+        .supported_dialog_kinds
+        .as_ref()
+        .is_some_and(|k| !k.is_empty())
         && options.on_user_dialog.is_none()
     {
         return invalid(
@@ -179,7 +180,10 @@ fn build_args(options: &Options) -> Vec<String> {
     }
     push_joined(&mut args, "--resume", options.resume.as_deref());
     if !options.allowed_tools.is_empty() {
-        args.push(format!("--allowedTools={}", options.allowed_tools.join(",")));
+        args.push(format!(
+            "--allowedTools={}",
+            options.allowed_tools.join(",")
+        ));
     }
     if !options.disallowed_tools.is_empty() {
         args.push(format!(
@@ -296,7 +300,9 @@ fn build_env(given: Option<&Env>) -> Env {
     if given.is_none() {
         env.retain(|name, _| {
             let name = name.to_string_lossy();
-            !SDK_OWNED.iter().any(|owned| name.eq_ignore_ascii_case(owned))
+            !SDK_OWNED
+                .iter()
+                .any(|owned| name.eq_ignore_ascii_case(owned))
         });
     }
     env.remove(&key("NODE_OPTIONS"));
@@ -312,8 +318,5 @@ fn build_env(given: Option<&Env>) -> Env {
 }
 
 fn is_truthy(value: &str) -> bool {
-    matches!(
-        value.to_lowercase().trim(),
-        "1" | "true" | "yes" | "on"
-    )
+    matches!(value.to_lowercase().trim(), "1" | "true" | "yes" | "on")
 }

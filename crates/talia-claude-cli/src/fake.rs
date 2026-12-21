@@ -136,9 +136,7 @@ impl Script {
     /// The CLI asks the client something.
     #[must_use]
     pub fn ask(self, request_id: &str, request: Value) -> Self {
-        self.send(
-            json!({"type": "control_request", "request_id": request_id, "request": request}),
-        )
+        self.send(json!({"type": "control_request", "request_id": request_id, "request": request}))
     }
 
     /// Expects the client's answer to [`Self::ask`].

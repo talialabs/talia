@@ -84,7 +84,8 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         ),
         None => None,
     };
-    let gates = std::env::var_os("TALIA_FAKE_CLAUDE_GATES").map_or_else(PathBuf::new, PathBuf::from);
+    let gates =
+        std::env::var_os("TALIA_FAKE_CLAUDE_GATES").map_or_else(PathBuf::new, PathBuf::from);
     let mut host = ProcessHost { log, gates };
     let env: Map<String, Value> = std::env::vars_os()
         .map(|(key, value)| {
