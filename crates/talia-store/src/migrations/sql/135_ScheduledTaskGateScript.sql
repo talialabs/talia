@@ -1,0 +1,1 @@
+ALTER TABLE scheduled_tasks ADD COLUMN gate_script TEXT

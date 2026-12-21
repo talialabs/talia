@@ -1,0 +1,379 @@
+{
+ "sdkVersion": "0.3.321",
+ "scenarios": [
+  {
+   "name": "minimal",
+   "command": "/opt/claude/claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json"
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "HOME": "/home/user",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"5b9zkuxjsi9\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":[\"\"]}}",
+    "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"},\"parent_tool_use_id\":null}"
+   ],
+   "delivered": [
+    {
+     "type": "system",
+     "subtype": "init",
+     "session_id": "s",
+     "uuid": "u1"
+    },
+    {
+     "type": "something_new",
+     "payload": {
+      "b": 1,
+      "a": 2
+     }
+    },
+    {
+     "type": "result",
+     "subtype": "success",
+     "is_error": false,
+     "num_turns": 1,
+     "result": "ok",
+     "session_id": "s"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "upstream-new-session",
+   "command": "/opt/claude/claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--thinking=adaptive",
+    "--thinking-display=summarized",
+    "--effort=high",
+    "--model=claude-haiku-5-5",
+    "--permission-prompt-tool=stdio",
+    "--allowedTools=Read,mcp__x__*",
+    "--disallowedTools=Bash",
+    "--tools=default",
+    "--permission-mode=acceptEdits",
+    "--include-partial-messages",
+    "--add-dir=/work/project",
+    "--add-dir=/work/other",
+    "--plugin-dir=/plugins/one",
+    "--session-id=11111111-1111-4111-8111-111111111111",
+    "--thinking-display",
+    "summarized",
+    "--settings",
+    "{\"showThinkingSummaries\":true,\"env\":{\"A\":\"1\"}}"
+   ],
+   "cwd": "/work/project",
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "HOME": "/home/user",
+    "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+    "T3CODE_THREAD_ID": "thread-1",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"y8pdrk6itg\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"hooks\":{\"SubagentStart\":[{\"hookCallbackIds\":[\"hook_0\"]}],\"Stop\":[{\"matcher\":\"x\",\"hookCallbackIds\":[\"hook_1\"],\"timeout\":5}]},\"appendSystemPrompt\":\"Be brief.\",\"title\":\"A \\\"title\\\" — with ünïcode   and 😀\",\"promptSuggestions\":false,\"supportedDialogKinds\":[\"resume_return\"]}}",
+    "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"look\"},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"AAAA\"}}]},\"parent_tool_use_id\":null,\"priority\":\"next\",\"uuid\":\"22222222-2222-4222-8222-222222222222\"}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c1\",\"response\":{\"behavior\":\"allow\",\"updatedInput\":{\"file_path\":\"/a\",\"content\":\"y\"},\"toolUseID\":\"toolu_1\",\"decisionClassification\":\"user_permanent\",\"updatedPermissions\":[{\"type\":\"setMode\",\"mode\":\"acceptEdits\",\"destination\":\"session\"}]}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c2\",\"response\":{\"behavior\":\"deny\",\"message\":\"User cancelled tool execution.\",\"toolUseID\":\"toolu_2\",\"decisionClassification\":\"user_reject\",\"interrupt\":true}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c3\",\"response\":{\"behavior\":\"deny\",\"message\":\"no\",\"toolUseID\":\"toolu_3\"}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c5\",\"response\":{}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c6\",\"response\":{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"c\"}}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"c7\",\"error\":\"No hook callback found for ID: hook_9\"}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c8\",\"response\":{\"action\":\"accept\",\"content\":{\"name\":\"x\"}}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"c9\",\"response\":{\"behavior\":\"completed\",\"result\":\"continue\"}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"c11\",\"error\":\"Unsupported control request subtype: brand_new_thing\"}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"c12\",\"error\":\"getOAuthToken callback is not provided.\"}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"c13\",\"error\":\"getHostAuthToken callback is not provided.\"}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"c15\",\"error\":\"SDK MCP server not found: none\"}}"
+   ],
+   "delivered": [
+    {
+     "type": "result",
+     "subtype": "success",
+     "is_error": false,
+     "num_turns": 1,
+     "result": "ok",
+     "session_id": "s"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "resume-and-the-rest",
+   "command": "node",
+   "args": [
+    "--no-warnings",
+    "/opt/claude/cli.js",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--max-thinking-tokens=2048",
+    "--max-turns=3",
+    "--max-budget-usd=1.5",
+    "--task-budget=1000",
+    "--agent=reviewer",
+    "--betas=a,b",
+    "--json-schema={\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+    "--debug-file=/tmp/debug.log",
+    "--resume=33333333-3333-4333-8333-333333333333",
+    "--tools=Read,Write",
+    "--mcp-config",
+    "{\"mcpServers\":{\"web\":{\"type\":\"http\",\"url\":\"https://example.invalid/mcp\",\"headers\":{\"Authorization\":\"Bearer t\"}},\"proc\":{\"command\":\"server\",\"args\":[\"-x\"]}}}",
+    "--setting-sources=user,project,local",
+    "--strict-mcp-config",
+    "--permission-mode=bypassPermissions",
+    "--allow-dangerously-skip-permissions",
+    "--fallback-model=claude-sonnet-5-5",
+    "--include-hook-events",
+    "--fork-session",
+    "--resume-session-at=44444444-4444-4444-8444-444444444444",
+    "--no-session-persistence",
+    "--flag",
+    "--dashed=-value",
+    "--plain",
+    "value",
+    "--settings",
+    "/etc/claude/settings.json"
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "CLAUDE_AGENT_SDK_VERSION": "0.0.1",
+    "claude_code_sdk_reads_session_state": "0",
+    "DEBUG_CLAUDE_AGENT_SDK": "true",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "DEBUG": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"iahi638ztc7\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"jsonSchema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}},\"systemPrompt\":[\"You are terse.\"],\"agents\":{\"helper\":{\"description\":\"d\",\"prompt\":\"p\"}}}}"
+   ],
+   "delivered": [],
+   "error": null
+  },
+  {
+   "name": "thinking-off-and-continue",
+   "command": "claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--thinking=disabled",
+    "--debug",
+    "--permission-prompt-tool=mcp__gate__ask",
+    "--continue",
+    "--tools=",
+    "--setting-sources="
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"fjw8n1p8qxh\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":[\"\"]}}"
+   ],
+   "delivered": [],
+   "error": null
+  },
+  {
+   "name": "thinking-budget",
+   "command": "/opt/claude/claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--max-thinking-tokens=4096",
+    "--thinking-display=omitted"
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"c75883z6zf6\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"excludeDynamicSections\":true}}"
+   ],
+   "delivered": [],
+   "error": null
+  },
+  {
+   "name": "control-methods",
+   "command": "/opt/claude/claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json"
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"etcgi4fbqsn\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":[\"\"]}}",
+    "{\"request_id\":\"x8ru5gpd83l\",\"type\":\"control_request\",\"request\":{\"subtype\":\"interrupt\"}}",
+    "{\"request_id\":\"mne07c5lcif\",\"type\":\"control_request\",\"request\":{\"subtype\":\"interrupt\",\"cancel_queued\":true}}",
+    "{\"request_id\":\"aslgawdj6j9\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"plan\"}}",
+    "{\"request_id\":\"yr0bvmpu36\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_model\",\"model\":\"claude-sonnet-5-5\"}}",
+    "{\"request_id\":\"14qzmzmmrb7h\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_model\"}}",
+    "{\"request_id\":\"fmdtdmxwzfw\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_max_thinking_tokens\",\"max_thinking_tokens\":1024,\"thinking_display\":\"summarized\"}}",
+    "{\"request_id\":\"ymaj97wb4ek\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_max_thinking_tokens\",\"max_thinking_tokens\":null}}",
+    "{\"request_id\":\"vut5o6q8hv8\",\"type\":\"control_request\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":{\"effortLevel\":\"low\",\"model\":null}}}",
+    "{\"request_id\":\"l2zewbtqqss\",\"type\":\"control_request\",\"request\":{\"subtype\":\"get_settings\"}}",
+    "{\"request_id\":\"kxr75qy1tm\",\"type\":\"control_request\",\"request\":{\"subtype\":\"get_context_usage\",\"detail\":\"full\"}}",
+    "{\"request_id\":\"6fg0q9dvydd\",\"type\":\"control_request\",\"request\":{\"subtype\":\"get_context_usage\"}}",
+    "{\"request_id\":\"66yknbgayzj\",\"type\":\"control_request\",\"request\":{\"subtype\":\"get_usage\",\"skip_behaviors\":true}}",
+    "{\"request_id\":\"r6x89ufsco\",\"type\":\"control_request\",\"request\":{\"subtype\":\"get_usage\"}}",
+    "{\"request_id\":\"s5qh2iwl8cg\",\"type\":\"control_request\",\"request\":{\"subtype\":\"stop_task\",\"task_id\":\"task-1\"}}",
+    "{\"request_id\":\"53jl62makzv\",\"type\":\"control_request\",\"request\":{\"subtype\":\"background_tasks\",\"tool_use_id\":\"toolu_1\"}}",
+    "{\"request_id\":\"f8iedww1l8b\",\"type\":\"control_request\",\"request\":{\"subtype\":\"background_tasks\"}}",
+    "{\"request_id\":\"19z897mjjjz\",\"type\":\"control_request\",\"request\":{\"subtype\":\"get_task_output\",\"task_id\":\"task-1\"}}",
+    "{\"request_id\":\"ssc5t1q23ps\",\"type\":\"control_request\",\"request\":{\"subtype\":\"cancel_async_message\",\"message_uuid\":\"u\"}}",
+    "{\"request_id\":\"tqwlrdyctj\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_status\"}}",
+    "{\"request_id\":\"742b2gfe55b\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_reconnect\",\"serverName\":\"web\"}}",
+    "{\"request_id\":\"pf4lfodkm8q\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_toggle\",\"serverName\":\"web\",\"enabled\":false}}",
+    "{\"request_id\":\"nmc57fpdz9g\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_read_resource\",\"serverName\":\"web\",\"uri\":\"res://x\"}}",
+    "{\"request_id\":\"hfhkbm11v5n\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_set_servers\",\"servers\":{\"web\":{\"type\":\"http\",\"url\":\"https://example.invalid/mcp\"}}}}",
+    "{\"request_id\":\"h30tvg7xbui\",\"type\":\"control_request\",\"request\":{\"subtype\":\"list_permission_rules\"}}",
+    "{\"request_id\":\"or4y8vsqm8r\",\"type\":\"control_request\",\"request\":{\"subtype\":\"reload_skills\"}}",
+    "{\"request_id\":\"n64t5ypu75\",\"type\":\"control_request\",\"request\":{\"subtype\":\"rename_session\",\"title\":\"t\",\"source\":\"host\"}}",
+    "{\"request_id\":\"t21qr89dmv\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_call\",\"tool\":\"mcp__web__x\",\"arguments\":{\"a\":1},\"result_not_for_model\":true}}",
+    "{\"request_id\":\"zn13f4n9nzp\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_authenticate\",\"serverName\":\"web\"}}",
+    "{\"request_id\":\"kckiqtku6g\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_oauth_callback_url\",\"serverName\":\"web\",\"callbackUrl\":\"http://localhost/cb?code=c\"}}"
+   ],
+   "delivered": [],
+   "error": null
+  },
+  {
+   "name": "in-process-mcp",
+   "command": "/opt/claude/claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--permission-prompt-tool=stdio"
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"1fe40as6t91\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"tools\"],\"sdkMcpServerManifests\":{\"tools\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"oracle\",\"version\":\"1.0.0\"}},\"toolsListResult\":{\"tools\":[{\"name\":\"echo\",\"description\":\"Echo\",\"inputSchema\":{\"type\":\"object\"}}]}}},\"systemPrompt\":[\"\"]}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"m1\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"oracle\",\"version\":\"1.0.0\"}}}}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"m2\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"result\":{},\"id\":0}}}}",
+    "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"m3\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}}}}",
+    "{\"type\":\"control_request\",\"request_id\":\"fd500149-1264-4c18-808f-164336306f25\",\"request\":{\"subtype\":\"mcp_message\",\"server_name\":\"tools\",\"message\":{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}}}",
+    "{\"request_id\":\"xs9ockfltuq\",\"type\":\"control_request\",\"request\":{\"subtype\":\"mcp_set_servers\",\"servers\":{\"web\":{\"type\":\"http\",\"url\":\"https://example.invalid/mcp\"},\"tools\":{\"type\":\"sdk\",\"name\":\"tools\"}}}}"
+   ],
+   "delivered": [],
+   "error": null
+  },
+  {
+   "name": "failed-turn",
+   "command": "/opt/claude/claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json"
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"knjjisx355i\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":[\"\"]}}",
+    "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"},\"parent_tool_use_id\":null}"
+   ],
+   "delivered": [
+    {
+     "type": "system",
+     "subtype": "session_state_changed",
+     "state": "idle"
+    },
+    {
+     "type": "result",
+     "subtype": "error_during_execution",
+     "is_error": true,
+     "num_turns": 0,
+     "errors": [
+      " first ",
+      "",
+      "second"
+     ]
+    }
+   ],
+   "error": "Claude Code returned an error result: first; second"
+  },
+  {
+   "name": "plain-failure",
+   "command": "/opt/claude/claude",
+   "args": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json"
+   ],
+   "cwd": null,
+   "env": {
+    "PATH": "/usr/bin:/bin",
+    "CLAUDE_CODE_ENTRYPOINT": "sdk-ts",
+    "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+    "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1"
+   },
+   "lines": [
+    "{\"request_id\":\"v3mbiegrikp\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":[\"\"]}}",
+    "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"},\"parent_tool_use_id\":null}"
+   ],
+   "delivered": [
+    {
+     "type": "result",
+     "subtype": "success",
+     "is_error": false,
+     "num_turns": 1,
+     "result": "ok"
+    }
+   ],
+   "error": "Claude Code process exited with code 3"
+  }
+ ]
+}

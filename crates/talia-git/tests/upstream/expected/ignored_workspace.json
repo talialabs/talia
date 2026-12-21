@@ -1,0 +1,9 @@
+[
+ {
+  "op": "captureCheckpoint",
+  "error": {
+   "tag": "VcsUnsupportedOperationError",
+   "message": "VCS operation is unsupported for git in GitVcsDriver.checkpoints.captureCheckpoint: The workspace directory is ignored by its Git repository."
+  }
+ }
+]
