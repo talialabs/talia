@@ -25,6 +25,9 @@ pub struct SessionFeatures {
     /// Upstream's `backgroundTasksEndWithProcess`.
     pub background_tasks_end_with_process: bool,
     pub reports_steer_acceptance: bool,
+    /// Results of delegated tasks and messages of other threads arrive as
+    /// references that the agent reads with a tool.
+    pub prefers_message_references: bool,
     pub can_resume_after_restart: bool,
 }
 

@@ -29,6 +29,13 @@ pub struct Agent {
     pub respond: Option<String>,
     #[serde(deserialize_with = "given")]
     pub subagent: Option<Value>,
+    pub steer: Option<String>,
+    /// What the turn became while the agent was asked to steer it.
+    pub turn: Option<Value>,
+    pub references: bool,
+    /// Whether it takes a new model and title.
+    pub applies: Option<bool>,
+    pub apply: Option<String>,
 }
 
 /// What of the turn is over how many milliseconds after the effect began.
@@ -61,6 +68,9 @@ pub struct Scenario {
     pub will_retry: bool,
     #[serde(default)]
     pub dispatch_fails: bool,
+    /// The provider instance is disabled in the settings.
+    #[serde(default)]
+    pub disabled: bool,
     pub upstream: Value,
 }
 
@@ -108,7 +118,9 @@ impl World {
             attempts = "attempts",
             provider_threads = "providerThreads",
             provider_turns = "providerTurns",
-            runtime_requests = "runtimeRequests"
+            runtime_requests = "runtimeRequests",
+            runs = "runs",
+            messages = "messages"
         );
         let session = read(&json!({
             "id": "provider-session:claude-1",
@@ -149,6 +161,7 @@ impl World {
             sink: Need::ready(Arc::new(self.sink.clone())),
             sessions: Need::ready(sessions),
             dispatcher: Need::ready(self.clone()),
+            settings: Need::ready(self.clone()),
         })
     }
 
@@ -236,6 +249,20 @@ impl World {
         lock(&self.calls).push(input);
     }
 
+    async fn apply(&self, call: &str, input: Value) -> Result<(), AdapterError> {
+        self.call(call, input);
+        match &self.scenario.agent.apply {
+            None => Ok(()),
+            Some(detail) => Err(AdapterError::Protocol {
+                driver: self.session.driver.clone(),
+                detail: detail.clone(),
+                reason: None,
+                payload: None,
+                cause: None,
+            }),
+        }
+    }
+
     fn interrupt_failure(&self, text: &str) -> AdapterError {
         let driver = self.session.driver.clone();
         let thread = id("provider-thread:main");
@@ -262,8 +289,22 @@ fn why(error: &EffectError) -> String {
     let inner = error.cause.as_ref().expect("a cause");
     let text = inner.to_string();
     match inner.source() {
-        Some(cause) if text.starts_with("Failed to interrupt provider turn") => cause.to_string(),
+        // Upstream's `ProviderAdapterSteerDeclinedError` has no message.
+        Some(cause) if cause.to_string().starts_with("the provider declined") => String::new(),
+        Some(cause) if !text.starts_with("Failed to respond to runtime request") => {
+            cause.to_string()
+        }
         _ => text,
+    }
+}
+
+impl SettingsReader for World {
+    fn current(&self) -> Arc<ServerSettings> {
+        let enabled = !self.scenario.disabled;
+        let instance = json!({ "driver": "claudeAgent", "enabled": enabled });
+        Arc::new(read(
+            &json!({ "providerInstances": { "claude-1": instance } }),
+        ))
     }
 }
 
@@ -300,6 +341,24 @@ impl Reads for World {
                     picked.provider_turns = all.provider_turns.clone();
                     let turns = &mut picked.provider_turns;
                     turns.retain(|t| keep(&filter.provider_turn_ids, &t.id));
+                    turns.retain(|t| {
+                        keep(&filter.provider_turn_thread_ids, &t.provider_thread_id)
+                            && (filter.provider_turn_attempt_ids.is_none()
+                                || t.run_attempt_id.as_ref().is_some_and(|attempt| {
+                                    keep(&filter.provider_turn_attempt_ids, attempt)
+                                }))
+                    });
+                }
+                RecordField::Runs => {
+                    picked.runs = all.runs.clone();
+                    picked.runs.retain(|run| {
+                        keep(&filter.run_ids, &run.id) && keep(&filter.run_statuses, &run.status)
+                    });
+                }
+                RecordField::Messages => {
+                    picked.messages = all.messages.clone();
+                    let messages = &mut picked.messages;
+                    messages.retain(|message| keep(&filter.message_ids, &message.id));
                 }
                 RecordField::RuntimeRequests => {
                     picked.runtime_requests = all.runtime_requests.clone();
@@ -416,6 +475,9 @@ impl SessionRuntime for Live {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             stop_subagent: self.0.scenario.agent.subagent.is_some(),
+            apply_model_selection: self.0.scenario.agent.applies != Some(false),
+            apply_thread_title: self.0.scenario.agent.applies != Some(false),
+            prefers_message_references: self.0.scenario.agent.references,
             ..SessionFeatures::default()
         }
     }
@@ -493,8 +555,73 @@ impl SessionRuntime for Live {
     async fn start_turn(&self, _input: StartTurn) -> Result<(), AdapterError> {
         Err(self.unsupported("start"))
     }
-    async fn steer_turn(&self, _input: SteerTurn) -> Result<(), AdapterError> {
-        Err(self.unsupported("steer"))
+    async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
+        let message = &input.message;
+        let mut sent = json!({
+            "messageId": message.message_id,
+            "text": message.text,
+            "attachments": message.attachments,
+            "createdBy": message.created_by,
+            "creationSource": message.creation_source,
+        });
+        if let Some(task) = &message.scheduled_task_id {
+            sent["scheduledTaskId"] = json!(task);
+        }
+        if let Some(sender) = &message.sender_thread_id {
+            sent["senderThreadId"] = json!(sender);
+        }
+        let mut call = json!({
+            "threadId": input.thread_id,
+            "runId": input.run_id,
+            "providerThread": input.provider_thread,
+            "providerTurnId": input.provider_turn_id,
+            "message": sent,
+        });
+        if let Some(selection) = &input.model_selection {
+            call["modelSelection"] = json!(selection);
+        }
+        if input.requeued_if_unread {
+            call["requeuedIfUnread"] = json!(true);
+        }
+        assert!(input.app_context.is_empty() && message.carried_steers.is_empty());
+        self.0.call("steerTurn", call);
+        let agent = &self.0.scenario.agent;
+        if let Some(status) = &agent.turn {
+            lock(&self.0.records).provider_turns[0].status = read(status);
+        }
+        let (driver, thread) = (self.driver().clone(), input.provider_thread.id);
+        let turn = input.provider_turn_id;
+        match agent.steer.as_deref() {
+            None => Ok(()),
+            Some("unsupported") => Err(AdapterError::SteerUnsupported { driver, thread }),
+            Some("declined") => Err(AdapterError::SteerDeclined {
+                driver,
+                thread,
+                turn,
+            }),
+            Some(text) => Err(AdapterError::Steer {
+                driver,
+                thread,
+                turn,
+                cause: Some(cause(text.to_owned())),
+            }),
+        }
+    }
+    async fn apply_model_selection(
+        &self,
+        thread: &ProviderThread,
+        selection: ModelSelection,
+    ) -> Result<(), AdapterError> {
+        let input = json!({ "providerThread": thread, "modelSelection": selection });
+        self.0.apply("applyModelSelection", input).await
+    }
+    async fn apply_thread_title(
+        &self,
+        thread: &ProviderThread,
+        title: String,
+    ) -> Result<(), AdapterError> {
+        let input = json!({ "providerThread": thread, "title": title });
+        self.0.apply("applyThreadTitle", input).await
     }
     async fn read_thread_snapshot(
         &self,
