@@ -1181,6 +1181,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-auth"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde_json",
+ "talia-app",
+ "tokio-util",
+]
+
+[[package]]
 name = "talia-claude-cli"
 version = "0.1.0"
 dependencies = [
