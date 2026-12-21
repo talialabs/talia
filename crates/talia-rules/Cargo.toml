@@ -1,0 +1,16 @@
+[package]
+name = "talia-rules"
+version = "0.0.0"
+description = "Pure helpers that several orchestration handlers share"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+talia-contracts = { path = "../talia-contracts" }
+talia-model = { path = "../talia-model" }

@@ -1016,6 +1016,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-rules"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "talia-contracts",
+ "talia-model",
+]
+
+[[package]]
 name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
