@@ -39,9 +39,25 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("app_owned_children"))
     }
 
+    /// Whether a record of this provider thread is stored for the thread, even
+    /// after the thread's other rows are gone.
+    async fn has_provider_thread(
+        &self,
+        _thread_id: &ThreadId,
+        _provider_thread_id: &ProviderThreadId,
+    ) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("has_provider_thread"))
+    }
+
     /// Whether a checkpoint of this thread still has to be captured.
     async fn has_unsettled_capture(&self, _thread_id: &ThreadId) -> Result<bool, ReadError> {
         Err(ReadError::NotBuilt("has_unsettled_capture"))
+    }
+
+    /// When this effect was stored. A stop of a subagent must not end one that
+    /// started later.
+    async fn effect_created_at(&self, _effect_id: &str) -> Result<Timestamp, ReadError> {
+        Err(ReadError::NotBuilt("effect_created_at"))
     }
 
     /// What starting a run needs, in one read (`getTurnStartContext`,
@@ -70,6 +86,16 @@ pub trait Reads: Send + Sync {
         _command_id: &CommandId,
     ) -> Result<bool, ReadError> {
         Err(ReadError::NotBuilt("command_has_unsettled_effects"))
+    }
+
+    /// Subagent threads and side chats of this thread's family that are not
+    /// deleted, each with its parent, ordered by thread id
+    /// (`listLiveNestedThreads`, by lineage).
+    async fn live_nested_threads(
+        &self,
+        _thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        Err(ReadError::NotBuilt("live_nested_threads"))
     }
 
     /// Threads with a run that is not over, for startup recovery.

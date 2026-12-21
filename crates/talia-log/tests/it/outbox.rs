@@ -278,7 +278,6 @@ async fn an_effect_this_build_cannot_read_is_failed_and_blocks_nothing() {
                 rusqlite::params!["1970-01-01T00:00:00.000Z"],
             )
             .map(drop)
-            .map_err(talia_store::Error::from)
         })
         .await
         .unwrap();

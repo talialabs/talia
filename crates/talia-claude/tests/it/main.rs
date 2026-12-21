@@ -3,5 +3,9 @@
 
 #![allow(clippy::unwrap_used)]
 
+#[path = "../../../talia-claude-events/tests/it/encode.rs"]
+mod encode;
 mod launch;
 mod selections;
+mod session;
+mod turns;

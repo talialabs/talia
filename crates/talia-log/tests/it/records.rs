@@ -99,11 +99,7 @@ impl Harness {
     pub async fn seed(&self, sql: &'static str, values: &[&str]) {
         let values: Vec<String> = values.iter().map(|&value| value.to_owned()).collect();
         self.store
-            .write(move |tx| {
-                tx.run(sql, rusqlite::params_from_iter(values))
-                    .map(drop)
-                    .map_err(talia_store::Error::from)
-            })
+            .write(move |tx| tx.run(sql, rusqlite::params_from_iter(values)).map(drop))
             .await
             .unwrap();
     }
