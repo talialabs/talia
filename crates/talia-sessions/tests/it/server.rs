@@ -141,9 +141,10 @@ impl Server {
         std::fs::create_dir_all(&project).expect("a folder");
         let clock = ManualClock::at(0);
         let adapter = Adapter::new(clock.clone());
-        let mut behaviour = adapter.behaviour.lock().unwrap();
-        behaviour.features.background_tasks_end_with_process = true;
-        drop(behaviour);
+        {
+            let mut behaviour = adapter.behaviour.lock().unwrap();
+            behaviour.features.background_tasks_end_with_process = true;
+        }
         let rest = Rest {
             store: Store::open(options).await.expect("a database"),
             folder: project.display().to_string(),
