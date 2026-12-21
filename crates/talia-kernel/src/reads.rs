@@ -44,6 +44,11 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("has_unsettled_capture"))
     }
 
+    /// Whether this effect is stored as pending or running.
+    async fn effect_is_unsettled(&self, _effect_id: &str) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("effect_is_unsettled"))
+    }
+
     /// Threads with a run that is not over, for startup recovery.
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("threads_to_recover"))
