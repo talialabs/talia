@@ -356,7 +356,7 @@ export function beginTape(input: {
     },
   };
   if (mode === "record") {
-    const policy = process.env.TALIA_TAPE_POLICY ?? "arrival";
+    const policy = process.env.TALIA_TAPE_POLICY ?? "core-first";
     current = { ...base, recorder: new Recorder(sched, policy, relative) };
   } else {
     const tape = JSON.parse(NodeFs.readFileSync(file, "utf8")) as Tape;
@@ -636,6 +636,8 @@ function seeded(text: string): () => number {
 export class Recorder {
   /**
    * Which of the things that wait goes first:
+   *   core-first      the core's own commits before anything new reaches it, else the one that
+   *                   has waited longest: a core that is much faster than its providers
    *   arrival         the one that has waited longest
    *   random:<seed>   any of them, drawn from a seeded generator
    * What the provider side hands over keeps its own order. The end of the scenario waits until
@@ -700,8 +702,12 @@ export class Recorder {
       end.open();
       return true;
     }
+    const own =
+      this.policy === "core-first"
+        ? ready.find((one) => one.kind === "commit" || one.kind === "commit.batch")
+        : undefined;
     const gate =
-      this.draw === undefined ? ready[0]! : ready[Math.floor(this.draw() * ready.length)]!;
+      this.draw === undefined ? (own ?? ready[0]!) : ready[Math.floor(this.draw() * ready.length)]!;
     const others = ready.filter((other) => other !== gate).map((other) => other.what.k ?? other.kind);
     this.openCommit(undefined);
     if (gate.kind === "commit" || gate.kind === "commit.batch") {
