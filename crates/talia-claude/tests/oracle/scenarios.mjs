@@ -76,6 +76,28 @@ const again = (options) => ({ turn: { text: "Again", ...options } });
 const twice = [[answer(10, "Hi."), answer(11, "Hi again.")]];
 const restarted = [[answer(10, "Hi.")], [answer(11, "Hi again.")]];
 
+/** A row of a saved conversation. */
+const row = (n, type, content, more = {}) => ({
+  type,
+  uuid: `00000000-0000-4000-8000-0000000009${n}0`,
+  parentUuid: n === 1 ? null : `00000000-0000-4000-8000-0000000009${n - 1}0`,
+  isSidechain: false,
+  cwd: "/work",
+  timestamp: `2026-10-01T00:00:0${n}.000Z`,
+  message: { role: type, content, ...(type === "assistant" && { model: "claude-sonnet-4-6" }), ...more },
+});
+const saved = [
+  row(1, "user", "Hello"),
+  row(2, "assistant", [{ type: "text", text: "Let me" }]),
+];
+const stopped = [{ type: "text", text: "[Request interrupted by user]" }];
+const resumed = (name, transcript) => ({
+  ...base,
+  name,
+  steps: [hello, { restart: { transcript } }, { turn: { text: "", resume: true } }],
+  play: restarted,
+});
+
 export const scenarios = [
   { ...base, name: "text" },
   { ...base, name: "tool", play: [[tool]] },
@@ -186,5 +208,161 @@ export const scenarios = [
     name: "plan later",
     steps: [hello, again({ policy: { interactionMode: "plan" } })],
     play: restarted,
+  },
+  {
+    ...base,
+    name: "interrupt during text",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [{ after: "turn_item.updated assistant_message completed", interrupt: {} }],
+        },
+      },
+      again(),
+    ],
+    play: [[[init, say(10, "Let me")]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "interrupt before the first line",
+    // Upstream may send the interrupt before the prompt.
+    anyOrder: true,
+    steps: [
+      { turn: { text: "Hello", during: [{ after: "provider_turn.updated running", interrupt: {} }] } },
+      again(),
+    ],
+    play: [[[]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "interrupt during a tool",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [{ after: "turn_item.updated command_execution running", interrupt: {} }],
+        },
+      },
+      again(),
+    ],
+    play: [[tool.slice(0, 2)], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "interrupt of an ended turn",
+    steps: [hello, { interrupt: {} }, { interrupt: { restart: true } }, again()],
+    play: restarted,
+  },
+  {
+    ...base,
+    name: "dies during text",
+    steps: [hello, again()],
+    play: [[[init, say(10, "Let me"), { exit: 1 }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "dies before the first line",
+    steps: [hello, again()],
+    play: [[[{ stderr: "something private\n" }, { exit: 3 }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "refuses to run as root",
+    play: [
+      [
+        [
+          {
+            stderr:
+              "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons\n",
+          },
+          { exit: 1 },
+        ],
+      ],
+    ],
+  },
+  {
+    ...base,
+    name: "ends without a result",
+    steps: [hello, again()],
+    play: [[[init, say(10, "Let me"), { exit: 0 }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "killed during a tool",
+    steps: [hello, again()],
+    play: [[[...tool.slice(0, 2), { kill: "SIGKILL" }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "dies between turns",
+    steps: [hello, again()],
+    play: [[[...answer(10, "Hi."), { exit: 1 }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "restart",
+    steps: [hello, { restart: { transcript: saved } }, again()],
+    play: restarted,
+  },
+  {
+    ...base,
+    name: "restart without a transcript",
+    steps: [hello, { restart: {} }, again()],
+    play: restarted,
+  },
+  {
+    ...base,
+    name: "restart with an empty transcript",
+    steps: [hello, { restart: { transcript: [] } }, again()],
+    play: restarted,
+  },
+  {
+    ...base,
+    name: "conversation not found",
+    steps: [hello, { restart: { transcript: saved } }, again(), again()],
+    play: [
+      [answer(10, "Hi.")],
+      [
+        [
+          {
+            ...result(12, ""),
+            subtype: "error_during_execution",
+            is_error: true,
+            errors: ["No conversation found with session ID: x"],
+          },
+          { exit: 1 },
+        ],
+      ],
+      [answer(13, "Hi.")],
+    ],
+  },
+  resumed("resume turn", saved),
+  resumed("resume turn after an interrupt", [...saved, row(3, "user", stopped)]),
+  resumed("resume turn after an interrupted tool", [
+    ...saved,
+    row(3, "assistant", [{ type: "tool_use", id: "toolu_9", name: "Bash", input: { command: "ls" } }]),
+    row(4, "user", [
+      {
+        type: "tool_result",
+        tool_use_id: "toolu_9",
+        is_error: true,
+        content: "The user doesn't want to proceed with this tool use. The tool use was rejected.",
+      },
+    ]),
+    row(5, "user", [{ type: "text", text: "[Request interrupted by user for tool use]" }]),
+  ]),
+  resumed("resume turn after a failed request", [
+    ...saved,
+    row(3, "assistant", [{ type: "text", text: "API Error: 500" }], { model: "<synthetic>" }),
+  ]),
+  {
+    ...base,
+    name: "resume turn in the same session",
+    steps: [
+      { turn: { text: "Hello" } },
+      { turn: { text: "", resume: true } },
+    ],
+    play: [[[init, say(10, "Let me"), { exit: 1 }]], [answer(11, "Hi again.")]],
   },
 ];
