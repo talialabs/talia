@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
+use futures_util::stream::BoxStream;
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime, StartTurn,
@@ -57,6 +58,10 @@ pub struct Dispatched {
 /// The server settings as they are now. `talia-settings`.
 pub trait SettingsReader: Send + Sync {
     fn current(&self) -> Arc<ServerSettings>;
+    /// Tells each time the settings may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// Project folders. `talia-projects`.
