@@ -1,0 +1,93 @@
+//! Projects: their rows and events (`v2/ProjectStore.ts`,
+//! `v2/ProjectCommands.ts`), creating, updating and deleting them
+//! (`project/ProjectService.ts`), `projects.mutate`, and what the rest of the
+//! server asks about them.
+
+mod delete;
+mod error;
+mod feed;
+mod folders;
+mod log;
+mod monogram;
+mod paths;
+mod plan;
+mod rows;
+mod rpc;
+mod service;
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use futures_util::stream::BoxStream;
+use talia_app::{Feature, HookError, Phase, Registry, ServerOptions};
+use talia_kernel::{Cause, ProjectFolders};
+use talia_model::ProjectId;
+use talia_store::Store;
+
+pub use error::{Defect, Operation, ProjectError};
+pub use feed::{Change, FeedError};
+pub use rows::{ProjectRow, RowError};
+pub use service::{Bootstrapped, Parts, Projects};
+
+#[async_trait]
+impl ProjectFolders for Projects {
+    async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause> {
+        let row = self
+            .row(project_id.as_str())
+            .await
+            .map_err(talia_kernel::cause)?;
+        Ok(row
+            .filter(|row| row.deleted_at.is_none())
+            .map(|row| row.workspace_root))
+    }
+}
+
+impl Projects {
+    /// Every project event after `after_sequence`, in order and without end.
+    pub fn changes(&self, after_sequence: i64) -> BoxStream<'static, Result<Change, FeedError>> {
+        feed::follow(
+            self.store().clone(),
+            self.committed.subscribe(),
+            after_sequence,
+        )
+    }
+}
+
+/// `projects.mutate`, `ProjectFolders` and the bootstrap project.
+pub struct ProjectsFeature;
+
+impl Feature for ProjectsFeature {
+    fn name(&self) -> &'static str {
+        "projects"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let options = app.needs::<ServerOptions>();
+        let projects = Projects::new(Parts {
+            store: app.needs::<Store>(),
+            env: app.needs(),
+            options: options.clone(),
+            home: std::env::var("HOME").unwrap_or_default(),
+            settings: app.wants(),
+            dispatcher: app.wants(),
+        });
+        app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
+        app.provides::<Projects>(Arc::clone(&projects));
+        let service = Arc::clone(&projects);
+        app.unary("projects.mutate", move |request| {
+            rpc::mutate(Arc::clone(&service), request)
+        });
+        app.on_start(Phase::Welcome, move |_stop| {
+            let (projects, options) = (Arc::clone(&projects), options.clone());
+            async move {
+                if options.get().auto_bootstrap_project_from_cwd {
+                    projects
+                        .bootstrap_cwd()
+                        .await
+                        .map_err(|error| HookError::from(Box::new(error)))?;
+                }
+                Ok(())
+            }
+        });
+    }
+}
