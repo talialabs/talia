@@ -103,37 +103,32 @@ impl Providers {
         })
     }
 
-    /// Brings the slots in line with the settings; returns them and those that
-    /// are new.
-    fn slots(&self) -> (Vec<Arc<Slot>>, Vec<Arc<Slot>>) {
+    /// Brings the slots in line with the settings and returns them.
+    fn slots(&self) -> Vec<Arc<Slot>> {
         let instances = config::instances(&(self.settings)());
         let mut slots = lock(&self.slots);
-        let mut fresh = Vec::new();
         let mut next: Vec<Arc<Slot>> = instances
             .into_iter()
             .map(|instance| {
                 if let Some(kept) = slots.iter().find(|slot| slot.instance == instance) {
                     return Arc::clone(kept);
                 }
-                let slot = Arc::new(Slot {
+                Arc::new(Slot {
                     snapshot: Mutex::new(self.unchecked(&instance)),
                     instance,
                     checking: tokio::sync::Mutex::new(()),
                     checks: AtomicU64::new(0),
-                });
-                fresh.push(Arc::clone(&slot));
-                slot
+                })
             })
             .collect();
         next.sort_by(|a, b| order(&a.instance, &a.snapshot, &b.instance, &b.snapshot));
         slots.clone_from(&next);
-        (next, fresh)
+        next
     }
 
     /// The list as it is now.
     pub fn current(&self) -> Vec<Value> {
         self.slots()
-            .0
             .iter()
             .map(|slot| lock(&slot.snapshot).clone())
             .collect()
@@ -175,7 +170,7 @@ impl Providers {
     /// Checks one instance, or all at once, and returns the list. An unknown
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
-        let (slots, _) = self.slots();
+        let slots = self.slots();
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
@@ -222,12 +217,16 @@ impl Providers {
         }
     }
 
-    /// Checks the instances the settings have added or altered since the list
-    /// was last read.
+    /// Checks the instances the settings have added or altered.
     pub async fn settings_changed(&self) {
-        let (_, fresh) = self.slots();
+        let slots = self.slots();
         self.changed();
-        join_all(fresh.iter().map(|slot| self.check(slot))).await;
+        // Whoever read the list since the change has made their slots, so what
+        // is new is what has not been checked.
+        let fresh = slots
+            .iter()
+            .filter(|slot| slot.checks.load(Ordering::Acquire) == 0);
+        join_all(fresh.map(|slot| self.check(slot))).await;
     }
 }
 

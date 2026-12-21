@@ -137,6 +137,8 @@ async fn the_stream_sends_the_list_when_it_changes() {
             json!({"driver": "claudeAgent", "enabled": false}),
         );
     });
+    // Someone reads the list before the providers hear of the change.
+    assert_eq!(claude(&providers.current())["status"], "disabled");
     providers.settings_changed().await;
     let event = events.next().await.expect("the stream stays open");
     let list = event["payload"]["providers"].as_array().unwrap();
