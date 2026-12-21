@@ -1,0 +1,269 @@
+{
+  "mcpServer": {
+    "initialize": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": { "tools": {} },
+      "serverInfo": { "name": "oracle", "version": "1.0.0" }
+    },
+    "tools/list": {
+      "tools": [{ "name": "echo", "description": "Echo", "inputSchema": { "type": "object" } }]
+    },
+    "tools/call": { "content": [{ "type": "text", "text": "ok" }] }
+  },
+  "scenarios": [
+    {
+      "name": "minimal",
+      "options": {
+        "executable": "/opt/claude/claude",
+        "env": { "PATH": "/usr/bin:/bin", "HOME": "/home/user" }
+      },
+      "steps": [
+        { "user": { "type": "user", "message": { "role": "user", "content": "hi" }, "parent_tool_use_id": null } },
+        { "cli": { "type": "system", "subtype": "init", "session_id": "s", "uuid": "u1" } },
+        { "cli": { "type": "keep_alive" } },
+        { "cli": { "type": "transcript_mirror", "filePath": "/x", "entries": [] } },
+        { "cli": { "type": "something_new", "payload": { "b": 1, "a": 2 } } },
+        { "cli": { "type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok", "session_id": "s" } },
+        { "endInput": true }
+      ]
+    },
+    {
+      "name": "upstream-new-session",
+      "options": {
+        "executable": "/opt/claude/claude",
+        "cwd": "/work/project",
+        "env": {
+          "PATH": "/usr/bin:/bin",
+          "HOME": "/home/user",
+          "NODE_OPTIONS": "--inspect",
+          "DEBUG": "1",
+          "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+          "T3CODE_THREAD_ID": "thread-1"
+        },
+        "model": "claude-haiku-5-5",
+        "title": "A \"title\" — with ünïcode \u2028 and 😀",
+        "tools": { "preset": true },
+        "permissionMode": "acceptEdits",
+        "includePartialMessages": true,
+        "promptSuggestions": false,
+        "effort": "high",
+        "sessionId": "11111111-1111-4111-8111-111111111111",
+        "canUseTool": true,
+        "thinking": { "type": "adaptive", "display": "summarized" },
+        "settings": { "showThinkingSummaries": true, "env": { "A": "1" } },
+        "onUserDialog": true,
+        "onElicitation": true,
+        "supportedDialogKinds": ["resume_return"],
+        "systemPrompt": { "append": "Be brief." },
+        "hooks": { "SubagentStart": [{}], "Stop": [{ "matcher": "x", "timeout": 5 }] },
+        "plugins": ["/plugins/one"],
+        "extraArgs": [["thinking-display", "summarized"]],
+        "additionalDirectories": ["/work/project", "/work/other"],
+        "allowedTools": ["Read", "mcp__x__*"],
+        "disallowedTools": ["Bash"]
+      },
+      "steps": [
+        {
+          "user": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": [
+                { "type": "text", "text": "look" },
+                { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AAAA" } }
+              ]
+            },
+            "parent_tool_use_id": null,
+            "priority": "next",
+            "uuid": "22222222-2222-4222-8222-222222222222"
+          }
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c1", "request": { "subtype": "can_use_tool", "tool_name": "Write", "input": { "file_path": "/a", "content": "x", "1": 1.5, "0": 100000000000000000000 }, "permission_suggestions": [{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }], "tool_use_id": "toolu_1" } },
+          "answer": { "behavior": "allow", "updatedInput": { "file_path": "/a", "content": "y" }, "toolUseID": "toolu_1", "decisionClassification": "user_permanent", "updatedPermissions": [{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }] }
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c2", "request": { "subtype": "can_use_tool", "tool_name": "Bash", "input": { "command": "ls" }, "tool_use_id": "toolu_2" } },
+          "answer": { "behavior": "deny", "message": "User cancelled tool execution.", "toolUseID": "toolu_2", "decisionClassification": "user_reject", "interrupt": true }
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c3", "request": { "subtype": "can_use_tool", "tool_name": "Bash", "input": {}, "tool_use_id": "toolu_3" } },
+          "answer": { "behavior": "deny", "message": "no" }
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c4", "request": { "subtype": "can_use_tool", "tool_name": "Bash", "input": {}, "tool_use_id": "toolu_4" } },
+          "answer": null
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c5", "request": { "subtype": "hook_callback", "callback_id": "hook_1", "input": { "hook_event_name": "Stop", "session_id": "s" } } },
+          "answer": {}
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c6", "request": { "subtype": "hook_callback", "callback_id": "hook_0", "input": { "hook_event_name": "SubagentStart" }, "tool_use_id": "toolu_1" } },
+          "answer": { "hookSpecificOutput": { "hookEventName": "SubagentStart", "additionalContext": "c" } }
+        },
+        { "cli": { "type": "control_request", "request_id": "c7", "request": { "subtype": "hook_callback", "callback_id": "hook_9", "input": {} } } },
+        {
+          "cli": { "type": "control_request", "request_id": "c8", "request": { "subtype": "elicitation", "mcp_server_name": "m", "message": "name?", "mode": "form", "requested_schema": { "type": "object" } } },
+          "answer": { "action": "accept", "content": { "name": "x" } }
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c9", "request": { "subtype": "request_user_dialog", "dialog_kind": "resume_return", "payload": { "a": 1 } } },
+          "answer": { "behavior": "completed", "result": "continue" }
+        },
+        {
+          "cli": { "type": "control_request", "request_id": "c10", "request": { "subtype": "request_user_dialog", "dialog_kind": "resume_return", "payload": {} } },
+          "answer": null
+        },
+        { "cli": { "type": "control_request", "request_id": "c11", "request": { "subtype": "brand_new_thing" } } },
+        { "cli": { "type": "control_request", "request_id": "c12", "request": { "subtype": "oauth_token_refresh" } } },
+        { "cli": { "type": "control_request", "request_id": "c13", "request": { "subtype": "host_auth_token_refresh" } } },
+        { "cli": { "type": "control_request", "request_id": "c14", "request": { "subtype": "remote_tool_call" } }, "silent": true },
+        { "cli": { "type": "control_request", "request_id": "c15", "request": { "subtype": "mcp_message", "server_name": "none", "message": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" } } } },
+        { "cli": { "type": "control_cancel_request", "request_id": "c99" } },
+        { "cli": { "type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok", "session_id": "s" } },
+        { "endInput": true }
+      ]
+    },
+    {
+      "name": "resume-and-the-rest",
+      "options": {
+        "executable": "/opt/claude/cli.js",
+        "executableArgs": ["--no-warnings"],
+        "env": { "PATH": "/usr/bin:/bin", "CLAUDE_AGENT_SDK_VERSION": "0.0.1", "claude_code_sdk_reads_session_state": "0", "DEBUG_CLAUDE_AGENT_SDK": "true" },
+        "resume": "33333333-3333-4333-8333-333333333333",
+        "resumeSessionAt": "44444444-4444-4444-8444-444444444444",
+        "forkSession": true,
+        "permissionMode": "bypassPermissions",
+        "allowDangerouslySkipPermissions": true,
+        "tools": { "list": ["Read", "Write"] },
+        "maxTurns": 3,
+        "maxBudgetUsd": 1.5,
+        "taskBudget": 1000,
+        "maxThinkingTokens": 2048,
+        "agent": "reviewer",
+        "betas": ["a", "b"],
+        "debugFile": "/tmp/debug.log",
+        "fallbackModel": "claude-sonnet-5-5",
+        "includeHookEvents": true,
+        "persistSession": false,
+        "strictMcpConfig": true,
+        "settingSources": ["user", "project", "local"],
+        "mcpServers": [["web", { "type": "http", "url": "https://example.invalid/mcp", "headers": { "Authorization": "Bearer t" } }], ["proc", { "command": "server", "args": ["-x"] }]],
+        "settings": "/etc/claude/settings.json",
+        "jsonSchema": { "type": "object", "properties": { "a": { "type": "string" } } },
+        "extraArgs": [["flag", null], ["dashed", "-value"], ["plain", "value"]],
+        "systemPrompt": "You are terse.",
+        "agents": { "helper": { "description": "d", "prompt": "p" } }
+      },
+      "steps": [{ "endInput": true }]
+    },
+    {
+      "name": "thinking-off-and-continue",
+      "options": {
+        "executable": "claude",
+        "env": { "PATH": "/usr/bin:/bin" },
+        "continue": true,
+        "thinking": { "type": "disabled" },
+        "persistSession": true,
+        "settingSources": [],
+        "tools": { "list": [] },
+        "debug": true,
+        "permissionPromptToolName": "mcp__gate__ask"
+      },
+      "steps": [{ "endInput": true }]
+    },
+    {
+      "name": "thinking-budget",
+      "options": {
+        "executable": "/opt/claude/claude",
+        "env": { "PATH": "/usr/bin:/bin" },
+        "thinking": { "type": "enabled", "budgetTokens": 4096, "display": "omitted" },
+        "systemPrompt": { "excludeDynamicSections": true }
+      },
+      "steps": [{ "endInput": true }]
+    },
+    {
+      "name": "control-methods",
+      "options": {
+        "executable": "/opt/claude/claude",
+        "env": { "PATH": "/usr/bin:/bin" }
+      },
+      "steps": [
+        { "call": "interrupt", "args": [], "respond": { "still_queued": ["q"] } },
+        { "call": "interrupt", "args": [true], "respond": { "still_queued": [], "cancelled": ["q"] } },
+        { "call": "setPermissionMode", "args": ["plan"], "respond": { "mode": "plan" } },
+        { "call": "setModel", "args": ["claude-sonnet-5-5"], "respond": { "model": "claude-sonnet-5-5" } },
+        { "call": "setModel", "args": [], "respond": {} },
+        { "call": "setMaxThinkingTokens", "args": [1024, "summarized"] },
+        { "call": "setMaxThinkingTokens", "args": [null] },
+        { "call": "applyFlagSettings", "args": [{ "effortLevel": "low", "model": null }] },
+        { "call": "getSettings", "args": [], "respond": { "effective": {} } },
+        { "call": "getContextUsage", "args": ["full"], "respond": { "totalTokens": 1 } },
+        { "call": "getContextUsage", "args": [], "respond": { "totalTokens": 1 } },
+        { "call": "getUsage", "args": [true], "respond": {} },
+        { "call": "getUsage", "args": [false], "respond": {} },
+        { "call": "stopTask", "args": ["task-1"] },
+        { "call": "backgroundTasks", "args": ["toolu_1"], "respond": { "backgrounded": false } },
+        { "call": "backgroundTasks", "args": [], "respond": {} },
+        { "call": "getTaskOutput", "args": ["task-1"], "respond": {} },
+        { "call": "cancelAsyncMessage", "args": ["u"], "respond": { "cancelled": true } },
+        { "call": "mcpServerStatus", "args": [], "respond": { "mcpServers": [] } },
+        { "call": "reconnectMcpServer", "args": ["web"], "error": "Server not found: web" },
+        { "call": "toggleMcpServer", "args": ["web", false] },
+        { "call": "readMcpResource", "args": ["web", "res://x"], "respond": { "contents": [] } },
+        { "call": "setMcpServers", "args": [[["web", { "type": "http", "url": "https://example.invalid/mcp" }]]], "respond": { "added": ["web"], "removed": [], "errors": {} } },
+        { "call": "listPermissionRules", "args": [], "respond": { "state": {} } },
+        { "call": "reloadSkills", "args": [], "respond": {} },
+        { "call": "request", "args": [{ "subtype": "rename_session", "title": "t", "source": "host" }] },
+        { "call": "request", "args": [{ "subtype": "mcp_call", "tool": "mcp__web__x", "arguments": { "a": 1 }, "result_not_for_model": true }], "respond": { "content": [] } },
+        { "call": "request", "args": [{ "subtype": "mcp_authenticate", "serverName": "web" }] },
+        { "call": "request", "args": [{ "subtype": "mcp_oauth_callback_url", "serverName": "web", "callbackUrl": "http://localhost/cb?code=c" }] },
+        { "endInput": true }
+      ]
+    },
+    {
+      "name": "in-process-mcp",
+      "options": {
+        "executable": "/opt/claude/claude",
+        "env": { "PATH": "/usr/bin:/bin" },
+        "sdkMcpServers": ["tools"],
+        "canUseTool": true
+      },
+      "steps": [
+        { "cli": { "type": "control_request", "request_id": "m1", "request": { "subtype": "mcp_message", "server_name": "tools", "message": { "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} } } } },
+        { "cli": { "type": "control_request", "request_id": "m2", "request": { "subtype": "mcp_message", "server_name": "tools", "message": { "jsonrpc": "2.0", "method": "notifications/initialized" } } } },
+        { "cli": { "type": "control_request", "request_id": "m3", "request": { "subtype": "mcp_message", "server_name": "tools", "message": { "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "echo" } } } } },
+        { "serverMessage": { "server": "tools", "message": { "jsonrpc": "2.0", "method": "notifications/tools/list_changed" } } },
+        { "call": "setMcpServers", "args": [[["web", { "type": "http", "url": "https://example.invalid/mcp" }], ["tools", "sdk"]]], "respond": { "added": ["web"], "removed": [], "errors": {} } },
+        { "endInput": true }
+      ]
+    },
+    {
+      "name": "failed-turn",
+      "options": {
+        "executable": "/opt/claude/claude",
+        "env": { "PATH": "/usr/bin:/bin" }
+      },
+      "steps": [
+        { "user": { "type": "user", "message": { "role": "user", "content": "hi" }, "parent_tool_use_id": null } },
+        { "cli": { "type": "system", "subtype": "session_state_changed", "state": "running", "sdk_host_only": true } },
+        { "cli": { "type": "system", "subtype": "session_state_changed", "state": "idle" } },
+        { "cli": { "type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": [" first ", "", "second"] } },
+        { "exit": 1 }
+      ]
+    },
+    {
+      "name": "plain-failure",
+      "options": {
+        "executable": "/opt/claude/claude",
+        "env": { "PATH": "/usr/bin:/bin" }
+      },
+      "steps": [
+        { "user": { "type": "user", "message": { "role": "user", "content": "hi" }, "parent_tool_use_id": null } },
+        { "cli": { "type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok" } },
+        { "exit": 3 }
+      ]
+    }
+  ]
+}

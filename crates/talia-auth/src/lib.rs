@@ -1,0 +1,26 @@
+//! Who may talk to the server: pairing codes, sessions, cookies, socket
+//! tickets and scopes. Upstream: `apps/server/src/auth/`.
+//!
+//! [`SessionCheck`] is what the rest of the server uses; [`AuthFeature`]
+//! provides it.
+
+mod access;
+mod answer;
+mod changes;
+mod check;
+mod core;
+mod error;
+mod feature;
+mod files;
+mod http;
+mod request;
+mod rows;
+mod scopes;
+mod service;
+mod token;
+
+pub use check::{Connection, SessionCheck, TicketUse};
+pub use feature::AuthFeature;
+pub use files::{FileError, environment_id};
+pub use request::local_origin;
+pub use service::StartupPairing;

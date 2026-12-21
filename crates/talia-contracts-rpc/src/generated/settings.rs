@@ -66,7 +66,7 @@ pub struct StorageCleanupReport {
     #[serde(rename = "omittedCount")]
     pub omitted_count: Number,
     /// Absent on the wire decodes to `0`.
-    #[serde(rename = "bytesFreed", default = "defaults::storage_cleanup_report__bytes_freed")]
+    #[serde(rename = "bytesFreed", default = "defaults::storage_cleanup_report__bytes_freed", deserialize_with = "defaults::storage_cleanup_report__bytes_freed_or_null")]
     pub bytes_freed: Number,
 }
 

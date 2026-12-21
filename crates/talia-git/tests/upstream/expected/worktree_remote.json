@@ -1,0 +1,99 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/t3-aaaa1111-<hash>",
+   "refName": "t3/aaaa1111"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createWorktree.createBranch ($ROOT/repo): git branch failed (ref_not_found)"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/from-fork-<hash>",
+   "refName": "from-fork"
+  }
+ },
+ {
+  "op": "resolveWorktreeBaseRemote",
+  "ok": {
+   "remote": "origin",
+   "branch": "main"
+  }
+ },
+ {
+  "op": "resolveWorktreeBaseRemote",
+  "ok": {
+   "remote": "origin",
+   "branch": "local-only"
+  }
+ },
+ {
+  "op": "resolveWorktreeBaseRemote",
+  "ok": {
+   "remote": "fork",
+   "branch": "shared"
+  }
+ },
+ {
+  "op": "resolveWorktreeBaseRemote",
+  "ok": null
+ },
+ {
+  "op": "resolveWorktreeBaseRemote",
+  "ok": null
+ },
+ {
+  "op": "resolveWorktreeBaseRemote",
+  "ok": null
+ },
+ {
+  "op": "fetchWorktreeBaseCommit",
+  "ok": {
+   "commitSha": "80600923cf99e42da814e12e0c5208d99f5e1954",
+   "remoteRefName": "origin/main"
+  }
+ },
+ {
+  "op": "fetchWorktreeBaseCommit",
+  "ok": null
+ },
+ {
+  "op": "resolveRemoteTrackingCommit",
+  "ok": {
+   "commitSha": "80600923cf99e42da814e12e0c5208d99f5e1954",
+   "remoteRefName": "origin/main"
+  }
+ },
+ {
+  "op": "resolveRemoteTrackingCommit",
+  "ok": {
+   "commitSha": "972da5afe230b8502e867bdccf2af467d67ef4e1",
+   "remoteRefName": "fork/shared"
+  }
+ },
+ {
+  "op": "resolveRemoteTrackingCommit",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.resolveRemoteTrackingCommit ($ROOT/repo): Git command exited with a non-zero status. (ref_not_found)"
+  }
+ },
+ {
+  "op": "fetchWorktreeBaseCommit",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.fetchRemote ($ROOT/repo): Git could not access the remote repository. Check the remote URL and repository permissions on the server."
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/main\n\nworktree $ROOT/t3/worktrees/repo/from-fork-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/from-fork\n\nworktree $ROOT/t3/worktrees/repo/t3-aaaa1111-<hash>\nHEAD 972da5afe230b8502e867bdccf2af467d67ef4e1\nbranch refs/heads/t3/aaaa1111\n\n== refs\nrefs/heads/from-fork 972da5afe230b8502e867bdccf2af467d67ef4e1 refs/remotes/fork/shared\nrefs/heads/local-only 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1 refs/remotes/origin/main\nrefs/heads/t3/aaaa1111 972da5afe230b8502e867bdccf2af467d67ef4e1 refs/remotes/origin/main\nrefs/remotes/fork/main 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/remotes/fork/shared 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/remotes/origin/main 80600923cf99e42da814e12e0c5208d99f5e1954 \nrefs/remotes/origin/shared 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\nbranch.main.remote origin\nbranch.main.merge refs/heads/main\nbranch.t3/aaaa1111.remote origin\nbranch.t3/aaaa1111.merge refs/heads/main\nbranch.t3/aaaa1111.t3-merge-base main\nbranch.t3/aaaa1111.t3-merge-base-ref refs/remotes/origin/main\nbranch.from-fork.remote fork\nbranch.from-fork.merge refs/heads/shared\nbranch.from-fork.t3-merge-base shared\nbranch.from-fork.t3-merge-base-ref refs/remotes/fork/shared\n== worktree $ROOT/t3/worktrees/repo/from-fork-<hash>\nrefs/heads/from-fork\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== worktree $ROOT/t3/worktrees/repo/t3-aaaa1111-<hash>\nrefs/heads/t3/aaaa1111\n972da5afe230b8502e867bdccf2af467d67ef4e1\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n== folders\n../t3/worktrees/repo\n../t3/worktrees/repo/from-fork-<hash>\n../t3/worktrees/repo/t3-aaaa1111-<hash>\n"
+ }
+]

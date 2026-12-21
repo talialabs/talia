@@ -1,0 +1,49 @@
+//! Everything upstream's server does by running the `git` command, as a
+//! library that knows nothing about threads or RPC.
+
+mod cache;
+mod checkpoints;
+mod core;
+mod diffs;
+mod driver;
+mod error;
+mod naming;
+mod patch_path;
+mod paths;
+mod process;
+mod project_file;
+mod refs;
+mod status;
+mod text;
+mod vcs;
+mod version;
+mod worktrees;
+
+pub use checkpoints::{
+    CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
+    CheckpointRange, DiffFormat, Restore, checkpoint_ref, turn_start_ref,
+};
+pub use diffs::{
+    DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,
+};
+pub use driver::{GitDriver, Remote, Repository, WorkspaceFiles};
+pub use error::{
+    Error, ExitError, FailureKind, GitCommandError, GitFailureReason, Invocation, Result,
+};
+pub use naming::{
+    BranchNaming, flatten_temporary_worktree_branch_name, format_generated_branch_name,
+    is_temporary_worktree_branch, local_branch_name_from_remote_ref,
+    resolve_auto_feature_branch_name, sanitize_branch_fragment, sanitize_feature_branch_name,
+    temporary_worktree_branch_name,
+};
+pub use process::{Env, OutputMode, OutputStream};
+pub use project_file::SubmoduleMode;
+pub use refs::refs_digest;
+pub use status::{
+    LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, refresh,
+};
+pub use vcs::{GIT_INDEX_LOCKED_DETAIL, GitSettings};
+pub use worktrees::{
+    BaseCommit, NewWorktree, RemoteBranch, RemoveWorktree, Worktree, WorktreeEvent,
+    WorktreeProgress, WorktreeSettings,
+};
