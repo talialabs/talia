@@ -14,4 +14,6 @@ echo "== leftovers"
 common=$(git rev-parse --git-common-dir)
 # t3-checkpoint-indexes is upstream's kept-index cache, which talia-git lacks.
 ls -A "$common" "$common/objects" | grep -E 't3-|tmp_objdir' | grep -vx t3-checkpoint-indexes || true
-echo "== fsck"; git fsck --connectivity-only --no-dangling --no-progress 2>&1
+# Whether fsck mentions an unborn HEAD depends on the git version.
+echo "== fsck"; git fsck --connectivity-only --no-dangling --no-progress 2>&1 |
+  grep -v '^notice: HEAD points to an unborn branch ' || true

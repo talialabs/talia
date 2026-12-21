@@ -1066,7 +1066,8 @@ pub struct OrchestrationV2AppThread {
     pub active_order_key: Option<Option<TrimmedNonEmptyString>>,
     #[serde(rename = "activeOrderAt", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub active_order_at: Option<Option<DateTimeUtc>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    /// Null on the wire reads as `[]`.
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", deserialize_with = "defaults::orchestration_v2_app_thread__tags__from_null", serialize_with = "crate::serde_util::double_option::serialize")]
     pub tags: Option<Option<StoredThreadTags>>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub group: Option<Option<ThreadGroup>>,
@@ -4869,18 +4870,34 @@ pub struct OrchestrationV2Notification {
 }
 
 /// Upstream `OrchestrationV2NotificationSource`, `packages/contracts/src/orchestrationV2.ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum OrchestrationV2NotificationSource {
     DelegatedTask(OrchestrationV2NotificationSourceDelegatedTask),
     BackgroundTask(OrchestrationV2NotificationSourceBackgroundTask),
     BackgroundCommand(OrchestrationV2NotificationSourceBackgroundCommand),
-    Subagent(OrchestrationV2NotificationSourceSubagent),
-    Command(OrchestrationV2NotificationSourceCommand),
     Monitor(OrchestrationV2NotificationSourceMonitor),
     BackgroundTask2(OrchestrationV2NotificationSourceBackgroundTask2),
     System(OrchestrationV2NotificationSourceSystem),
-    Variant8(OrchestrationV2NotificationSourceVariant8),
+}
+impl<'de> Deserialize<'de> for OrchestrationV2NotificationSource {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        crate::legacy::notification_source(&mut value);
+        match crate::serde_util::tag_of(&value, "kind") {
+            Some("delegated_task") => crate::serde_util::member(&value).map(Self::DelegatedTask),
+            Some("background_task") => {
+                if let Ok(member) = crate::serde_util::member::<_, D::Error>(&value) {
+                    return Ok(Self::BackgroundTask(member));
+                }
+                crate::serde_util::member(&value).map(Self::BackgroundTask2)
+            }
+            Some("background_command") => crate::serde_util::member(&value).map(Self::BackgroundCommand),
+            Some("monitor") => crate::serde_util::member(&value).map(Self::Monitor),
+            Some("system") => crate::serde_util::member(&value).map(Self::System),
+            other => Err(crate::serde_util::unknown_tag("OrchestrationV2NotificationSource", "kind", other)),
+        }
+    }
 }
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
@@ -4902,12 +4919,6 @@ pub struct OrchestrationV2NotificationSourceBackgroundTask {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrchestrationV2NotificationSourceBackgroundTask2 {
     pub kind: lit::BackgroundTask,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2NotificationSourceCommand {
-    pub kind: lit::Command,
 }
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
@@ -4984,25 +4995,10 @@ impl OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome {
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2NotificationSourceSubagent {
-    pub kind: lit::Subagent,
-    #[serde(rename = "childThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub child_thread_id: Option<Option<ThreadId>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrchestrationV2NotificationSourceSystem {
     pub kind: lit::System,
     #[serde(rename = "launchedThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub launched_thread_id: Option<Option<ThreadId>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2NotificationSourceVariant8 {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub kind: Option<Option<String>>,
 }
 
 /// Upstream `OrchestrationV2OlderSettledCount`, `packages/contracts/src/orchestrationV2.ts`.
@@ -5047,14 +5043,26 @@ pub struct OrchestrationV2OlderSettledThreadsPage {
 }
 
 /// Upstream `OrchestrationV2PendingBackgroundTask`, `packages/contracts/src/orchestrationV2.ts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum OrchestrationV2PendingBackgroundTask {
     Subagent(Box<OrchestrationV2PendingBackgroundTaskSubagent>),
     Command(Box<OrchestrationV2PendingBackgroundTaskCommand>),
     Monitor(Box<OrchestrationV2PendingBackgroundTaskMonitor>),
     BackgroundTask(Box<OrchestrationV2PendingBackgroundTaskBackgroundTask>),
-    Variant4(Box<OrchestrationV2PendingBackgroundTaskVariant4>),
+}
+impl<'de> Deserialize<'de> for OrchestrationV2PendingBackgroundTask {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        crate::legacy::pending_background_task(&mut value);
+        match crate::serde_util::tag_of(&value, "kind") {
+            Some("subagent") => crate::serde_util::member(&value).map(Self::Subagent),
+            Some("command") => crate::serde_util::member(&value).map(Self::Command),
+            Some("monitor") => crate::serde_util::member(&value).map(Self::Monitor),
+            Some("background_task") => crate::serde_util::member(&value).map(Self::BackgroundTask),
+            other => Err(crate::serde_util::unknown_tag("OrchestrationV2PendingBackgroundTask", "kind", other)),
+        }
+    }
 }
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
@@ -5171,35 +5179,6 @@ pub struct OrchestrationV2PendingBackgroundTaskSubagent {
     pub provider_instance_id: Option<Option<ProviderInstanceId>>,
     #[serde(rename = "childThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub child_thread_id: Option<Option<ThreadId>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2PendingBackgroundTaskVariant4 {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub command: Option<Option<String>>,
-    #[serde(rename = "itemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub item_id: Option<Option<TurnItemId>>,
-    #[serde(rename = "sourceThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub source_thread_id: Option<Option<ThreadId>>,
-    #[serde(rename = "taskId")]
-    pub task_id: TrimmedNonEmptyString,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<TrimmedNonEmptyString>>,
-    #[serde(rename = "parentTaskId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub parent_task_id: Option<Option<TrimmedNonEmptyString>>,
-    #[serde(rename = "nativeItemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub native_item_id: Option<Option<TrimmedNonEmptyString>>,
-    #[serde(rename = "runId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub run_id: Option<Option<RunId>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub awaited: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserAction", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action_at: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub kind: Option<Option<String>>,
 }
 
 /// Upstream `OrchestrationV2PendingRuntimeRequestSummary`, `packages/contracts/src/orchestrationV2.ts`.
@@ -5525,8 +5504,9 @@ pub struct OrchestrationV2ProviderSession {
     pub cwd: TrimmedNonEmptyString,
     pub model: Option<TrimmedNonEmptyString>,
     pub capabilities: OrchestrationV2ProviderCapabilities,
-    #[serde(rename = "extensionStatuses", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub extension_statuses: Option<Option<Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>>>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "extensionStatuses", default = "defaults::orchestration_v2_provider_session__extension_statuses", deserialize_with = "defaults::orchestration_v2_provider_session__extension_statuses_or_null")]
+    pub extension_statuses: Vec<OrchestrationV2ProviderSessionExtensionStatusesItem>,
     #[serde(rename = "startupPhase", default, skip_serializing_if = "Option::is_none")]
     pub startup_phase: Option<TrimmedNonEmptyString>,
     #[serde(rename = "startupPhaseThreadId", default, skip_serializing_if = "Option::is_none")]
@@ -5554,7 +5534,7 @@ pub struct OrchestrationV2ProviderSessionDetached {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrchestrationV2ProviderSessionExtensionStatusesItem {
     pub key: String,
-    pub text: String,
+    pub text: TrimmedNonEmptyString,
 }
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
@@ -5614,64 +5594,22 @@ pub struct OrchestrationV2ProviderThread {
     pub handoff_ids: Vec<ContextHandoffId>,
     #[serde(rename = "forkedFrom")]
     pub forked_from: Option<OrchestrationV2ProviderThreadForkedFrom>,
-    #[serde(rename = "pendingBackgroundTasks", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub pending_background_tasks: Option<Option<Vec<OrchestrationV2ProviderThreadPendingBackgroundTasksItem>>>,
-    #[serde(rename = "contextUsage", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub context_usage: Option<Option<OrchestrationV2ProviderThreadContextUsage>>,
-    #[serde(rename = "nativeMetadata", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub native_metadata: Option<Option<OrchestrationV2ProviderThreadNativeMetadata>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub goal: Option<Option<OrchestrationV2ProviderThreadGoal>>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "pendingBackgroundTasks", default = "defaults::orchestration_v2_provider_thread__pending_background_tasks", deserialize_with = "defaults::orchestration_v2_provider_thread__pending_background_tasks_or_null")]
+    pub pending_background_tasks: Vec<OrchestrationV2PendingBackgroundTask>,
+    /// Absent on the wire decodes to `null`.
+    #[serde(rename = "contextUsage", default)]
+    pub context_usage: Option<ThreadTokenUsageSnapshot>,
+    /// Absent on the wire decodes to `null`.
+    #[serde(rename = "nativeMetadata", default)]
+    pub native_metadata: Option<OrchestrationV2ProviderThreadNativeMetadata>,
+    /// Absent on the wire decodes to `null`.
+    #[serde(default)]
+    pub goal: Option<OrchestrationV2ProviderGoal>,
     #[serde(rename = "createdAt")]
     pub created_at: DateTimeUtc,
     #[serde(rename = "updatedAt")]
     pub updated_at: DateTimeUtc,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadContextUsage {
-    #[serde(rename = "usedTokens")]
-    pub used_tokens: NonNegativeInt,
-    #[serde(rename = "totalProcessedTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub total_processed_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "maxTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub max_tokens: Option<Option<PositiveInt>>,
-    #[serde(rename = "inputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub input_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "cachedInputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub cached_input_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "outputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub output_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "reasoningOutputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub reasoning_output_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "lastUsedTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub last_used_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "lastInputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub last_input_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "lastCachedInputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub last_cached_input_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "lastOutputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub last_output_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "lastReasoningOutputTokens", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub last_reasoning_output_tokens: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "toolUses", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub tool_uses: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "durationMs", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub duration_ms: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "compactsAutomatically", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub compacts_automatically: Option<Option<bool>>,
-    #[serde(rename = "autoCompactThreshold", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub auto_compact_threshold: Option<Option<PositiveInt>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub cost: Option<Option<OrchestrationV2ProviderThreadContextUsageCost>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadContextUsageCost {
-    pub amount: Number,
-    pub currency: String,
 }
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
@@ -5683,25 +5621,6 @@ pub struct OrchestrationV2ProviderThreadForkedFrom {
     pub provider_turn_id: Option<Option<ProviderTurnId>>,
     #[serde(rename = "checkpointId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub checkpoint_id: Option<Option<CheckpointId>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadGoal {
-    pub objective: String,
-    pub status: OrchestrationV2ProviderGoalStatus,
-    #[serde(rename = "resumeOnWake", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub resume_on_wake: Option<Option<lit::True>>,
-    #[serde(rename = "tokensUsed", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub tokens_used: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "tokenBudget", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
-    pub token_budget: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "timeUsedSeconds", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub time_used_seconds: Option<Option<NonNegativeInt>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub checks: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "lastCheck", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub last_check: Option<Option<String>>,
 }
 
 /// Upstream `OrchestrationV2ProviderThreadNativeMetadata`, `packages/contracts/src/orchestrationV2.ts`.
@@ -5736,162 +5655,6 @@ pub struct OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget {
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
 pub type OrchestrationV2ProviderThreadNativeMetadataClaudeDeliveredAppContext = IndexMap<String, String>;
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum OrchestrationV2ProviderThreadPendingBackgroundTasksItem {
-    Subagent(Box<OrchestrationV2ProviderThreadPendingBackgroundTasksItemSubagent>),
-    Command(Box<OrchestrationV2ProviderThreadPendingBackgroundTasksItemCommand>),
-    Monitor(Box<OrchestrationV2ProviderThreadPendingBackgroundTasksItemMonitor>),
-    BackgroundTask(Box<OrchestrationV2ProviderThreadPendingBackgroundTasksItemBackgroundTask>),
-    Variant4(Box<OrchestrationV2ProviderThreadPendingBackgroundTasksItemVariant4>),
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadPendingBackgroundTasksItemBackgroundTask {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub command: Option<Option<String>>,
-    #[serde(rename = "itemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub item_id: Option<Option<String>>,
-    #[serde(rename = "sourceThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub source_thread_id: Option<Option<String>>,
-    #[serde(rename = "taskId")]
-    pub task_id: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<String>>,
-    #[serde(rename = "parentTaskId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub parent_task_id: Option<Option<String>>,
-    #[serde(rename = "nativeItemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub native_item_id: Option<Option<String>>,
-    #[serde(rename = "runId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub run_id: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub awaited: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserAction", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action_at: Option<Option<String>>,
-    pub kind: lit::BackgroundTask,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadPendingBackgroundTasksItemCommand {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub command: Option<Option<String>>,
-    #[serde(rename = "itemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub item_id: Option<Option<String>>,
-    #[serde(rename = "sourceThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub source_thread_id: Option<Option<String>>,
-    #[serde(rename = "taskId")]
-    pub task_id: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<String>>,
-    #[serde(rename = "parentTaskId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub parent_task_id: Option<Option<String>>,
-    #[serde(rename = "nativeItemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub native_item_id: Option<Option<String>>,
-    #[serde(rename = "runId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub run_id: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub awaited: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserAction", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action_at: Option<Option<String>>,
-    pub kind: lit::Command,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadPendingBackgroundTasksItemMonitor {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub command: Option<Option<String>>,
-    #[serde(rename = "itemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub item_id: Option<Option<String>>,
-    #[serde(rename = "sourceThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub source_thread_id: Option<Option<String>>,
-    #[serde(rename = "taskId")]
-    pub task_id: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<String>>,
-    #[serde(rename = "parentTaskId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub parent_task_id: Option<Option<String>>,
-    #[serde(rename = "nativeItemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub native_item_id: Option<Option<String>>,
-    #[serde(rename = "runId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub run_id: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub awaited: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserAction", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action_at: Option<Option<String>>,
-    pub kind: lit::Monitor,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadPendingBackgroundTasksItemSubagent {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub command: Option<Option<String>>,
-    #[serde(rename = "itemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub item_id: Option<Option<String>>,
-    #[serde(rename = "sourceThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub source_thread_id: Option<Option<String>>,
-    #[serde(rename = "taskId")]
-    pub task_id: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<String>>,
-    #[serde(rename = "parentTaskId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub parent_task_id: Option<Option<String>>,
-    #[serde(rename = "nativeItemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub native_item_id: Option<Option<String>>,
-    #[serde(rename = "runId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub run_id: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub awaited: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserAction", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action_at: Option<Option<String>>,
-    pub kind: lit::Subagent,
-    #[serde(rename = "providerInstanceId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub provider_instance_id: Option<Option<String>>,
-    #[serde(rename = "childThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub child_thread_id: Option<Option<String>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationV2ProviderThreadPendingBackgroundTasksItemVariant4 {
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub command: Option<Option<String>>,
-    #[serde(rename = "itemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub item_id: Option<Option<String>>,
-    #[serde(rename = "sourceThreadId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub source_thread_id: Option<Option<String>>,
-    #[serde(rename = "taskId")]
-    pub task_id: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub description: Option<Option<String>>,
-    #[serde(rename = "parentTaskId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub parent_task_id: Option<Option<String>>,
-    #[serde(rename = "nativeItemId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub native_item_id: Option<Option<String>>,
-    #[serde(rename = "runId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub run_id: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub awaited: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserAction", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action: Option<Option<lit::True>>,
-    #[serde(rename = "needsUserActionAt", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub needs_user_action_at: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub kind: Option<Option<String>>,
-}
 
 /// Written inline upstream, in `packages/contracts/src/orchestrationV2.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -7558,7 +7321,8 @@ pub struct OrchestrationV2ThreadProjection {
     pub runtime_requests: Vec<OrchestrationV2RuntimeRequest>,
     pub messages: Vec<OrchestrationV2ConversationMessage>,
     pub plans: Vec<OrchestrationV2PlanArtifact>,
-    #[serde(rename = "turnItems")]
+    /// Elements with a `type` this build does not know are left out.
+    #[serde(rename = "turnItems", deserialize_with = "defaults::orchestration_v2_thread_projection__turn_items__known")]
     pub turn_items: Vec<OrchestrationV2ThreadProjectionTurnItemsItem>,
     #[serde(rename = "checkpointScopes")]
     pub checkpoint_scopes: Vec<OrchestrationV2CheckpointScope>,
@@ -7567,7 +7331,8 @@ pub struct OrchestrationV2ThreadProjection {
     pub context_handoffs: Vec<OrchestrationV2ContextHandoff>,
     #[serde(rename = "contextTransfers")]
     pub context_transfers: Vec<OrchestrationV2ContextTransfer>,
-    #[serde(rename = "visibleTurnItems")]
+    /// Elements with a `type` this build does not know are left out.
+    #[serde(rename = "visibleTurnItems", deserialize_with = "defaults::orchestration_v2_thread_projection__visible_turn_items__known")]
     pub visible_turn_items: Vec<OrchestrationV2ThreadProjectionVisibleTurnItemsItem>,
     #[serde(rename = "updatedAt")]
     pub updated_at: DateTimeUtc,
@@ -7843,12 +7608,14 @@ pub struct OrchestrationV2ThreadShell {
     pub latest_user_authored_message_at: Option<Option<DateTimeUtc>>,
     #[serde(rename = "hasActionableProposedPlan")]
     pub has_actionable_proposed_plan: bool,
-    #[serde(rename = "pendingBackgroundTasks", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub pending_background_tasks: Option<Option<Vec<OrchestrationV2ProviderThreadPendingBackgroundTasksItem>>>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "pendingBackgroundTasks", default = "defaults::orchestration_v2_thread_shell__pending_background_tasks", deserialize_with = "defaults::orchestration_v2_thread_shell__pending_background_tasks_or_null")]
+    pub pending_background_tasks: Vec<OrchestrationV2PendingBackgroundTask>,
     #[serde(rename = "runningSubagentCount", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub running_subagent_count: Option<Option<NonNegativeInt>>,
-    #[serde(rename = "providerInstanceHistory", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub provider_instance_history: Option<Option<Vec<String>>>,
+    /// Absent on the wire decodes to `[]`.
+    #[serde(rename = "providerInstanceHistory", default = "defaults::orchestration_v2_thread_shell__provider_instance_history", deserialize_with = "defaults::orchestration_v2_thread_shell__provider_instance_history_or_null")]
+    pub provider_instance_history: Vec<ProviderInstanceId>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub goal: Option<Option<OrchestrationV2ProviderGoal>>,
     #[serde(rename = "itemCount")]
@@ -7883,7 +7650,8 @@ pub struct OrchestrationV2ThreadShell {
     pub active_order_key: Option<Option<TrimmedNonEmptyString>>,
     #[serde(rename = "activeOrderAt", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub active_order_at: Option<Option<DateTimeUtc>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    /// Null on the wire reads as `[]`.
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", deserialize_with = "defaults::orchestration_v2_thread_shell__tags__from_null", serialize_with = "crate::serde_util::double_option::serialize")]
     pub tags: Option<Option<StoredThreadTags>>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub group: Option<Option<ThreadGroup>>,
@@ -8059,7 +7827,8 @@ pub struct OrchestrationV2ThreadShellPatch {
     pub active_order_key: Option<Option<TrimmedNonEmptyString>>,
     #[serde(rename = "activeOrderAt", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub active_order_at: Option<Option<DateTimeUtc>>,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    /// Null on the wire reads as `[]`.
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", deserialize_with = "defaults::orchestration_v2_thread_shell_patch__tags__from_null", serialize_with = "crate::serde_util::double_option::serialize")]
     pub tags: Option<Option<StoredThreadTags>>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub group: Option<Option<ThreadGroup>>,

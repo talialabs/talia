@@ -1,10 +1,10 @@
-definitions: 2526 (core 1017, rpc 1509)
+definitions: 2487 (core 984, rpc 1503)
 rpc methods: 281
 literal types: 489
-decoding defaults: 306
-boxed union members: 245
+decoding defaults: 331
+boxed union members: 239
 
-# Fields typed serde_json::Value because upstream's schema is unknown or free-form JSON (123)
+# Fields typed serde_json::Value because upstream's schema is unknown or free-form JSON (113)
 AcpRegistryOperationError.cause
 AgentFeedbackRequestError.cause
 AgentSessionScanError.cause
@@ -48,7 +48,6 @@ OrchestrationDispatchCommandError.cause
 OrchestrationGetFullThreadDiffError.cause
 OrchestrationGetTurnDiffError.cause
 OrchestrationGetWorkflowScriptError.cause
-OrchestrationMessageContextRecordsItemVariant11.payload
 OrchestrationSearchThreadsError.cause
 OrchestrationV2CommandMessageDispatchOutputSchema{}
 OrchestrationV2CommandOutputError.cause
@@ -87,23 +86,13 @@ ProviderUserInputAnswers{}
 PullRequestOperationError.cause
 PullRequestUnavailableError.cause
 ScheduledTaskError.cause
+SecretProviderConfig.config
 SecretRequestError.cause
 ServerPrepareTriageError.cause
 ServerProviderUpdateError.cause
 ServerSelfUpdateError.cause
-ServerSettings.hiddenThreadTags[]
 ServerSettingsError.cause
-ServerSettingsFullWire.hiddenThreadTags[]
-ServerSettingsFullWireProjectSettingsOverridesValue.disabledSkills
-ServerSettingsFullWireProjectSettingsOverridesValue.mcpServers
-ServerSettingsFullWireProjectSettingsOverridesValue.worktreeSubmodules
 ServerSettingsFullWireProjectSettingsOverridesValue{}
-ServerSettingsFullWireProviderInstancesValue.config
-ServerSettingsFullWireSecretProvidersValue.config
-ServerSettingsFullWireSpeechPostProcessingModelSelection.instanceId
-ServerSettingsFullWireSpeechPostProcessingModelSelection.model
-ServerSettingsFullWireSpeechPostProcessingModelSelection.provider
-ServerSettingsUpdateResult.hiddenThreadTags[]
 SourceControlHostSettings{}
 SourceControlProviderError.cause
 SourceControlRepositoryError.cause
@@ -117,6 +106,7 @@ TerminalResizeError.cause
 TerminalWriteError.cause
 TextGenerationError.cause
 ThreadHandoffError.cause
+UnknownContextRecord.payload
 UsageReadError.cause
 VcsCheckpointStorageError.cause
 VcsProcessOutputReadError.cause
@@ -140,15 +130,12 @@ OrchestrationV2ThreadHistoryPage
 OrchestrationV2ThreadStreamItem
 ServerSettingsUpdateResult
 
-# Unions of objects with no literal property in common; members are tried in order (12)
+# Unions of objects with no literal property in common; members are tried in order (9)
 AttachmentCreateUploadUrlInput
 ChatAttachment
 ClientServerSettingsPatchTextGeneratorsValue
 OrchestrationMessageContextRecordsItem
 OrchestrationV2CommandThreadMetadataUpdateContinuation
-OrchestrationV2NotificationSource
-OrchestrationV2PendingBackgroundTask
-OrchestrationV2ProviderThreadPendingBackgroundTasksItem
 ProviderConsumeResetCreditInput
 SecretStorePastedInput
 VcsRefreshStatusResponse
