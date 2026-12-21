@@ -91,6 +91,22 @@ const answer = Effect.fn("answer")(function* (store, sql, call, strings) {
       const records = yield* store.getThreadRecords(call.threadId, call.fields, call.filter);
       return encodeRecords(records, strings);
     }
+    case "hasProviderThread":
+      return yield* store.hasProviderThread(call.threadId, call.providerThreadId);
+    case "liveNestedThreads":
+      return (yield* store.listLiveNestedThreads(call.threadId)).map((each) => [
+        each.threadId,
+        each.parentThreadId,
+      ]);
+    case "threadsToRecover":
+      return yield* store.getRecoveryThreadIds("runtime");
+    // The `createdAt` of `EffectOutbox.get`'s effect, which the column holds.
+    case "effectCreatedAt": {
+      const rows = yield* sql`
+        SELECT created_at FROM orchestration_v2_effect_outbox WHERE effect_id = ${call.effectId}
+      `;
+      return rows[0]?.created_at ?? { error: "missing" };
+    }
     case "messageCount":
       return yield* store.getMessageCount(call.threadId);
     // What `EffectOutbox.get` and `listByCommandId` are asked for. Their rows
@@ -150,8 +166,8 @@ const insertOutbox = (sql, effect) => sql`
     available_at, created_at, updated_at
   ) VALUES (
     ${effect.effectId}, ${`command:${effect.effectId}`}, ${effect.threadId}, ${effect.type},
-    '{}', ${effect.status}, 0, ${"1970-01-01T00:00:00.000Z"}, ${"1970-01-01T00:00:00.000Z"},
-    ${"1970-01-01T00:00:00.000Z"}
+    '{}', ${effect.status}, 0, ${"1970-01-01T00:00:00.000Z"},
+    ${effect.createdAt ?? "1970-01-01T00:00:00.000Z"}, ${"1970-01-01T00:00:00.000Z"}
   )
 `;
 

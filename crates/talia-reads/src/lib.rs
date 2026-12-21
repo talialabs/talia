@@ -10,6 +10,7 @@ mod error;
 mod order;
 mod query;
 mod records;
+mod recovery;
 mod support;
 mod turn_start;
 
@@ -103,6 +104,35 @@ impl Reads for SqlReads {
     async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))
+            .await
+    }
+
+    async fn has_provider_thread(
+        &self,
+        _thread_id: &ThreadId,
+        provider_thread_id: &ProviderThreadId,
+    ) -> Result<bool, ReadError> {
+        let provider_thread_id = provider_thread_id.clone();
+        self.read(move |conn| control::has_provider_thread(conn, &provider_thread_id))
+            .await
+    }
+
+    async fn live_nested_threads(
+        &self,
+        thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::live_nested_threads(conn, &thread_id))
+            .await
+    }
+
+    async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_to_recover).await
+    }
+
+    async fn effect_created_at(&self, effect_id: &str) -> Result<Timestamp, ReadError> {
+        let effect_id = effect_id.to_owned();
+        self.read(move |conn| control::effect_created_at(conn, &effect_id))
             .await
     }
 

@@ -40,6 +40,8 @@ struct Call {
     #[serde(default)]
     command_id: Option<String>,
     #[serde(default)]
+    provider_thread_id: Option<String>,
+    #[serde(default)]
     fields: Vec<String>,
     #[serde(default)]
     filter: Option<Value>,
@@ -131,6 +133,36 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
                     answer.into()
                 }
                 Err(ReadError::NotFound(_)) => json!({ "error": "notFound" }),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        "hasProviderThread" => {
+            let id = call
+                .provider_thread_id
+                .clone()
+                .context("providerThreadId")?;
+            let id = ProviderThreadId::new(id)?;
+            reads.has_provider_thread(&thread_id, &id).await?.into()
+        }
+        "liveNestedThreads" => reads
+            .live_nested_threads(&thread_id)
+            .await?
+            .iter()
+            .map(|(child, parent)| json!([child.as_str(), parent.as_str()]))
+            .collect::<Vec<_>>()
+            .into(),
+        "threadsToRecover" => reads
+            .threads_to_recover()
+            .await?
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>()
+            .into(),
+        "effectCreatedAt" => {
+            let effect_id = call.effect_id.as_deref().context("effectId")?;
+            match reads.effect_created_at(effect_id).await {
+                Ok(at) => at.to_string().into(),
+                Err(ReadError::Failed { .. }) => json!({ "error": "missing" }),
                 Err(error) => return Err(error.into()),
             }
         }

@@ -5,25 +5,23 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+import { Contracts, Schema } from "./lib.mjs";
+
 const expected = NodePath.resolve(
   NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
   "../../../verifier/expected",
 );
 
-/** The events of one recording, as the current upstream decodes them. */
+// The recordings write `null` for a key the database leaves out.
+const fromRecording = Schema.decodeUnknownSync(
+  Schema.toCodecJson(Contracts.OrchestrationV2DomainEvent),
+);
+const stored = Schema.encodeSync(Contracts.OrchestrationV2DomainEventJson);
+
+/** The events of one recording, in the form the database keeps them. */
 export function recording(path) {
   const { result } = JSON.parse(NodeFS.readFileSync(NodePath.join(expected, path), "utf8"));
-  return result.storedEvents.map(({ event }) => {
-    // The recordings are older than the pin: these keys used to be sent as null.
-    if (event.payload.historyOrigin === null) delete event.payload.historyOrigin;
-    if (event.payload.sourceTokenUsage === null) delete event.payload.sourceTokenUsage;
-    for (const point of [event.payload.sourcePoint, event.payload.basePoint]) {
-      for (const [key, value] of Object.entries(point ?? {})) {
-        if (value === null) delete point[key];
-      }
-    }
-    return event;
-  });
+  return result.storedEvents.map(({ event }) => stored(fromRecording(event)));
 }
 
 const templates = new Map();
@@ -1032,4 +1030,212 @@ export function turnStartScenario() {
 
   calls.push({ read: "turnStart", threadId: "thread:none", runId: "run:plain:7" });
   return { events, calls };
+}
+
+/**
+ * One thread for each thing a server process can leave open, and some it
+ * cannot; then a family of threads with subagents and side chats.
+ */
+export function recoveryScenario() {
+  const events = [];
+  const outbox = [];
+  const calls = [];
+  const add = (type, threadId, payload) => {
+    events.push({
+      id: `event:${events.length + 1}`,
+      type,
+      threadId,
+      occurredAt: at(events.length),
+      payload,
+    });
+  };
+  let updated = 1000;
+  const thread = (name, over = {}) => {
+    const threadId = `thread:rc-${name}`;
+    // Later threads were updated earlier, so the answer is not in id order.
+    updated -= 1;
+    add("thread.created", threadId, threadRecord(threadId, { updatedAt: at(updated), ...over }));
+    const put = (type, payload) => add(type, threadId, payload);
+    const id = (kind) => `${kind}:rc-${name}`;
+    const addRun = (status, over = {}) =>
+      put(
+        "run.created",
+        run(threadId, 1, {
+          id: id("run"),
+          rootNodeId: id("node"),
+          userMessageId: id("msg"),
+          activeAttemptId: null,
+          providerThreadId: null,
+          status,
+          completedAt: null,
+          ...over,
+        }),
+      );
+    return { threadId, put, id, addRun };
+  };
+
+  thread("idle");
+  thread("done").addRun("completed", { completedAt: at(2) });
+  for (const status of ["queued", "preparing", "starting", "running", "waiting"]) {
+    thread(status).addRun(status);
+  }
+  thread("held").addRun("queued", { queueHeld: true, queuePosition: 1 });
+  thread("unheld").addRun("queued", { queueHeld: false, queuePosition: 1 });
+  thread("deleted", { deletedAt: at(5) }).addRun("running");
+  thread("archived", { archivedAt: at(5) }).addRun("running");
+  for (const status of ["pending", "resolved"]) {
+    const each = thread(`request-${status}`);
+    each.put("runtime-request.updated", request(each.id("request"), 1, { status, nodeId: "node:x" }));
+  }
+
+  const bound = (name, over) => {
+    const each = thread(name);
+    each.put("provider-session.attached", session(each.id("ps"), over));
+    return each;
+  };
+  bound("session-ready", { status: "ready" });
+  bound("session-stopped", { status: "stopped" });
+  bound("session-error", { status: "error", extensionStatuses: [] });
+  bound("session-error-status", {
+    status: "error",
+    extensionStatuses: [{ key: "a", text: "b" }],
+  });
+  // A second thread bound to the first one's session: one of them is enough.
+  thread("session-second").put(
+    "provider-session.attached",
+    session("ps:rc-session-ready", { status: "ready" }),
+  );
+  for (const [name, status] of [
+    ["detached", "ready"],
+    ["detached-error", "error"],
+  ]) {
+    const each = bound(name, { status, extensionStatuses: [{ key: "a", text: "b" }] });
+    each.put("provider-session.detached", {
+      providerSessionId: each.id("ps"),
+      detachedAt: at(6),
+    });
+  }
+
+  const owned = (name, over) => {
+    const each = thread(name);
+    each.put("provider-thread.updated", providerThread(each.id("pt"), each.threadId, over));
+    calls.push({
+      read: "hasProviderThread",
+      threadId: each.threadId,
+      providerThreadId: each.id("pt"),
+    });
+    return each;
+  };
+  owned("provider-active", { status: "active" });
+  owned("provider-idle", { status: "idle" });
+  owned("provider-tasks", {
+    pendingBackgroundTasks: [{ taskId: "task:1", kind: "command", description: "sleep" }],
+  });
+  owned("provider-no-tasks", { pendingBackgroundTasks: [] });
+
+  // A provider thread whose owner node, or whose native subagent, is elsewhere.
+  const owner = thread("owner-node");
+  owner.put("node.updated", node(owner.threadId, owner.id("node"), null, {}));
+  const native = thread("native-parent");
+  native.put(
+    "subagent.updated",
+    subagent(native.threadId, native.id("sub"), "run:none", {
+      origin: "provider_native",
+      providerThreadId: "pt:rc-held-by-child",
+      status: "completed",
+    }),
+  );
+  const holder = thread("holder");
+  holder.put(
+    "provider-thread.updated",
+    providerThread("pt:rc-held-by-child", null, {
+      status: "active",
+      ownerNodeId: owner.id("node"),
+    }),
+  );
+
+  // A child of a task with its own root node still open and no run.
+  for (const [name, over, task] of [
+    ["live-child", {}, true],
+    ["live-child-run", { runId: "run:x" }, true],
+    ["live-no-task", {}, false],
+    ["settled-child", { status: "completed" }, true],
+  ]) {
+    const each = thread(name);
+    each.put(
+      "node.updated",
+      node(each.threadId, each.id("node"), null, { status: "running", ...over }),
+    );
+    if (task) {
+      const parent = thread(`${name}-parent`);
+      parent.put(
+        "subagent.updated",
+        subagent(parent.threadId, parent.id("sub"), "run:none", { childThreadId: each.threadId }),
+      );
+    }
+  }
+  for (const [name, origin, status] of [
+    ["native-running", "provider_native", "running"],
+    ["native-done", "provider_native", "completed"],
+    ["app-running", "app_owned", "running"],
+  ]) {
+    const each = thread(name);
+    each.put(
+      "subagent.updated",
+      subagent(each.threadId, each.id("sub"), "run:none", { origin, status }),
+    );
+  }
+
+  for (const [name, type, status, runStatus] of [
+    ["item-running", "command_execution", "running", "completed"],
+    ["item-rolled-back", "command_execution", "running", "rolled_back"],
+    ["item-done", "command_execution", "completed", "completed"],
+    ["item-message", "assistant_message", "running", "completed"],
+  ]) {
+    const each = thread(name);
+    each.addRun(runStatus, { completedAt: at(2) });
+    each.put("turn-item.updated", item(each.threadId, type, each.id("item"), each.id("run"), 1, { status }));
+  }
+
+  for (const [index, status] of ["pending", "running", "succeeded", "failed", "cancelled"].entries()) {
+    const { threadId } = thread(`effect-${status}`);
+    const effectId = `effect:rc:${status}`;
+    outbox.push({ effectId, threadId, type: "checkpoint.capture", status, createdAt: at(index * 7) });
+    calls.push({ read: "effectCreatedAt", threadId, effectId });
+  }
+  calls.push({ read: "effectCreatedAt", threadId: "thread:rc-idle", effectId: "effect:none" });
+  calls.push({ read: "threadsToRecover", threadId: "thread:rc-idle" });
+  calls.push({ read: "hasProviderThread", threadId: "thread:rc-idle", providerThreadId: "pt:none" });
+  // Asked from a thread that does not hold it.
+  calls.push({
+    read: "hasProviderThread",
+    threadId: "thread:none",
+    providerThreadId: "pt:rc-provider-idle",
+  });
+
+  const child = (name, parent, root, over = {}, lineage = {}) =>
+    thread(name, {
+      lineage: {
+        parentThreadId: `thread:rc-${parent}`,
+        relationshipToParent: "subagent",
+        rootThreadId: `thread:rc-${root}`,
+        ...lineage,
+      },
+      ...over,
+    });
+  thread("family");
+  child("family-sub", "family", "family");
+  child("family-grandchild", "family-sub", "family");
+  child("family-side", "family", "family", {}, { relationshipToParent: "fork", sideChat: true });
+  child("family-fork", "family", "family", {}, { relationshipToParent: "fork" });
+  child("family-gone", "family", "family", { deletedAt: at(1) });
+  child("family-archived", "family", "family", { archivedAt: at(1) });
+  thread("stranger");
+  child("stranger-sub", "stranger", "stranger");
+  for (const name of ["family", "family-sub", "family-gone", "family-fork", "stranger", "idle"]) {
+    calls.push({ read: "liveNestedThreads", threadId: `thread:rc-${name}` });
+  }
+  calls.push({ read: "liveNestedThreads", threadId: "thread:none" });
+
+  return { events, outbox, calls };
 }

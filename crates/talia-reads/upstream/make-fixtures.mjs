@@ -7,7 +7,13 @@ import * as NodeURL from "node:url";
 
 import { commandReads, edgeFilterReads, stopReads } from "./filters.mjs";
 import { FIELDS, run } from "./oracle.mjs";
-import { edgeEvents, edgeOutbox, recording, turnStartScenario } from "./scenarios.mjs";
+import {
+  edgeEvents,
+  edgeOutbox,
+  recording,
+  recoveryScenario,
+  turnStartScenario,
+} from "./scenarios.mjs";
 
 const read = (name, rest) => ({ read: name, ...rest });
 const records = (threadId, fields, filter) => read("threadRecords", { threadId, fields, filter });
@@ -25,6 +31,7 @@ function plainReads(threadId) {
     read("appOwnedChildren", { threadId }),
     read("hasUnsettledCapture", { threadId }),
     read("messageCount", { threadId }),
+    read("liveNestedThreads", { threadId }),
   ];
 }
 
@@ -75,6 +82,7 @@ const turnStarts = (events) =>
   );
 
 const turnStart = turnStartScenario();
+const recovery = recoveryScenario();
 
 const scenarios = [
   scenario("edges", edgeEvents(), edgeOutbox, edgeReads),
@@ -85,6 +93,7 @@ const scenarios = [
     ["fork", "kiro/kiro_fork_from_turn.json"],
   ].map(([name, path]) => scenario(name, recording(path), [])),
   { name: "turn-start", events: turnStart.events, calls: turnStart.calls },
+  { name: "recovery", ...recovery },
 ];
 
 const directory = NodeURL.fileURLToPath(new URL("../tests/fixtures/", import.meta.url));
