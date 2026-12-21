@@ -1,0 +1,59 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsRemote",
+  "ok": {
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "defaultBranch": "main",
+   "isDefaultBranch": true,
+   "branch": "main",
+   "upstreamRef": "origin/main",
+   "hasUpstream": true,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetails",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ }
+]

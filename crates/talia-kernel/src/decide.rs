@@ -37,6 +37,15 @@ pub struct Decide<'a> {
     pub plan: Plan,
     pub env: &'a Env,
     pub reads: &'a Arc<dyn Reads>,
+    /// The caller's limit (`DispatchModeLimit`), for a handler that reads more
+    /// than the thread's own modes. The engine copies it from the options.
+    pub mode_limit: Option<(RuntimeMode, ProviderInteractionMode)>,
+    /// `CanRememberProjectApproval`: false unless the caller may change
+    /// settings.
+    pub can_remember_project_approval: bool,
+    /// Set by a handler around a nested `message.dispatch` that must leave a
+    /// held queue held (`preserveQueueHold`).
+    pub preserve_queue_hold: bool,
     lock: &'a ThreadGuard,
     overlay: &'a Arc<dyn Overlay>,
     commands: &'a CommandTable,
@@ -54,6 +63,9 @@ impl<'a> Decide<'a> {
             plan: Plan::default(),
             env,
             reads,
+            mode_limit: None,
+            can_remember_project_approval: false,
+            preserve_queue_hold: false,
             lock,
             overlay,
             commands,

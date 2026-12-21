@@ -63,6 +63,14 @@ const CORE_OPS = new Set([
   "resolveWorktreeBaseRemote",
   "fetchWorktreeBaseCommit",
   "resolveRemoteTrackingCommit",
+  "statusDetailsLocal",
+  "statusDetailsRemote",
+  "statusDetails",
+  "listRefs",
+  "refSnapshot",
+  "switchRef",
+  "createRef",
+  "listLocalBranchNames",
 ]);
 
 const nameAnswers = (names) => ({
@@ -327,6 +335,28 @@ async function record(test) {
           found === null
             ? null
             : { commitSha: found.commitSha, remoteRefName: found.remoteRefName },
+        );
+        break;
+      case "statusDetailsLocal":
+      case "statusDetailsRemote":
+      case "statusDetails":
+        answer = await runCore(core[step.op](cwd, input.options));
+        break;
+      case "listRefs":
+        answer = await runCore(core.listRefs({ cwd, ...input }));
+        break;
+      case "switchRef":
+      case "createRef":
+        answer = await runCore(core[step.op]({ cwd, ...input }));
+        break;
+      case "listLocalBranchNames":
+        answer = await runCore(core.listLocalBranchNames(cwd));
+        break;
+      case "refSnapshot":
+        // Only newer git makes a remote's HEAD on fetch.
+        answer = await runCore(
+          core.readRefSnapshot(cwd),
+          (refs) => refs?.replace(/^\S+ refs\/remotes\/\S+\/HEAD\n/gm, "") ?? null,
         );
         break;
       case "worktreeSnapshot":

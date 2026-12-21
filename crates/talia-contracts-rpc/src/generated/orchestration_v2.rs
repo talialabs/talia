@@ -13,6 +13,8 @@ use super::prelude::*;
 pub struct OrchestrationV2ThreadHistoryPage {
     #[serde(rename = "snapshotSequence")]
     pub snapshot_sequence: NonNegativeInt,
+    /// Elements with a `type` this build does not know are left out.
+    #[serde(deserialize_with = "defaults::orchestration_v2_thread_history_page__items__known")]
     pub items: Vec<OrchestrationV2ThreadHistoryPageItemsItem>,
     #[serde(rename = "nextCursor")]
     pub next_cursor: Option<TrimmedNonEmptyString>,

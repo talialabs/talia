@@ -1,0 +1,177 @@
+[
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "both",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "changed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "mine",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/mine-elsewhere"
+    },
+    {
+     "name": "taken",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 5
+  }
+ },
+ {
+  "op": "createRef",
+  "ok": {
+   "refName": "new/one"
+  }
+ },
+ {
+  "op": "listRefs",
+  "ok": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "current": true,
+     "isRemote": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo",
+     "upstreamRef": "refs/remotes/origin/main"
+    },
+    {
+     "name": "both",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "changed",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "mine",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null,
+     "upstreamRef": "refs/remotes/origin/mine-elsewhere"
+    },
+    {
+     "name": "new/one",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "taken",
+     "current": false,
+     "isRemote": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 6
+  }
+ },
+ {
+  "op": "createRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createRef ($ROOT/repo): git branch create failed (branch_already_exists)"
+  }
+ },
+ {
+  "op": "createRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createRef ($ROOT/repo): git branch create failed (ref_name_conflict)"
+  }
+ },
+ {
+  "op": "createRef",
+  "ok": {
+   "refName": "two"
+  }
+ },
+ {
+  "op": "createRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createRef ($ROOT/repo): git branch create failed"
+  }
+ },
+ {
+  "op": "createRef",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createRef ($ROOT/repo): git branch create failed"
+  }
+ },
+ {
+  "op": "createRef",
+  "ok": {
+   "refName": "from-two"
+  }
+ },
+ {
+  "op": "createRef",
+  "ok": {
+   "refName": "switched-dirty"
+  }
+ },
+ {
+  "op": "listLocalBranchNames",
+  "ok": [
+   "both",
+   "changed",
+   "from-two",
+   "main",
+   "mine",
+   "new/one",
+   "switched-dirty",
+   "taken",
+   "two"
+  ]
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD cd0f83a7650849647b4ba8fcfbcf03581e88fdf2\nbranch refs/heads/switched-dirty\n\n== refs\nrefs/heads/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/heads/changed c2b238add1d259c7962d7e15c6318bf64945371e \nrefs/heads/from-two cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/two\nrefs/heads/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/main\nrefs/heads/mine cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/remotes/origin/mine-elsewhere\nrefs/heads/new/one cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/heads/switched-dirty cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 refs/heads/two\nrefs/heads/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/heads/two cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/mine-elsewhere cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/nested/name cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/origin/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/both cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/main cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/mine-elsewhere cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/nested/name cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/remote-only cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/remotes/team/fork/taken cd0f83a7650849647b4ba8fcfbcf03581e88fdf2 \nrefs/tags/v1 972da5afe230b8502e867bdccf2af467d67ef4e1 \n== config\nbranch.main.remote origin\nbranch.main.merge refs/heads/main\nbranch.mine.remote origin\nbranch.mine.merge refs/heads/mine-elsewhere\nbranch.autosetupmerge always\nbranch.from-two.remote .\nbranch.from-two.merge refs/heads/two\nbranch.switched-dirty.remote .\nbranch.switched-dirty.merge refs/heads/two\n== folders\n"
+ }
+]

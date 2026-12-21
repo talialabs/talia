@@ -1,0 +1,1567 @@
+{
+ "host": null,
+ "cookieName": "t3_session_3773_000000000000",
+ "steps": [
+  {
+   "kind": "startup",
+   "at": 1767323045678,
+   "origin": "http://localhost:3773",
+   "uuids": [
+    "7a7ebcb8-70b9-4213-890d-6650a18dee85"
+   ],
+   "bytes": [
+    "23937290296e3908b94a1191"
+   ],
+   "url": "http://localhost:3773/pair#token=5MLJBGTATCKK"
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/browser-session",
+    "headers": {
+     "content-type": "application/json",
+     "content-length": "29"
+    },
+    "body": "{\"credential\":\"5MLJBGTATCKK\"}"
+   },
+   "uuids": [
+    "186ddc6d-c220-4899-b12a-965f26cb1204"
+   ],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "set-cookie": [
+      "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw; Path=/; Expires=Sun, 01 Feb 2026 03:04:05 GMT; HttpOnly; SameSite=Lax"
+     ],
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"2026-02-01T03:04:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "GET",
+    "path": "/api/auth/session",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"authenticated\":true,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"t3_session_3773_000000000000\",\"serverUpdateScope\":\"environment:maintain\"},\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"],\"sessionMethod\":\"browser-session-cookie\",\"sessionId\":\"186ddc6d-c220-4899-b12a-965f26cb1204\",\"expiresAt\":\"2026-02-01T03:04:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323045678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/pairing-token",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-type": "application/json",
+     "content-length": "17"
+    },
+    "body": "{\"label\":\"Older\"}"
+   },
+   "uuids": [
+    "68e8980c-fd79-46ea-be14-0e9f2be7df0a"
+   ],
+   "bytes": [
+    "6a9a1ab8db761869b2ded095"
+   ],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"id\":\"68e8980c-fd79-46ea-be14-0e9f2be7df0a\",\"credential\":\"CUUSVQSBLYJP\",\"label\":\"Older\",\"expiresAt\":\"2026-01-02T03:09:05.678Z\"}"
+   }
+  },
+  {
+   "kind": "advance",
+   "ms": 1000
+  },
+  {
+   "kind": "http",
+   "at": 1767323046678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/pairing-token",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-type": "application/json",
+     "content-length": "49"
+    },
+    "body": "{\"scopes\":[\"orchestration:read\",\"terminal:read\"]}"
+   },
+   "uuids": [
+    "e5df153c-f88f-4060-91c0-f01b80c2188f"
+   ],
+   "bytes": [
+    "11ac16fda1650023ff77d5a4"
+   ],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"id\":\"e5df153c-f88f-4060-91c0-f01b80c2188f\",\"credential\":\"KEQX3725ZRP6\",\"expiresAt\":\"2026-01-02T03:09:06.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323046678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/pairing-token",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-type": "application/json",
+     "content-length": "33"
+    },
+    "body": "{\"scopes\":[\"orchestration:read\"]}"
+   },
+   "uuids": [
+    "3b3cc4ed-9736-428d-861e-af3c66b06ccc"
+   ],
+   "bytes": [
+    "b92ce6636fb708fe4ccbb767"
+   ],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"id\":\"3b3cc4ed-9736-428d-861e-af3c66b06ccc\",\"credential\":\"TE85HRAYEDR9\",\"expiresAt\":\"2026-01-02T03:09:06.678Z\"}"
+   }
+  },
+  {
+   "kind": "startup",
+   "at": 1767323046678,
+   "origin": "http://localhost:3773",
+   "uuids": [
+    "ce7e0a83-d49d-4efc-949d-2ed98d21e8c4"
+   ],
+   "bytes": [
+    "bba1ba0cf523e7dafe08cd04"
+   ],
+   "url": "http://localhost:3773/pair#token=V3UEP59UYAF6"
+  },
+  {
+   "kind": "http",
+   "at": 1767323046678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/browser-session",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+     "content-type": "application/json",
+     "content-length": "29"
+    },
+    "body": "{\"credential\":\"TE85HRAYEDR9\"}"
+   },
+   "uuids": [
+    "3a30c0cb-bb04-483a-9569-20aaad050f57"
+   ],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "set-cookie": [
+      "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjNhMzBjMGNiLWJiMDQtNDgzYS05NTY5LTIwYWFhZDA1MGY1NyIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCJdLCJtZXRob2QiOiJicm93c2VyLXNlc3Npb24tY29va2llIiwiaWF0IjoxNzY3MzIzMDQ2Njc4LCJleHAiOjE3Njk5MTUwNDY2Nzh9.egNmidCCDm6NK_fUwAZoUTkL7RCxt3MOH_9nKZJyuXQ; Path=/; Expires=Sun, 01 Feb 2026 03:04:06 GMT; HttpOnly; SameSite=Lax"
+     ],
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\"],\"permissions\":[\"orchestration:read\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"2026-02-01T03:04:06.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323046678,
+   "request": {
+    "method": "GET",
+    "path": "/api/auth/session",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjNhMzBjMGNiLWJiMDQtNDgzYS05NTY5LTIwYWFhZDA1MGY1NyIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCJdLCJtZXRob2QiOiJicm93c2VyLXNlc3Npb24tY29va2llIiwiaWF0IjoxNzY3MzIzMDQ2Njc4LCJleHAiOjE3Njk5MTUwNDY2Nzh9.egNmidCCDm6NK_fUwAZoUTkL7RCxt3MOH_9nKZJyuXQ"
+    }
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"authenticated\":true,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"t3_session_3773_000000000000\",\"serverUpdateScope\":\"environment:maintain\"},\"scopes\":[\"orchestration:read\"],\"permissions\":[\"orchestration:read\"],\"sessionMethod\":\"browser-session-cookie\",\"sessionId\":\"3a30c0cb-bb04-483a-9569-20aaad050f57\",\"expiresAt\":\"2026-02-01T03:04:06.678Z\"}"
+   }
+  },
+  {
+   "kind": "advance",
+   "ms": 1000
+  },
+  {
+   "kind": "http",
+   "at": 1767323047678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/pairing-token",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-type": "application/json",
+     "content-length": "2"
+    },
+    "body": "{}"
+   },
+   "uuids": [
+    "38ff12b5-9427-49cb-ad52-557a6a757d1c"
+   ],
+   "bytes": [
+    "c1d4715ce94fab585c7f2eb5"
+   ],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"id\":\"38ff12b5-9427-49cb-ad52-557a6a757d1c\",\"credential\":\"3NKWBHDSWZGP\",\"expiresAt\":\"2026-01-02T03:09:07.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323047678,
+   "request": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "headers": {
+     "content-type": "application/x-www-form-urlencoded",
+     "content-length": "296"
+    },
+    "body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=3NKWBHDSWZGP&subject_token_type=urn%3At3%3Aparams%3Aoauth%3Atoken-type%3Aenvironment-bootstrap&requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token&scope=orchestration%3Aread+access%3Awrite"
+   },
+   "uuids": [
+    "f4eb3e12-b400-4e9d-9bae-74363c7a09f4"
+   ],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"access_token\":\"eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6ImY0ZWIzZTEyLWI0MDAtNGU5ZC05YmFlLTc0MzYzYzdhMDlmNCIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCIsImFjY2Vzczp3cml0ZSJdLCJtZXRob2QiOiJiZWFyZXItYWNjZXNzLXRva2VuIiwiaWF0IjoxNzY3MzIzMDQ3Njc4LCJleHAiOjE3Njk5MTUwNDc2Nzh9.yoOn2wmHbZUcxg_e0baTX-gFfdWxt5LFUvqFkyeS0To\",\"issued_token_type\":\"urn:ietf:params:oauth:token-type:access_token\",\"token_type\":\"Bearer\",\"expires_in\":2592000,\"scope\":\"orchestration:read access:write\"}"
+   }
+  },
+  {
+   "kind": "subscribe",
+   "at": 1767323047678,
+   "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "watcher": 0,
+   "uuids": [],
+   "bytes": [],
+   "events": [
+    {
+     "version": 1,
+     "revision": 1,
+     "type": "snapshot",
+     "payload": {
+      "pairingLinks": [
+       {
+        "id": "e5df153c-f88f-4060-91c0-f01b80c2188f",
+        "scopes": [
+         "orchestration:read"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "terminal:read"
+        ],
+        "subject": "one-time-token",
+        "createdAt": "2026-01-02T03:04:06.678Z",
+        "expiresAt": "2026-01-02T03:09:06.678Z"
+       },
+       {
+        "id": "68e8980c-fd79-46ea-be14-0e9f2be7df0a",
+        "scopes": [
+         "orchestration:read",
+         "orchestration:operate",
+         "terminal:operate",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "orchestration:operate",
+         "settings:write",
+         "providers:manage",
+         "environment:maintain",
+         "preview:operate",
+         "diagnostics:read",
+         "terminal:read",
+         "terminal:operate",
+         "source-control:write",
+         "filesystem:read",
+         "filesystem:write",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "subject": "one-time-token",
+        "label": "Older",
+        "createdAt": "2026-01-02T03:04:05.678Z",
+        "expiresAt": "2026-01-02T03:09:05.678Z"
+       }
+      ],
+      "clientSessions": [
+       {
+        "sessionId": "f4eb3e12-b400-4e9d-9bae-74363c7a09f4",
+        "subject": "one-time-token",
+        "scopes": [
+         "orchestration:read",
+         "access:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "access:write"
+        ],
+        "method": "bearer-access-token",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "deviceType": "unknown"
+        },
+        "issuedAt": "2026-01-02T03:04:07.678Z",
+        "expiresAt": "2026-02-01T03:04:07.678Z",
+        "lastConnectedAt": null,
+        "connected": false,
+        "current": false
+       },
+       {
+        "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+        "subject": "administrative-bootstrap",
+        "scopes": [
+         "orchestration:read",
+         "orchestration:operate",
+         "terminal:operate",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "orchestration:operate",
+         "settings:write",
+         "providers:manage",
+         "environment:maintain",
+         "preview:operate",
+         "diagnostics:read",
+         "terminal:read",
+         "terminal:operate",
+         "source-control:write",
+         "filesystem:read",
+         "filesystem:write",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write",
+         "relay:configure"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "deviceType": "unknown"
+        },
+        "issuedAt": "2026-01-02T03:04:05.678Z",
+        "expiresAt": "2026-02-01T03:04:05.678Z",
+        "lastConnectedAt": null,
+        "connected": false,
+        "current": true
+       },
+       {
+        "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+        "subject": "one-time-token",
+        "scopes": [
+         "orchestration:read"
+        ],
+        "permissions": [
+         "orchestration:read"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+         "deviceType": "desktop",
+         "os": "macOS",
+         "browser": "Chrome"
+        },
+        "issuedAt": "2026-01-02T03:04:06.678Z",
+        "expiresAt": "2026-02-01T03:04:06.678Z",
+        "lastConnectedAt": null,
+        "connected": false,
+        "current": false
+       }
+      ],
+      "connectDevices": []
+     }
+    }
+   ]
+  },
+  {
+   "kind": "connected",
+   "at": 1767323047678,
+   "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "uuids": [],
+   "bytes": []
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": [
+    {
+     "version": 1,
+     "revision": 2,
+     "type": "clientUpserted",
+     "payload": {
+      "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+      "subject": "administrative-bootstrap",
+      "scopes": [
+       "orchestration:read",
+       "orchestration:operate",
+       "terminal:operate",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "permissions": [
+       "orchestration:read",
+       "orchestration:operate",
+       "settings:write",
+       "providers:manage",
+       "environment:maintain",
+       "preview:operate",
+       "diagnostics:read",
+       "terminal:read",
+       "terminal:operate",
+       "source-control:write",
+       "filesystem:read",
+       "filesystem:write",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write",
+       "relay:configure"
+      ],
+      "method": "browser-session-cookie",
+      "client": {
+       "ipAddress": "127.0.0.1",
+       "deviceType": "unknown"
+      },
+      "issuedAt": "2026-01-02T03:04:05.678Z",
+      "expiresAt": "2026-02-01T03:04:05.678Z",
+      "lastConnectedAt": "2026-01-02T03:04:07.678Z",
+      "connected": true,
+      "current": true
+     }
+    }
+   ]
+  },
+  {
+   "kind": "connected",
+   "at": 1767323047678,
+   "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "uuids": [],
+   "bytes": []
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": [
+    {
+     "version": 1,
+     "revision": 3,
+     "type": "clientUpserted",
+     "payload": {
+      "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+      "subject": "administrative-bootstrap",
+      "scopes": [
+       "orchestration:read",
+       "orchestration:operate",
+       "terminal:operate",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "permissions": [
+       "orchestration:read",
+       "orchestration:operate",
+       "settings:write",
+       "providers:manage",
+       "environment:maintain",
+       "preview:operate",
+       "diagnostics:read",
+       "terminal:read",
+       "terminal:operate",
+       "source-control:write",
+       "filesystem:read",
+       "filesystem:write",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write",
+       "relay:configure"
+      ],
+      "method": "browser-session-cookie",
+      "client": {
+       "ipAddress": "127.0.0.1",
+       "deviceType": "unknown"
+      },
+      "issuedAt": "2026-01-02T03:04:05.678Z",
+      "expiresAt": "2026-02-01T03:04:05.678Z",
+      "lastConnectedAt": "2026-01-02T03:04:07.678Z",
+      "connected": true,
+      "current": true
+     }
+    }
+   ]
+  },
+  {
+   "kind": "disconnected",
+   "at": 1767323047678,
+   "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "uuids": [],
+   "bytes": []
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": [
+    {
+     "version": 1,
+     "revision": 4,
+     "type": "clientUpserted",
+     "payload": {
+      "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+      "subject": "administrative-bootstrap",
+      "scopes": [
+       "orchestration:read",
+       "orchestration:operate",
+       "terminal:operate",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "permissions": [
+       "orchestration:read",
+       "orchestration:operate",
+       "settings:write",
+       "providers:manage",
+       "environment:maintain",
+       "preview:operate",
+       "diagnostics:read",
+       "terminal:read",
+       "terminal:operate",
+       "source-control:write",
+       "filesystem:read",
+       "filesystem:write",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write",
+       "relay:configure"
+      ],
+      "method": "browser-session-cookie",
+      "client": {
+       "ipAddress": "127.0.0.1",
+       "deviceType": "unknown"
+      },
+      "issuedAt": "2026-01-02T03:04:05.678Z",
+      "expiresAt": "2026-02-01T03:04:05.678Z",
+      "lastConnectedAt": "2026-01-02T03:04:07.678Z",
+      "connected": true,
+      "current": true
+     }
+    }
+   ]
+  },
+  {
+   "kind": "advance",
+   "ms": 1000
+  },
+  {
+   "kind": "connected",
+   "at": 1767323048678,
+   "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+   "uuids": [],
+   "bytes": []
+  },
+  {
+   "kind": "http",
+   "at": 1767323048678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/pairing-token",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-type": "application/json",
+     "content-length": "17"
+    },
+    "body": "{\"label\":\"Newer\"}"
+   },
+   "uuids": [
+    "a066b118-3f61-4f75-92d0-296a19dacd59"
+   ],
+   "bytes": [
+    "d5045c087fa121f10719c3e8"
+   ],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"id\":\"a066b118-3f61-4f75-92d0-296a19dacd59\",\"credential\":\"P6WAZ33K9T5A\",\"label\":\"Newer\",\"expiresAt\":\"2026-01-02T03:09:08.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323048678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/pairing-links/revoke",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjE4NmRkYzZkLWMyMjAtNDg5OS1iMTJhLTk2NWYyNmNiMTIwNCIsInN1YiI6ImFkbWluaXN0cmF0aXZlLWJvb3RzdHJhcCIsInNjb3BlcyI6WyJvcmNoZXN0cmF0aW9uOnJlYWQiLCJvcmNoZXN0cmF0aW9uOm9wZXJhdGUiLCJzZXR0aW5nczp3cml0ZSIsInByb3ZpZGVyczptYW5hZ2UiLCJlbnZpcm9ubWVudDptYWludGFpbiIsInByZXZpZXc6b3BlcmF0ZSIsImRpYWdub3N0aWNzOnJlYWQiLCJ0ZXJtaW5hbDpyZWFkIiwidGVybWluYWw6b3BlcmF0ZSIsInNvdXJjZS1jb250cm9sOndyaXRlIiwiZmlsZXN5c3RlbTpyZWFkIiwiZmlsZXN5c3RlbTp3cml0ZSIsInJlbGF5OnJlYWQiLCJhY2Nlc3M6cmVhZCIsImFjY2Vzczp3cml0ZSIsInJlbGF5OndyaXRlIiwicmVsYXk6Y29uZmlndXJlIl0sIm1ldGhvZCI6ImJyb3dzZXItc2Vzc2lvbi1jb29raWUiLCJpYXQiOjE3NjczMjMwNDU2NzgsImV4cCI6MTc2OTkxNTA0NTY3OH0.WT9PxjT2YBuTuPPJVMtGLQGZF332tLN0vh8_D9GlAKw",
+     "content-type": "application/json",
+     "content-length": "45"
+    },
+    "body": "{\"id\":\"e5df153c-f88f-4060-91c0-f01b80c2188f\"}"
+   },
+   "uuids": [],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"revoked\":true}"
+   }
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": [
+    {
+     "version": 1,
+     "revision": 5,
+     "type": "clientUpserted",
+     "payload": {
+      "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+      "subject": "one-time-token",
+      "scopes": [
+       "orchestration:read"
+      ],
+      "permissions": [
+       "orchestration:read"
+      ],
+      "method": "browser-session-cookie",
+      "client": {
+       "ipAddress": "127.0.0.1",
+       "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+       "deviceType": "desktop",
+       "os": "macOS",
+       "browser": "Chrome"
+      },
+      "issuedAt": "2026-01-02T03:04:06.678Z",
+      "expiresAt": "2026-02-01T03:04:06.678Z",
+      "lastConnectedAt": "2026-01-02T03:04:08.678Z",
+      "connected": true,
+      "current": false
+     }
+    },
+    {
+     "version": 1,
+     "revision": 6,
+     "type": "pairingLinkUpserted",
+     "payload": {
+      "id": "a066b118-3f61-4f75-92d0-296a19dacd59",
+      "scopes": [
+       "orchestration:read",
+       "orchestration:operate",
+       "terminal:operate",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "permissions": [
+       "orchestration:read",
+       "orchestration:operate",
+       "settings:write",
+       "providers:manage",
+       "environment:maintain",
+       "preview:operate",
+       "diagnostics:read",
+       "terminal:read",
+       "terminal:operate",
+       "source-control:write",
+       "filesystem:read",
+       "filesystem:write",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "subject": "one-time-token",
+      "label": "Newer",
+      "createdAt": "2026-01-02T03:04:08.678Z",
+      "expiresAt": "2026-01-02T03:09:08.678Z"
+     }
+    },
+    {
+     "version": 1,
+     "revision": 7,
+     "type": "pairingLinkRemoved",
+     "payload": {
+      "id": "e5df153c-f88f-4060-91c0-f01b80c2188f"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "at": 1767323048678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/browser-session",
+    "headers": {
+     "content-type": "application/json",
+     "content-length": "29"
+    },
+    "body": "{\"credential\":\"P6WAZ33K9T5A\"}"
+   },
+   "uuids": [
+    "a62b43ad-72e7-4e18-9067-d7ed05121e45"
+   ],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "set-cookie": [
+      "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6ImE2MmI0M2FkLTcyZTctNGUxOC05MDY3LWQ3ZWQwNTEyMWU0NSIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCIsIm9yY2hlc3RyYXRpb246b3BlcmF0ZSIsInNldHRpbmdzOndyaXRlIiwicHJvdmlkZXJzOm1hbmFnZSIsImVudmlyb25tZW50Om1haW50YWluIiwicHJldmlldzpvcGVyYXRlIiwiZGlhZ25vc3RpY3M6cmVhZCIsInRlcm1pbmFsOnJlYWQiLCJ0ZXJtaW5hbDpvcGVyYXRlIiwic291cmNlLWNvbnRyb2w6d3JpdGUiLCJmaWxlc3lzdGVtOnJlYWQiLCJmaWxlc3lzdGVtOndyaXRlIiwicmVsYXk6cmVhZCIsImFjY2VzczpyZWFkIiwiYWNjZXNzOndyaXRlIiwicmVsYXk6d3JpdGUiXSwibWV0aG9kIjoiYnJvd3Nlci1zZXNzaW9uLWNvb2tpZSIsImlhdCI6MTc2NzMyMzA0ODY3OCwiZXhwIjoxNzY5OTE1MDQ4Njc4fQ.wRzMdDlilTcJ6cebkQPYo93NiLQ7zkd9tYpBrXuZGB4; Path=/; Expires=Sun, 01 Feb 2026 03:04:08 GMT; HttpOnly; SameSite=Lax"
+     ],
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"2026-02-01T03:04:08.678Z\"}"
+   }
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": [
+    {
+     "version": 1,
+     "revision": 8,
+     "type": "pairingLinkRemoved",
+     "payload": {
+      "id": "a066b118-3f61-4f75-92d0-296a19dacd59"
+     }
+    },
+    {
+     "version": 1,
+     "revision": 9,
+     "type": "clientUpserted",
+     "payload": {
+      "sessionId": "a62b43ad-72e7-4e18-9067-d7ed05121e45",
+      "subject": "one-time-token",
+      "scopes": [
+       "orchestration:read",
+       "orchestration:operate",
+       "terminal:operate",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "permissions": [
+       "orchestration:read",
+       "orchestration:operate",
+       "settings:write",
+       "providers:manage",
+       "environment:maintain",
+       "preview:operate",
+       "diagnostics:read",
+       "terminal:read",
+       "terminal:operate",
+       "source-control:write",
+       "filesystem:read",
+       "filesystem:write",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "method": "browser-session-cookie",
+      "client": {
+       "label": "Newer",
+       "ipAddress": "127.0.0.1",
+       "deviceType": "unknown"
+      },
+      "issuedAt": "2026-01-02T03:04:08.678Z",
+      "expiresAt": "2026-02-01T03:04:08.678Z",
+      "lastConnectedAt": null,
+      "connected": false,
+      "current": false
+     }
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "at": 1767323048678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/pairing-token",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6ImE2MmI0M2FkLTcyZTctNGUxOC05MDY3LWQ3ZWQwNTEyMWU0NSIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCIsIm9yY2hlc3RyYXRpb246b3BlcmF0ZSIsInNldHRpbmdzOndyaXRlIiwicHJvdmlkZXJzOm1hbmFnZSIsImVudmlyb25tZW50Om1haW50YWluIiwicHJldmlldzpvcGVyYXRlIiwiZGlhZ25vc3RpY3M6cmVhZCIsInRlcm1pbmFsOnJlYWQiLCJ0ZXJtaW5hbDpvcGVyYXRlIiwic291cmNlLWNvbnRyb2w6d3JpdGUiLCJmaWxlc3lzdGVtOnJlYWQiLCJmaWxlc3lzdGVtOndyaXRlIiwicmVsYXk6cmVhZCIsImFjY2VzczpyZWFkIiwiYWNjZXNzOndyaXRlIiwicmVsYXk6d3JpdGUiXSwibWV0aG9kIjoiYnJvd3Nlci1zZXNzaW9uLWNvb2tpZSIsImlhdCI6MTc2NzMyMzA0ODY3OCwiZXhwIjoxNzY5OTE1MDQ4Njc4fQ.wRzMdDlilTcJ6cebkQPYo93NiLQ7zkd9tYpBrXuZGB4",
+     "content-type": "application/json",
+     "content-length": "2"
+    },
+    "body": "{}"
+   },
+   "uuids": [
+    "3aa909c3-6961-4ee5-b113-475475652bce"
+   ],
+   "bytes": [
+    "e28d467ec8dea7560376dbd8"
+   ],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"id\":\"3aa909c3-6961-4ee5-b113-475475652bce\",\"credential\":\"4F8YAY9Q5QVS\",\"expiresAt\":\"2026-01-02T03:09:08.678Z\"}"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1767323048678,
+   "request": {
+    "method": "POST",
+    "path": "/api/auth/browser-session",
+    "headers": {
+     "cookie": "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6ImE2MmI0M2FkLTcyZTctNGUxOC05MDY3LWQ3ZWQwNTEyMWU0NSIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCIsIm9yY2hlc3RyYXRpb246b3BlcmF0ZSIsInNldHRpbmdzOndyaXRlIiwicHJvdmlkZXJzOm1hbmFnZSIsImVudmlyb25tZW50Om1haW50YWluIiwicHJldmlldzpvcGVyYXRlIiwiZGlhZ25vc3RpY3M6cmVhZCIsInRlcm1pbmFsOnJlYWQiLCJ0ZXJtaW5hbDpvcGVyYXRlIiwic291cmNlLWNvbnRyb2w6d3JpdGUiLCJmaWxlc3lzdGVtOnJlYWQiLCJmaWxlc3lzdGVtOndyaXRlIiwicmVsYXk6cmVhZCIsImFjY2VzczpyZWFkIiwiYWNjZXNzOndyaXRlIiwicmVsYXk6d3JpdGUiXSwibWV0aG9kIjoiYnJvd3Nlci1zZXNzaW9uLWNvb2tpZSIsImlhdCI6MTc2NzMyMzA0ODY3OCwiZXhwIjoxNzY5OTE1MDQ4Njc4fQ.wRzMdDlilTcJ6cebkQPYo93NiLQ7zkd9tYpBrXuZGB4",
+     "content-type": "application/json",
+     "content-length": "29"
+    },
+    "body": "{\"credential\":\"4F8YAY9Q5QVS\"}"
+   },
+   "uuids": [
+    "2d9b1f4f-02ac-4d01-bd39-a783ed147fe7"
+   ],
+   "bytes": [],
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "set-cookie": [
+      "t3_session_3773_000000000000=eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsInNpZCI6IjJkOWIxZjRmLTAyYWMtNGQwMS1iZDM5LWE3ODNlZDE0N2ZlNyIsInN1YiI6Im9uZS10aW1lLXRva2VuIiwic2NvcGVzIjpbIm9yY2hlc3RyYXRpb246cmVhZCIsIm9yY2hlc3RyYXRpb246b3BlcmF0ZSIsInNldHRpbmdzOndyaXRlIiwicHJvdmlkZXJzOm1hbmFnZSIsImVudmlyb25tZW50Om1haW50YWluIiwicHJldmlldzpvcGVyYXRlIiwiZGlhZ25vc3RpY3M6cmVhZCIsInRlcm1pbmFsOnJlYWQiLCJ0ZXJtaW5hbDpvcGVyYXRlIiwic291cmNlLWNvbnRyb2w6d3JpdGUiLCJmaWxlc3lzdGVtOnJlYWQiLCJmaWxlc3lzdGVtOndyaXRlIiwicmVsYXk6cmVhZCIsImFjY2VzczpyZWFkIiwiYWNjZXNzOndyaXRlIiwicmVsYXk6d3JpdGUiXSwibWV0aG9kIjoiYnJvd3Nlci1zZXNzaW9uLWNvb2tpZSIsImlhdCI6MTc2NzMyMzA0ODY3OCwiZXhwIjoxNzY5OTE1MDQ4Njc4fQ.kbsvcLsDYWLlcikQdYOvhyYDY-qjW-h7xGVbiKa6Kww; Path=/; Expires=Sun, 01 Feb 2026 03:04:08 GMT; HttpOnly; SameSite=Lax"
+     ],
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"2026-02-01T03:04:08.678Z\"}"
+   }
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": [
+    {
+     "version": 1,
+     "revision": 10,
+     "type": "pairingLinkUpserted",
+     "payload": {
+      "id": "3aa909c3-6961-4ee5-b113-475475652bce",
+      "scopes": [
+       "orchestration:read",
+       "orchestration:operate",
+       "terminal:operate",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "permissions": [
+       "orchestration:read",
+       "orchestration:operate",
+       "settings:write",
+       "providers:manage",
+       "environment:maintain",
+       "preview:operate",
+       "diagnostics:read",
+       "terminal:read",
+       "terminal:operate",
+       "source-control:write",
+       "filesystem:read",
+       "filesystem:write",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "subject": "one-time-token",
+      "createdAt": "2026-01-02T03:04:08.678Z",
+      "expiresAt": "2026-01-02T03:09:08.678Z"
+     }
+    },
+    {
+     "version": 1,
+     "revision": 11,
+     "type": "pairingLinkRemoved",
+     "payload": {
+      "id": "3aa909c3-6961-4ee5-b113-475475652bce"
+     }
+    },
+    {
+     "version": 1,
+     "revision": 12,
+     "type": "clientRemoved",
+     "payload": {
+      "sessionId": "a62b43ad-72e7-4e18-9067-d7ed05121e45"
+     }
+    },
+    {
+     "version": 1,
+     "revision": 13,
+     "type": "clientUpserted",
+     "payload": {
+      "sessionId": "2d9b1f4f-02ac-4d01-bd39-a783ed147fe7",
+      "subject": "one-time-token",
+      "scopes": [
+       "orchestration:read",
+       "orchestration:operate",
+       "terminal:operate",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "permissions": [
+       "orchestration:read",
+       "orchestration:operate",
+       "settings:write",
+       "providers:manage",
+       "environment:maintain",
+       "preview:operate",
+       "diagnostics:read",
+       "terminal:read",
+       "terminal:operate",
+       "source-control:write",
+       "filesystem:read",
+       "filesystem:write",
+       "relay:read",
+       "access:read",
+       "access:write",
+       "relay:write"
+      ],
+      "method": "browser-session-cookie",
+      "client": {
+       "ipAddress": "127.0.0.1",
+       "deviceType": "unknown"
+      },
+      "issuedAt": "2026-01-02T03:04:08.678Z",
+      "expiresAt": "2026-02-01T03:04:08.678Z",
+      "lastConnectedAt": null,
+      "connected": false,
+      "current": false
+     }
+    }
+   ]
+  },
+  {
+   "kind": "subscribe",
+   "at": 1767323048678,
+   "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+   "watcher": 1,
+   "uuids": [],
+   "bytes": [],
+   "events": [
+    {
+     "version": 1,
+     "revision": 1,
+     "type": "snapshot",
+     "payload": {
+      "pairingLinks": [
+       {
+        "id": "68e8980c-fd79-46ea-be14-0e9f2be7df0a",
+        "scopes": [
+         "orchestration:read",
+         "orchestration:operate",
+         "terminal:operate",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "orchestration:operate",
+         "settings:write",
+         "providers:manage",
+         "environment:maintain",
+         "preview:operate",
+         "diagnostics:read",
+         "terminal:read",
+         "terminal:operate",
+         "source-control:write",
+         "filesystem:read",
+         "filesystem:write",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "subject": "one-time-token",
+        "label": "Older",
+        "createdAt": "2026-01-02T03:04:05.678Z",
+        "expiresAt": "2026-01-02T03:09:05.678Z"
+       }
+      ],
+      "clientSessions": [
+       {
+        "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+        "subject": "administrative-bootstrap",
+        "scopes": [
+         "orchestration:read",
+         "orchestration:operate",
+         "terminal:operate",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "orchestration:operate",
+         "settings:write",
+         "providers:manage",
+         "environment:maintain",
+         "preview:operate",
+         "diagnostics:read",
+         "terminal:read",
+         "terminal:operate",
+         "source-control:write",
+         "filesystem:read",
+         "filesystem:write",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write",
+         "relay:configure"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "deviceType": "unknown"
+        },
+        "issuedAt": "2026-01-02T03:04:05.678Z",
+        "expiresAt": "2026-02-01T03:04:05.678Z",
+        "lastConnectedAt": "2026-01-02T03:04:07.678Z",
+        "connected": true,
+        "current": false
+       },
+       {
+        "sessionId": "2d9b1f4f-02ac-4d01-bd39-a783ed147fe7",
+        "subject": "one-time-token",
+        "scopes": [
+         "orchestration:read",
+         "orchestration:operate",
+         "terminal:operate",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "orchestration:operate",
+         "settings:write",
+         "providers:manage",
+         "environment:maintain",
+         "preview:operate",
+         "diagnostics:read",
+         "terminal:read",
+         "terminal:operate",
+         "source-control:write",
+         "filesystem:read",
+         "filesystem:write",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "deviceType": "unknown"
+        },
+        "issuedAt": "2026-01-02T03:04:08.678Z",
+        "expiresAt": "2026-02-01T03:04:08.678Z",
+        "lastConnectedAt": null,
+        "connected": false,
+        "current": false
+       },
+       {
+        "sessionId": "f4eb3e12-b400-4e9d-9bae-74363c7a09f4",
+        "subject": "one-time-token",
+        "scopes": [
+         "orchestration:read",
+         "access:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "access:write"
+        ],
+        "method": "bearer-access-token",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "deviceType": "unknown"
+        },
+        "issuedAt": "2026-01-02T03:04:07.678Z",
+        "expiresAt": "2026-02-01T03:04:07.678Z",
+        "lastConnectedAt": null,
+        "connected": false,
+        "current": false
+       },
+       {
+        "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+        "subject": "one-time-token",
+        "scopes": [
+         "orchestration:read"
+        ],
+        "permissions": [
+         "orchestration:read"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+         "deviceType": "desktop",
+         "os": "macOS",
+         "browser": "Chrome"
+        },
+        "issuedAt": "2026-01-02T03:04:06.678Z",
+        "expiresAt": "2026-02-01T03:04:06.678Z",
+        "lastConnectedAt": "2026-01-02T03:04:08.678Z",
+        "connected": true,
+        "current": true
+       }
+      ],
+      "connectDevices": []
+     }
+    }
+   ]
+  },
+  {
+   "kind": "advance",
+   "ms": 2592000000
+  },
+  {
+   "kind": "subscribe",
+   "at": 1769915048678,
+   "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+   "watcher": 2,
+   "uuids": [],
+   "bytes": [],
+   "events": [
+    {
+     "version": 1,
+     "revision": 1,
+     "type": "snapshot",
+     "payload": {
+      "pairingLinks": [],
+      "clientSessions": [
+       {
+        "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+        "subject": "administrative-bootstrap",
+        "scopes": [
+         "orchestration:read",
+         "orchestration:operate",
+         "terminal:operate",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write"
+        ],
+        "permissions": [
+         "orchestration:read",
+         "orchestration:operate",
+         "settings:write",
+         "providers:manage",
+         "environment:maintain",
+         "preview:operate",
+         "diagnostics:read",
+         "terminal:read",
+         "terminal:operate",
+         "source-control:write",
+         "filesystem:read",
+         "filesystem:write",
+         "relay:read",
+         "access:read",
+         "access:write",
+         "relay:write",
+         "relay:configure"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "deviceType": "unknown"
+        },
+        "issuedAt": "2026-01-02T03:04:05.678Z",
+        "expiresAt": "2026-02-01T03:04:05.678Z",
+        "lastConnectedAt": "2026-01-02T03:04:07.678Z",
+        "connected": true,
+        "current": false
+       },
+       {
+        "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+        "subject": "one-time-token",
+        "scopes": [
+         "orchestration:read"
+        ],
+        "permissions": [
+         "orchestration:read"
+        ],
+        "method": "browser-session-cookie",
+        "client": {
+         "ipAddress": "127.0.0.1",
+         "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+         "deviceType": "desktop",
+         "os": "macOS",
+         "browser": "Chrome"
+        },
+        "issuedAt": "2026-01-02T03:04:06.678Z",
+        "expiresAt": "2026-02-01T03:04:06.678Z",
+        "lastConnectedAt": "2026-01-02T03:04:08.678Z",
+        "connected": true,
+        "current": true
+       }
+      ],
+      "connectDevices": []
+     }
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": []
+  },
+  {
+   "kind": "disconnected",
+   "at": 1769915048678,
+   "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+   "uuids": [],
+   "bytes": []
+  },
+  {
+   "kind": "disconnected",
+   "at": 1769915048678,
+   "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "uuids": [],
+   "bytes": []
+  },
+  {
+   "kind": "events",
+   "watcher": 0,
+   "events": [
+    {
+     "version": 1,
+     "revision": 14,
+     "type": "clientRemoved",
+     "payload": {
+      "sessionId": "3a30c0cb-bb04-483a-9569-20aaad050f57"
+     }
+    },
+    {
+     "version": 1,
+     "revision": 15,
+     "type": "clientRemoved",
+     "payload": {
+      "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "subscribe",
+   "at": 1769915048678,
+   "sessionId": "186ddc6d-c220-4899-b12a-965f26cb1204",
+   "watcher": 3,
+   "uuids": [],
+   "bytes": [],
+   "events": [
+    {
+     "version": 1,
+     "revision": 1,
+     "type": "snapshot",
+     "payload": {
+      "pairingLinks": [],
+      "clientSessions": [],
+      "connectDevices": []
+     }
+    }
+   ]
+  }
+ ],
+ "rows": {
+  "auth_sessions": [
+   {
+    "session_id": "186ddc6d-c220-4899-b12a-965f26cb1204",
+    "subject": "administrative-bootstrap",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"]",
+    "method": "browser-session-cookie",
+    "client_label": null,
+    "client_ip_address": "127.0.0.1",
+    "client_user_agent": null,
+    "client_device_type": "unknown",
+    "client_os": null,
+    "client_browser": null,
+    "issued_at": "2026-01-02T03:04:05.678Z",
+    "expires_at": "2026-02-01T03:04:05.678Z",
+    "last_connected_at": "2026-01-02T03:04:07.678Z",
+    "revoked_at": null,
+    "client_surface": null,
+    "client_app_version": null,
+    "proof_key_thumbprint": null
+   },
+   {
+    "session_id": "2d9b1f4f-02ac-4d01-bd39-a783ed147fe7",
+    "subject": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
+    "method": "browser-session-cookie",
+    "client_label": null,
+    "client_ip_address": "127.0.0.1",
+    "client_user_agent": null,
+    "client_device_type": "unknown",
+    "client_os": null,
+    "client_browser": null,
+    "issued_at": "2026-01-02T03:04:08.678Z",
+    "expires_at": "2026-02-01T03:04:08.678Z",
+    "last_connected_at": null,
+    "revoked_at": null,
+    "client_surface": null,
+    "client_app_version": null,
+    "proof_key_thumbprint": null
+   },
+   {
+    "session_id": "3a30c0cb-bb04-483a-9569-20aaad050f57",
+    "subject": "one-time-token",
+    "scopes": "[\"orchestration:read\"]",
+    "method": "browser-session-cookie",
+    "client_label": null,
+    "client_ip_address": "127.0.0.1",
+    "client_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "client_device_type": "desktop",
+    "client_os": "macOS",
+    "client_browser": "Chrome",
+    "issued_at": "2026-01-02T03:04:06.678Z",
+    "expires_at": "2026-02-01T03:04:06.678Z",
+    "last_connected_at": "2026-01-02T03:04:08.678Z",
+    "revoked_at": null,
+    "client_surface": null,
+    "client_app_version": null,
+    "proof_key_thumbprint": null
+   },
+   {
+    "session_id": "a62b43ad-72e7-4e18-9067-d7ed05121e45",
+    "subject": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
+    "method": "browser-session-cookie",
+    "client_label": "Newer",
+    "client_ip_address": "127.0.0.1",
+    "client_user_agent": null,
+    "client_device_type": "unknown",
+    "client_os": null,
+    "client_browser": null,
+    "issued_at": "2026-01-02T03:04:08.678Z",
+    "expires_at": "2026-02-01T03:04:08.678Z",
+    "last_connected_at": null,
+    "revoked_at": "2026-01-02T03:04:08.678Z",
+    "client_surface": null,
+    "client_app_version": null,
+    "proof_key_thumbprint": null
+   },
+   {
+    "session_id": "f4eb3e12-b400-4e9d-9bae-74363c7a09f4",
+    "subject": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"access:write\"]",
+    "method": "bearer-access-token",
+    "client_label": null,
+    "client_ip_address": "127.0.0.1",
+    "client_user_agent": null,
+    "client_device_type": "unknown",
+    "client_os": null,
+    "client_browser": null,
+    "issued_at": "2026-01-02T03:04:07.678Z",
+    "expires_at": "2026-02-01T03:04:07.678Z",
+    "last_connected_at": null,
+    "revoked_at": null,
+    "client_surface": null,
+    "client_app_version": null,
+    "proof_key_thumbprint": null
+   }
+  ],
+  "auth_pairing_links": [
+   {
+    "id": "38ff12b5-9427-49cb-ad52-557a6a757d1c",
+    "credential": "3NKWBHDSWZGP",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
+    "subject": "one-time-token",
+    "label": null,
+    "created_at": "2026-01-02T03:04:07.678Z",
+    "expires_at": "2026-01-02T03:09:07.678Z",
+    "consumed_at": "2026-01-02T03:04:07.678Z",
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   },
+   {
+    "id": "3aa909c3-6961-4ee5-b113-475475652bce",
+    "credential": "4F8YAY9Q5QVS",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
+    "subject": "one-time-token",
+    "label": null,
+    "created_at": "2026-01-02T03:04:08.678Z",
+    "expires_at": "2026-01-02T03:09:08.678Z",
+    "consumed_at": "2026-01-02T03:04:08.678Z",
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   },
+   {
+    "id": "3b3cc4ed-9736-428d-861e-af3c66b06ccc",
+    "credential": "TE85HRAYEDR9",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\"]",
+    "subject": "one-time-token",
+    "label": null,
+    "created_at": "2026-01-02T03:04:06.678Z",
+    "expires_at": "2026-01-02T03:09:06.678Z",
+    "consumed_at": "2026-01-02T03:04:06.678Z",
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   },
+   {
+    "id": "68e8980c-fd79-46ea-be14-0e9f2be7df0a",
+    "credential": "CUUSVQSBLYJP",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
+    "subject": "one-time-token",
+    "label": "Older",
+    "created_at": "2026-01-02T03:04:05.678Z",
+    "expires_at": "2026-01-02T03:09:05.678Z",
+    "consumed_at": null,
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   },
+   {
+    "id": "7a7ebcb8-70b9-4213-890d-6650a18dee85",
+    "credential": "5MLJBGTATCKK",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"]",
+    "subject": "administrative-bootstrap",
+    "label": null,
+    "created_at": "2026-01-02T03:04:05.678Z",
+    "expires_at": "2026-01-02T03:09:05.678Z",
+    "consumed_at": "2026-01-02T03:04:05.678Z",
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   },
+   {
+    "id": "a066b118-3f61-4f75-92d0-296a19dacd59",
+    "credential": "P6WAZ33K9T5A",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\"]",
+    "subject": "one-time-token",
+    "label": "Newer",
+    "created_at": "2026-01-02T03:04:08.678Z",
+    "expires_at": "2026-01-02T03:09:08.678Z",
+    "consumed_at": "2026-01-02T03:04:08.678Z",
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   },
+   {
+    "id": "ce7e0a83-d49d-4efc-949d-2ed98d21e8c4",
+    "credential": "V3UEP59UYAF6",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"orchestration:operate\",\"settings:write\",\"providers:manage\",\"environment:maintain\",\"preview:operate\",\"diagnostics:read\",\"terminal:read\",\"terminal:operate\",\"source-control:write\",\"filesystem:read\",\"filesystem:write\",\"relay:read\",\"access:read\",\"access:write\",\"relay:write\",\"relay:configure\"]",
+    "subject": "administrative-bootstrap",
+    "label": null,
+    "created_at": "2026-01-02T03:04:06.678Z",
+    "expires_at": "2026-01-02T03:09:06.678Z",
+    "consumed_at": null,
+    "revoked_at": null,
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   },
+   {
+    "id": "e5df153c-f88f-4060-91c0-f01b80c2188f",
+    "credential": "KEQX3725ZRP6",
+    "method": "one-time-token",
+    "scopes": "[\"orchestration:read\",\"terminal:read\"]",
+    "subject": "one-time-token",
+    "label": null,
+    "created_at": "2026-01-02T03:04:06.678Z",
+    "expires_at": "2026-01-02T03:09:06.678Z",
+    "consumed_at": null,
+    "revoked_at": "2026-01-02T03:04:08.678Z",
+    "proof_key_thumbprint": null,
+    "requires_connect_approval": 0,
+    "requested_client_json": null,
+    "connect_denied": 0
+   }
+  ],
+  "auth_connect_devices": []
+ }
+}
