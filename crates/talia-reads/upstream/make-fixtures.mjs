@@ -5,6 +5,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 
+import { commandReads, edgeFilterReads } from "./filters.mjs";
 import { FIELDS, run } from "./oracle.mjs";
 import { edgeEvents, edgeOutbox, recording } from "./scenarios.mjs";
 
@@ -26,13 +27,21 @@ function plainReads(threadId) {
   ];
 }
 
+const runsOf = (events, threadId) =>
+  events
+    .filter((event) => event.type === "run.created" && event.threadId === threadId)
+    .map((event) => event.payload.id);
+
 const threadsOf = (events) => [
   ...new Set(events.filter((event) => event.type === "thread.created").map((e) => e.threadId)),
 ];
 
 function scenario(name, events, outbox, more = () => []) {
   const calls = [
-    ...threadsOf(events).flatMap(plainReads),
+    ...threadsOf(events).flatMap((threadId) => [
+      ...plainReads(threadId),
+      ...commandReads(threadId, runsOf(events, threadId)),
+    ]),
     ...plainReads("thread:none"),
     ...more(),
   ];
@@ -46,6 +55,7 @@ const edgeReads = () => [
   read("turnItem", { threadId: "thread:main", itemId: "item:notice-none" }),
   read("turnItem", { threadId: "thread:other", itemId: "item:u1" }),
   read("turnItem", { threadId: "thread:main", itemId: "item:none" }),
+  ...edgeFilterReads(),
 ];
 
 const scenarios = [

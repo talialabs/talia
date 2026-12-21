@@ -4,11 +4,13 @@
 //!
 //! Every read is one snapshot of the database.
 
+mod command_runs;
 mod control;
 mod error;
 mod order;
 mod query;
 mod records;
+mod support;
 
 use std::sync::Arc;
 

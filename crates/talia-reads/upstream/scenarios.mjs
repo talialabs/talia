@@ -287,6 +287,103 @@ const transfer = (id, sourceThreadId, targetThreadId, status, over) => ({
 const MAIN = "thread:main";
 const OTHER = "thread:other";
 
+const HISTORY = "thread:history";
+
+/**
+ * A long idle thread with a queued run: the case where a queued start leaves
+ * out completed runs, and where prompts decide what a model switch is
+ * measured from.
+ */
+function historyEvents(add) {
+  const put = (type, payload) => add(type, HISTORY, payload);
+  put("thread.created", threadRecord(HISTORY, {}));
+  const historyRun = (n, over) =>
+    put(
+      "run.created",
+      run(HISTORY, n, {
+        id: `run:h${n}`,
+        providerThreadId: "pt:h",
+        userMessageId: `msg:h${n}`,
+        rootNodeId: `node:h${n}`,
+        activeAttemptId: `att:h${n}`,
+        requestedAt: at(n * 100),
+        startedAt: at(n * 100 + 1),
+        completedAt: at(n * 100 + 50),
+        ...over,
+      }),
+    );
+  historyRun(1, {});
+  historyRun(2, {});
+  historyRun(3, {});
+  historyRun(4, { status: "cancelled", startedAt: null, activeAttemptId: null });
+  historyRun(5, { contextHandoffId: "handoff:h" });
+  historyRun(6, {});
+  historyRun(7, { status: "failed" });
+  historyRun(8, { status: "rolled_back" });
+  historyRun(9, {});
+  historyRun(10, {
+    userMessageId: "async-answer:h10",
+    completedAt: at(2000),
+  });
+  historyRun(11, { userMessageId: "msg:h11" });
+  historyRun(12, {
+    status: "queued",
+    queuePosition: 1,
+    startedAt: null,
+    completedAt: null,
+    activeAttemptId: null,
+    rootNodeId: null,
+  });
+  for (const n of [1, 2, 5, 9, 11]) {
+    put("run-attempt.created", attempt(`att:h${n}`, `run:h${n}`, 1, { providerThreadId: "pt:h" }));
+    put("provider-turn.updated", providerTurn(`turn:h${n}`, "pt:h", `att:h${n}`, n, {}));
+    put("node.updated", node(HISTORY, `node:h${n}`, `run:h${n}`, { startedAt: at(n * 100) }));
+  }
+  put("provider-thread.updated", providerThread("pt:h", HISTORY, {}));
+
+  const prompt = (n, ordinal, messageId, over) => {
+    put("message.updated", message(HISTORY, messageId, `run:h${n}`, n * 100, {}));
+    put(
+      "turn-item.updated",
+      userItem(HISTORY, `item:h${n}`, `run:h${n}`, ordinal, messageId, over),
+    );
+  };
+  prompt(1, 100, "msg:h1", {});
+  prompt(2, 200, "msg:h2", {});
+  prompt(3, 300, "msg:h3", {});
+  // Cancelled before it started: its prompt went into the next run.
+  put("message.updated", message(HISTORY, "msg:h4", "run:h5", 400, {}));
+  put(
+    "turn-item.updated",
+    userItem(HISTORY, "item:h4", "run:h5", 400, "msg:h4", { inputIntent: "steer" }),
+  );
+  prompt(5, 500, "msg:h5", {});
+  prompt(6, 600, "msg:h6", { text: "  /Compact\u00a0" });
+  prompt(7, 700, "msg:h7", {});
+  put(
+    "turn-item.updated",
+    item(HISTORY, "error", "item:h7e", "run:h7", 701, { status: "failed" }),
+  );
+  prompt(8, 800, "msg:h8", {});
+  prompt(9, 900, "msg:h9", {});
+  prompt(10, 1000, "async-answer:h10", {});
+  put(
+    "message.updated",
+    message(HISTORY, "msg:h11", "run:h11", 1100, {
+      delegatedCompletion: { parentRunId: "run:h2", generation: 1, taskIds: [] },
+    }),
+  );
+  put("turn-item.updated", userItem(HISTORY, "item:h11", "run:h11", 1100, "msg:h11", {}));
+  put("turn-item.updated", item(HISTORY, "assistant_message", "item:h11a", "run:h11", 1101, {
+    messageId: "msg:h11a",
+  }));
+  put(
+    "message.updated",
+    message(HISTORY, "msg:h11a", "run:h11", 1101, { role: "assistant" }),
+  );
+  put("message.updated", message(HISTORY, "msg:h12", "run:h12", 1200, {}));
+}
+
 /** The events of the made-up database, in the order they are applied. */
 export function edgeEvents() {
   const events = [];
@@ -601,6 +698,8 @@ export function edgeEvents() {
     OTHER,
     transfer("transfer:in", OTHER, MAIN, "consumed", {}),
   );
+
+  historyEvents(add);
 
   return events;
 }
