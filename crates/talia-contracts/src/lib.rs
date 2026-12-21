@@ -66,6 +66,30 @@ mod tests {
         assert_eq!(exported, generated);
     }
 
+    /// `schema/surface.json` is read by tools outside Cargo, so nothing else
+    /// would notice it going stale.
+    #[test]
+    fn the_surface_list_matches_the_generated_code() {
+        let surface = schema_file(include_str!("../schema/surface.json"));
+        assert_eq!(surface["commit"], UPSTREAM_COMMIT);
+        let listed: Vec<(&str, bool)> = surface["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    row["method"].as_str().unwrap(),
+                    row["stream"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        let generated: Vec<(&str, bool)> = METHODS
+            .iter()
+            .map(|method| (method.method, method.stream))
+            .collect();
+        assert_eq!(listed, generated);
+    }
+
     #[test]
     fn method_names_are_unique() {
         let names: BTreeSet<&str> = METHODS.iter().map(|method| method.method).collect();
