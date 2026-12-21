@@ -11,10 +11,12 @@
 //
 // `PARITY WAIT` in any of them holds the whole turn back until the scenario
 // releases it, so that a subscription made meanwhile sees the same state on
-// both servers. It reads and writes only the working directory and the files
-// beside its log, never the network.
+// both servers. It keeps a transcript where the real CLI does, which is how a
+// server knows a session can be resumed. It reads and writes only the working
+// directory, that transcript and the files beside its log, never the network.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
@@ -87,20 +89,29 @@ function nextId(prefix) {
 
 const usage = { input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 8 };
 const envelope = (frame) => send({ ...frame, session_id: session, uuid: randomUUID() });
+
+const transcripts = join(
+  process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
+  "projects",
+  process.cwd().replaceAll(/[^a-zA-Z0-9]/g, "-"),
+);
+function remember(type, message) {
+  mkdirSync(transcripts, { recursive: true });
+  const line = { type, message, sessionId: session, cwd: process.cwd(), uuid: randomUUID(), timestamp: new Date().toISOString() };
+  appendFileSync(join(transcripts, `${session}.jsonl`), `${JSON.stringify(line)}\n`);
+}
 const system = (subtype, fields) => envelope({ type: "system", subtype, ...fields });
 const stream = (event) => envelope({ type: "stream_event", event, parent_tool_use_id: null });
-const assistant = (id, content) =>
-  envelope({
-    type: "assistant",
-    message: { model, id, type: "message", role: "assistant", content, stop_reason: null, stop_sequence: null, usage },
-    parent_tool_use_id: null,
-  });
-const toolResult = (toolUseId, content, isError) =>
-  envelope({
-    type: "user",
-    message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] },
-    parent_tool_use_id: null,
-  });
+const assistant = (id, content) => {
+  const message = { model, id, type: "message", role: "assistant", content, stop_reason: null, stop_sequence: null, usage };
+  remember("assistant", message);
+  envelope({ type: "assistant", message, parent_tool_use_id: null });
+};
+const toolResult = (toolUseId, content, isError) => {
+  const message = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] };
+  remember("user", message);
+  envelope({ type: "user", message, parent_tool_use_id: null });
+};
 
 /** One assistant message with one block, streamed and then whole. */
 async function say(block, deltas, stopReason) {
@@ -175,6 +186,9 @@ async function turn(prompt) {
     while (!existsSync(gate)) await delay(20);
     rmSync(gate, { force: true });
   }
+  remember("user", { role: "user", content: prompt });
+  // The server is still recording that it sent the prompt.
+  await beat();
   system("session_state_changed", { state: "running" });
   if (!initialized) {
     system("init", {

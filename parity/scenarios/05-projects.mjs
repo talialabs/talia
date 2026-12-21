@@ -11,6 +11,9 @@ export default {
     await shell.waitFor(synchronized, "synchronized");
     const projectId = await createProject(t);
     await shell.waitFor((item) => JSON.stringify(item).includes(projectId), "the new project");
+    // The server looks up the project's repository afterwards and pushes what it
+    // found, with the sequence of that moment. Let that happen before renaming.
+    await t.settle();
     await t.mutateProject("rename", {
       type: "project.update",
       commandId: t.id("rename"),
