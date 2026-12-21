@@ -32,6 +32,7 @@ function plainReads(threadId) {
     read("hasUnsettledCapture", { threadId }),
     read("messageCount", { threadId }),
     read("liveNestedThreads", { threadId }),
+    read("recoveryRecords", { threadId }),
   ];
 }
 

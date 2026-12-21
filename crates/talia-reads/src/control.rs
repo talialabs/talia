@@ -8,10 +8,10 @@ use talia_contracts::{
     OrchestrationV2NotificationSource as NotificationSource,
     OrchestrationV2TurnItemNotification as NotificationItem,
 };
-use talia_kernel::{ReadError, cause};
+use talia_kernel::{EffectRequest, EffectStatus, ReadError, StoredEffect, cause};
 use talia_model::*;
-use talia_store::FromRow;
 use talia_store::rusqlite::{self, Connection};
+use talia_store::{FromRow, Json};
 
 use crate::error::Failure;
 use crate::query::Sql;
@@ -79,6 +79,81 @@ fn failed(error: impl std::error::Error + Send + Sync + 'static) -> ReadError {
         cause: cause(error),
     }
 }
+
+const EFFECT_COLUMNS: &str = "SELECT effect_id, thread_id, payload_json, status, attempt_count, \
+     created_at FROM orchestration_v2_effect_outbox";
+
+/// `EffectOutbox.get`.
+pub(crate) fn stored_effect(
+    conn: &Connection,
+    effect_id: &str,
+) -> Result<Option<StoredEffect>, Failure> {
+    let mut sql = Sql::new(EFFECT_COLUMNS);
+    sql.push("WHERE effect_id =").bind(effect_id);
+    Ok(effects(conn, &sql)?.into_iter().next())
+}
+
+/// `EffectOutbox.listByCommandId`.
+pub(crate) fn command_effects(
+    conn: &Connection,
+    command_id: &CommandId,
+) -> Result<Vec<StoredEffect>, Failure> {
+    let mut sql = Sql::new(EFFECT_COLUMNS);
+    sql.push("WHERE command_id =")
+        .bind(command_id.as_str())
+        .push("ORDER BY created_at ASC, effect_id ASC");
+    effects(conn, &sql)
+}
+
+fn effects(conn: &Connection, sql: &Sql) -> Result<Vec<StoredEffect>, Failure> {
+    sql.rows::<EffectRow>(conn)?
+        .into_iter()
+        .map(|row| {
+            let status = match row.status.as_str() {
+                "pending" => EffectStatus::Pending,
+                "running" => EffectStatus::Running,
+                "succeeded" => EffectStatus::Succeeded,
+                "failed" => EffectStatus::Failed,
+                "cancelled" => EffectStatus::Cancelled,
+                other => return Err(failed(UnknownStatus(other.to_owned())).into()),
+            };
+            Ok(StoredEffect {
+                id: row.id,
+                thread_id: thread(row.thread_id)?,
+                request: row.request,
+                status,
+                attempts: row.attempts,
+                created_at: Timestamp::parse(&row.created_at).map_err(failed)?,
+            })
+        })
+        .collect()
+}
+
+struct EffectRow {
+    id: String,
+    thread_id: String,
+    request: EffectRequest,
+    status: String,
+    attempts: u32,
+    created_at: String,
+}
+
+impl FromRow for EffectRow {
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            thread_id: row.get(1)?,
+            request: row.get::<_, Json<EffectRequest>>(2)?.0,
+            status: row.get(3)?,
+            attempts: row.get(4)?,
+            created_at: row.get(5)?,
+        })
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("Unknown effect status {0}.")]
+struct UnknownStatus(String);
 
 /// When the outbox stored the effect.
 pub(crate) fn effect_created_at(conn: &Connection, effect_id: &str) -> Result<Timestamp, Failure> {

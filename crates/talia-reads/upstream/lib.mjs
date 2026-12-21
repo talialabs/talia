@@ -19,8 +19,10 @@ export const Contracts = await load("node_modules/@t3tools/contracts/src/index.t
 export const NodeCrypto = await load("node_modules/@effect/platform-node/dist/NodeCrypto.js");
 export const SqlitePersistence = await load("src/persistence/Sqlite.ts");
 export const ProjectionStore = await load("src/orchestration-v2/ProjectionStore.ts");
+export const EffectOutbox = await load("src/orchestration-v2/EffectOutbox.ts");
+export const Option = await load("node_modules/effect/dist/Option.js");
 
-const layer = ProjectionStore.layer.pipe(
+const layer = Layer.mergeAll(ProjectionStore.layer, EffectOutbox.layer).pipe(
   Layer.provide(NodeCrypto.layerDigest),
   Layer.provideMerge(SqlitePersistence.layerMemory),
 );
