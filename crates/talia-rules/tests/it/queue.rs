@@ -1,5 +1,4 @@
 use serde_json::{Value, json};
-use talia_model::*;
 use talia_rules as rules;
 
 use crate::support::{check, events_json, id, run_ids, stored};
@@ -36,7 +35,11 @@ fn matches_upstream() {
                     .iter()
                     .find(|run| run.id.as_str() == case.text("run"))
                     .expect("the run");
-                events_json(&rules::queued_run_cancellation_events(r, run, case.arg("now")))
+                events_json(&rules::queued_run_cancellation_events(
+                    r,
+                    run,
+                    case.arg("now"),
+                ))
             }
             other => panic!("no arm for {other}"),
         }

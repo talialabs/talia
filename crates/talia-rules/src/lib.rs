@@ -5,7 +5,10 @@
 //! several takes [`talia_model::ThreadRecords`], of which the lists it names
 //! must have been read.
 
+mod background;
+mod compaction;
 mod context;
+mod interrupt;
 mod mailbox;
 mod messages;
 mod model_selection;
@@ -17,10 +20,14 @@ mod queue;
 mod runs;
 mod sessions;
 mod titles;
+mod tool_names;
 mod turn_items;
 mod usage;
 
+pub use background::*;
+pub use compaction::*;
 pub use context::*;
+pub use interrupt::*;
 pub use mailbox::*;
 pub use messages::*;
 pub use model_selection::*;
