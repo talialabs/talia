@@ -1,7 +1,7 @@
 // One row per command type the orchestrator or the project service takes, and
 // one per stored event type.
 import { rel, ts } from "./program.mjs";
-import { isTest, isTypeProperty, literalIndex, usedBy } from "./refs.mjs";
+import { isReturned, isTest, isTypeProperty, literalIndex, usedBy } from "./refs.mjs";
 
 const SERVER = "apps/server/src/";
 
@@ -74,7 +74,7 @@ export function eventRows({ server, web, serverLiterals, webLiterals }) {
   return [...domain, ...project].map((name) => {
     const refs = serverLiterals(name);
     const inServer = refs.filter((ref) => rel(ref.file).startsWith(SERVER) && !rel(ref.file).includes("/Migrations/"));
-    const emitted = inServer.filter((ref) => isTypeProperty(ref.node));
+    const emitted = inServer.filter((ref) => isTypeProperty(ref.node) || isReturned(ref.node));
     const projected = inServer
       .filter((ref) => isTest(ref.node))
       .sort((a, b) => projectorRank(rel(a.file)) - projectorRank(rel(b.file)));

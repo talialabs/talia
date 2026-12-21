@@ -99,6 +99,13 @@ export function isTypeProperty(node) {
   return Boolean(current && ts.isPropertyAssignment(current) && current.name.getText() === "type");
 }
 
+/** `return "x"`, also through `as const`: how a type chosen by a switch is emitted. */
+export function isReturned(node) {
+  let current = node.parent;
+  if (current && ts.isAsExpression(current)) current = current.parent;
+  return Boolean(current && ts.isReturnStatement(current));
+}
+
 /** `case "x":` or a comparison with `"x"`. */
 export function isTest(node) {
   const parent = node.parent;
