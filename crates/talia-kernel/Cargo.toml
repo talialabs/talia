@@ -1,0 +1,30 @@
+[package]
+name = "talia-kernel"
+version = "0.0.0"
+description = "The interfaces between the orchestration crates: deciding, committing, reading, reacting"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Fakes for the tests of the crates that build on this one.
+testing = []
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-model = { path = "../talia-model" }
+talia-provider = { path = "../talia-provider" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+
+[dev-dependencies]
+talia-kernel = { path = ".", features = ["testing"] }

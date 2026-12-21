@@ -4,7 +4,7 @@ use crate::records::*;
 ///
 /// Upstream's `OrchestrationV2ThreadProjection` without `visibleTurnItems` and
 /// `updatedAt`. A read leaves the lists it was not asked for empty.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ThreadRecords {
     pub thread: Thread,
     pub runs: Vec<Run>,
@@ -22,6 +22,30 @@ pub struct ThreadRecords {
     pub checkpoints: Vec<Checkpoint>,
     pub context_handoffs: Vec<ContextHandoff>,
     pub context_transfers: Vec<ContextTransfer>,
+}
+
+impl ThreadRecords {
+    /// The thread without any of its lists.
+    pub fn of(thread: Thread) -> Self {
+        Self {
+            thread,
+            runs: Vec::new(),
+            attempts: Vec::new(),
+            nodes: Vec::new(),
+            subagents: Vec::new(),
+            provider_sessions: Vec::new(),
+            provider_threads: Vec::new(),
+            provider_turns: Vec::new(),
+            runtime_requests: Vec::new(),
+            messages: Vec::new(),
+            plans: Vec::new(),
+            turn_items: Vec::new(),
+            checkpoint_scopes: Vec::new(),
+            checkpoints: Vec::new(),
+            context_handoffs: Vec::new(),
+            context_transfers: Vec::new(),
+        }
+    }
 }
 
 /// The lists of [`ThreadRecords`], as a read names them (`ProjectionRecordField`).

@@ -27,7 +27,7 @@ impl fmt::Debug for Secret {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuntimePolicy {
     pub runtime_mode: RuntimeMode,
-    pub interaction_mode: InteractionMode,
+    pub interaction_mode: ProviderInteractionMode,
     pub cwd: Option<String>,
     pub approval_policy: Option<Value>,
     pub sandbox_policy: Option<Value>,
@@ -148,7 +148,7 @@ pub struct InterruptTurn {
 #[derive(Clone, Debug)]
 pub struct RequestResponse {
     pub request_id: RuntimeRequestId,
-    pub decision: Option<ApprovalDecision>,
+    pub decision: Option<ProviderApprovalDecision>,
     pub feedback: Option<String>,
     /// `ProviderUserInputAnswers`
     pub answers: Option<Value>,
@@ -177,8 +177,8 @@ pub enum RollbackTarget {
     Turn {
         checkpoint: CheckpointId,
         run_ordinal: i64,
-        turn: ProviderTurn,
-        message: Option<Message>,
+        turn: Box<ProviderTurn>,
+        message: Option<Box<Message>>,
     },
 }
 

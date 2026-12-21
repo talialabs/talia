@@ -3,9 +3,7 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::ids::*;
 use crate::records::*;
-use crate::time::Timestamp;
 
 /// What happened: the event type and its payload, a full record in most cases.
 macro_rules! bodies {
@@ -34,8 +32,9 @@ macro_rules! bodies {
                 }
             }
 
+            /// The payload as upstream stores it.
             pub fn payload_json(&self) -> Result<Value, serde_json::Error> {
-                match self { $(Self::$name(payload) => serde_json::to_value(payload)),* }
+                match self { $(Self::$name(payload) => talia_contracts::stored::to_value(payload)),* }
             }
 
             fn serialize_payload<M: SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
@@ -249,11 +248,11 @@ mod tests {
         assert_eq!(EventBody::TYPES.len(), 50);
         let text = concat!(
             r#"{"id":"event:1","threadId":"t","runId":"r","providerInstanceId":"claudeAgent","#,
-            r#""occurredAt":"2026-12-21T22:14:57.000Z","type":"run.updated","#,
-            r#""payload":{"id":"r","status":"running"}}"#
+            r#""occurredAt":"2026-12-21T22:14:57.000Z","type":"run.output-submitted","#,
+            r#""payload":{"runId":"r","output":{"value":1,"submittedAt":"x"}}}"#
         );
         let event: Event = serde_json::from_str(text).expect("reads");
-        assert_eq!(event.body.kind(), "run.updated");
+        assert_eq!(event.body.kind(), "run.output-submitted");
         assert_eq!(serde_json::to_string(&event).expect("writes"), text);
     }
 }

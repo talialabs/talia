@@ -1,19 +1,18 @@
-//! The orchestration records, under the short names the orchestration crates use.
+//! The orchestration records under the short names the orchestration crates use,
+//! and three things `talia-contracts` cannot generate well:
 //!
-//! Two parts are final: the event envelope ([`Event`], [`EventBody`]) and the id
-//! formats ([`derive`]). [`records`] and [`ids`] are placeholders until
-//! `talia-contracts` lands; then they become `pub use` lines with the same names,
-//! and code written against the names keeps compiling.
+//! - [`Event`] and [`EventBody`]: one type for all 50 event types, with the
+//!   shared fields outside the payload.
+//! - [`Command`]: what a client may send and what only the server issues.
+//! - [`derive`]: the ids upstream computes from other ids.
 
+mod command;
 pub mod derive;
 mod event;
-pub mod ids;
 mod projection;
-pub mod records;
-mod time;
+mod records;
 
+pub use command::{Command, InternalCommand, RemoteOutcome, SubagentStopped};
 pub use event::{Event, EventBody, EventDraft, StoredEvent};
-pub use ids::*;
 pub use projection::{RecordField, ThreadRecords};
 pub use records::*;
-pub use time::Timestamp;

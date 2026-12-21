@@ -1,73 +1,33 @@
-//! Placeholders for the records of upstream's `contracts/src/orchestrationV2.ts`.
-//!
-//! Each will be `pub use talia_contracts::OrchestrationV2<Name> as <Name>`. Until
-//! then a record is its JSON object. Do not build on the accessors here: write
-//! code that needs fields once `talia-contracts` is merged.
+//! Upstream's `OrchestrationV2<Name>` types as `<Name>`.
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
-
-macro_rules! records {
-    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
-        $(#[$doc])*
-        #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-        #[serde(transparent)]
-        pub struct $name(pub Map<String, Value>);
-
-        impl $name {
-            pub fn id(&self) -> &str {
-                self.0.get("id").and_then(Value::as_str).unwrap_or_default()
-            }
-        }
-    )*};
-}
-
-records!(
-    /// `OrchestrationV2AppThread`
-    Thread,
-    /// `ThreadPullRequestLink`
-    PullRequestLink,
-    /// `OrchestrationV2ThreadVisit`
-    ThreadVisit,
-    Run,
-    /// `OrchestrationV2RunBackgroundWorkCancelled`
-    RunBackgroundWorkCancelled,
-    /// `OrchestrationV2RunOutputSubmitted`
-    RunOutputSubmitted,
-    RunAttempt,
-    /// `OrchestrationV2ExecutionNode`
-    Node,
-    Subagent,
-    ProviderSession,
-    ProviderSessionDetached,
-    ProviderThread,
-    ProviderTurn,
-    RuntimeRequest,
-    /// `OrchestrationV2ConversationMessage`
-    Message,
-    TurnItem,
-    /// `OrchestrationV2PlanArtifact`
-    Plan,
-    CheckpointScope,
-    Checkpoint,
-    /// `OrchestrationV2CheckpointRollbackRequest`
-    RollbackRequest,
-    ContextHandoff,
-    ContextTransfer,
-    /// `OrchestrationV2ProviderFailure`
-    ProviderFailure,
-    /// `OrchestrationV2ProviderRetry`
-    ProviderRetry,
-    /// `OrchestrationV2ProviderCapabilities`
-    ProviderCapabilities,
-    /// `OrchestrationV2PendingBackgroundTask`
-    PendingBackgroundTask,
-    /// `OrchestrationV2HistoricalMessage`
-    HistoricalMessage,
-    /// `ModelSelection` of `contracts/src/modelSelection.ts`
-    ModelSelection,
-    /// `ChatAttachment` of `contracts/src/chatAttachment.ts`
-    ChatAttachment,
-    /// `ServerSettings` of `contracts/src/settings.ts`
-    ServerSettings,
-);
+pub use talia_contracts::{
+    ChatAttachment, CheckpointId, CheckpointScopeId, CommandId, ContextHandoffId,
+    ContextTransferId, EventId, MessageId, ModelSelection, NodeId, PlanId, ProjectId,
+    ProviderApprovalDecision, ProviderDriverKind, ProviderInstanceId, ProviderInteractionMode,
+    ProviderSessionId, ProviderThreadId, ProviderTurnId, RawEventId, RunAttemptId, RunId,
+    RuntimeMode, RuntimeRequestId, ServerSettings, ThreadId, TurnItemId,
+};
+pub use talia_contracts::{
+    DateTimeUtc as Timestamp, OrchestrationV2AppThread as Thread,
+    OrchestrationV2Checkpoint as Checkpoint,
+    OrchestrationV2CheckpointRollbackRequest as RollbackRequest,
+    OrchestrationV2CheckpointScope as CheckpointScope, OrchestrationV2Command as ClientCommand,
+    OrchestrationV2ContextHandoff as ContextHandoff,
+    OrchestrationV2ContextTransfer as ContextTransfer,
+    OrchestrationV2ConversationMessage as Message, OrchestrationV2ExecutionNode as Node,
+    OrchestrationV2HistoricalMessage as HistoricalMessage,
+    OrchestrationV2PendingBackgroundTask as PendingBackgroundTask,
+    OrchestrationV2PlanArtifact as Plan,
+    OrchestrationV2ProviderCapabilities as ProviderCapabilities,
+    OrchestrationV2ProviderFailure as ProviderFailure,
+    OrchestrationV2ProviderRetry as ProviderRetry,
+    OrchestrationV2ProviderSession as ProviderSession,
+    OrchestrationV2ProviderSessionDetached as ProviderSessionDetached,
+    OrchestrationV2ProviderThread as ProviderThread, OrchestrationV2ProviderTurn as ProviderTurn,
+    OrchestrationV2Run as Run, OrchestrationV2RunAttempt as RunAttempt,
+    OrchestrationV2RunBackgroundWorkCancelled as RunBackgroundWorkCancelled,
+    OrchestrationV2RunOutputSubmitted as RunOutputSubmitted, OrchestrationV2RunStatus as RunStatus,
+    OrchestrationV2RuntimeRequest as RuntimeRequest, OrchestrationV2Subagent as Subagent,
+    OrchestrationV2ThreadVisit as ThreadVisit, OrchestrationV2TurnItem as TurnItem,
+    ThreadPullRequestLink as PullRequestLink,
+};
