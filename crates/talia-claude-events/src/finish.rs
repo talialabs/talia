@@ -321,11 +321,11 @@ impl ClaudeEvents {
             thread.native_conversation_head_ref = None;
         }
         if let Some(goal) = self.goals.get(native) {
-            thread.goal = Some(goal.clone());
+            thread.goal = goal.clone();
         }
         thread.first_run_ordinal = thread.first_run_ordinal.or(Some(run));
         thread.last_run_ordinal = Some(run);
-        thread.pending_background_tasks = Some(Some(Vec::new()));
+        thread.pending_background_tasks = Vec::new();
         thread.status = if completed {
             OrchestrationV2ProviderThreadStatus::Active
         } else {
@@ -443,7 +443,7 @@ impl ClaudeEvents {
     }
 }
 
-pub(crate) fn new_goal(objective: String) -> Goal {
+pub(crate) fn new_goal(objective: talia_contracts::TrimmedNonEmptyString) -> Goal {
     Goal {
         objective,
         status: OrchestrationV2ProviderGoalStatus::Active,

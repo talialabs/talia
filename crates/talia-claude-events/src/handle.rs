@@ -80,11 +80,10 @@ fn next_goal(current: Option<&Goal>, message: &talia_claude_cli::Message) -> Opt
         let text = frames::text_of(frames::content(message));
         let text = js::trim(&text);
         if let Some(objective) = text.strip_prefix("Goal set: ") {
-            let objective = js::trim(objective);
-            return (!objective.is_empty()).then(|| {
+            return non_blank(js::trim(objective)).map(|objective| {
                 Some(Goal {
                     checks: Some(Some(0)),
-                    ..new_goal(objective.to_owned())
+                    ..new_goal(objective)
                 })
             });
         }
@@ -92,7 +91,7 @@ fn next_goal(current: Option<&Goal>, message: &talia_claude_cli::Message) -> Opt
             return Some(None);
         }
         let active = ACTIVE.captures(text)?;
-        let objective = active[1].to_owned();
+        let objective = non_blank(&active[1])?;
         let known = current.filter(|goal| goal.objective == objective).cloned();
         return Some(Some(Goal {
             status: OrchestrationV2ProviderGoalStatus::Active,
@@ -769,7 +768,7 @@ impl ClaudeEvents {
         let native = turn.native_thread_id.clone();
         self.goals.insert(native.clone(), next.clone());
         if let Some(mut thread) = self.known_thread(&native).cloned() {
-            thread.goal = Some(next);
+            thread.goal = next;
             thread.updated_at = self.now;
             self.remember_thread(thread.clone());
             self.emit_thread(thread, None);

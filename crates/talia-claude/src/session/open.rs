@@ -1,0 +1,619 @@
+//! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
+
+use std::sync::Arc;
+
+use serde_json::{Map, Value};
+use talia_claude_cli::{Env, HookMatcher, Options, PermissionMode, Query};
+use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError};
+use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
+use talia_kernel::{Cause, cause};
+use talia_prims::js;
+use talia_provider::{AdapterError, RuntimePolicy, StartTurn};
+use tokio_util::sync::CancellationToken;
+
+use super::permissions::Handler;
+use super::{Live, Shared, TEN_SECONDS, required_native_id};
+use crate::adapter::driver;
+use crate::background::Background;
+use crate::catalog::Selection;
+use crate::launch::{self, LaunchError};
+use crate::lookup::{adopt_task_list, task_list_id};
+use crate::policy::{PolicyKey, QueryPolicy, permission_mode, query_policy};
+use crate::prompt::{Budget, Draft, compose, resume_message, with_effort};
+use crate::query_options;
+use crate::settings::{Availability, ClaudeSettings, Instance, sdk_settings, set, var};
+
+#[derive(Clone, Debug, thiserror::Error)]
+#[error(
+    "Claude is still running background agents or commands, and this model or setting change would end them. Wait for them to finish, or press Stop, then send the message again."
+)]
+struct BackgroundWorkBlocksReplacement;
+
+/// What a turn needs from the disk before a CLI is started for it.
+struct Reads {
+    launch_settings: Option<Map<String, Value>>,
+    append_file: Option<String>,
+    tool_search_override: bool,
+    subagent_cache_ttl: Option<String>,
+}
+
+/// The CLI a turn was given.
+struct Ready {
+    process: ProcessId,
+    query: Query,
+    native: String,
+    policy: QueryPolicy,
+    cwd: Option<String>,
+    launch_settings: Option<Map<String, Value>>,
+}
+
+/// `isClaudeProviderContinuationTurn`: Claude woke by itself, and the turn
+/// carries what it says.
+fn is_continuation(input: &StartTurn) -> bool {
+    input.message.created_by == "agent" && input.message.creation_source == "provider"
+}
+
+/// `canSuggestPrompt`: only after what a person wrote in the app.
+fn can_suggest_prompt(input: &StartTurn) -> bool {
+    let message = &input.message;
+    let delegated = is_subagent(input) || matches!(input.app_thread.delegated_from, Some(Some(_)));
+    let compacts =
+        message.attachments.is_empty() && js::to_lower_case(js::trim(&message.text)) == "/compact";
+    !input.resume
+        && input.restart_continuation_of.is_none()
+        && message.created_by == "user"
+        && matches!(message.creation_source.as_str(), "web" | "mobile")
+        && message.scheduled_task_id.is_none()
+        && !delegated
+        && !compacts
+}
+
+fn is_subagent(input: &StartTurn) -> bool {
+    input.app_thread.lineage.relationship_to_parent == Some(Relation::Subagent)
+}
+
+/// File work, off the async workers.
+pub(super) async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Cause> {
+    tokio::task::spawn_blocking(work).await.map_err(cause)
+}
+
+impl Shared {
+    pub(super) async fn start_turn(self: &Arc<Self>, input: StartTurn) -> Result<(), AdapterError> {
+        let _turns = self.turns.lock().await;
+        let result = self.start(&input).await;
+        if result.is_err() {
+            self.update(|state, now| match state.events.active_turn() {
+                None => state.events.startup_phase(None, now),
+                Some(_) => Default::default(),
+            });
+        }
+        result.map_err(|error| AdapterError::TurnStart {
+            driver: driver(),
+            thread: input.thread_id,
+            provider_thread: input.provider_thread.id,
+            run: input.run_id,
+            refused_before_prompt: false,
+            cause: Some(error),
+        })
+    }
+
+    async fn start(self: &Arc<Self>, input: &StartTurn) -> Result<(), Cause> {
+        let known = required_native_id(&input.provider_thread).map_err(cause)?;
+        let cwd = input.runtime_policy.cwd.clone();
+        let native = {
+            let state = self.lock();
+            if let Some((active, _)) = state.events.active_turn() {
+                return Err(cause(turn_error(TurnError::PreviousTurnActive(
+                    active.clone(),
+                ))));
+            }
+            state.events.native_thread_id(known).to_owned()
+        };
+        self.files
+            .set_turn(input.thread_id.as_str(), cwd.as_deref());
+        let continuation = is_continuation(input);
+        let prompt_uuid = (!continuation).then(|| self.adapter.host.env.uuids.v4());
+        let selection = self.adapter.catalog.compile(&input.model_selection);
+        let policy = self.policy_of(&input.runtime_policy).await?;
+        let prompt = match &prompt_uuid {
+            Some(_) if !input.resume => Some(self.compose(input, &native, &selection).await?),
+            _ => None,
+        };
+
+        let ready = self.process_for(input, &native, policy, selection).await?;
+        self.apply_title(&ready.query, &ready.native, input.app_thread.title.as_str())
+            .await;
+        let window = {
+            let instance = Arc::clone(&self.adapter.instance);
+            let selection = input.model_selection.clone();
+            let (cwd, launch) = (ready.cwd.clone(), ready.launch_settings.clone());
+            blocking(move || {
+                instance.auto_compact_window(cwd.as_deref(), launch.as_ref(), &selection)
+            })
+            .await?
+        };
+
+        let wanted = permission_mode(&input.runtime_policy);
+        let bypass = PermissionMode::BypassPermissions;
+        let turn = Turn {
+            input: input.clone(),
+            prompt_uuid: prompt_uuid.clone(),
+            auto_compact_window: window,
+            bypass_downgraded: wanted == bypass && ready.policy.permission_mode != bypass,
+            wants_auto_mode: wanted == PermissionMode::Auto,
+        };
+        self.try_update(|state, now| {
+            let live = state
+                .live
+                .as_mut()
+                .filter(|live| live.process == ready.process && !live.stopping);
+            let Some(live) = live else {
+                return Err(match &state.last_exit {
+                    Some((process, exit)) if *process == ready.process => AdapterError::Protocol {
+                        driver: driver(),
+                        detail: TurnError::ProcessEnded.to_string(),
+                        reason: None,
+                        payload: None,
+                        cause: Some(Arc::new(exit.clone())),
+                    },
+                    _ => turn_error(TurnError::ProcessEnded),
+                });
+            };
+            live.thread = input.thread_id.clone();
+            let step = state.events.start_turn(turn, now).map_err(turn_error)?;
+            Ok((step, ()))
+        })
+        .map_err(cause)?;
+
+        let Some(uuid) = prompt_uuid else {
+            return Ok(());
+        };
+        let (message, spent) = match prompt {
+            Some(prompt) => (prompt.message, Some((prompt.budget, prompt.delivered))),
+            None => (resume_message(), None),
+        };
+        // A CLI that ended meanwhile ends the turn with its reason.
+        if ready.query.send(message.uuid(uuid)).is_err() {
+            return Ok(());
+        }
+        if let Some((budget, delivered)) = spent {
+            self.update(|state, now| {
+                if let Some(digests) = delivered {
+                    state.events.app_context_offered(digests);
+                }
+                state
+                    .events
+                    .set_attachments_used(&ready.native, budget.bytes, budget.pages, now)
+            });
+        }
+        Ok(())
+    }
+
+    /// `queryPolicyForTurn`. Only full access depends on the settings files,
+    /// which are read once per folder.
+    async fn policy_of(&self, runtime: &RuntimePolicy) -> Result<QueryPolicy, Cause> {
+        if permission_mode(runtime) != PermissionMode::BypassPermissions {
+            return Ok(query_policy(runtime, &Availability::default()));
+        }
+        let cached = {
+            let state = self.lock();
+            let known = state.availability.as_ref();
+            known
+                .filter(|(cwd, _)| *cwd == runtime.cwd)
+                .map(|(_, availability)| availability.clone())
+        };
+        let availability = match cached {
+            Some(availability) => availability,
+            None => {
+                let instance = Arc::clone(&self.adapter.instance);
+                let cwd = runtime.cwd.clone();
+                match blocking(move || instance.availability(cwd.as_deref())).await? {
+                    Some(read) => {
+                        self.lock().availability = Some((runtime.cwd.clone(), read.clone()));
+                        read
+                    }
+                    None => Availability {
+                        bypass_disabled: true,
+                        ..Availability::default()
+                    },
+                }
+            }
+        };
+        Ok(query_policy(runtime, &availability))
+    }
+
+    async fn compose(
+        &self,
+        input: &StartTurn,
+        native: &str,
+        selection: &Selection,
+    ) -> Result<crate::prompt::Prompt, Cause> {
+        let metadata = input.provider_thread.native_metadata.as_ref();
+        let (budget, seen) = {
+            let state = self.lock();
+            let used = state.events.attachments_used(native);
+            let seen = state.events.app_context_delivered(native).cloned();
+            (used, seen)
+        };
+        // What an earlier session recorded counts until this one has a figure.
+        let recorded = metadata.and_then(|it| it.claude_attachment_budget.clone().flatten());
+        let budget = match (budget, recorded) {
+            ((0, 0), Some(used)) => (used.bytes_used, used.pages_used),
+            (used, _) => used,
+        };
+        let seen = seen
+            .or_else(|| metadata?.claude_delivered_app_context.clone().flatten())
+            .unwrap_or_default();
+        let text = with_effort(&input.message.text, selection.prompt_effort.as_deref());
+        let attachments = input.message.attachments.clone();
+        let notes = input.app_context.clone();
+        let directory = self.adapter.host.attachments_dir.clone();
+        blocking(move || {
+            compose(Draft {
+                text: &text,
+                attachments: &attachments,
+                attachments_dir: &directory,
+                app_context: &notes,
+                seen: &seen,
+                budget: Budget {
+                    bytes: budget.0,
+                    pages: budget.1,
+                },
+            })
+        })
+        .await?
+        .map_err(cause)
+    }
+
+    /// `applySessionTitle`. A title that did not take is tried again next turn.
+    async fn apply_title(self: &Arc<Self>, query: &Query, native: &str, title: &str) {
+        if self.lock().events.applied_title(native) == Some(title) {
+            return;
+        }
+        let clock = &self.adapter.host.env.clock;
+        let answer =
+            talia_prims::clock::timeout(&**clock, TEN_SECONDS, query.rename_session(title)).await;
+        let applied = matches!(answer, Some(Ok(()))).then_some(title);
+        self.update(|state, now| state.events.title_applied(native, applied, now));
+    }
+
+    /// `openQuery`: the running CLI where it can take the turn, a new one
+    /// otherwise.
+    async fn process_for(
+        self: &Arc<Self>,
+        input: &StartTurn,
+        native: &str,
+        policy: QueryPolicy,
+        selection: Selection,
+    ) -> Result<Ready, Cause> {
+        let key = PolicyKey::new(&policy, &input.runtime_policy);
+        let head = &input.provider_thread.native_conversation_head_ref;
+        let head = head
+            .as_ref()
+            .and_then(|head| head.native_id.as_ref())
+            .map(|id| id.as_str().to_owned());
+        let suggestions = can_suggest_prompt(input) && self.prompt_suggestions;
+
+        // The CLI of this native thread, if it is not on its way out.
+        let mine = |live: &&mut Live| live.native == native && !live.stopping;
+        if is_continuation(input) {
+            if let Some(live) = self.lock().live.as_mut().filter(mine) {
+                return Ok(live.ready());
+            }
+        }
+        let reusable = {
+            let mut state = self.lock();
+            state.live.as_mut().filter(mine).is_some_and(|live| {
+                let busy = live.background.is_running();
+                // Changed folders alone must not end background work; a later
+                // CLI picks them up.
+                let same_policy =
+                    live.key == key || (busy && live.key.differs_only_in_workspace(&key));
+                !input.resume
+                    && head.is_none()
+                    && same_policy
+                    && (live.prompt_suggestions == suggestions || busy)
+            })
+        };
+        if reusable && let Some(ready) = self.reuse(native, &policy, &selection).await? {
+            return Ok(ready);
+        }
+
+        let blocked = self.lock().live.as_ref().is_some_and(|live| {
+            (live.native == native || live.thread == input.thread_id)
+                && !live.stopping
+                && live.background.is_running()
+        });
+        if blocked {
+            return Err(cause(BackgroundWorkBlocksReplacement));
+        }
+        // Read before the old CLI is closed, so that a bad path leaves it.
+        let cwd = input.runtime_policy.cwd.clone();
+        let reads = {
+            let instance = Arc::clone(&self.adapter.instance);
+            let (cwd, subagent) = (cwd.clone(), is_subagent(input));
+            blocking(move || read(&instance, cwd.as_deref(), subagent))
+                .await?
+                .map_err(cause)?
+        };
+        self.replace_old(native).await;
+
+        let resume = head.is_some()
+            || self.lock().opened.contains(native)
+            || input
+                .native_thread_has_turns
+                .unwrap_or(input.provider_turn_ordinal > 1);
+        let title = input.app_thread.title.as_str().to_owned();
+        let options = self.options(
+            input,
+            native,
+            &policy,
+            &selection,
+            &reads,
+            head,
+            resume,
+            suggestions,
+        );
+        if resume {
+            let instance = Arc::clone(&self.adapter.instance);
+            let (cwd, native) = (cwd.clone(), native.to_owned());
+            let thread = input.thread_id.as_str().to_owned();
+            blocking(move || adopt_task_list(&instance, cwd.as_deref(), &thread, &native)).await?;
+        }
+        let phase = if resume { "resume" } else { "launch" };
+        self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        let options = self.for_resume_turn(input, native, options).await;
+        let mode = options.permission_mode.unwrap_or(policy.permission_mode);
+
+        let host = &self.adapter.host;
+        let spawner = (host.spawners)(host.env.uuids.v4());
+        let (query, messages) =
+            Query::start(options, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+        let closed = CancellationToken::new();
+        let ready = {
+            let mut state = self.lock();
+            let process = state.events.process_opened(OpenedProcess {
+                native_thread_id: native.to_owned(),
+                resumed: resume,
+                permission_mode: mode.as_str().to_owned(),
+            });
+            let live = state.live.insert(Live {
+                process,
+                query: query.clone(),
+                native: native.to_owned(),
+                thread: input.thread_id.clone(),
+                policy,
+                key,
+                selection,
+                launch_settings: reads.launch_settings,
+                cwd,
+                prompt_suggestions: suggestions,
+                mode: mode.as_str().to_owned(),
+                opened_mode: mode.as_str().to_owned(),
+                initialized: false,
+                stopping: false,
+                background: Background::default(),
+                closed: closed.clone(),
+            });
+            live.ready()
+        };
+        if self.ended.is_cancelled() {
+            // Closed while this started: nobody else will end it.
+            query.close();
+        }
+        tokio::spawn(Arc::clone(self).pump(ready.process, query, messages, closed));
+        if !resume {
+            // The new session was started with the title.
+            self.update(|state, now| state.events.title_applied(native, Some(&title), now));
+        }
+        Ok(ready)
+    }
+
+    /// Makes the running CLI fit the turn. `None` when it does not get there
+    /// and has to be replaced.
+    async fn reuse(
+        &self,
+        native: &str,
+        policy: &QueryPolicy,
+        selection: &Selection,
+    ) -> Result<Option<Ready>, Cause> {
+        let (process, query, current, mode, opened_mode) = {
+            let state = self.lock();
+            let Some(live) = state.live.as_ref().filter(|live| live.native == native) else {
+                return Ok(None);
+            };
+            (
+                live.process,
+                live.query.clone(),
+                live.selection.clone(),
+                live.mode.clone(),
+                live.opened_mode.clone(),
+            )
+        };
+        let set = |change: &dyn Fn(&mut Live)| {
+            let mut state = self.lock();
+            if let Some(live) = state.live.as_mut().filter(|live| live.process == process) {
+                change(live);
+            }
+        };
+        if current.query_identity != selection.query_identity {
+            let same_model = current.api_model_id == selection.api_model_id;
+            let mode_fits = opened_mode == policy.permission_mode.as_str();
+            if !current.can_become(selection) || !(same_model || mode_fits) {
+                return Ok(None);
+            }
+            // A failed change leaves the model unknown, so it is set again.
+            let changed = async {
+                if current.query_identity.is_empty() || !same_model {
+                    query.set_model(Some(&selection.api_model_id)).await?;
+                }
+                query.apply_flag_settings(selection.live_settings()).await
+            };
+            if let Err(error) = changed.await {
+                // Claude Code refuses some changes, such as to a model the
+                // organization does not allow. A new CLI settles it.
+                tracing::warn!(%error, "Claude refused the new model selection");
+                set(&|live| live.selection.query_identity.clear());
+                return Ok(None);
+            }
+            set(&|live| live.selection = selection.clone());
+        }
+        // A plan that was not approved leaves Claude in plan mode. Other modes
+        // may be a restriction, which has to stay.
+        if mode == "plan" && opened_mode != "plan" {
+            let restored = match mode_named(&opened_mode) {
+                Some(mode) => query.set_permission_mode(mode).await,
+                None => Err(talia_claude_cli::Error::Control(format!(
+                    "Unknown permission mode {opened_mode}"
+                ))),
+            };
+            let now = match restored {
+                Ok(()) => opened_mode,
+                Err(_) if opened_mode == PermissionMode::BypassPermissions.as_str() => {
+                    let fallback = PermissionMode::Default;
+                    query.set_permission_mode(fallback).await.map_err(cause)?;
+                    fallback.as_str().to_owned()
+                }
+                Err(error) => return Err(cause(error)),
+            };
+            set(&|live| live.mode.clone_from(&now));
+        }
+        let state = self.lock();
+        let live = state.live.as_ref();
+        Ok(live
+            .filter(|live| live.process == process && !live.stopping)
+            .map(Live::ready))
+    }
+
+    /// Closes the CLI that is there. One of the same native thread still writes
+    /// the transcript that the next one reads, so it is waited for.
+    async fn replace_old(&self, native: &str) {
+        let same_thread = {
+            let state = self.lock();
+            state
+                .live
+                .as_ref()
+                .is_some_and(|live| live.native == native)
+        };
+        let old = self.lock().mark_stopping();
+        let Some((_, query, closed)) = old else {
+            return;
+        };
+        query.close();
+        if same_thread {
+            let clock = &self.adapter.host.env.clock;
+            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn options(
+        self: &Arc<Self>,
+        input: &StartTurn,
+        native: &str,
+        policy: &QueryPolicy,
+        selection: &Selection,
+        reads: &Reads,
+        head: Option<String>,
+        resume: bool,
+        suggestions: bool,
+    ) -> Options {
+        let instance = &self.adapter.instance;
+        let mut env = instance.env.clone();
+        for (name, value) in &input.runtime_policy.environment {
+            set(&mut env, name, value.reveal());
+        }
+        // `claudeQueryEnvironment`.
+        if let Some(ttl) = &reads.subagent_cache_ttl {
+            set_default(&mut env, "CLAUDE_CODE_PROMPT_CACHE_TTL", ttl);
+        }
+        if resume {
+            set_default(&mut env, "MCP_CONNECTION_NONBLOCKING", "0");
+        }
+        // The thread, for tools that ask which one started them.
+        let thread = input.thread_id.as_str();
+        set(&mut env, "T3CODE_THREAD_ID", thread);
+        let list = task_list_id(instance).unwrap_or(thread).to_owned();
+        set(&mut env, "CLAUDE_CODE_TASK_LIST_ID", list);
+
+        let settings: &ClaudeSettings = &instance.settings;
+        let mut options = query_options::build(query_options::Input {
+            settings,
+            selection,
+            policy,
+            runtime: &input.runtime_policy,
+            native_thread_id: native,
+            title: input.app_thread.title.as_str(),
+            resume,
+            resume_session_at: head,
+            attachments_dir: &self.adapter.host.attachments_dir.display().to_string(),
+            launch_settings: reads.launch_settings.as_ref().map(sdk_settings),
+            append_file: reads.append_file.clone(),
+            tool_search_override: reads.tool_search_override,
+            prompt_suggestions: suggestions,
+            env,
+        });
+        let handler = Arc::new(Handler(Arc::downgrade(self)));
+        options.can_use_tool = Some(Arc::clone(&handler) as _);
+        options.on_user_dialog = Some(Arc::clone(&handler) as _);
+        options.on_elicitation = Some(Arc::clone(&handler) as _);
+        options.hooks = vec![("Stop".into(), vec![HookMatcher::new(handler)])];
+        options
+    }
+
+    /// What only a turn that continues a cut-off one gets.
+    async fn for_resume_turn(&self, input: &StartTurn, native: &str, options: Options) -> Options {
+        let _ = (input, native);
+        options
+    }
+}
+
+impl Live {
+    fn ready(&self) -> Ready {
+        Ready {
+            process: self.process,
+            query: self.query.clone(),
+            native: self.native.clone(),
+            policy: self.policy.clone(),
+            cwd: self.cwd.clone(),
+            launch_settings: self.launch_settings.clone(),
+        }
+    }
+}
+
+fn read(instance: &Instance, cwd: Option<&str>, subagent: bool) -> Result<Reads, LaunchError> {
+    let (args, home) = (&instance.settings.launch_args, &instance.places.home);
+    let launch_settings = launch::settings(args, cwd, home)?;
+    Ok(Reads {
+        append_file: launch::append_file(args, cwd, home)?,
+        tool_search_override: instance.tool_search_override(cwd, launch_settings.as_ref()),
+        subagent_cache_ttl: subagent.then(|| instance.subagent_cache_ttl(cwd)).flatten(),
+        launch_settings,
+    })
+}
+
+fn set_default(env: &mut Env, name: &str, value: &str) {
+    if var(env, name).is_none() {
+        set(env, name, value);
+    }
+}
+
+fn mode_named(mode: &str) -> Option<PermissionMode> {
+    serde_json::from_value(mode.into()).ok()
+}
+
+pub(super) fn turn_error(error: TurnError) -> AdapterError {
+    let reason = match error {
+        TurnError::PreviousTurnActive(_) => Some("previous_turn_active"),
+        _ => None,
+    };
+    AdapterError::Protocol {
+        driver: driver(),
+        detail: error.to_string(),
+        reason,
+        payload: None,
+        cause: None,
+    }
+}

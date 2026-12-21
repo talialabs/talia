@@ -1,96 +1,115 @@
-# Verifier: the answer key from upstream
+# Verifier: upstream's behaviour, recorded
 
-The Rust server is checked against upstream T3 Code by replaying upstream's own recorded conversations and comparing the final state. This directory holds the answer key and the tools that produce it.
+talia is checked against upstream by replaying upstream's own recorded conversations and comparing the result. Upstream's result depends on scheduling: two runs of the same conversation end differently. So each recording here has two parts, made in the same run:
 
-- Upstream commit: `5c94125ba96bf33835f8d2eddedd13bef4dee550` in [pingdotgg/t3code](https://github.com/pingdotgg/t3code/commit/5c94125ba96bf33835f8d2eddedd13bef4dee550). Fetch it with `git fetch --depth 1 https://github.com/pingdotgg/t3code.git 5c94125ba96bf33835f8d2eddedd13bef4dee550`.
-- Generated on 2026-12-07 with Node 26.13.1 and pnpm 12.14.0, on macOS arm64.
-- Background reading: [docs/upstream/15-test-harnesses-as-verifier.md](../docs/upstream/15-test-harnesses-as-verifier.md).
+- `expected/<driver>/<name>.json`: the conversation, and the final state upstream reached.
+- `tapes/<driver>/<name>.json`: everything that crossed the border between core and provider side, and the order in which everything that can race happened. A core that follows the tape has no choice left, and must reach that final state exactly.
 
-## What is here
+Upstream commit: `e6cb4d2b65827c6501f672e31905e6acb7667c6a` (`scripts/upstream-pin.sh`). Made on 2026-12-21, Linux x64, Node 26.14.0.
 
-| Path | What it is |
+## Status: not finished
+
+| | |
 |---|---|
-| `expected/<driver>/<fixture>.json` | One file per recording in upstream's registry: 150 files. |
-| `expected/<driver>/extra/*.json` | 8 runs from one-off upstream tests that reuse a recording with a changed transcript. |
-| `volatile.json` | Fields that differ between upstream runs, per file. Do not compare these. |
-| `upstream-dump/` | The hook added to upstream's test harness, and the script that runs it. |
-| `tools/stability.py` | Compares several dump runs and lists the fields that vary. |
-| `tools/finalise.py` | Turns one raw dump run into `expected/`. |
+| Recorded | 159 conversations: claudeAgent 39, codex 28, opencode 24, kiro 16, acpRegistry 13, cursor 11, fx 11, pi 9, muse 8. Upstream's own assertions passed in the recording run (165 of 165 tests; 6 tests do not go through the fixture runner and have no tape). |
+| Verified | One playback inside upstream, on an idle machine: all 159 ended with the same final state and the same event log. |
+| Not verified | The goal is 5 playbacks of 5, also with the CPU busy. That has not been done, so nothing here is proven stable yet. The files were played in their raw form, before `finalise.py` put `<workspace>` in them, and `run.sh` replaces the script those runs used and has not been run. |
+| Left | The repeated and busy playbacks. A second set with random order (below). |
 
-Recordings per driver: claudeAgent 37, codex 25, opencode 22, kiro 16, acpRegistry 13, fx 11, cursor 10, pi 8, muse 8.
+## How the recording is made: rest, then one step
 
-## One expected file
+Everything in upstream that can race is stopped at a *gate*. When the core is **at rest** (no fiber can run, no I/O and no child process is in flight; waiting for a timer of the test clock, a queue or a gate counts as rest), exactly one gate is opened. What follows from it runs until the core rests again. The order in which gates were opened is the tape.
 
-Each file is everything needed to replay one recording and check the outcome.
+Recording chooses the gate by a policy. These files use `core-first`: the core's own commits first, then whatever has waited longest, then commits that had to wait for git, then the harness's looks at the state. In playback the tape chooses.
 
-| Key | Content |
-|---|---|
-| `fixture`, `driver`, `testName` | Which recording, for which provider. |
-| `variant` | Model selection, runtime policy override and other per-provider options. |
-| `fixtureInput` | Upstream's high-level description of the test: the user steps. |
-| `commands`, `steps` | What the harness does: commands to dispatch, clock advances, waits. Commands are in wire JSON. |
-| `transcript` | The provider conversation to replay, after upstream's rewrites. `expect_outbound` entries are what the server must send; `emit_inbound` entries are what the provider answers. |
-| `workspace` | Always `<workspace>`. Substitute the replay workspace path, here and inside `transcript`. |
-| `projectionThreadIds` | The threads the test looks at. |
-| `result.projections` | Final thread projections, by thread id, in wire JSON. **This is the main thing to compare.** |
-| `result.shellSnapshot`, `result.capturedShellSnapshots` | Final sidebar state, and snapshots taken mid-run. |
-| `result.commandOutput` | Live command output per turn item. |
-| `result.storedEvents` | The event log upstream wrote. For reading, not for comparing: see below. |
-| `workspaceFilesAfter` | Files in the workspace at the end, with SHA-256 of each. |
-| `encoding` | Which encoder produced each part. All parts are `codecJson`, Effect's canonical JSON form. |
+Because the core always runs to rest between two steps, reads need no decision of their own: a read happens as early as it can, in the state the last step left.
 
-Some transcripts contain temp paths and a home directory from the machines upstream recorded on. Those are part of upstream's public recordings.
+## The tape
 
-## How to compare
+`entries` is the log. Each entry has `k`, its kind, and `t`, the test clock in milliseconds. `ready` on an entry names what else was waiting; it is information only. An entry's index is its position in `entries`. Three classes:
 
-Three upstream runs of all 158 files were compared.
+**Decisions.** Do them, one at a time, each with the core at rest.
 
-**Canonicalise both sides first.** Rename these by order of first appearance, as `tools/stability.py` does:
-
-- UUIDs. Upstream's come from a seeded generator, but a different implementation will draw them in a different order.
-- 40-character commit hashes. The test repository is created fresh, so hashes depend on the wall clock.
-- The workspace path.
-
-**Then the final state must match exactly, except for the fields in `volatile.json`.** After canonicalising, 127 of 158 files were identical across all three runs. The other 31:
-
-| Files | What varies | Why |
+| `k` | What to do | Where in the pipeline |
 |---|---|---|
-| 28 codex | `providerTurns[].startedAt` | Comes from the real clock, not the test clock. |
-| 2 of those | `providerSessions[].createdAt` | Same. |
-| `claudeAgent/claude_background_subagent_after_root` | Ids, token usage and timestamps on one node | A race in upstream. |
-| `claudeAgent/claude_background_subagent_lifecycle` | Timestamps on one turn item and one checkpoint | A race in upstream. |
-| `kiro/kiro_tool_call_read_only_on_request` | Status of one turn item | A race in upstream. |
+| `commit` | Let one waiting write transaction of the event store run. `write` says which: the sink's `method`, `commandId`/`commandType`, `onlyIf` (`[attempt id, expected run status or ordinal]` of a conditional write) and `events` as `[type, id, status]`. `stored` is what it appended, `[sequence, type, id, status]`; absent means nothing, because the condition did not hold. | `EventSink.commitThenPublishNow`, before the transaction begins. Conditions are checked inside the transaction, so after the gate. Publishing follows without a gate. |
+| `commit.batch` | Let the provider commit worker take one batch and commit it. `take` lists the snapshots in it: `event` (index of the entry that brought it), `key`, and `dropped` for one that a later snapshot of the same key replaced. `stored` as above. | `ProviderCommitBatch`, just before the worker takes from its queues. All provider streams share one worker. The commit inside a batch has no gate of its own. |
+| `command.begin` | Dispatch the `n`th command of this `type`. | Harness, before `orchestrator.dispatch`. |
+| `clock` | Move the test clock to `to`. A move of the scenario is cut at every time something sleeps until, so one move wakes the sleepers of one moment. | Harness. |
+| `look` | Let the harness's waiting loops (`await_run_status` and the like) read the state once. Looks that changed nothing are not on the tape. | Harness. |
+| `gate.release` | The scenario releases a gate of the scripted provider. | Harness. |
+| `end` | The scenario is over; read the final state now. | Harness. |
 
-**Do not compare event logs.** Between two upstream runs the order of events changed and so did some of their timestamps. Compare `result.projections` and the shell snapshots.
+**Provider side.** Playback stands in for the adapter and does these, also one at a time and at rest.
 
-Timestamps other than the volatile ones come from upstream's test clock, which starts at 1970-01-01T00:00:00Z and advances only when a step says so. A replayer needs the same kind of clock for timestamps to match.
+| `k` | What |
+|---|---|
+| `event` | An event of a session's stream. Consecutive entries with the same `batch` are handed over together. |
+| `call.end` | The answer to the call `id`: `ok`, `error` or `defect`. With `interrupted: true` it is the core's doing instead. |
+| `stream.end` | The stream ends or fails; `interrupted: true` as above. |
+| `continuation.offer` | A continuation request, with the names of its `callbacks`. |
+| `callback.begin` | The provider side runs the effect the core passed to `dispatchIfCurrent`. |
+| `scope.closed` | The adapter has finished closing the session. |
+| `gate.reached`, `gate.finish_armed` | What the scripted provider tells the harness. |
 
-## What the recordings exercise
+**Consequences.** The core does these by itself. When it rests, all of them up to the next decision or provider entry must have happened, and none after it: `call.begin` (with arguments), `stream.start`, `scope.closing`, `callback.end`, `command.end`, `delivered` (the core told the adapter that the turn item of entry `event` is stored).
 
-Only 8 command types appear in all 158 files: `thread.create`, `message.dispatch`, `run.interrupt`, `runtime-request.respond`, `checkpoint.rollback`, `queued-run.cancel`, `thread.model-selection.set` and `thread.fork`. Upstream has 59 public command types; the other 51 are not covered by this answer key.
+**Notes.** `query`, `read` and `mcp` are answers to questions that take no part in the order. `query` holds the first answer of an adapter member for given arguments and each later change of it.
 
-The harness steps a replayer must support: `dispatch`, `advance_clock`, `await`, `await_all`, `await_thread_idle`, `await_no_background_work`, `await_run_steerable`, `await_run_status`, `await_run_turn_item`, `release_replay_gate`, `respond_to_next_runtime_request` and `capture_shell_snapshot`.
+Values are upstream's wire JSON. A key that held `undefined` is `null`. An effect passed as an argument is `<effect>`; `openSession`'s `promptSuggestions` and `backgroundCompaction` are such flags and are not compared.
 
-Upstream's own assertions passed on every run that produced these files (160 of 160 tests). Those assertions are code and are not carried over; the exact comparison above is stricter than they are.
+### Following a tape
+
+1. Bring the core to rest.
+2. Check that the consequences before the next decision or provider entry have happened. If one is missing or there is one too many, stop: the core diverged at this entry.
+3. After a `commit` or `commit.batch`, compare `stored` and `take`.
+4. Do the next entry and go back to 1.
+
+Compare ids up to renaming, but one to one: the first time two ids meet they are bound. The recorder gives the core, the provider side and the fixture different random generators, so ids are equal only where they are the same thing. (The first attempt's notes describe accidental equal ids; these files have none by construction.)
+
+`TaliaSched.ts` (gates and rest) and `Player` in `TaliaTape.ts` are the reference.
+
+## The final state
+
+`result.projections`, `result.shellSnapshot`, `result.capturedShellSnapshots` and `result.commandOutput` must match after renaming UUIDs, 40-character commit hashes and the workspace path. So must `result.storedEvents`, which a free-running core could never match. There is no list of volatile fields any more: values from upstream's real clock, such as `startedAt` of Codex turns, come in through the tape.
+
+`commands` and `steps` are what the harness does, `transcript` is the provider conversation, `fixtureInput` and `variant` say which test it was.
+
+## Where upstream's result depends on scheduling
+
+Two free runs differed in 35 of 159 conversations: all 28 of Codex (`startedAt` of provider turns, from the real clock; 8 of them in more) and 7 others: `acpRegistry/tool_call_read_only_on_request`, `claudeAgent/tool_call_denied_write`, `cursor/queued_turn`, `fx/fx_early_stop`, `kiro/kiro_supervised_write`, `opencode/opencode2_inbox`, `pi/thread_rollback_after_stop`. The causes seen, and the entry that settles each:
+
+- When the harness sees a pending request, before or after the item that shows it is stored: `look`.
+- Which snapshots share a commit batch, and which are replaced before they are stored: `commit.batch`.
+- The order of commits of the run, the request handler, commands and the checkpoint worker: `commit`.
+- Clock steps relative to a run's start or a session's opening: `clock`.
+- What the provider says while git captures a checkpoint: the order of `event` and `commit`.
+- Two consumers of one event (the old and the new attempt after a restart) writing the same record: `onlyIf` on `commit`.
+
+No conversation is known that cannot be pinned, but see the status above.
+
+These files hold few merges: 129 of 1,919 batches have more than one snapshot, and 51 snapshots are dropped. `TALIA_TAPE_POLICY=random:<seed>` opens gates in random order and should cover more. A first try was stopped halfway; in it `acpRegistry/acp_elicitation` failed upstream's assertion, because the harness looked between the request and its question. Tapes whose run fails upstream's assertions must be left out.
 
 ## Regenerating
 
-Needed when the pinned commit changes.
-
 ```sh
-# 1. Check out upstream at the pinned commit and install its dependencies.
-#    Node must match upstream's package.json (26.13.1 at this pin).
-git clone https://github.com/pingdotgg/t3code && cd t3code
-git checkout 5c94125ba96bf33835f8d2eddedd13bef4dee550
-ELECTRON_SKIP_BINARY_DOWNLOAD=1 corepack pnpm install --frozen-lockfile   # about 4 GB
+. scripts/upstream-env.sh
+wt=~/code/t3code-wt/tapes
+git -C "$TALIA_UPSTREAM" worktree add --detach "$wt"
+(cd "$wt" && ELECTRON_SKIP_BINARY_DOWNLOAD=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 CI=1 "$OLDPWD/scripts/heavy" pnpm install --frozen-lockfile --offline)
 
-# 2. Dump three times.
-for n in 1 2 3; do path/to/talia/verifier/upstream-dump/run.sh . /tmp/dump$n; done
+verifier/upstream-tape/run.sh record "$wt" /tmp/tapes /tmp/recorded       # about 5 minutes
+verifier/upstream-tape/run.sh play "$wt" /tmp/tapes /tmp/played           # about 5 minutes
+python3 -I verifier/tools/playback.py /tmp/recorded /tmp/played
+python3 -I verifier/tools/finalise.py /tmp/tapes /tmp/recorded verifier
 
-# 3. Find the fields that vary, then write the answer key from one run.
-python3 -I path/to/talia/verifier/tools/stability.py /tmp/dump1 /tmp/dump2 /tmp/dump3 \
-  --write-volatile path/to/talia/verifier/volatile.json
-python3 -I path/to/talia/verifier/tools/finalise.py /tmp/dump2 path/to/talia/verifier/expected
+git -C "$TALIA_UPSTREAM" worktree remove --force "$wt"
 ```
 
-One dump run takes about two and a half minutes.
+`tools/stability.py` compares free runs (`run.sh plain`).
+
+`harness.patch` puts the gates into upstream: three files of the core (`EventSink.ts`, `ProviderCommitBatch.ts`, `ThreadViewers.ts`) and three of the test harness.
+
+## Private data
+
+Everything comes from upstream's public fixtures. Home directories and temp paths in the transcripts are those of upstream's own recordings. The files were searched for the name, account and host of the machine that made them, for email addresses (only `t3code-test@example.com`) and for tokens.
