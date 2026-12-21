@@ -206,7 +206,7 @@ fn keep_newer_context_usage(
     let usage = usage
         .map(|usage| talia_json::from_str(&usage))
         .transpose()?;
-    thread.context_usage = usage;
+    thread.context_usage = usage.into();
     // With the older time, the next older snapshot would look newer.
     if let Some(updated_at) = newer {
         thread.updated_at = updated_at;
