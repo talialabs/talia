@@ -222,7 +222,7 @@ impl RunControls for Controls {
         }));
         let written = start.sink().write(Write {
             events,
-            turn_item_at_run_start: recovery.map(|_| start.recovered_item_id()),
+            turn_item_at_run_start: recovery.map(|_| start.recovered_item_place()),
             guard: start.starting.guard(RunStatus::Running),
             ..Write::default()
         });

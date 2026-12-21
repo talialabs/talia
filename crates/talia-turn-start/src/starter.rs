@@ -650,7 +650,7 @@ impl Start {
             let (run, attempt, root_node, thread) = running;
             let mut events =
                 self.running_events(&session, &run, &attempt, &root_node, &thread, now);
-            let at_run_start = item.as_ref().map(|_| self.recovered_item_id());
+            let at_run_start = item.as_ref().map(|_| self.recovered_item_place());
             if let Some(item) = item {
                 let body = EventBody::TurnItemUpdated(Box::new(item));
                 let draft = self.draft(now, body).run(run.id.clone());

@@ -542,7 +542,7 @@ impl Start {
             tool_surface: None,
             tool_icon: None,
             tool_source: None,
-            id: self.recovered_item_id(),
+            id: self.recovered_item_place().1,
             thread_id: run.thread_id.clone(),
             run_id: Some(run.id.clone()),
             node_id: Some(self.starting.root_node.id.clone()),
@@ -571,8 +571,10 @@ impl Start {
     }
 
     /// The same for every start of the run, so that a retry writes it again.
-    pub fn recovered_item_id(&self) -> TurnItemId {
-        derive::run_signal_turn_item(&self.run().id, "resume-fallback-handoff")
+    pub fn recovered_item_place(&self) -> (RunId, TurnItemId) {
+        let run = &self.run().id;
+        let item = derive::run_signal_turn_item(run, "resume-fallback-handoff");
+        (run.clone(), item)
     }
 
     /// The summary goes ahead of what is meant for this run, which is newer,

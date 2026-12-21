@@ -414,7 +414,8 @@ impl EventSink for World {
             },
             _ => None,
         });
-        assert_eq!(write.turn_item_at_run_start.as_ref(), moved);
+        let first = write.turn_item_at_run_start.as_ref();
+        assert_eq!(first.map(|(_, item)| item), moved);
         let events = write.events.iter().map(|event| json!(event));
         lock(&self.writes).push(json!({
             "expected": status,

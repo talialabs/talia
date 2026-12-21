@@ -55,9 +55,6 @@ where possible. The first two are the rest of T28.
   (`withContextSources`).
 - History always goes into the prompt; `inject_history` (Codex) is not used.
 - `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
-- The "Recovered context" item asks for the first place of its run with
-  `Write::turn_item_at_run_start`. Until the store follows that field, the item
-  shows after the user's message.
 - Prepared compactions are not used.
 - Removed worktrees are not recreated, and their setup script does not run: the
   session fails to open with `t3_workspace_missing`. There are no checkout
