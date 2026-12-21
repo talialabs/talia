@@ -1,29 +1,40 @@
-> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 6/15 (40%) of cited lines unchanged, 21% churn in cited files ([drift table](drift.md)). Not yet corrected.
+> Read at upstream `5c94125b`, corrected against `e6cb4d2b65` (the pin). Line numbers are the pin's; `~` marks a range whose content changed.
 
 # Wire protocol, HTTP surface and auth
-- Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07
+- Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07; corrected against e6cb4d2b65 on 2026-12-21
 - Scope:
-  - `apps/server/src/ws.ts`: 1179–1990 and 4300–4899
-  - `apps/server/src/server.ts`: 900–1060 and 1300–1409
+  - `apps/server/src/ws.ts`: ~1212–2155 and ~2617–5283
+  - `apps/server/src/server.ts`: ~965–1135 and ~1397–1512
   - `apps/server/src/http.ts`: full
   - `apps/server/src/auth/*`: see Coverage
-  - `packages/contracts/src/rpc.ts`: 1–140, 440–840, 2280–2980
+  - `packages/contracts/src/rpc.ts`: ~1–139, ~445–867, ~2324–3061
   - `packages/contracts/src/{auth,environment,baseSchemas}.ts`
   - `packages/client-runtime/src/rpc/*`
   - `packages/shared/src/{socketFrameParts,dpop}.ts`
   - the vendored Effect rpc and schema sources under `.repos/effect`
-  - the installed effect 4.2.0 `src/rpc/{RpcMessage,RpcClient,RpcServer,RpcSerialization}.ts`, compared with the vendored 4.1.6 (see [Checked against the running code](#checked-against-the-running-code))
+  - the installed effect 4.2.0 `src/rpc/{RpcMessage,RpcClient,RpcServer,RpcSerialization}.ts`, compared with the then-vendored 4.1.6 (see [Checked against the running code](#checked-against-the-running-code))
   - the full file list is in [Coverage](#coverage)
 - Pass: first pass (ws.ts and the compact wire formats were later read in full; see note 12)
 
-This note is for anyone building a Rust server that the unmodified upstream TypeScript clients (React web, Electron desktop, mobile) can talk to. Claims marked **inferred** were not verified against code. Everything else was read in the source. File:line references point at commit 5c94125ba.
+This note is for anyone building a Rust server that the unmodified upstream TypeScript clients (React web, Electron desktop, mobile) can talk to. Claims marked **inferred** were not verified against code. Everything else was read in the source. File:line references point at the pin.
+
+## Changed since 5c94125b
+The envelope, flow control, heartbeat, frame parts, upgrade and server options are the same. `OutputProtocol.ts`, `socketHeartbeat.ts`, `rpcInitialItems.ts` and `eventStreamResponse.ts` are unchanged. `socketFrameParts.ts` was only optimized: old and new `splitSocketFrame` gave identical output on 20,004 inputs. What differs:
+- **RPCs:** 281 (was 275). Added `homeWidgets.applyEdits`, `homeWidgets.delete`, `homeWidgets.subscribe` (stream), `issues.summaries`, `pullRequests.artifacts`, `secrets.storePasted`, `sourceControl.publishHost`. Removed `agentSessions.importWithProgress` (stream). New command type `thread.group.set`.
+- **Changed payloads:** `threadHandoff.options` success gains optional `scratch`; `threadHandoff.cancel` gains `handoffId`; `mcpGateway.servers` takes `McpGatewayServersInput`; `mcpGateway.signOut` takes `McpGatewaySignOutInput`; `subscribeServerConfig` gains `knownConfigDigest`.
+- **Config stream:** new first event `snapshotUnchanged` (see Connect sequence).
+- **Capabilities:** added `agentMcpServerUpdates`, `gitLabIssueSummaries`, `runScopedThreadWait`, `scheduledTaskGateScripts`, `scheduledTaskSendMode`, `sessionKeyPairing`, `textGeneratorUpdates`, `threadGroups`, `threadHandoffBlocked`, `voiceM4a`, `voicePcm16`, `windowsDrivePaths`, `worktreeLaunchWithoutBaseRef`; removed `agentSessionImportProgress`.
+- **Upload limit per connection:** on a direct route the server raises `environment.capabilities.fileAttachments.maxUploadBytes` in that socket's config, and adds `tailscalePeer:true` for a tailnet peer. A route is direct (`isDirectRouteRequest`, `auth/utils.ts`) without a `cf-ray` header, and then: a forwarded request only from a tailnet or shared-space address, an unforwarded one only from a private network.
+- **HTTP:** `POST /api/preview/open`; upload 413; OTLP proxy, compression, conditional requests and CORS (see HTTP routes and Serving the web app).
+- **Auth:** stricter token and proof parsing, session-row expiry, `credentialFailureReason`, proof use on renewal, key-bound pairing codes (see Auth).
+- **Client:** loads its cached config in parallel; shares pings across the sockets of one client (it may ping early after 1 s idle); waits min(interval, 5 s) for the reply; adds `outcomeUnknown` to `EnvironmentRpcUnavailableError`. None of this changes what the server must send.
 
 ## Summary
-- **One socket carries everything.** All RPC traffic goes over a single WebSocket at `GET /ws?orchestrationProtocol=2`. Each text frame holds one JSON object: an Effect `RpcMessage` envelope, encoded with `RpcSerialization.layerJson` (server `apps/server/src/ws.ts:4812`, client `packages/client-runtime/src/rpc/session.ts:535`). It is not JSON-RPC and not NDJSON. A JSON array in a frame is a batch.
-- **The group is large.** `WsRpcGroup` has 275 RPCs: 252 under `WS_METHODS` and 23 under `ORCHESTRATION_V2_WS_METHODS`. 35 of them are streams. Every method has required scopes (`RPC_REQUIRED_SCOPES`), and some scopes depend on the payload. Booting and chatting needs about 10 of them.
+- **One socket carries everything.** All RPC traffic goes over a single WebSocket at `GET /ws?orchestrationProtocol=2`. Each text frame holds one JSON object: an Effect `RpcMessage` envelope, encoded with `RpcSerialization.layerJson` (server `apps/server/src/ws.ts:5159`, client `packages/client-runtime/src/rpc/session.ts:700`). It is not JSON-RPC and not NDJSON. A JSON array in a frame is a batch.
+- **The group is large.** `WsRpcGroup` has 281 RPCs: 258 under `WS_METHODS` and 23 under `ORCHESTRATION_V2_WS_METHODS`. 35 of them are streams. Every method has required scopes (`RPC_REQUIRED_SCOPES`), and some scopes depend on the payload. Booting and chatting needs about 10 of them.
 - **Streams have custom flow control on top of Effect's Ack model.** The server keeps a window of 8 chunks or 64 KiB. Clients negotiate an `ackWindow` of 1 to 4. The server sends a heartbeat Pong every 20 s. Frames over 48 KiB are split when `frameParts=1`. A Rust port must copy all of this exactly.
 - **Auth uses home-grown HMAC tokens, not JWTs.** A token is `base64url(JSON claims).base64url(HMAC-SHA256)` signed with a 32-byte server secret. It can arrive as a cookie, a Bearer token or a DPoP token (ES256 proof JWT). Pairing codes are exchanged at `/oauth/token` (RFC 8693) or `/api/auth/browser-session`. The WebSocket upgrade uses short-lived tickets.
-- **Types can be generated mechanically, with exceptions.** `tools/contracts-export` does it by walking Effect's canonical JSON codec AST; `OpenRpc.fromRpcGroup` runs but its output is not enough (see "Type generation feasibility"). Custom compact wires (`Schema.declare` ParsedJson, the client-only compact shell wire), trimming transforms and forward-compatible unions still need hand-written Rust.
+- **Types can be generated mechanically, with exceptions.** `tools/contracts-export` does it by walking Effect's canonical JSON codec AST (that tool is in the first attempt's checkout, not this branch); `OpenRpc.fromRpcGroup` runs but its output is not enough (see "Type generation feasibility"). Custom compact wires (`Schema.declare` ParsedJson, the client-only compact shell wire), trimming transforms and forward-compatible unions still need hand-written Rust.
 
 ## Framing
 
@@ -34,7 +45,7 @@ The upgrade needs `?orchestrationProtocol=2`. Without it the server replies HTTP
 ```json
 {"code":"orchestration_protocol_incompatible","message":"Update this client to one that supports orchestration protocol 2.","orchestrationProtocolVersion":2}
 ```
-- The check is `url.searchParams.get("orchestrationProtocol") === "2"` (`hasCompatibleOrchestrationProtocol`, ws.ts:1261-1266). Only the first value counts, and it must be exactly `2` after URL decoding.
+- The check is `url.searchParams.get("orchestrationProtocol") === "2"` (`hasCompatibleOrchestrationProtocol`, ws.ts:1389-1394). Only the first value counts, and it must be exactly `2` after URL decoding.
 - The header `x-t3-orchestration-protocol` does **not** satisfy it. The header belongs to the HTTP API (`packages/contracts/src/environmentHttp.ts`); `/ws` never reads it. A request with the header and no query parameter gets the 426.
 - The check runs before authentication.
 
@@ -62,7 +73,7 @@ Source: `.repos/effect/packages/effect/src/rpc/RpcMessage.ts`.
 - `headers` is an array of `[key, value]` pairs.
 - The server ignores `interruptors` on Interrupt.
 - Request also has `isNotification:true`. It and `discard` are tested with `=== true`; any other value is ignored.
-- Request ids are numbers from a global module counter (`requestIdCounter++` in `RpcClient.ts`, the same in effect 4.1.6 and the installed 4.2.0), starting at 0. T3 does not pass `generateRequestId`.
+- Request ids are numbers from a global module counter (`requestIdCounter++` in `RpcClient.ts`), starting at 0. T3 does not pass `generateRequestId`.
 - The server accepts string or number ids. Any other id type gets `{"_tag":"Defect","defect":"Invalid request id: <String(id)>"}`, and the connection stays usable.
 
 ### Server-to-client envelopes
@@ -98,13 +109,13 @@ Rules:
 - It also adds `RpcInstrumentation` middleware. Neither choice is visible on the wire.
 
 ### Checked against the running code
-Everything in this subsection was recorded from upstream's own code under Node, in two ways:
+Everything in this subsection was recorded from upstream's own code under Node at `5c94125b`, in two ways. The effect runtime is the same at the pin (4.2.0, same patch), but the recordings were not re-run, and the `crates/talia-rpc/tests` files named here are in the first attempt's checkout, not this branch.
 - **A reference server:** Effect's `RpcServer` from the installed effect 4.2.0, wrapped with `withOutputWindow`, `withSocketHeartbeat` and `splitLargeSocketFrames` the way `ws.ts` wraps them, serving toy methods. The recordings are `crates/talia-rpc/tests/fixtures/reference.json`; `crates/talia-rpc/tests/interop/record-fixtures.sh` regenerates them.
 - **The real server:** `apps/server` started with `serve` in a private data directory, with a bearer token from `t3 auth session issue`. The recordings are `crates/talia-rpc/tests/fixtures/real-server.json`; `record-real-server.sh` in the same directory regenerates them. It covers fewer cases, because the real methods cannot be made to produce arbitrary results, and every case it covers came out the same as on the reference server.
 
 Unless a line says otherwise, it was seen on both.
 
-The version gap is closed. In effect 4.2.0, `RpcMessage.ts` is byte-identical to the vendored 4.1.6. `RpcClient.ts` differs only in comments. `RpcServer.ts` gains an `onInvalidRequest` hook that upstream does not use. `RpcSerialization.ts` changes only its JSON-RPC and NDJSON codecs. Nothing differs on the JSON WebSocket path.
+The version gap is closed. The copy under `.repos/effect` is now 4.2.0 too (it was 4.1.6). In effect 4.2.0, `RpcMessage.ts` is byte-identical to 4.1.6. `RpcClient.ts` differs only in comments. `RpcServer.ts` gains an `onInvalidRequest` hook that upstream does not use. `RpcSerialization.ts` changes only its JSON-RPC and NDJSON codecs. Nothing differs on the JSON WebSocket path.
 
 Malformed input (with `disableFatalDefects:true`, which only stops a handler's defect from becoming a socket-level one):
 - A frame that is not JSON: `{"_tag":"Defect","defect":{"name":"SyntaxError","message":"<V8's message>"}}`.
@@ -193,7 +204,7 @@ Client side (`session.ts`):
 
 ### Frame parts
 Source: `packages/shared/src/socketFrameParts.ts`, read in full.
-- Applies when the `frameParts` query parameter is present (`searchParams.has`, ws.ts:4861). Its value is not read: `frameParts=0` turns it on too.
+- Applies when the `frameParts` query parameter is present (`searchParams.has`, ws.ts:5160). Its value is not read: `frameParts=0` turns it on too.
 - A string frame is split so that no message is over 48 KiB of UTF-8, counting the one-byte prefix. The last part is budgeted for a prefix it does not carry, so a frame of exactly 48 KiB of ASCII goes out as 49,151 bytes and 1 byte.
 - Every part except the last is prefixed with `\u001e` (record separator).
 - Splits never fall inside a surrogate pair.
@@ -202,6 +213,7 @@ Source: `packages/shared/src/socketFrameParts.ts`, read in full.
 ### Socket session lifecycle
 - `sessions.markConnected` and `markDisconnected` run around each socket.
 - The socket races `sessions.awaitInvalidation(sessionId, proofKeyThumbprint)`. If the session is revoked, the socket closes.
+- The route is now built by `makeWsRoute` (ws.ts:5070-5200), which computes the per-connection upload limit; behaviour is otherwise the same. A rejected credential's 401 can carry `credentialFailureReason`.
 - For `desktop-bootstrap` subjects the `sec-websocket-extensions` header is deleted, so there is no permessage-deflate.
 
 ### Connect sequence
@@ -209,12 +221,14 @@ Source: `packages/client-runtime/src/rpc/session.ts`.
 
 1. **First RPC: `subscribeServerConfig`.**
    - Default payload: `workspaceSnapshotsOnDemand:true`, `discoveryDeltas:true`, `checkStampDeltas:true`.
-   - Optional flags and digests: `keybindingsDefaultsDigest`, `settingsDefaultsDigest`, `sparseSettings`, `environmentThemes`, `usageLimitSources`, `hostPressure`, `usageLimitsCommand`, `providerCatalogsOnDemand`, `providerCatalogDigests`, `providerStatusDeltas`, `modelCapabilityProfiles`, `omitKeybindings`, `keybindingsOverridesOnly`.
-2. **The first value is a gate.** It must be `{version:1,type:"snapshot",config}`, and `config.environment.environmentId` must equal the expected environment id. Otherwise the client reports an environment mismatch. If the snapshot fails to decode, the connection is blocked as "unsupported".
+   - Optional flags and digests: `keybindingsDefaultsDigest`, `settingsDefaultsDigest`, `sparseSettings`, `environmentThemes`, `usageLimitSources`, `hostPressure`, `usageLimitsCommand`, `providerCatalogsOnDemand`, `providerCatalogDigests`, `providerStatusDeltas`, `modelCapabilityProfiles`, `omitKeybindings`, `keybindingsOverridesOnly`, `knownConfigDigest`.
+2. **The first value is a gate.** It must be `{version:1,type:"snapshot",config}` (or `snapshotUnchanged`, below), and `config.environment.environmentId` must equal the expected environment id. Otherwise the client reports an environment mismatch. If the snapshot fails to decode, the connection is blocked as "unsupported".
+   - **`snapshotUnchanged`** (ws.ts:2808-2813). A client with a cached config sends `knownConfigDigest` = `serverConfigSnapshotDigest(cached)`. When it equals the digest of the current config the server sends `{version:1,type:"snapshotUnchanged",serverTime?,lastEventLoopStall?,providerCheckStamps?}` in place of the snapshot, and the client rebuilds the config from its cache. Ignoring the field and sending a full snapshot is what an older server does, so this is optional. The digest is `canonicalJsonDigest` over the config minus its per-connect fields (`packages/contracts/src/server.ts`, `serverConfigSnapshotDigest`).
 3. **Probe.** `server.probe` (`{}` → `{serverTime?}`) is used for probing. `serverTime` feeds the clock-skew estimate.
 
 Config stream events are all `{version:1,type,payload}`. The types are:
 - `snapshot`
+- `snapshotUnchanged`
 - `keybindingsUpdated`
 - `providerStatuses`
 - `settingsUpdated`
@@ -276,25 +290,25 @@ The tag field differs by area:
 ## RPC inventory and minimal subset
 
 ### Totals
-- `WsRpcGroup` in `packages/contracts/src/rpc.ts` has 275 unique RPCs:
-  - 252 `WS_METHODS`
-  - 23 `ORCHESTRATION_V2_WS_METHODS` (`packages/contracts/src/orchestrationV2.ts:4509`)
+- `WsRpcGroup` in `packages/contracts/src/rpc.ts` has 281 unique RPCs:
+  - 258 `WS_METHODS`
+  - 23 `ORCHESTRATION_V2_WS_METHODS` (`packages/contracts/src/orchestrationV2.ts:4449`)
 - The group carries `.middleware(RpcScopeAuthorization)`.
-- 35 RPCs are streams and 240 are request/response.
+- 35 RPCs are streams and 246 are request/response.
 
-Approximate counts by method prefix. These sum to 277 by hand, so treat them as approximate; 275 is the authoritative total.
+Counts by method prefix, from running the contracts at the pin:
 
 | Prefix | Count | Prefix | Count |
 |---|---|---|---|
-| server | 43 | preview | 9 |
-| pullRequests | 35 | scheduledTasks | 8 |
+| server | 43 | preview, vcs | 9 each |
+| pullRequests | 36 | scheduledTasks | 8 |
 | orchestration | 23 | terminal | 7 |
 | provider | 18 | workspace | 6 |
 | subscribe* (top level) | 13 | mcpGateway | 5 |
-| issues | 11 | threadHandoff, mcpApps | 4 each |
-| workflows, projects, peerLinks, device | 10 each | review, projectClone, issueTrackers, git, agentSessions | 3 each |
-| vcs, sourceControl | 9 each | tools, filesystem, cloud, attachments, assets | 2 each |
-| | | worktreeSetup, threads, shell, secrets, guestShare, agentFeedback | 1 each |
+| issues | 12 | threadHandoff, mcpApps | 4 each |
+| workflows, projects, peerLinks, device, sourceControl | 10 each | homeWidgets, review, projectClone, issueTrackers, git | 3 each |
+| | | agentSessions, tools, filesystem, cloud, attachments, assets, secrets | 2 each |
+| | | worktreeSetup, threads, shell, guestShare, agentFeedback | 1 each |
 
 ### The 23 orchestration methods
 dispatchCommand, getTurnDiff, getFullThreadDiff, searchThreads, searchThread, searchThreadStream, getArchivedShellSnapshot, getThreadFamily, getThreadTitles, getThreadLinkMetadata, getWorktreeThreadIds, getOlderSettledThreads, getThreadProjection, getWorkflowScript, getNativeChildWork, stopWorkflow, forceStopThread, getTurnItem, launchThread, subscribeShell, subscribeThread, subscribeCommandOutput, subscribePromptSuggestion.
@@ -302,7 +316,7 @@ dispatchCommand, getTurnDiff, getFullThreadDiff, searchThreads, searchThread, se
 ### The 35 streams
 - **orchestration:** searchThreadStream, subscribeCommandOutput, subscribePromptSuggestion, subscribeShell, subscribeThread
 - **top-level subscriptions:** subscribeAuthAccess, subscribeDeviceState, subscribeDiscoveredLocalServers, subscribeHtmlPreviewTheme, subscribePreviewEvents, subscribeProjectClones, subscribeResourceTelemetry, subscribeServerConfig, subscribeServerLifecycle, subscribeTerminalMetadata, subscribeVcsBranch, subscribeVcsStatus, subscribeWorktreeSetup
-- **agentSessions:** importWithProgress
+- **homeWidgets:** subscribe
 - **provider:** chatgpt.handoff.subscribe, auth.subscribe, install.subscribe
 - **cloud:** installRelayClient
 - **git:** runStackedAction
@@ -321,7 +335,7 @@ Sources:
 - `apps/server/src/auth/RpcAuthorization.ts` (read in full)
 - `packages/contracts/src/clientRpcPermissions.ts` (`CLIENT_GUARDED_RPC_SCOPES`, mostly read)
 
-`RPC_REQUIRED_SCOPES` covers every method.
+`RPC_REQUIRED_SCOPES` covers every method. New at the pin: `homeWidgetsSubscribe`, `issuesSummaries`, `pullRequestsArtifacts` and `sourceControlPublishHost` need `orchestration:read`; `secretsStorePasted`, `homeWidgetsDelete` and `homeWidgetsApplyEdits` need `orchestration:operate`.
 
 The 18 scopes:
 `orchestration:read`, `orchestration:operate`, `settings:write`, `providers:manage`, `environment:maintain`, `preview:operate`, `diagnostics:read`, `terminal:read`, `terminal:operate`, `source-control:write`, `filesystem:read`, `filesystem:write`, `review:write` (legacy; grants nothing), `access:read`, `access:write`, `relay:read`, `relay:write`, `relay:configure`.
@@ -342,6 +356,7 @@ Payload-dependent rules:
 | `guestShareCreate` | `access:write` and `orchestration:read` |
 | `launchThread`, `dispatchCommand` (`message.dispatch`, `queued-run.edit`, `delegated_task.request`) | `providers:manage` when the command carries a provider sign-out prompt |
 | `deviceList` | `orchestration:operate` with `retryHostId` or `updateTool` |
+| `secretsStorePasted` | `providers:manage` when the payload has `reference` |
 
 A denied request fails with:
 ```json
@@ -366,28 +381,28 @@ Traced from these client files:
 - `packages/client-runtime/src/rpc/session.ts`
 - `connection/supervisor.ts`
 - `operations/commands.ts`
-- `state/shell.ts`, `state/threads.ts`, `state/assets.ts`
+- `state/environmentShells.ts`, `state/environmentThreads.ts`, `state/assetUrlMinter.ts` (at `5c94125b` these calls were in `state/shell.ts`, `threads.ts` and `assets.ts`)
 
 The call sites were found by grep. The internals of these files were not read.
 
 1. **`subscribeServerConfig`** (stream, `orchestration:read`). The first-snapshot gate is described under Connect sequence.
 2. **`server.probe`** (`{}` → `{serverTime?}`, read), from `session.ts`. **`server.getConfig`** is used by the supervisor to refresh the config.
 3. **`orchestration.subscribeShell`** (stream, read). It can fall back to `GET /api/orchestration/shell`.
-4. **`orchestration.subscribeThread`** (stream, read). `orchestration.getTurnItem` (`state/threads.ts`) and `getThreadProjection` (`operations/commands.ts`) are called on demand.
-5. **`orchestration.dispatchCommand`** (operate). The union starts at `OrchestrationV2Command` (`orchestrationV2.ts:3642`) and has 64 `type` literals between lines 3642 and 4192. Chat needs:
+4. **`orchestration.subscribeThread`** (stream, read). `orchestration.getTurnItem` (`state/environmentThreads.ts`) and `getThreadProjection` (`operations/commands.ts`) are called on demand.
+5. **`orchestration.dispatchCommand`** (operate). The union starts at `OrchestrationV2Command` (`orchestrationV2.ts:3548`) and has 60 command types at the pin. Chat needs:
    - `message.dispatch`, with a start mode of `start_immediately`, `queue_after_active`, `steer_active` (with `targetRunId`), `restart_active` (with `targetRunId`) or `defer_start`
    - `run.interrupt`
    - `thread.stop`
    - `runtime-request.respond`, the approval and user-input reply (**inferred** from the name)
 6. **`orchestration.launchThread`** (operate), which creates a thread and its first message.
 7. **Attachments only:**
-   - `assets.createUrl` (`state/assets.ts`)
+   - `assets.createUrl` (`state/assetUrlMinter.ts`)
    - `assets.persistChatAttachments` (`operations/commands.ts`)
    - `attachments.createUploadUrl` (operate) plus the upload HTTP route
 
 Other command types seen in the union include:
 - **thread lifecycle:** `thread.create`, `thread.archive`, `thread.unarchive`, `thread.delete`, `thread.settle`, `thread.auto-settle`, `thread.unsettle`, `thread.snooze`, `thread.unsnooze`, `thread.auto-settle.set`
-- **thread organisation:** `thread.pin`, `thread.unpin`, `thread.pin.reorder`, `thread.active.reorder`, `thread.tag.set`, `thread.tool-overrides.set`, `thread.visit`, `thread.mark-unread`, `thread.metadata.update`
+- **thread organisation:** `thread.pin`, `thread.unpin`, `thread.pin.reorder`, `thread.active.reorder`, `thread.tag.set`, `thread.tool-overrides.set`, `thread.visit`, `thread.mark-unread`, `thread.metadata.update`, `thread.group.set`
 - **thread links:** `thread.pull-request.*`, `thread.issue.*`
 - **thread settings:** `thread.title.regeneration.complete`, `thread.runtime-mode.set`, `thread.interaction-mode.set`, `thread.model-selection.set`
 - **guest and user input:** `thread.guest-share.close`, `thread.guest-message.dismiss`, `thread.user-input.dismiss`
@@ -420,14 +435,15 @@ Sources:
 | GET `/api/orchestration/threads/:threadId`, `.../transcript`, `.../bounded`, `.../history` | session + protocol header | Thread snapshots |
 | GET `/api/projects`, POST `/api/projects/mutate` | session | Projects |
 | POST `/api/pull-requests/diff` | session | |
+| POST `/api/preview/open` `{threadId,url}` | session with `preview:operate` | Open an http(s) URL (≤2048) as a tab in the thread; returns `{target}`, `"app"` or `"system"` |
 | `/api/voice/...` (~30 routes) | session | Voice |
 | `/api/connect/{link-proof,relay-config,link-state,reachability,unlink,preferences,live-activity-preference}`, `/api/t3-connect/health`, `/api/t3-connect/mint-credential` | various | Connect/relay |
 | POST `/api/peer-link/client-pairing` | | Peer links |
 | POST, PUT, PATCH, GET `/api/hooks/:hookId/:token` | token in path | Webhooks |
-| POST `/api/observability/v1/traces` | `orchestration:operate` | OTLP traces |
+| POST `/api/observability/v1/traces` | `orchestration:operate` | OTLP traces. Accepts a compressed body (1 MiB decompressed at most); answers 204 even when forwarding fails (was 502) |
 | `DESKTOP_READINESS_PROOF_PATH` (with a challenge parameter) | challenge | Desktop readiness |
 | GET `<ASSET_ROUTE_PREFIX>/*` | signed URL | Range, ETag, CSP sandbox |
-| POST `<ATTACHMENT_UPLOAD_ROUTE_PREFIX>/<token>` | token | Content-Length must match the reservation; returns 204 |
+| POST `<ATTACHMENT_UPLOAD_ROUTE_PREFIX>/<token>` | token | Content-Length must match the reservation; returns 204. Over 50 MB only on a direct route, else 413 "This connection accepts files up to 50 MB." A long upload is exempt from the request timeout |
 | GET `*` | none | Static SPA |
 
 Route layers I did not read: GuestHttp, LinkThreadHttp, DeviceHubProxy, ServerBrowserStream (`/api/preview-stream`), PreviewTunnel (`/api/preview/tunnel`), the speech stream routes, McpGatewayHttp (`/mcp/up/...`), McpHttpServer (`/mcp`).
@@ -436,11 +452,13 @@ Global middleware:
 - A command-readiness gate: requests wait for startup to finish.
 - CORS (`apps/server/src/httpCors.ts`):
   - wildcard origin, with credentials allowed for dev origins; skipped for `/mcp`
-  - allowed headers: `authorization, b3, traceparent, content-type, dpop, if-none-match, if-modified-since, x-t3-orchestration-protocol`
-  - exposed headers: `etag`
+  - allowed headers: `authorization, b3, traceparent, content-type, content-encoding, dpop, if-none-match, if-modified-since, range, x-t3-orchestration-protocol`
+  - exposed headers: `etag, content-range, content-encoding`
   - `maxAge` 600
-- Compression: zstd, br, gzip, deflate; `minSize` 512.
+- Compression: zstd, br, gzip, deflate; `minSize` 512 (levels zstd 5, br 5, gzip 6). In-memory bodies up to 64 KiB are compressed synchronously. A compressed response has `content-length`, `vary: Accept-Encoding` and a weak (`W/`) ETag. Compressed hashed build assets are cached per encoding and ETag.
 - API body limit: 1 MiB.
+
+Error contract (`environmentHttp.ts`): request-invalid reasons gain `project_not_empty` and `session_key_required`; internal reasons gain `preview_open_failed`; the bounded thread route takes a `historyGap` query and history takes `throughStart=1`; the voice cloud-keys route takes `warm`. What the history parameters do is in note 12's area and was not traced here.
 
 SSE helper (`apps/server/src/eventStreamResponse.ts`):
 - each event is `data: <json>\n\n`
@@ -452,6 +470,8 @@ SSE helper (`apps/server/src/eventStreamResponse.ts`):
 ### Token format
 Source: `apps/server/src/auth/PayloadSigner.ts`, read in full.
 - A token is `base64url(JSON claims) + "." + base64url(HMAC-SHA256(claims part))`.
+- At the pin a token or ticket with a further `.` segment is rejected, as is a signature that is not canonical base64url.
+- Session checks run in this order: unknown session, revoked, `exp` claim, the row's own expiry (now checked for every token). A WebSocket ticket reports revoked before expired. A 401 `EnvironmentAuthInvalidError` may carry `credentialFailureReason`: `session_expired` or `session_revoked`.
 - The key is the 32-byte random secret `server-signing-key` in `ServerSecretStore`. Signing uses Effect `crypto/Mac` `hmacSha256`.
 
 Session claims:
@@ -510,7 +530,7 @@ Verification, in order:
 2. `htm` against the request method (case-insensitive)
 3. `htu` against `normalizeDpopHtu(url)`, which parses with `URL`, strips query and fragment and serializes. The environment server derives the URL from `Host` and accepts `X-Forwarded-Proto: https` for TLS-terminating proxies.
 4. `ath`, when an access token is expected
-5. the P-256 signature (compact, over `sha256(header.payload)`); x and y must each be 32 bytes
+5. the P-256 signature (compact, over `sha256(header.payload)`); x and y must each be 32 bytes, and x, y and the signature must be canonical base64url
 6. `|now − iat| ≤ 300 s`
 
 Failure codes map to the reasons returned to the client:
@@ -523,7 +543,7 @@ Failure codes map to the reasons returned to the client:
 Replay protection:
 - The server creates the secret `dpop-proof-<base64url(sha256("<thumbprint>:<jti>"))>`, with body lines `thumbprint=`, `jti=`, `iat=` and `consumedAt=`.
 - If the secret already exists, the request fails with reason `replay`.
-- `checkRequestDpopProof` verifies a proof without consuming it. Bootstrap exchanges deliberately do not consume it; renewal, protected requests and proof-bound upgrades do. The environment server has no nonce challenge or nonce claim check; its `www-authenticate` challenge is `DPoP`.
+- `checkRequestDpopProof` verifies a proof without consuming it. Bootstrap exchanges do not consume it, with one exception new at the pin: an exchange that creates a renewable session (a plain pairing link with a proof key) does. Renewal, protected requests and proof-bound upgrades consume it. A `dpop` header on the token exchange is checked even when empty. The environment server has no nonce challenge or nonce claim check; its `www-authenticate` challenge is `DPoP`.
 
 Binding rules:
 - A token that has `jkt` requires `Authorization: DPoP` and a proof.
@@ -560,6 +580,7 @@ The rest of the descriptor:
 
 Pairing codes:
 - 12 characters from the alphabet `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`.
+- `POST /api/auth/pairing-token` takes `bindToSessionKey:true` (ignored for `purpose:"peer-link"`): the code can then be redeemed only with the caller's DPoP key. A caller without one gets invalid request `session_key_required`. Capability `sessionKeyPairing`. Issuing a code re-checks that the caller's session is still active.
 - MCP approval codes look like `READ|SUPERVISED|EDITS|AUTO|FULL-XXXXXXXXXXXX`.
 - The startup pairing URL is `<base>/pair#token=<credential>`. The hosted pairing URL also keeps the secret in the fragment.
 
@@ -595,7 +616,7 @@ Other notes:
   ```
   {environmentId, label, platform:{os, arch, machine?}, serverVersion, orchestrationProtocolVersion?, databaseMigration?, alwaysOn?, capabilities}
   ```
-- `capabilities` (defined in `packages/contracts/src/environment.ts`) is a struct of about 90 optional booleans plus:
+- `capabilities` (defined in `packages/contracts/src/environment.ts`) is a struct of 107 fields at the pin, mostly optional booleans, among them:
   - `wsAckWindow` (int)
   - `serverSelfUpdate`
   - `serverInstallation`
@@ -609,7 +630,7 @@ Other notes:
 ## Subscriptions
 
 ### Thread
-`subscribeOrchestrationV2Thread`, `apps/server/src/ws.ts:1377`.
+`subscribeOrchestrationV2Thread`, `apps/server/src/ws.ts:1505`.
 
 Input:
 - `threadId`, `afterSequence?`, `requestCompletionMarker?`
@@ -632,7 +653,7 @@ With `afterSequence`, the server replays events up to the high-water mark if the
 If any check fails, it falls back to a snapshot. Clients dedupe by sequence.
 
 ### Shell
-`subscribeOrchestrationV2Shell`, `apps/server/src/ws.ts:1640`.
+`subscribeOrchestrationV2Shell`, `apps/server/src/ws.ts:1791`.
 
 Input:
 - `afterSequence?`
@@ -667,6 +688,9 @@ Path handling:
 - Path traversal is rejected.
 - A path without an extension maps to `<path>/index.html`.
 - A missing file falls back to the root `index.html` (SPA routing).
+- A file with no known MIME type takes it from `mediaMimeTypeFromExtension`.
+- `If-None-Match` now matches only quoted entity tags (`W/` optional), and `*` only as the whole header.
+- A download's ASCII `Content-Disposition` fallback replaces a `%` that precedes two hex digits.
 
 Caching and headers:
 - Files listed in `.vite/manifest.json` that match `assets/<name>-<8 chars>.<ext>` get `Cache-Control: public, max-age=31536000, immutable`. Everything else gets `no-cache`.
@@ -680,8 +704,8 @@ The Rust server can serve the unmodified `apps/web` build output.
 ## Type generation feasibility
 - The repo has no JSON Schema or OpenAPI exporter for contracts. Generators exist only for `effect-acp` and `effect-codex-app-server`.
 - Effect 4.1.3+ ships `effect/rpc/OpenRpc.fromRpcGroup`. It builds OpenRPC 1.3.2 with JSON Schemas taken from the canonical JSON codec.
-  - **Run:** on Effect 4.2.0 it emits all 275 methods in about a second, as Draft-07. It is not enough to generate types from: only 36 schemas are named and the rest are inlined anonymously (8.6 MB), brands are gone (`Schema.brand` keeps the AST of the schema it brands, so every id is the same node), decoding defaults are not recorded, and the forward-compatible wrappers and the ParsedJson declarations come out as `unknown`.
-  - `tools/contracts-export/export.mjs` therefore walks the codec AST itself (`toCodecJsonAST`, the function behind `Schema.toCodecJson`), names schemas after upstream's exports, and reads each decoding default by running upstream's decoder. It reads the checkout without writing to it. See its README.
+  - **Run:** on Effect 4.2.0, at `5c94125b`, it emitted all 275 methods in about a second, as Draft-07. It is not enough to generate types from: only 36 schemas are named and the rest are inlined anonymously (8.6 MB), brands are gone (`Schema.brand` keeps the AST of the schema it brands, so every id is the same node), decoding defaults are not recorded, and the forward-compatible wrappers and the ParsedJson declarations come out as `unknown`.
+  - The first attempt's `tools/contracts-export/export.mjs` (not in this branch) therefore walks the codec AST itself (`toCodecJsonAST`, the function behind `Schema.toCodecJson`), names schemas after upstream's exports, and reads each decoding default by running upstream's decoder. It reads the checkout without writing to it. See its README.
 - `HttpApi` could likewise emit OpenAPI for the HTTP routes. **Inferred**.
 - Needs hand work:
   - trimming transforms (IDs, TrimmedString, GitRefName)
@@ -696,7 +720,7 @@ The Rust server can serve the unmodified `apps/web` build output.
 - Recommendation: generate the types, then pin them with golden-file tests captured from the TypeScript server.
 
 ## Traps
-1. **Effect version gap: closed.** The runtime is effect 4.2.0: the pnpm catalog, plus `patches/effect@4.2.0.patch`, which touches only `ai/Mcp*` files. The vendored source in `.repos/effect` is 4.1.6. The envelope format and the numeric id counter are the same in both; see [Checked against the running code](#checked-against-the-running-code).
+1. **Effect versions.** The runtime is effect 4.2.0 (the pnpm catalog plus `patches/effect@4.2.0.patch`, which touches only `ai/Mcp*` files), and the vendored source in `.repos/effect` is now 4.2.0 as well.
 2. **Ack windows.** If the server waits for an Ack after every chunk while the client Acks only every N chunks, streams stall. The self-injected Acks and the window sizes must match exactly.
 3. **Encodings.** Void is `null`, not an absent key. Option is `{_tag}`, not a nullable value.
 4. **ID trimming.** IDs are trimmed on decode. Without the trim, an id that arrives with surrounding whitespace will not match its stored, trimmed form.
@@ -715,11 +739,11 @@ Rough sizes, in order:
 1. **Envelope codec and socket loop** (~1.5k LOC): Request, Chunk, Exit, Ack, Interrupt, Ping and Pong; batches; one task per request; interrupts; Defect handling.
 2. **Flow control** (~600): count and byte windows, `ackWindow`, heartbeat, frame parts.
 3. **Auth** (~2.5k): HMAC tokens, session DB, cookie naming and the Origin check, Bearer, DPoP (P-256), tickets, `/oauth/token`, browser-session, pairing codes, the descriptor.
-4. **Scope table** (~800): all 275 methods plus the payload rules.
+4. **Scope table** (~800): all 281 methods plus the payload rules.
 5. **Codegen** (~1k of script and fixups) plus hand-written codecs (~1.5k).
 6. **HTTP surface** (~1.5k): descriptor, auth routes, orchestration snapshots, assets and uploads, static SPA, CORS, compression.
 7. **Subscriptions** (~2k, excluding the orchestration engine): config, shell and thread, with resume and compact forms.
-8. **The remaining ~265 RPCs**, added gradually. Until then, unimplemented methods return a clean Fail or Die.
+8. **The remaining ~270 RPCs**, added gradually. Until then, unimplemented methods return a clean Fail or Die.
 
 ## Open questions
 - ~~Does effect 4.2.0 change `RpcMessage` or the request id type?~~ No. Answered under [Checked against the running code](#checked-against-the-running-code).
@@ -730,6 +754,7 @@ Rough sizes, in order:
 - Does the web UI tolerate errors from the non-minimal RPCs it calls on load?
 
 ## Coverage
+The line ranges and lists below are the first read, at `5c94125b`, moved to the pin's line numbers. The correction pass read the diffs of the files named under "Changed since 5c94125b", not the files anew.
 
 **Read fully:**
 - docs/internals: `01_architecture.md`, `04_environment-auth.md`, `05_remote.md`, `09_connection-runtime.md`
