@@ -1,0 +1,10 @@
+//! Every function against upstream's answers. `tests/regenerate.sh` records
+//! them; the groups here are the files of `tests/upstream/cases/`.
+
+mod messages;
+mod models;
+mod policy;
+mod runs;
+mod sessions;
+mod support;
+mod titles;
