@@ -71,6 +71,28 @@ impl<'de, T: DeserializeOwned> Deserialize<'de> for LenientVec<T> {
     }
 }
 
+/// Reads an array upstream filters after decoding
+/// (`ForwardCompatibleUnionArray`): an element whose string at `path` is none of
+/// `tags` is left out, and any other element has to decode.
+#[doc(hidden)]
+pub fn known_elements<'de, T: DeserializeOwned, D: Deserializer<'de>>(
+    deserializer: D,
+    path: &[&str],
+    tags: &[&str],
+) -> Result<Vec<T>, D::Error> {
+    let elements = Vec::<Value>::deserialize(deserializer)?;
+    elements
+        .iter()
+        .filter(|element| {
+            path.iter()
+                .try_fold(*element, |value, key| value.get(key))
+                .and_then(Value::as_str)
+                .is_none_or(|tag| tags.contains(&tag))
+        })
+        .map(|element| T::deserialize(element).map_err(serde::de::Error::custom))
+        .collect()
+}
+
 /// A member of a `ForwardCompatibleUnion` whose tag this build does not know.
 ///
 /// Upstream decodes such a member to a placeholder holding only the tag and
