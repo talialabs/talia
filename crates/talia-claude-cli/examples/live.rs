@@ -30,7 +30,7 @@ use talia_claude_cli::transport::{Connection, Spawner};
 use talia_claude_cli::{
     Command, Env, Error, HookMatcher, Ids, Message, Messages, Options, PermissionMode,
     ProcessSpawner, Query, RandomIds, Settings, StderrHandler, SystemPrompt, Thinking, Tools,
-    UserMessage, process_env,
+    TranscriptState, Transcripts, UserMessage, process_env,
 };
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_util::sync::CancellationToken;
@@ -629,6 +629,18 @@ async fn run(live: &mut Live) -> anyhow::Result<()> {
     live.turn(&mut messages).await?;
     query.end_input();
     live.finish(&query, messages).await?;
+
+    println!("== the transcript");
+    let transcripts = Transcripts::new(live.environment(false));
+    let kept = transcripts
+        .session_messages(&session, Some(&live.cwd))
+        .await;
+    let state = transcripts.state(&session, &live.cwd).await?;
+    println!("  {} messages, {state:?}", kept.len());
+    ensure!(
+        !kept.is_empty() && state == TranscriptState::Conversation,
+        "the transcript was not found"
+    );
 
     println!("== resume of a session that does not exist");
     let (query, messages) = live.start(live.options(Open::Resume(&live.ids.uuid())))?;
