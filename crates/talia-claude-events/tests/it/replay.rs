@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_claude_cli::Message;
 use talia_claude_events::{
-    Action, ClaudeEvents, Config, Models, NoLookup, OpenedProcess, ProcessExit, ProcessFailure,
+    Action, ClaudeEvents, Config, Lookup, Models, OpenedProcess, ProcessExit, ProcessFailure,
     ProcessId, Steer, Step, Turn,
 };
 use talia_model::*;
@@ -43,6 +43,16 @@ impl Models for Catalog {
     }
     fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.0.get(selection.model.as_str())?.context_window
+    }
+}
+
+struct Files {
+    signed_out: String,
+}
+
+impl Lookup for Files {
+    fn signed_out_message(&self) -> Option<String> {
+        Some(self.signed_out.clone())
     }
 }
 
@@ -102,6 +112,11 @@ fn turn(recorded: &Value, selection: &ModelSelection) -> Turn {
     }
 }
 
+fn native_thread_id(thread: &ProviderThread) -> String {
+    let native = json!(thread)["nativeThreadRef"]["nativeId"].clone();
+    text(&native)
+}
+
 /// The process side: does the actions, and keeps the open processes.
 struct Side {
     claude: ClaudeEvents,
@@ -129,6 +144,14 @@ impl Side {
         }
     }
 
+    /// The CLI took a prompt: what it weighs counts towards the attachments.
+    fn offered(&mut self, native: &str, prompt: &str, now: Timestamp) {
+        let (bytes, pages) = self.claude.attachments_used(native);
+        let bytes = bytes + json!(prompt).to_string().len() as u64;
+        let step = self.claude.set_attachments_used(native, bytes, pages, now);
+        self.take(step, now);
+    }
+
     fn advance(&mut self, now: Timestamp) {
         while let Some(at) = self.claude.next_wakeup().filter(|at| *at <= now) {
             let step = self.claude.tick(at);
@@ -153,20 +176,27 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
             instance_id: session.provider_instance_id.clone(),
             session,
             models: Arc::new(Catalog(read(&head["models"]))),
-            lookup: Arc::new(NoLookup),
+            lookup: Arc::new(Files {
+                signed_out: text(&head["signedOutMessage"]),
+            }),
             random: Arc::new(SeededRandom::from_text("claude events")),
         }),
         processes: Vec::new(),
         events: Vec::new(),
     };
     let mut current = None;
+    let mut thread = None;
     let mut played = Vec::new();
     for step in lines {
         let now: Timestamp = read(&step["now"]);
         for opened in step["opened"].as_array().into_iter().flatten() {
+            let resumed = opened["resumed"].as_bool().unwrap();
+            let phase = if resumed { "resume" } else { "launch" };
+            let step = side.claude.startup_phase(Some(phase), now);
+            side.take(step, now);
             let process = side.claude.process_opened(OpenedProcess {
                 native_thread_id: text(&opened["nativeThreadId"]),
-                resumed: opened["resumed"].as_bool().unwrap(),
+                resumed,
                 permission_mode: text(&opened["permissionMode"]),
             });
             side.processes.push(Some(process));
@@ -175,8 +205,12 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
         if let Some(recorded) = step.get("turn") {
             let turn = turn(recorded, &selection);
             current = Some(ClaudeEvents::turn_id(&turn.input.attempt_id));
+            let prompt = turn.input.message.text.clone();
+            let native = native_thread_id(&turn.input.provider_thread);
             let step = side.claude.start_turn(turn, now).unwrap();
             side.take(step, now);
+            side.offered(&native, &prompt, now);
+            thread = Some(native);
         } else if let Some(message) = step.get("message") {
             let process = match step.get("process").and_then(Value::as_u64) {
                 Some(index) => side.processes[usize::try_from(index).unwrap()],
@@ -204,8 +238,10 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                 text: text(&steer["text"]),
                 requeued_if_unread: steer["requeuedIfUnread"].as_bool().unwrap(),
             };
+            let prompt = steer.text.clone();
             let step = side.claude.steer(steer, now).unwrap();
             side.take(step, now);
+            side.offered(thread.as_ref().unwrap(), &prompt, now);
         } else if let Some(asked) = step.get("permission") {
             let id = text(&asked["toolUseID"]);
             let input = &asked["toolInput"];
@@ -217,10 +253,8 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
             };
             side.take(step, now);
         } else if let Some(exit) = step.get("exit") {
-            let failure = exit.as_str().map(|message| ProcessFailure {
-                known_message: Some(message.to_owned()),
-                ..ProcessFailure::default()
-            });
+            // The scripted error has none of the texts upstream knows.
+            let failure = exit.as_str().map(|_| ProcessFailure::default());
             if let Some(process) = last {
                 side.exited(process, ProcessExit { failure }, now);
             }
@@ -230,24 +264,27 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
     played
 }
 
-/// Random ids are numbered in the order they appear.
-#[derive(Default)]
-struct Ids(Vec<String>);
-
-impl Ids {
-    fn stable(&mut self, value: &mut Value) {
-        match value {
-            Value::String(text) if text.starts_with("plan:") => {
-                let at = self.0.iter().position(|id| id == text).unwrap_or_else(|| {
-                    self.0.push(text.clone());
-                    self.0.len() - 1
+/// The random end of a plan's id is numbered in the order of appearance, as
+/// the recording has it.
+fn number_plans(value: &mut Value, seen: &mut Vec<String>) {
+    match value {
+        Value::String(text) if text.starts_with("plan:") => {
+            let (scope, id) = text.rsplit_once(':').unwrap();
+            assert_eq!(id.len(), 36, "{text}");
+            let at = seen
+                .iter()
+                .position(|known| known == id)
+                .unwrap_or_else(|| {
+                    seen.push(id.to_owned());
+                    seen.len() - 1
                 });
-                *text = format!("plan:{at}");
-            }
-            Value::Array(items) => items.iter_mut().for_each(|item| self.stable(item)),
-            Value::Object(fields) => fields.values_mut().for_each(|field| self.stable(field)),
-            _ => {}
+            *text = format!("{scope}:{at}");
         }
+        Value::Array(items) => items.iter_mut().for_each(|item| number_plans(item, seen)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| number_plans(field, seen)),
+        _ => {}
     }
 }
 
@@ -277,18 +314,53 @@ fn differences(path: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>
     }
 }
 
+/// The list of background tasks is not built yet (docs/design/as-built), so
+/// what upstream says only because of it is left out: updates of the thread
+/// after a line about tasks, or at an exit with tasks left, and the list itself.
+fn without_background_tasks(step: &Value, ours: &mut Vec<Value>, theirs: &mut Vec<Value>) {
+    let subtype = &step["message"]["subtype"];
+    let tells_of_tasks = [
+        "task_started",
+        "task_notification",
+        "background_tasks_changed",
+    ]
+    .iter()
+    .any(|told| subtype == told);
+    let is_thread = |event: &Value| event["type"] == "provider_thread.updated";
+    let lists = |event: &Value| {
+        let tasks = &event["providerThread"]["pendingBackgroundTasks"];
+        tasks.as_array().is_some_and(|tasks| !tasks.is_empty())
+    };
+    if tells_of_tasks {
+        ours.retain(|event| !is_thread(event));
+        theirs.retain(|event| !is_thread(event));
+    } else if step.get("exit").is_some() {
+        theirs.retain(|event| !(is_thread(event) && lists(event)));
+    } else if theirs.iter().any(lists) {
+        for event in ours
+            .iter_mut()
+            .chain(theirs)
+            .filter(|event| is_thread(event))
+        {
+            let thread = event["providerThread"].as_object_mut().unwrap();
+            thread.remove("pendingBackgroundTasks");
+        }
+    }
+}
+
 fn check(name: &str) {
     let mut found = Vec::new();
-    let (mut our_ids, mut their_ids) = (Ids::default(), Ids::default());
+    let mut plans = Vec::new();
     for (index, (step, mut ours)) in play(name).into_iter().enumerate() {
         let mut theirs: Vec<Value> = read(&step["events"]);
         for event in &mut theirs {
             // Upstream's codec writes `undefined` as null; that says nothing here.
             let fields = event.as_object_mut().unwrap();
             fields.retain(|key, value| !value.is_null() || key == "failure");
-            their_ids.stable(event);
         }
-        ours.iter_mut().for_each(|event| our_ids.stable(event));
+        without_background_tasks(&step, &mut ours, &mut theirs);
+        ours.iter_mut()
+            .for_each(|event| number_plans(event, &mut plans));
         let kinds = |events: &[Value]| {
             events
                 .iter()
@@ -298,7 +370,10 @@ fn check(name: &str) {
                         Some(format!(
                             "{} {}",
                             value.get("status")?.as_str()?,
-                            value.get("type").and_then(Value::as_str).unwrap_or_default()
+                            value
+                                .get("type")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
                         ))
                     });
                     format!("{kind} {}", status.unwrap_or_default())
@@ -357,11 +432,19 @@ recordings! {
     abandoned_attempts
     abandoned_tool
     api_error_result
+    background_command
+    before_the_echo
     compaction_failed
     compaction
     execution_errors
+    goals
+    images_and_long_output
     interrupted_text
     limits
+    notices
+    only_a_result
+    other_session
+    patches
     plans
     process_ended
     process_failed
@@ -370,14 +453,23 @@ recordings! {
     reasoning_streaming
     signed_out
     silence
+    steer_new_segment
     steers
+    steer_unread
     subagents
     tape_claude_auto_mode
+    tape_claude_auto_mode_unavailable
+    tape_claude_background_subagent_after_root
+    tape_claude_background_subagent_lifecycle
+    tape_claude_background_task_interrupt
+    tape_claude_compact_after_peer_turn
+    tape_claude_compact_after_peer_turn_no_echo
     tape_claude_idle_resume
     tape_claude_local_bash_task
     tape_claude_mcp_tool_presentation
     tape_claude_nested_subagent_model
     tape_claude_result_is_error
+    tape_claude_subagent_resume_after_restart
     tape_command_output_streaming
     tape_message_steering
     tape_multi_turn
@@ -386,6 +478,7 @@ recordings! {
     tape_subagent
     tape_tool_call_denied_write
     tape_tool_call_read_only
+    tape_tool_call_read_only_on_request
     tape_tool_call_workspace_never
     tape_turn_interrupt_mid_tool
     tape_turn_interrupt

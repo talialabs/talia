@@ -581,7 +581,8 @@ impl ClaudeEvents {
             if let Some(thread) = thread {
                 self.emit(AdapterEvent::AppThreadCreated {
                     thread: Box::new(thread),
-                    create_only: is_new,
+                    // The thread may exist already: it was made before a restart.
+                    create_only: !is_new,
                 });
             }
         }
@@ -647,7 +648,7 @@ impl ClaudeEvents {
         } else {
             (task.id.clone(), child.root_node.clone())
         };
-        let of_turn = |value| if own_thread { None } else { Some(value) };
+        let in_turn = !own_thread;
         Node {
             id,
             thread_id: if own_thread {
@@ -655,8 +656,8 @@ impl ClaudeEvents {
             } else {
                 task.thread_id.clone()
             },
-            run_id: task.run_id.clone().filter(|_| !own_thread),
-            parent_node_id: Some(task.parent_node_id.clone()).filter(|_| !own_thread),
+            run_id: task.run_id.clone().filter(|_| in_turn),
+            parent_node_id: in_turn.then(|| task.parent_node_id.clone()),
             root_node_id: root,
             kind: if own_thread {
                 OrchestrationV2ExecutionNodeKind::RootTurn
@@ -665,9 +666,8 @@ impl ClaudeEvents {
             },
             status: status_of(task.status).into(),
             counts_for_run: false,
-            provider_thread_id: Some(turn.input().provider_thread.id.clone())
-                .filter(|_| !own_thread),
-            provider_turn_id: of_turn(turn.id.clone()),
+            provider_thread_id: in_turn.then(|| turn.input().provider_thread.id.clone()),
+            provider_turn_id: in_turn.then(|| turn.id.clone()),
             native_item_ref: task.native_task_ref.clone(),
             runtime_request_id: None,
             checkpoint_scope_id: None,

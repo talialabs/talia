@@ -1,0 +1,67 @@
+# talia-claude-events
+
+Claude's messages in, `AdapterEvent`s out: the part of upstream's
+`ClaudeAdapter.ts` between the CLI's stdout and the server. No I/O; time,
+random ids, the model catalog (`Models`) and file reads (`Lookup`) are given.
+
+## What exists
+
+- `ClaudeEvents`: one per adapter session. The order of calls is in `lib.rs`;
+  `tests/it/replay.rs` (`Side`) is a small working process side. Every call
+  returns a `Step`: events to send, then `Action`s to do.
+- Session init and native thread ids, text and reasoning streaming (50 ms),
+  tool calls and results, plans (TodoWrite, the Task tools, ExitPlanMode), goals,
+  notices, compaction, usage and cost, API retries and abandoned attempts,
+  failures and limits, steers, interrupt, exit and silence of the process,
+  subagents with their own threads.
+- Proof: `scripts/regenerate-claude-events.sh` runs upstream's adapter at the
+  pin under Node on 60 scripts (`tests/upstream`): 27 of upstream's own recorded
+  transcripts and 33 written for this. It records every event after every line
+  (`tests/fixtures`, one step a line). The replay compares all of them, about
+  1,700 events, field by field.
+
+What the process side has to do besides the calls in `lib.rs`:
+
+- `startup_phase("launch" | "resume")` before it opens a CLI; the first line
+  ends the phase.
+- `set_attachments_used` after a prompt or steer was accepted. Upstream adds the
+  length of the content as JSON, so a plain text counts its quotes too.
+- `ProcessFailure::known_message` only for texts upstream's
+  `knownProviderFailureMessage` knows; otherwise nothing, and the turn fails
+  with "Provider turn failed."
+
+## What is missing
+
+- The list of background tasks (`pendingBackgroundTasks` is always empty, and
+  `background_work.*` is never sent) and wakes: T26. A turn that continues by
+  itself completes at once; lines of the main agent without a turn are dropped.
+  The replay leaves out exactly the thread updates that come from this
+  (`without_background_tasks`).
+- Workflows, the live tail of a command's output, the capture of MCP apps,
+  prompt suggestions, the background compaction threshold.
+- Reads of transcript files: a subagent's model and effort when no line names
+  them, a subagent resumed after a restart, transcripts of forked skills.
+- Moving a running tool to the background for a steer
+  (`scheduleSteerBackgroundMoves`): needs the open calls and their batches from
+  here.
+- After a refusal moved the thread to another model, the next one is compared
+  with the thread's selection, not with the model that runs.
+
+## Not compared with upstream
+
+- The `Action`s: upstream does those things inline. Tests only use
+  `CloseProcess` and `StopTurn`.
+- Prompts with app context, attachments or a continuation; `steer_failed`,
+  `release_held`, `tool_requested` for tools other than ExitPlanMode, notices
+  about auto mode and bypass, old long subagent thread ids.
+- An MCP result that contains `t3McpApp` is always wrapped; upstream looks closer.
+
+## What surprised us
+
+- Upstream's codec writes keys that are `undefined` as `null`. The comparison
+  ignores that on the event itself, but not inside its records.
+- `createOnly` on a subagent's thread means that the subagent was known before,
+  not that the thread is new.
+- After a process ends, the session shows `launch` until the next one opens.
+- Upstream reads files while it handles some lines (tasks, results of
+  subagents), which delays the lines after them. The recorder waits for that.
