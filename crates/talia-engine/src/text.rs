@@ -115,3 +115,19 @@ fn name(error: &(dyn Error + 'static)) -> &'static str {
         DispatchError::CommandIdConflict { .. } => "OrchestratorCommandIdConflictError",
     }
 }
+
+/// The message with its causes, for the log and the outbox.
+pub fn chain(error: &(dyn Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut next = error.source();
+    while let Some(cause) = next {
+        let words = cause.to_string();
+        // An error that shows its cause already says it.
+        if !text.ends_with(&words) {
+            text.push_str(": ");
+            text.push_str(&words);
+        }
+        next = cause.source();
+    }
+    text
+}

@@ -19,6 +19,7 @@ use talia_model::*;
 
 use crate::locks::{Held, Locks, find};
 use crate::policy::{self, set};
+use crate::tasks::Tasks;
 use crate::{contained, text};
 
 tokio::task_local! {
@@ -34,6 +35,7 @@ pub struct Services {
     pub commands: Need<CommandTable>,
     pub queue: Want<dyn QueueControl>,
     pub delegation: Want<dyn DelegationHooks>,
+    pub tasks: Arc<Tasks>,
 }
 
 /// The [`Dispatcher`].
@@ -81,7 +83,7 @@ impl Dispatcher for Engine {
                 result
             })
         };
-        match tokio::spawn(run).await {
+        match self.0.services.tasks.spawn(run).await {
             Ok(result) => result,
             Err(error) => {
                 tracing::error!(command = command.kind(), %error, "a dispatch did not finish");

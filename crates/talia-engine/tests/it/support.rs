@@ -13,6 +13,8 @@ use talia_model::*;
 use talia_prims::ManualClock;
 use tokio_util::sync::CancellationToken;
 
+use crate::outbox::FakeOutbox;
+
 /// What happened, in order.
 #[derive(Clone, Default)]
 pub struct Log(Arc<Mutex<Vec<String>>>);
@@ -105,6 +107,7 @@ pub type Setup = Box<dyn Fn(&mut Registry) + Send + Sync>;
 struct Rest {
     clock: ManualClock,
     sink: Arc<dyn EventSink>,
+    outbox: FakeOutbox,
     reads: FakeReads,
     setup: Setup,
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
@@ -120,6 +123,7 @@ impl Feature for Rest {
             uuids: Arc::new(CountingUuids::default()),
         }));
         app.provides::<dyn EventSink>(self.sink.clone());
+        app.provides::<dyn Outbox>(Arc::new(self.outbox.clone()));
         app.provides::<dyn Reads>(Arc::new(self.reads.clone()));
         app.provides::<dyn Overlay>(Arc::new(UpsertOverlay));
         *self.dispatcher.lock().expect("dispatcher") = Some(app.needs());
@@ -128,8 +132,8 @@ impl Feature for Rest {
 }
 
 pub struct Server {
-    #[expect(dead_code, reason = "the workers need it")]
     pub clock: ManualClock,
+    pub outbox: FakeOutbox,
     pub app: App,
     pub stop: CancellationToken,
     dispatcher: Need<dyn Dispatcher>,
@@ -169,7 +173,9 @@ impl Build {
 
     pub fn with(self, setup: impl Fn(&mut Registry) + Send + Sync + 'static) -> Server {
         let clock = ManualClock::at(0);
+        let outbox = FakeOutbox::new(&clock);
         let rest = Rest {
+            outbox: outbox.clone(),
             clock: clock.clone(),
             sink: self.sink,
             reads: self.reads,
@@ -180,6 +186,7 @@ impl Build {
         let dispatcher = rest.dispatcher.lock().expect("dispatcher").take();
         Server {
             clock,
+            outbox,
             app,
             stop: CancellationToken::new(),
             dispatcher: dispatcher.expect("registered"),

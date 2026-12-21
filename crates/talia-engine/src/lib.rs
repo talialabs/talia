@@ -4,23 +4,28 @@
 //!
 //! - [`dispatch`]: receipt, locks, decision, commit.
 //! - `rpc`: `orchestration.dispatchCommand` and the gate before it.
+//! - [`workers`]: claims effects, runs them and settles them.
 
 mod dispatch;
 mod gate;
 mod locks;
 mod policy;
 mod rpc;
+mod tasks;
 #[doc(hidden)]
 pub mod text;
+#[doc(hidden)]
+pub mod workers;
 
 use std::sync::Arc;
 
 use futures_util::FutureExt;
 use talia_app::{Feature, Phase, Registry};
-use talia_kernel::{CommandGate, CommandTable, Dispatcher};
+use talia_kernel::{CommandGate, CommandTable, Dispatcher, EffectTable, Env};
 
 use dispatch::{Engine, Services};
 use gate::Gate;
+use tasks::Tasks;
 
 pub struct EngineFeature;
 
@@ -32,6 +37,8 @@ impl Feature for EngineFeature {
     fn register(&self, app: &mut Registry) {
         // Read below as services; `slot` makes sure an empty one exists.
         app.slot::<CommandTable>();
+        app.slot::<EffectTable>();
+        let tasks = Arc::new(Tasks::default());
         let engine = Arc::new(Engine::new(Services {
             env: app.needs(),
             sink: app.needs(),
@@ -40,6 +47,7 @@ impl Feature for EngineFeature {
             commands: app.needs(),
             queue: app.wants(),
             delegation: app.wants(),
+            tasks: Arc::clone(&tasks),
         }));
         let gate = Arc::new(Gate::default());
         app.provides::<dyn Dispatcher>(engine.clone());
@@ -60,9 +68,33 @@ impl Feature for EngineFeature {
             open.open();
             async { Ok(()) }
         });
+
+        let workers = workers::Services {
+            env: app.needs(),
+            outbox: app.needs(),
+            effects: app.needs(),
+            tasks: Arc::clone(&tasks),
+        };
+        app.on_start(Phase::StartWorkers, {
+            let tasks = Arc::clone(&tasks);
+            move |server| {
+                let stop = tasks.start(&server);
+                let workers = workers.clone();
+                async move {
+                    workers::start(&workers, &stop);
+                    Ok(())
+                }
+            }
+        });
+
+        let env = app.needs::<Env>();
         app.on_stop(move || {
             gate.close();
-            async { Ok(()) }
+            let (tasks, env) = (Arc::clone(&tasks), env.clone());
+            async move {
+                tasks.stop(env.get().clock.as_ref()).await;
+                Ok(())
+            }
         });
     }
 }
