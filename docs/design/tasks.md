@@ -1,6 +1,6 @@
 # Tasks for the first night
 
-Read [plan.md](plan.md) first. Paths are under `$TALIA_UPSTREAM/apps/server/src/`; `v2/` is `orchestration-v2/`, `O` is `v2/Orchestrator.ts`. Line ranges were checked against the pin (commit `e6cb4d2`). "Notes" are `~/talia-restart/first-attempt/docs/upstream/<nn>`; their line numbers are of an older commit.
+Read [plan.md](plan.md) first. Paths are under `$TALIA_UPSTREAM/apps/server/src/`; `v2/` is `orchestration-v2/`, `O` is `v2/Orchestrator.ts`. Line ranges were checked against the pin (commit `e6cb4d2`). "Notes" are `docs/upstream/<nn>-*.md`; `docs/upstream/drift.md` says what changed since they were written.
 
 **Goal:** the unmodified web app signs in, lists projects and threads, starts a thread, sends a message to the real `claude`, shows the answer with tool calls and permission requests, stops it, and shows the same after a restart.
 
@@ -47,7 +47,7 @@ Shortest path to a real turn, without the web app: T01, T02, T03, T04, T05, T06,
 ### T04 ★ `talia-reads`: `Reads`
 - **From** `v2/ProjectionStore.ts` 5089-5372 (recent runs), 5373-6976 (`readCanonicalProjection`), 7234-7626 (recovery), 7651-7943 (turn start), 8586-9602 (control reads). Notes 16, 17.
 - **Leave out** filters no wave 1 task uses: return `ReadError` for them. Order of work: no filter, then `run_ids`, `run_statuses`, `include_latest_run`, `turn_item_*`, `recent_command_runs`.
-- **Proof** a database made by upstream (`verifier/` recordings replayed, or T07's script); Node prints `getThreadRecords` for a list of calls; compare JSON. Start **now** (schema: Notes `schema-head-133.sql`, then `talia-store`'s migrations). Size 3,000. **O**
+- **Proof** a database made by upstream (`verifier/` recordings replayed, or T07's script); Node prints `getThreadRecords` for a list of calls; compare JSON. Start **now** (schema: `docs/upstream/schema-head-173.sql`). Size 3,000. **O**
 
 ### T05 ★ `talia-rules`: shared pure helpers
 - **From** O 717-782 and 867-1940; `v2/contextBoundary.ts`, `v2/QueuedRunOrder.ts`, `v2/modelSwitch.ts`, `v2/IdleCompaction.ts`, `v2/NotificationMailbox.ts`, `v2/runInterruptResult.ts`, `v2/UserFacingErrors.ts`, `v2/CommandPolicy.ts`; the helpers these import from `packages/shared/src/`.
@@ -109,7 +109,7 @@ Two crates, two builders. Notes 07, 08, 20.
 
 ### T15 ◆ `talia-config`, `talia-web`, `talia-placeholders`
 One builder, three small crates.
-- **From** `ws.ts` 2247-2840 (config stream), 2841-2909 (probe, lifecycle), 360-968 (compact forms); `environment/ServerEnvironment.ts` and `ServerEnvironmentLabel.ts` (descriptor, `/.well-known/t3/environment`); `serverLifecycleEvents.ts`; `http.ts` 276-466 and 842-923 (assets), 924-1095 (upload), 1184-1251 (static files). Notes 12 §1(c), §1(d) for the placeholders.
+- **From** `ws.ts` 2247-2840 (config stream), 2841-2909 (probe, lifecycle), 360-968 (compact forms); `environment/ServerEnvironment.ts` and `ServerEnvironmentLabel.ts` (descriptor, `/.well-known/t3/environment`); `serverLifecycleEvents.ts`; `http.ts` 276-466 and 842-923 (assets), 924-981 (upload), 982-1251 (static files). Notes 12 §1(c), §1(d) for the placeholders.
 - **Leave out** editor and endpoint discovery (empty lists), themes, usage limits, host pressure. Advertise a capability only when it is built.
 - **Proof** the first config item of both servers with the same settings, compared key by key with a list of allowed differences; headers and `ETag` of static files. Start **now**. Size 3,000. **S**
 
@@ -180,7 +180,7 @@ One builder, three small crates.
 
 ### T29 Worktree threads: `talia-launch` and `talia-vcs`
 - Launch: `v2/ThreadLaunchService.ts` 498-1413 (base check, background preparation), 1414-1566, 1974-2098; O 14843-15244 (prepared run: progress, release, fail, retry), 4198-4228; `project/WorktreeSetupTracker.ts`, `project/ProjectSetupScriptRunner.ts`. Worktree creation comes from `talia-git`. Start after T23. Size 3,000. **O**
-- `talia-vcs`: `ws.ts` 3260-3282 and the branch and worktree methods after 4686; `vcs/`. Start **now** on `talia-git`. Size 2,500. **S**
+- `talia-vcs`: `ws.ts` 3260-3282 and 4820-4983 (refs, worktrees, pull); `vcs/VcsStatusBroadcaster.ts`, `git/GitWorkflowService.ts`. Start **now** on `talia-git`. Size 2,500. **S**
 - **Proof** a launch in a repository with a setup script: folder, branch name, events; a failing script; the base branch missing; retry.
 
 ### T30 `talia-cmd-delegation`
