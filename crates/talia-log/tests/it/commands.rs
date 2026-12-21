@@ -1,9 +1,12 @@
 //! Receipts: a command is committed once, and a refusal is remembered.
 
+use std::sync::Arc;
+
 use serde_json::json;
 use talia_kernel::{
     CancelEffects, EventSink, ReceiptStatus, RejectedCommand, SinkError, Subscription, Write,
 };
+use talia_log::Tables;
 
 use crate::harness::{Harness, at, commit, event, id, ids, note, take, turn_start};
 
@@ -287,11 +290,11 @@ async fn an_item_keeps_the_place_reserved_for_it() {
 
 #[tokio::test]
 async fn a_new_item_can_go_ahead_of_its_run() {
-    let h = Harness::new().await;
-    let notice = |item: &str| {
+    let h = Harness::with_tables(Arc::new(Tables)).await;
+    let notice = |n: usize, item: &str| {
         let now = "2026-12-21T10:00:00.000Z";
         event(json!({
-            "id": format!("event:{item}"), "threadId": "thread:a", "runId": "run:1",
+            "id": format!("event:{n}"), "threadId": "thread:a", "runId": "run:1",
             "occurredAt": now, "type": "turn-item.updated",
             "payload": {
                 "id": item, "threadId": "thread:a", "runId": "run:1", "nodeId": null,
@@ -302,10 +305,11 @@ async fn a_new_item_can_go_ahead_of_its_run() {
             },
         }))
     };
-    for item in ["item:prompt", "item:summary", "item:summary"] {
+    let items = ["item:prompt", "item:summary", "item:summary"];
+    for (n, item) in items.into_iter().enumerate() {
         let first = (item == "item:summary").then(|| (id("run:1"), id(item)));
         let write = Write {
-            events: vec![notice(item)],
+            events: vec![notice(n, item)],
             turn_item_at_run_start: first,
             ..Write::default()
         };
