@@ -1,0 +1,8 @@
+{
+ "$comment": "Exports that are one of Effect's own schemas under another name; they have no definition of their own.",
+ "aliases": {
+  "IsoDateTime": {
+   "type": "string"
+  }
+ }
+}
