@@ -7,10 +7,51 @@
 use super::prelude::*;
 
 crate::branded_string!(
-    /// Upstream `ComposerContextId2`, `packages/contracts/src/composerContext.ts`.
-    ComposerContextId2,
-    NonBlankString
+    /// Upstream `ComposerContextId`, `packages/contracts/src/composerContext.ts`.
+    ComposerContextId,
+    TrimmedNonEmptyString
 );
+
+/// Upstream `ElementContextDetails`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ElementContextDetails {
+    #[serde(rename = "pageUrl")]
+    pub page_url: String,
+    #[serde(rename = "pageTitle")]
+    pub page_title: Option<String>,
+    #[serde(rename = "tagName")]
+    pub tag_name: TrimmedNonEmptyString,
+    pub selector: Option<String>,
+    #[serde(rename = "htmlPreview")]
+    pub html_preview: String,
+    #[serde(rename = "componentName")]
+    pub component_name: Option<String>,
+    pub source: Option<ElementContextSource>,
+    pub styles: String,
+}
+
+/// Upstream `ElementContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ElementContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::Element,
+    #[serde(rename = "pageUrl")]
+    pub page_url: String,
+    #[serde(rename = "pageTitle")]
+    pub page_title: Option<String>,
+    #[serde(rename = "tagName")]
+    pub tag_name: TrimmedNonEmptyString,
+    pub selector: Option<String>,
+    #[serde(rename = "htmlPreview")]
+    pub html_preview: String,
+    #[serde(rename = "componentName")]
+    pub component_name: Option<String>,
+    pub source: Option<ElementContextSource>,
+    pub styles: String,
+}
 
 /// Upstream `ElementContextSource`, `packages/contracts/src/composerContext.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -25,11 +66,34 @@ pub struct ElementContextSource {
     pub column_number: Option<NonNegativeInt>,
 }
 
-crate::branded_string!(
-    /// Upstream `EnvironmentId2`, `packages/contracts/src/composerContext.ts`.
-    EnvironmentId2,
-    NonBlankString
-);
+/// Upstream `EnvironmentContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnvironmentContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::Environment,
+    #[serde(rename = "environmentId")]
+    pub environment_id: EnvironmentId,
+}
+
+/// Upstream `FileContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FileContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::File,
+    #[serde(rename = "attachmentId")]
+    pub attachment_id: TrimmedNonEmptyString,
+    pub name: TrimmedNonEmptyString,
+    #[serde(rename = "mimeType")]
+    pub mime_type: TrimmedNonEmptyString,
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: NonNegativeInt,
+}
 
 /// Upstream `GuestMessageAttribution`, `packages/contracts/src/composerContext.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -42,13 +106,24 @@ pub struct GuestMessageAttribution {
     pub share_id: Option<Option<GuestShareId>>,
 }
 
+/// Upstream `MentionContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MentionContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::Mention,
+    pub path: String,
+}
+
 /// Upstream `OrchestrationMessageContext`, `packages/contracts/src/composerContext.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrchestrationMessageContext {
     pub version: lit::N1,
     #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub guest: Option<Option<GuestMessageAttribution>>,
-    pub records: Vec<Option<OrchestrationMessageContextRecordsItem>>,
+    pub records: LenientVec<OrchestrationMessageContextRecordsItem>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
@@ -56,69 +131,17 @@ pub struct OrchestrationMessageContext {
 #[serde(untagged)]
 pub enum OrchestrationMessageContextRecordsItem {
     Image(Box<OrchestrationMessageContextRecordsItemImage>),
-    File(OrchestrationMessageContextRecordsItemFile),
-    Terminal(OrchestrationMessageContextRecordsItemTerminal),
-    Element(Box<OrchestrationMessageContextRecordsItemElement>),
-    PreviewAnnotation(Box<OrchestrationMessageContextRecordsItemPreviewAnnotation>),
-    ReviewComment(Box<OrchestrationMessageContextRecordsItemReviewComment>),
-    Mention(OrchestrationMessageContextRecordsItemMention),
-    Skill(OrchestrationMessageContextRecordsItemSkill),
-    Thread(OrchestrationMessageContextRecordsItemThread),
-    Environment(OrchestrationMessageContextRecordsItemEnvironment),
-    Response(Box<OrchestrationMessageContextRecordsItemResponse>),
-    Variant11(OrchestrationMessageContextRecordsItemVariant11),
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemElement {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::Element,
-    #[serde(rename = "pageUrl")]
-    pub page_url: String,
-    #[serde(rename = "pageTitle")]
-    pub page_title: Option<String>,
-    #[serde(rename = "tagName")]
-    pub tag_name: NonBlankString,
-    pub selector: Option<String>,
-    #[serde(rename = "htmlPreview")]
-    pub html_preview: String,
-    #[serde(rename = "componentName")]
-    pub component_name: Option<String>,
-    pub source: Option<ElementContextSource>,
-    pub styles: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemEnvironment {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::Environment,
-    #[serde(rename = "environmentId")]
-    pub environment_id: EnvironmentId2,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemFile {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::File,
-    #[serde(rename = "attachmentId")]
-    pub attachment_id: NonBlankString,
-    pub name: NonBlankString,
-    #[serde(rename = "mimeType")]
-    pub mime_type: NonBlankString,
-    #[serde(rename = "sizeBytes")]
-    pub size_bytes: NonNegativeInt,
+    FileContextRecord(FileContextRecord),
+    TerminalContextRecord(TerminalContextRecord),
+    ElementContextRecord(Box<ElementContextRecord>),
+    PreviewAnnotationContextRecord(Box<PreviewAnnotationContextRecord>),
+    ReviewCommentContextRecord(Box<ReviewCommentContextRecord>),
+    MentionContextRecord(MentionContextRecord),
+    SkillContextRecord(SkillContextRecord),
+    ThreadContextRecord(ThreadContextRecord),
+    EnvironmentContextRecord(EnvironmentContextRecord),
+    ResponseContextRecord(Box<ResponseContextRecord>),
+    UnknownContextRecord(UnknownContextRecord),
 }
 
 /// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
@@ -126,14 +149,14 @@ pub struct OrchestrationMessageContextRecordsItemFile {
 pub struct OrchestrationMessageContextRecordsItemImage {
     pub version: lit::N1,
     #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
+    pub context_id: ComposerContextId,
     pub label: String,
     pub kind: lit::Image,
     #[serde(rename = "attachmentId")]
-    pub attachment_id: NonBlankString,
-    pub name: NonBlankString,
+    pub attachment_id: TrimmedNonEmptyString,
+    pub name: TrimmedNonEmptyString,
     #[serde(rename = "mimeType")]
-    pub mime_type: NonBlankString,
+    pub mime_type: TrimmedNonEmptyString,
     #[serde(rename = "sizeBytes")]
     pub size_bytes: NonNegativeInt,
     #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
@@ -147,43 +170,35 @@ pub struct OrchestrationMessageContextRecordsItemImageSource {
     #[serde(rename = "capturedAt")]
     pub captured_at: String,
     #[serde(rename = "appName")]
-    pub app_name: NonBlankString,
+    pub app_name: TrimmedNonEmptyString,
     #[serde(rename = "windowTitle")]
-    pub window_title: String,
+    pub window_title: TrimmedString,
     #[serde(rename = "accessibleText", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub accessible_text: Option<Option<NonBlankString>>,
+    pub accessible_text: Option<Option<TrimmedNonEmptyString>>,
     #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub accessibility: Option<Option<OrchestrationMessageContextRecordsItemImageSourceAccessibility>>,
     #[serde(rename = "appIdentifier", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub app_identifier: Option<Option<NonBlankString>>,
+    pub app_identifier: Option<Option<TrimmedNonEmptyString>>,
     #[serde(rename = "appIconDataUrl", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub app_icon_data_url: Option<Option<NonBlankString>>,
+    pub app_icon_data_url: Option<Option<TrimmedNonEmptyString>>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum OrchestrationMessageContextRecordsItemImageSourceAccessibility {
-    Variant0(OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant0),
+    SnapShotAccessibilityVariant0(SnapShotAccessibilityVariant0),
     Variant1(Box<OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant1>),
 }
 impl<'de> Deserialize<'de> for OrchestrationMessageContextRecordsItemImageSourceAccessibility {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
         match crate::serde_util::tag_of(&value, "format") {
-            Some("flat-text") => crate::serde_util::member(&value).map(Self::Variant0),
+            Some("flat-text") => crate::serde_util::member(&value).map(Self::SnapShotAccessibilityVariant0),
             Some("element-tree") => crate::serde_util::member(&value).map(Self::Variant1),
             other => Err(crate::serde_util::unknown_tag("OrchestrationMessageContextRecordsItemImageSourceAccessibility", "format", other)),
         }
     }
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant0 {
-    pub format: lit::FlatText,
-    pub text: NonBlankString,
-    pub truncated: bool,
 }
 
 /// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
@@ -201,18 +216,18 @@ pub struct OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant
 /// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant1Root {
-    pub role: NonBlankString,
+    pub role: TrimmedNonEmptyString,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<NonBlankString>,
+    pub name: Option<TrimmedNonEmptyString>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<NonBlankString>,
+    pub value: Option<TrimmedNonEmptyString>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<NonBlankString>,
+    pub description: Option<TrimmedNonEmptyString>,
     pub bounds: Option<SnapShotAccessibilityNodeBounds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant1RootState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub actions: Option<Vec<NonBlankString>>,
+    pub actions: Option<Vec<TrimmedNonEmptyString>>,
     pub children: Vec<OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant1Root>,
 }
 
@@ -239,23 +254,12 @@ pub struct OrchestrationMessageContextRecordsItemImageSourceAccessibilityVariant
     pub visible: Option<Option<bool>>,
 }
 
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
+/// Upstream `PreviewAnnotationContextRecord`, `packages/contracts/src/composerContext.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemMention {
+pub struct PreviewAnnotationContextRecord {
     pub version: lit::N1,
     #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::Mention,
-    pub path: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemPreviewAnnotation {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
+    pub context_id: ComposerContextId,
     pub label: String,
     pub kind: lit::PreviewAnnotation,
     #[serde(rename = "annotationId")]
@@ -270,7 +274,7 @@ pub struct OrchestrationMessageContextRecordsItemPreviewAnnotation {
     #[serde(rename = "styleChanges")]
     pub style_changes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub elements: Option<Vec<OrchestrationMessageContextRecordsItemPreviewAnnotationElementsItem>>,
+    pub elements: Option<Vec<ElementContextDetails>>,
     #[serde(rename = "elementIds", default, skip_serializing_if = "Option::is_none")]
     pub element_ids: Option<Vec<String>>,
     #[serde(rename = "regionCount", default, skip_serializing_if = "Option::is_none")]
@@ -278,32 +282,14 @@ pub struct OrchestrationMessageContextRecordsItemPreviewAnnotation {
     #[serde(rename = "strokeCount", default, skip_serializing_if = "Option::is_none")]
     pub stroke_count: Option<NonNegativeInt>,
     #[serde(rename = "styleChangeDetails", default, skip_serializing_if = "Option::is_none")]
-    pub style_change_details: Option<Vec<OrchestrationMessageContextRecordsItemPreviewAnnotationStyleChangeDetailsItem>>,
+    pub style_change_details: Option<Vec<PreviewAnnotationContextRecordStyleChangeDetailsItem>>,
     #[serde(rename = "screenshotContextId", default, skip_serializing_if = "Option::is_none")]
-    pub screenshot_context_id: Option<ComposerContextId2>,
+    pub screenshot_context_id: Option<ComposerContextId>,
 }
 
 /// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemPreviewAnnotationElementsItem {
-    #[serde(rename = "pageUrl")]
-    pub page_url: String,
-    #[serde(rename = "pageTitle")]
-    pub page_title: Option<String>,
-    #[serde(rename = "tagName")]
-    pub tag_name: NonBlankString,
-    pub selector: Option<String>,
-    #[serde(rename = "htmlPreview")]
-    pub html_preview: String,
-    #[serde(rename = "componentName")]
-    pub component_name: Option<String>,
-    pub source: Option<ElementContextSource>,
-    pub styles: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemPreviewAnnotationStyleChangeDetailsItem {
+pub struct PreviewAnnotationContextRecordStyleChangeDetailsItem {
     #[serde(rename = "targetId")]
     pub target_id: String,
     pub selector: Option<String>,
@@ -311,134 +297,6 @@ pub struct OrchestrationMessageContextRecordsItemPreviewAnnotationStyleChangeDet
     #[serde(rename = "previousValue")]
     pub previous_value: String,
     pub value: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemResponse {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::Response,
-    pub citation: OrchestrationMessageContextRecordsItemResponseCitation,
-    #[serde(rename = "itemId")]
-    pub item_id: TurnItemId2,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub subagents: Option<Option<Vec<OrchestrationMessageContextRecordsItemResponseSubagentsItem>>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemResponseCitation {
-    pub version: lit::N1,
-    #[serde(rename = "environmentId")]
-    pub environment_id: NonBlankString,
-    #[serde(rename = "threadId")]
-    pub thread_id: NonBlankString,
-    #[serde(rename = "messageId")]
-    pub message_id: NonBlankString,
-    pub text: String,
-    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub comment: Option<Option<String>>,
-    pub start: u64,
-    pub end: u64,
-    pub prefix: String,
-    pub suffix: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemResponseSubagentsItem {
-    #[serde(rename = "threadId")]
-    pub thread_id: ThreadId2,
-    pub title: String,
-    #[serde(rename = "environmentId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
-    pub environment_id: Option<Option<EnvironmentId2>>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemReviewComment {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::ReviewComment,
-    #[serde(rename = "sectionId")]
-    pub section_id: String,
-    #[serde(rename = "sectionTitle")]
-    pub section_title: String,
-    #[serde(rename = "filePath")]
-    pub file_path: String,
-    #[serde(rename = "startIndex")]
-    pub start_index: NonNegativeInt,
-    #[serde(rename = "endIndex")]
-    pub end_index: NonNegativeInt,
-    #[serde(rename = "rangeLabel")]
-    pub range_label: String,
-    pub text: String,
-    pub diff: String,
-    #[serde(rename = "fenceLanguage", default, skip_serializing_if = "Option::is_none")]
-    pub fence_language: Option<String>,
-    #[serde(rename = "pullRequest", default, skip_serializing_if = "Option::is_none")]
-    pub pull_request: Option<PullRequestContextMetadata>,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemSkill {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::Skill,
-    pub name: NonBlankString,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemTerminal {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::Terminal,
-    #[serde(rename = "terminalId")]
-    pub terminal_id: NonBlankString,
-    #[serde(rename = "terminalLabel")]
-    pub terminal_label: NonBlankString,
-    #[serde(rename = "lineStart")]
-    pub line_start: NonNegativeInt,
-    #[serde(rename = "lineEnd")]
-    pub line_end: NonNegativeInt,
-    pub text: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemThread {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: lit::Thread,
-    #[serde(rename = "environmentId")]
-    pub environment_id: EnvironmentId2,
-    #[serde(rename = "threadId")]
-    pub thread_id: ThreadId2,
-    pub title: String,
-}
-
-/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct OrchestrationMessageContextRecordsItemVariant11 {
-    pub version: lit::N1,
-    #[serde(rename = "contextId")]
-    pub context_id: ComposerContextId2,
-    pub label: String,
-    pub kind: NonBlankString,
-    pub payload: serde_json::Value,
 }
 
 /// Upstream `PullRequestContextMetadata`, `packages/contracts/src/composerContext.ts`.
@@ -478,14 +336,111 @@ impl PullRequestContextMetadataState {
     }
 }
 
-crate::branded_string!(
-    /// Upstream `ThreadId2`, `packages/contracts/src/composerContext.ts`.
-    ThreadId2,
-    NonBlankString
-);
+/// Upstream `ResponseContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResponseContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::Response,
+    pub citation: AssistantCitation,
+    #[serde(rename = "itemId")]
+    pub item_id: TurnItemId,
+    #[serde(default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub subagents: Option<Option<Vec<ResponseContextRecordSubagentsItem>>>,
+}
 
-crate::branded_string!(
-    /// Upstream `TurnItemId2`, `packages/contracts/src/composerContext.ts`.
-    TurnItemId2,
-    NonBlankString
-);
+/// Written inline upstream, in `packages/contracts/src/composerContext.ts`; the name comes from where it sits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResponseContextRecordSubagentsItem {
+    #[serde(rename = "threadId")]
+    pub thread_id: ThreadId,
+    pub title: String,
+    #[serde(rename = "environmentId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub environment_id: Option<Option<EnvironmentId>>,
+}
+
+/// Upstream `ReviewCommentContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReviewCommentContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::ReviewComment,
+    #[serde(rename = "sectionId")]
+    pub section_id: String,
+    #[serde(rename = "sectionTitle")]
+    pub section_title: String,
+    #[serde(rename = "filePath")]
+    pub file_path: String,
+    #[serde(rename = "startIndex")]
+    pub start_index: NonNegativeInt,
+    #[serde(rename = "endIndex")]
+    pub end_index: NonNegativeInt,
+    #[serde(rename = "rangeLabel")]
+    pub range_label: String,
+    pub text: String,
+    pub diff: String,
+    #[serde(rename = "fenceLanguage", default, skip_serializing_if = "Option::is_none")]
+    pub fence_language: Option<String>,
+    #[serde(rename = "pullRequest", default, skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<PullRequestContextMetadata>,
+}
+
+/// Upstream `SkillContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SkillContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::Skill,
+    pub name: TrimmedNonEmptyString,
+}
+
+/// Upstream `TerminalContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TerminalContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::Terminal,
+    #[serde(rename = "terminalId")]
+    pub terminal_id: TrimmedNonEmptyString,
+    #[serde(rename = "terminalLabel")]
+    pub terminal_label: TrimmedNonEmptyString,
+    #[serde(rename = "lineStart")]
+    pub line_start: NonNegativeInt,
+    #[serde(rename = "lineEnd")]
+    pub line_end: NonNegativeInt,
+    pub text: String,
+}
+
+/// Upstream `ThreadContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThreadContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: lit::Thread,
+    #[serde(rename = "environmentId")]
+    pub environment_id: EnvironmentId,
+    #[serde(rename = "threadId")]
+    pub thread_id: ThreadId,
+    pub title: String,
+}
+
+/// Upstream `UnknownContextRecord`, `packages/contracts/src/composerContext.ts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnknownContextRecord {
+    pub version: lit::N1,
+    #[serde(rename = "contextId")]
+    pub context_id: ComposerContextId,
+    pub label: String,
+    pub kind: TrimmedNonEmptyString,
+    pub payload: serde_json::Value,
+}

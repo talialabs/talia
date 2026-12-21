@@ -1,0 +1,14 @@
+[
+ {
+  "op": "captureCheckpoint",
+  "ok": null
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": true
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\nebc581dfc0fd77442018e956196a7d0358b68028\n== refs\nrefs/heads/main ebc581dfc0fd77442018e956196a7d0358b68028\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 f4c3529a0f2a51d052a03f10fa2e05c143899da7\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 409f66e3389b7fc4bf9f12f27650d6371a456aa4\nparent ebc581dfc0fd77442018e956196a7d0358b68028\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 78981922613b2afb6025042ff6bd878ac1994e85\ta\n== status\n== index\nH 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\ta\n== files\n87428fc522803d31  ./a\n== leftovers\n== fsck\n"
+ }
+]
