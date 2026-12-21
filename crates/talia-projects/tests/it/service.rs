@@ -1,0 +1,137 @@
+//! What the rest of the server asks the projects, and the bootstrap project.
+
+use anyhow::{Result, anyhow};
+use futures_util::StreamExt as _;
+use serde_json::{Value, json};
+use talia_app::RpcError;
+use talia_model::ProjectId;
+
+use crate::fixture::Server;
+
+fn create(command: &str, project: &str, root: String) -> Value {
+    json!({
+        "type": "project.create",
+        "commandId": command,
+        "projectId": project,
+        "title": project,
+        "workspaceRoot": root,
+    })
+}
+
+fn delete(command: &str, project: &str) -> Value {
+    json!({ "type": "project.delete", "commandId": command, "projectId": project })
+}
+
+async fn called(server: &Server, payload: Value) -> Result<Value> {
+    server
+        .mutate(payload)
+        .await
+        .map_err(|error| anyhow!("{error}"))
+}
+
+async fn folder(server: &Server, project: &str) -> Result<Option<String>> {
+    let id = ProjectId::new(project)?;
+    let found = server.folders.workspace_root(&id).await;
+    found.map_err(|error| anyhow!("{error}"))
+}
+
+#[tokio::test]
+async fn folders_shells_and_changes_follow_the_commands() -> Result<()> {
+    let server = Server::new("a", false).await?;
+    let root = &server.root;
+    let mut changes = server.shells.changes(0);
+
+    server.clock.set_millis(2_000).await;
+    called(&server, create("c1", "later", format!("{root}/b"))).await?;
+    server.clock.set_millis(1_000).await;
+    called(&server, create("c2", "earlier", format!("{root}/a"))).await?;
+
+    assert_eq!(folder(&server, "later").await?, Some(format!("{root}/b")));
+    assert_eq!(folder(&server, "nope").await?, None);
+
+    // Oldest first, not in the order they were added.
+    let listed = server
+        .shells
+        .list()
+        .await
+        .map_err(|error| anyhow!("{error}"))?;
+    let ids: Vec<&str> = listed.iter().map(|shell| shell.id.as_str()).collect();
+    assert_eq!(ids, ["earlier", "later"]);
+
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let change = changes.next().await.ok_or_else(|| anyhow!("ended"))?;
+        let change = change.map_err(|error| anyhow!("{error}"))?;
+        seen.push((change.sequence, change.project_id, change.project.is_some()));
+    }
+    assert_eq!(
+        seen,
+        [
+            (1, "later".to_owned(), true),
+            (2, "earlier".to_owned(), true)
+        ]
+    );
+
+    // A change that is committed while the stream waits for one.
+    let waiting = tokio::spawn(async move { changes.next().await });
+    called(&server, delete("d1", "later")).await?;
+    let change = waiting.await?.ok_or_else(|| anyhow!("ended"))?;
+    let change = change.map_err(|error| anyhow!("{error}"))?;
+    assert_eq!((change.sequence, change.project_id.as_str()), (3, "later"));
+    assert!(change.project.is_none());
+    assert_eq!(folder(&server, "later").await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_payload_that_is_no_mutation_is_a_defect() -> Result<()> {
+    let server = Server::new("a", false).await?;
+    let answer = server.mutate(json!({ "type": "project.nope" })).await;
+    assert!(matches!(answer, Err(RpcError::Die(_))), "{answer:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_start_adds_the_folder_it_runs_in_once() -> Result<()> {
+    let server = Server::new("a", true).await?;
+    server.start().await?;
+    server.start().await?;
+    let listed = server
+        .shells
+        .list()
+        .await
+        .map_err(|error| anyhow!("{error}"))?;
+    let projects: Vec<_> = listed
+        .iter()
+        .map(|shell| (shell.title.as_str(), shell.workspace_root.as_str()))
+        .collect();
+    let folder = format!("{}/a", server.root);
+    assert_eq!(projects, [("a", folder.as_str())]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_start_skips_a_folder_the_rules_refuse() -> Result<()> {
+    let server = Server::new("container", true).await?;
+    server.start().await?;
+    let listed = server
+        .shells
+        .list()
+        .await
+        .map_err(|error| anyhow!("{error}"))?;
+    assert!(listed.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_start_adds_nothing_unless_asked() -> Result<()> {
+    let server = Server::new("a", false).await?;
+    server.start().await?;
+    let listed = server
+        .shells
+        .list()
+        .await
+        .map_err(|error| anyhow!("{error}"))?;
+    assert!(listed.is_empty());
+    Ok(())
+}
