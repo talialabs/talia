@@ -3,7 +3,7 @@
  "commit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
  "effect": "4.2.0",
  "node": "v26.14.0",
- "definitions": 2501,
+ "definitions": 2492,
  "methods": 281,
  "contractsExports": 2033
 }

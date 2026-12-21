@@ -1,10 +1,10 @@
-definitions: 2497 (core 993, rpc 1504)
+definitions: 2488 (core 984, rpc 1504)
 rpc methods: 281
 literal types: 489
-decoding defaults: 328
+decoding defaults: 331
 boxed union members: 239
 
-# Fields typed serde_json::Value because upstream's schema is unknown or free-form JSON (122)
+# Fields typed serde_json::Value because upstream's schema is unknown or free-form JSON (113)
 AcpRegistryOperationError.cause
 AgentFeedbackRequestError.cause
 AgentSessionScanError.cause
@@ -91,17 +91,8 @@ SecretRequestError.cause
 ServerPrepareTriageError.cause
 ServerProviderUpdateError.cause
 ServerSelfUpdateError.cause
-ServerSettings.hiddenThreadTags[]
 ServerSettingsError.cause
-ServerSettingsFullWire.hiddenThreadTags[]
-ServerSettingsFullWireProjectSettingsOverridesValue.disabledSkills
-ServerSettingsFullWireProjectSettingsOverridesValue.mcpServers
-ServerSettingsFullWireProjectSettingsOverridesValue.worktreeSubmodules
 ServerSettingsFullWireProjectSettingsOverridesValue{}
-ServerSettingsFullWireSpeechPostProcessingModelSelection.instanceId
-ServerSettingsFullWireSpeechPostProcessingModelSelection.model
-ServerSettingsFullWireSpeechPostProcessingModelSelection.provider
-ServerSettingsUpdateResult.hiddenThreadTags[]
 SourceControlHostSettings{}
 SourceControlProviderError.cause
 SourceControlRepositoryError.cause
@@ -128,8 +119,7 @@ WorkflowRunReference.address
 WorkflowRunSubject.address
 WorkflowStep.result
 
-# Places the generator could not express and typed loosely (1)
-BackgroundActivitySettings: an inline object the exporter did not name; used serde_json::Value
+# Places the generator could not express and typed loosely (0)
 
 # Types with a compact wire form that is not modelled (7)
 OrchestrationV2ArchivedShellSnapshot

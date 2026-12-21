@@ -382,16 +382,15 @@ function nodeSchema(ast, context) {
   if (exported !== undefined) {
     const name = canonicalName(exported);
     const { file, schema } = exportsByName.get(name);
-    // An optional use of an exported schema must not become the definition.
-    if (ast._tag === "Union" && schema.ast._tag !== "Union" && ast.types.length === 2) {
-      const other = ast.types.find((type) => type._tag !== "Undefined");
-      if (ast.types.some((type) => type._tag === "Undefined") && other !== undefined) {
-        return { anyOf: [nodeSchema(other, context), { type: "null", "x-talia-undefined": true }] };
-      }
-    }
     return define(name, file, () => {
       const aliases = exported.filter((other) => other !== name);
-      return { ...shape(ast, { def: name, file, words: [] }), ...(aliases.length > 0 ? { "x-talia-aliases": aliases } : {}) };
+      let built = shape(ast, { def: name, file, words: [] });
+      // An optional use of an exported struct (`X.pipe(withDecodingDefault)`)
+      // shares its identity, and must not become X's definition.
+      if (schema.ast._tag === "Objects" && built.anyOf?.length === 2 && built.anyOf[1]["x-talia-undefined"] === true) {
+        built = built.anyOf[0];
+      }
+      return { ...built, ...(aliases.length > 0 ? { "x-talia-aliases": aliases } : {}) };
     });
   }
   const brand = annotationsOf(ast)?.[BRAND_KEY];
@@ -701,9 +700,13 @@ function plainShape(ast, context) {
     if (!containsUnknown(loose, before.defs)) return { ...loose, ...hints };
     const looseDefs = { ...defs };
     restore(before);
-    const typed = shape(codecOf(SchemaAST.getContextOwner(ast)), context);
-    if (hidesTypes(loose, typed, looseDefs, defs, new Set()) && isSubschema(typed, loose, defs, looseDefs, new Set())) {
-      return { ...typed, ...hints, "x-talia-decode-lenient": true };
+    const typed = nodeSchema(codecOf(SchemaAST.getContextOwner(ast)), context);
+    // An optional key wraps either side in `| undefined`; compare what is inside.
+    const [looseValue, typedValue] = [stripUndefined(loose) ?? loose, stripUndefined(typed) ?? typed];
+    if (hidesTypes(looseValue, typedValue, looseDefs, defs, new Set()) && isSubschema(typedValue, looseValue, defs, looseDefs, new Set())) {
+      const optional = stripUndefined(loose) !== undefined && stripUndefined(typed) === undefined;
+      const value = optional ? { anyOf: [typed, { type: "null", "x-talia-undefined": true }] } : typed;
+      return { ...value, ...hints, "x-talia-decode-lenient": true };
     }
     restore(before);
   }

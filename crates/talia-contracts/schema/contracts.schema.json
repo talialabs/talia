@@ -3297,39 +3297,31 @@
    "x-talia-source": "settings.ts"
   },
   "BackgroundActivitySettings": {
-   "anyOf": [
-    {
-     "type": "object",
-     "properties": {
-      "schemaVersion": {
-       "const": 1,
-       "x-talia-undefined-or": true,
-       "default": 1,
-       "x-talia-null-as-default": true
-      },
-      "profile": {
-       "$ref": "#/$defs/BackgroundActivityProfileSelection",
-       "x-talia-undefined-or": true,
-       "default": "balanced",
-       "x-talia-null-as-default": true
-      },
-      "baseProfile": {
-       "$ref": "#/$defs/BackgroundActivityProfile"
-      },
-      "overrides": {
-       "$ref": "#/$defs/BackgroundActivitySettingsOverrides",
-       "x-talia-undefined-or": true,
-       "default": {},
-       "x-talia-null-as-default": true
-      }
-     },
-     "additionalProperties": false
+   "type": "object",
+   "properties": {
+    "schemaVersion": {
+     "const": 1,
+     "x-talia-undefined-or": true,
+     "default": 1,
+     "x-talia-null-as-default": true
     },
-    {
-     "type": "null",
-     "x-talia-undefined": true
+    "profile": {
+     "$ref": "#/$defs/BackgroundActivityProfileSelection",
+     "x-talia-undefined-or": true,
+     "default": "balanced",
+     "x-talia-null-as-default": true
+    },
+    "baseProfile": {
+     "$ref": "#/$defs/BackgroundActivityProfile"
+    },
+    "overrides": {
+     "$ref": "#/$defs/BackgroundActivitySettingsOverrides",
+     "x-talia-undefined-or": true,
+     "default": {},
+     "x-talia-null-as-default": true
     }
-   ],
+   },
+   "additionalProperties": false,
    "x-talia-source": "settings.ts"
   },
   "BackgroundActivitySettingsOverrides": {
@@ -4896,7 +4888,7 @@
      "$ref": "#/$defs/SpeechCustomWords"
     },
     "providerInstances": {
-     "$ref": "#/$defs/ClientServerSettingsPatchProjectSettingsOverridesValueProviderInstances"
+     "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueProviderInstances"
     },
     "mcpServers": {
      "x-talia-lenient": true,
@@ -4910,17 +4902,6 @@
     }
    },
    "additionalProperties": {},
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ClientServerSettingsPatchProjectSettingsOverridesValueProviderInstances": {
-   "type": "object",
-   "propertyNames": {
-    "$ref": "#/$defs/ProviderInstanceId"
-   },
-   "additionalProperties": {
-    "$ref": "#/$defs/ProjectProviderInstanceOverride"
-   },
    "x-talia-inline": true,
    "x-talia-source": "settings.ts"
   },
@@ -15051,7 +15032,7 @@
      "x-talia-null-as-default": true
     },
     "oauth": {
-     "$ref": "#/$defs/McpHttpTransportOauth"
+     "$ref": "#/$defs/McpServerOAuth"
     }
    },
    "required": [
@@ -15059,69 +15040,6 @@
     "url"
    ],
    "additionalProperties": false,
-   "x-talia-source": "agentTools.ts"
-  },
-  "McpHttpTransportOauth": {
-   "type": "object",
-   "properties": {
-    "clientId": {
-     "$ref": "#/$defs/TrimmedNonEmptyString"
-    },
-    "issuer": {
-     "$ref": "#/$defs/TrimmedNonEmptyString"
-    },
-    "tokenEndpoint": {
-     "$ref": "#/$defs/TrimmedNonEmptyString"
-    },
-    "clientSecret": {
-     "$ref": "#/$defs/McpHttpTransportOauthClientSecret"
-    }
-   },
-   "required": [
-    "clientId"
-   ],
-   "additionalProperties": false,
-   "x-talia-inline": true,
-   "x-talia-source": "agentTools.ts"
-  },
-  "McpHttpTransportOauthClientSecret": {
-   "type": "object",
-   "properties": {
-    "value": {
-     "type": "string",
-     "x-talia-undefined-or": true,
-     "default": "",
-     "x-talia-null-as-default": true
-    },
-    "sensitive": {
-     "type": "boolean",
-     "x-talia-undefined-or": true,
-     "default": false,
-     "x-talia-null-as-default": true
-    },
-    "valueRedacted": {
-     "type": "boolean"
-    },
-    "storedAs": {
-     "$ref": "#/$defs/McpHttpTransportOauthClientSecretStoredAs"
-    }
-   },
-   "additionalProperties": false,
-   "x-talia-inline": true,
-   "x-talia-source": "agentTools.ts"
-  },
-  "McpHttpTransportOauthClientSecretStoredAs": {
-   "type": "object",
-   "properties": {
-    "server": {
-     "$ref": "#/$defs/TrimmedNonEmptyString"
-    }
-   },
-   "required": [
-    "server"
-   ],
-   "additionalProperties": false,
-   "x-talia-inline": true,
    "x-talia-source": "agentTools.ts"
   },
   "McpServerConfig": {
@@ -15212,6 +15130,68 @@
    "minLength": 1,
    "maxLength": 48,
    "pattern": "^[a-z][a-z0-9_-]*$",
+   "x-talia-source": "agentTools.ts"
+  },
+  "McpServerOAuth": {
+   "type": "object",
+   "properties": {
+    "clientId": {
+     "$ref": "#/$defs/TrimmedNonEmptyString"
+    },
+    "issuer": {
+     "$ref": "#/$defs/TrimmedNonEmptyString"
+    },
+    "tokenEndpoint": {
+     "$ref": "#/$defs/TrimmedNonEmptyString"
+    },
+    "clientSecret": {
+     "$ref": "#/$defs/McpServerOAuthClientSecret"
+    }
+   },
+   "required": [
+    "clientId"
+   ],
+   "additionalProperties": false,
+   "x-talia-source": "agentTools.ts"
+  },
+  "McpServerOAuthClientSecret": {
+   "type": "object",
+   "properties": {
+    "value": {
+     "type": "string",
+     "x-talia-undefined-or": true,
+     "default": "",
+     "x-talia-null-as-default": true
+    },
+    "sensitive": {
+     "type": "boolean",
+     "x-talia-undefined-or": true,
+     "default": false,
+     "x-talia-null-as-default": true
+    },
+    "valueRedacted": {
+     "type": "boolean"
+    },
+    "storedAs": {
+     "$ref": "#/$defs/McpServerOAuthClientSecretStoredAs"
+    }
+   },
+   "additionalProperties": false,
+   "x-talia-inline": true,
+   "x-talia-source": "agentTools.ts"
+  },
+  "McpServerOAuthClientSecretStoredAs": {
+   "type": "object",
+   "properties": {
+    "server": {
+     "$ref": "#/$defs/TrimmedNonEmptyString"
+    }
+   },
+   "required": [
+    "server"
+   ],
+   "additionalProperties": false,
+   "x-talia-inline": true,
    "x-talia-source": "agentTools.ts"
   },
   "McpServerProjectOverride": {
@@ -55197,9 +55177,10 @@
      "x-talia-null-as-default": true
     },
     "speechPostProcessingModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -55242,9 +55223,10 @@
      "x-talia-null-as-default": true
     },
     "defaultModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -55254,9 +55236,10 @@
      "default": null
     },
     "fallbackModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -55272,6 +55255,7 @@
      "x-talia-null-as-default": true
     },
     "projectSettingsOverrides": {
+     "x-talia-decode-lenient": true,
      "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverrides",
      "x-talia-undefined-or": true,
      "default": {},
@@ -55414,8 +55398,11 @@
      "x-talia-null-as-default": true
     },
     "hiddenThreadTags": {
+     "x-talia-decode-lenient": true,
      "type": "array",
-     "items": {},
+     "items": {
+      "type": "string"
+     },
      "x-talia-undefined-or": true,
      "default": [],
      "x-talia-null-as-default": true
@@ -55569,6 +55556,7 @@
      "x-talia-null-as-default": true
     },
     "environmentIcon": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
        "$ref": "#/$defs/EnvironmentMachineKind"
@@ -55577,7 +55565,7 @@
        "type": "null"
       }
      ],
-     "x-talia-decode-lenient": true,
+     "x-talia-undefined-or": true,
      "default": null
     },
     "environmentName": {
@@ -55605,6 +55593,7 @@
      "x-talia-null-as-default": true
     },
     "worktreeSubmodules": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
        "$ref": "#/$defs/WorktreeSubmodules"
@@ -55613,7 +55602,7 @@
        "type": "null"
       }
      ],
-     "x-talia-decode-lenient": true,
+     "x-talia-undefined-or": true,
      "default": null
     },
     "addProjectBaseDirectory": {
@@ -55629,7 +55618,8 @@
      "x-talia-null-as-default": true
     },
     "textGenerationModelSelection": {
-     "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection",
+     "x-talia-decode-lenient": true,
+     "$ref": "#/$defs/ServerSettingsFullWireTextGenerationModelSelection",
      "x-talia-undefined-or": true,
      "default": {
       "instanceId": "codex",
@@ -55684,9 +55674,10 @@
      "x-talia-null-as-default": true
     },
     "sourceControlWriterModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -55702,9 +55693,10 @@
      "x-talia-null-as-default": true
     },
     "reviewGuideModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56043,9 +56035,10 @@
      "x-talia-null-as-default": true
     },
     "speechPostProcessingModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56088,9 +56081,10 @@
      "x-talia-null-as-default": true
     },
     "defaultModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56100,9 +56094,10 @@
      "default": null
     },
     "fallbackModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56118,6 +56113,7 @@
      "x-talia-null-as-default": true
     },
     "projectSettingsOverrides": {
+     "x-talia-decode-lenient": true,
      "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverrides",
      "x-talia-undefined-or": true,
      "default": {},
@@ -56260,8 +56256,11 @@
      "x-talia-null-as-default": true
     },
     "hiddenThreadTags": {
+     "x-talia-decode-lenient": true,
      "type": "array",
-     "items": {},
+     "items": {
+      "type": "string"
+     },
      "x-talia-undefined-or": true,
      "default": [],
      "x-talia-null-as-default": true
@@ -56415,6 +56414,7 @@
      "x-talia-null-as-default": true
     },
     "environmentIcon": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
        "$ref": "#/$defs/EnvironmentMachineKind"
@@ -56423,7 +56423,7 @@
        "type": "null"
       }
      ],
-     "x-talia-decode-lenient": true,
+     "x-talia-undefined-or": true,
      "default": null
     },
     "environmentName": {
@@ -56451,6 +56451,7 @@
      "x-talia-null-as-default": true
     },
     "worktreeSubmodules": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
        "$ref": "#/$defs/WorktreeSubmodules"
@@ -56459,7 +56460,7 @@
        "type": "null"
       }
      ],
-     "x-talia-decode-lenient": true,
+     "x-talia-undefined-or": true,
      "default": null
     },
     "addProjectBaseDirectory": {
@@ -56475,7 +56476,8 @@
      "x-talia-null-as-default": true
     },
     "textGenerationModelSelection": {
-     "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection",
+     "x-talia-decode-lenient": true,
+     "$ref": "#/$defs/ServerSettingsFullWireTextGenerationModelSelection",
      "x-talia-undefined-or": true,
      "default": {
       "instanceId": "codex",
@@ -56530,9 +56532,10 @@
      "x-talia-null-as-default": true
     },
     "sourceControlWriterModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56548,9 +56551,10 @@
      "x-talia-null-as-default": true
     },
     "reviewGuideModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56852,6 +56856,9 @@
   },
   "ServerSettingsFullWireProjectSettingsOverrides": {
    "type": "object",
+   "propertyNames": {
+    "$ref": "#/$defs/ProjectId"
+   },
    "additionalProperties": {
     "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValue"
    },
@@ -56862,19 +56869,12 @@
    "type": "object",
    "properties": {
     "worktreeCleanup": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanup"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "$ref": "#/$defs/WorktreeCleanup"
     },
     "defaultModelSelection": {
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56890,14 +56890,18 @@
     "newWorktreesStartFromOrigin": {
      "type": "boolean"
     },
-    "worktreeSubmodules": {},
+    "worktreeSubmodules": {
+     "x-talia-lenient": true,
+     "$ref": "#/$defs/WorktreeSubmodules",
+     "x-talia-undefined-or": true
+    },
     "defaultAutoPull": {
      "type": "boolean"
     },
     "defaultProjectScripts": {
      "type": "array",
      "items": {
-      "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueDefaultProjectScriptsItem"
+      "$ref": "#/$defs/ProjectScript"
      }
     },
     "enableAgentBrowserAccess": {
@@ -56907,15 +56911,15 @@
      "type": "boolean"
     },
     "textGenerationModelSelection": {
-     "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+     "$ref": "#/$defs/ModelSelection"
     },
     "threadTitleInstructions": {
-     "type": "string"
+     "$ref": "#/$defs/TrimmedString"
     },
     "sourceControlWriterModelSelection": {
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56925,7 +56929,7 @@
     "reviewGuideModelSelection": {
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -56933,7 +56937,7 @@
      ]
     },
     "reviewGuideInstructions": {
-     "type": "string"
+     "$ref": "#/$defs/TrimmedString"
     },
     "sourceControlWritingStyle": {
      "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle"
@@ -56945,10 +56949,10 @@
      "$ref": "#/$defs/BranchNamingMode"
     },
     "branchNamePrefix": {
-     "type": "string"
+     "$ref": "#/$defs/TrimmedString"
     },
     "branchNameInstructions": {
-     "type": "string"
+     "$ref": "#/$defs/TrimmedString"
     },
     "pullRequestMergeMethod": {
      "anyOf": [
@@ -56983,74 +56987,31 @@
      "$ref": "#/$defs/ResponseStreamingMode"
     },
     "speechProjectCustomWords": {
-     "type": "array",
-     "maxItems": 100,
-     "items": {
-      "$ref": "#/$defs/ServerSettingsFullWireSpeechProjectCustomWordsItem"
-     }
+     "$ref": "#/$defs/SpeechCustomWords"
     },
     "providerInstances": {
      "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueProviderInstances"
     },
-    "mcpServers": {},
-    "disabledSkills": {}
+    "mcpServers": {
+     "x-talia-lenient": true,
+     "$ref": "#/$defs/McpServerProjectOverrides",
+     "x-talia-undefined-or": true
+    },
+    "disabledSkills": {
+     "x-talia-lenient": true,
+     "$ref": "#/$defs/DisabledSkillsProjectOverride",
+     "x-talia-undefined-or": true
+    }
    },
    "additionalProperties": {},
    "x-talia-inline": true,
    "x-talia-source": "settings.ts"
   },
-  "ServerSettingsFullWireProjectSettingsOverridesValueDefaultProjectScriptsItem": {
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    },
-    "command": {
-     "type": "string"
-    },
-    "icon": {
-     "$ref": "#/$defs/ProjectScriptIcon"
-    },
-    "runOnWorktreeCreate": {
-     "type": "boolean"
-    },
-    "runOnSettle": {
-     "type": "boolean",
-     "x-talia-undefined-or": true
-    },
-    "stopOnSettle": {
-     "type": "boolean",
-     "x-talia-undefined-or": true
-    },
-    "async": {
-     "type": "boolean",
-     "x-talia-undefined-or": true
-    },
-    "previewUrl": {
-     "type": "string",
-     "x-talia-undefined-or": true
-    },
-    "autoOpenPreview": {
-     "type": "boolean",
-     "x-talia-undefined-or": true
-    }
-   },
-   "required": [
-    "id",
-    "name",
-    "command",
-    "icon",
-    "runOnWorktreeCreate"
-   ],
-   "additionalProperties": false,
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
   "ServerSettingsFullWireProjectSettingsOverridesValueProviderInstances": {
    "type": "object",
+   "propertyNames": {
+    "$ref": "#/$defs/ProviderInstanceId"
+   },
    "additionalProperties": {
     "$ref": "#/$defs/ProjectProviderInstanceOverride"
    },
@@ -57060,114 +57021,15 @@
   "ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyle": {
    "anyOf": [
     {
-     "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyleVariant0"
+     "$ref": "#/$defs/SourceControlWritingStyleSettings"
     },
     {
-     "type": "string"
-    }
-   ],
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireProjectSettingsOverridesValueSourceControlWritingStyleVariant0": {
-   "type": "object",
-   "properties": {
-    "mode": {
-     "$ref": "#/$defs/SourceControlWritingStyleMode",
-     "x-talia-undefined-or": true
-    },
-    "customInstructions": {
      "type": "string",
-     "x-talia-undefined-or": true
-    },
-    "followChangeRequestTemplates": {
-     "type": "boolean",
-     "x-talia-undefined-or": true
-    }
-   },
-   "additionalProperties": false,
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanup": {
-   "anyOf": [
-    {
-     "$ref": "#/$defs/ServerSettingsFullWireWorktreeCleanupVariant0"
-    },
-    {
-     "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1"
+     "x-talia-string": {
+      "trim": "unicode"
+     }
     }
    ],
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1": {
-   "type": "object",
-   "properties": {
-    "mode": {
-     "const": "custom"
-    },
-    "rules": {
-     "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1Rules"
-    }
-   },
-   "required": [
-    "mode",
-    "rules"
-   ],
-   "additionalProperties": false,
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireProjectSettingsOverridesValueWorktreeCleanupVariant1Rules": {
-   "type": "object",
-   "properties": {
-    "worktreeKeepWhen": {
-     "$ref": "#/$defs/WorktreeKeepWhen",
-     "x-talia-undefined-or": true
-    },
-    "worktreeAfterDays": {
-     "anyOf": [
-      {
-       "type": "integer",
-       "minimum": 1,
-       "maximum": 3650
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "worktreeSettledAfterDays": {
-     "anyOf": [
-      {
-       "type": "integer",
-       "minimum": 0,
-       "maximum": 3650
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "x-talia-undefined-or": true
-    },
-    "worktreeOnMerge": {
-     "type": "boolean"
-    },
-    "worktreeOnDelete": {
-     "type": "boolean"
-    },
-    "worktreeUnchanged": {
-     "type": "boolean"
-    }
-   },
-   "required": [
-    "worktreeAfterDays",
-    "worktreeOnMerge",
-    "worktreeOnDelete",
-    "worktreeUnchanged"
-   ],
-   "additionalProperties": false,
    "x-talia-inline": true,
    "x-talia-source": "settings.ts"
   },
@@ -57248,80 +57110,6 @@
      "x-talia-string": {
       "trim": "unicode"
      }
-    }
-   ],
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireSpeechPostProcessingModelSelection": {
-   "type": "object",
-   "properties": {
-    "provider": {
-     "x-talia-undefined-or": true
-    },
-    "instanceId": {
-     "x-talia-undefined-or": true
-    },
-    "model": {},
-    "options": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelectionOptions"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "x-talia-undefined-or": true
-    }
-   },
-   "required": [
-    "model"
-   ],
-   "additionalProperties": false,
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireSpeechPostProcessingModelSelectionOptions": {
-   "anyOf": [
-    {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelectionOptionsVariant0Item"
-     }
-    },
-    {
-     "$ref": "#/$defs/ProviderOptionSelectionsVariant1"
-    }
-   ],
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireSpeechPostProcessingModelSelectionOptionsVariant0Item": {
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "value": {
-     "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelectionOptionsVariant0ItemValue"
-    }
-   },
-   "required": [
-    "id",
-    "value"
-   ],
-   "additionalProperties": false,
-   "x-talia-inline": true,
-   "x-talia-source": "settings.ts"
-  },
-  "ServerSettingsFullWireSpeechPostProcessingModelSelectionOptionsVariant0ItemValue": {
-   "anyOf": [
-    {
-     "type": "string"
-    },
-    {
-     "type": "boolean"
     }
    ],
    "x-talia-inline": true,
@@ -57437,6 +57225,27 @@
      "default": null
     }
    },
+   "additionalProperties": false,
+   "x-talia-inline": true,
+   "x-talia-source": "settings.ts"
+  },
+  "ServerSettingsFullWireTextGenerationModelSelection": {
+   "type": "object",
+   "properties": {
+    "instanceId": {
+     "$ref": "#/$defs/ProviderInstanceId"
+    },
+    "model": {
+     "$ref": "#/$defs/TrimmedNonEmptyString"
+    },
+    "options": {
+     "$ref": "#/$defs/ProviderOptionSelections"
+    }
+   },
+   "required": [
+    "instanceId",
+    "model"
+   ],
    "additionalProperties": false,
    "x-talia-inline": true,
    "x-talia-source": "settings.ts"
@@ -57735,9 +57544,10 @@
      "x-talia-null-as-default": true
     },
     "speechPostProcessingModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -57780,9 +57590,10 @@
      "x-talia-null-as-default": true
     },
     "defaultModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -57792,9 +57603,10 @@
      "default": null
     },
     "fallbackModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -57810,6 +57622,7 @@
      "x-talia-null-as-default": true
     },
     "projectSettingsOverrides": {
+     "x-talia-decode-lenient": true,
      "$ref": "#/$defs/ServerSettingsFullWireProjectSettingsOverrides",
      "x-talia-undefined-or": true,
      "default": {},
@@ -57952,8 +57765,11 @@
      "x-talia-null-as-default": true
     },
     "hiddenThreadTags": {
+     "x-talia-decode-lenient": true,
      "type": "array",
-     "items": {},
+     "items": {
+      "type": "string"
+     },
      "x-talia-undefined-or": true,
      "default": [],
      "x-talia-null-as-default": true
@@ -58107,6 +57923,7 @@
      "x-talia-null-as-default": true
     },
     "environmentIcon": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
        "$ref": "#/$defs/EnvironmentMachineKind"
@@ -58115,7 +57932,7 @@
        "type": "null"
       }
      ],
-     "x-talia-decode-lenient": true,
+     "x-talia-undefined-or": true,
      "default": null
     },
     "environmentName": {
@@ -58143,6 +57960,7 @@
      "x-talia-null-as-default": true
     },
     "worktreeSubmodules": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
        "$ref": "#/$defs/WorktreeSubmodules"
@@ -58151,7 +57969,7 @@
        "type": "null"
       }
      ],
-     "x-talia-decode-lenient": true,
+     "x-talia-undefined-or": true,
      "default": null
     },
     "addProjectBaseDirectory": {
@@ -58167,7 +57985,8 @@
      "x-talia-null-as-default": true
     },
     "textGenerationModelSelection": {
-     "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection",
+     "x-talia-decode-lenient": true,
+     "$ref": "#/$defs/ServerSettingsFullWireTextGenerationModelSelection",
      "x-talia-undefined-or": true,
      "default": {
       "instanceId": "codex",
@@ -58222,9 +58041,10 @@
      "x-talia-null-as-default": true
     },
     "sourceControlWriterModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"
@@ -58240,9 +58060,10 @@
      "x-talia-null-as-default": true
     },
     "reviewGuideModelSelection": {
+     "x-talia-decode-lenient": true,
      "anyOf": [
       {
-       "$ref": "#/$defs/ServerSettingsFullWireSpeechPostProcessingModelSelection"
+       "$ref": "#/$defs/ModelSelection"
       },
       {
        "type": "null"

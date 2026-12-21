@@ -7,6 +7,30 @@
 #[allow(unused_imports)]
 use super::prelude::*;
 
+/// Default of `BackgroundActivitySettings.schemaVersion`.
+pub(crate) fn background_activity_settings__schema_version() -> lit::N1 {
+    crate::serde_util::decoding_default("BackgroundActivitySettings.schemaVersion", r#"1"#)
+}
+pub(crate) fn background_activity_settings__schema_version_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<lit::N1, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(background_activity_settings__schema_version))
+}
+
+/// Default of `BackgroundActivitySettings.profile`.
+pub(crate) fn background_activity_settings__profile() -> BackgroundActivityProfileSelection {
+    crate::serde_util::decoding_default("BackgroundActivitySettings.profile", r#""balanced""#)
+}
+pub(crate) fn background_activity_settings__profile_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BackgroundActivityProfileSelection, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(background_activity_settings__profile))
+}
+
+/// Default of `BackgroundActivitySettings.overrides`.
+pub(crate) fn background_activity_settings__overrides() -> BackgroundActivitySettingsOverrides {
+    crate::serde_util::decoding_default("BackgroundActivitySettings.overrides", r#"{}"#)
+}
+pub(crate) fn background_activity_settings__overrides_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BackgroundActivitySettingsOverrides, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(background_activity_settings__overrides))
+}
+
 /// Default of `EasDeviceHostConfig.accessToken`.
 pub(crate) fn eas_device_host_config__access_token() -> EasDeviceHostConfigAccessToken {
     crate::serde_util::decoding_default("EasDeviceHostConfig.accessToken", r#""""#)
@@ -43,28 +67,28 @@ pub(crate) fn mcp_http_transport__headers_or_null<'de, D: Deserializer<'de>>(des
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_http_transport__headers))
 }
 
-/// Default of `McpHttpTransportOauthClientSecret.value`.
-pub(crate) fn mcp_http_transport_oauth_client_secret__value() -> String {
-    crate::serde_util::decoding_default("McpHttpTransportOauthClientSecret.value", r#""""#)
-}
-pub(crate) fn mcp_http_transport_oauth_client_secret__value_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_http_transport_oauth_client_secret__value))
-}
-
-/// Default of `McpHttpTransportOauthClientSecret.sensitive`.
-pub(crate) fn mcp_http_transport_oauth_client_secret__sensitive() -> bool {
-    crate::serde_util::decoding_default("McpHttpTransportOauthClientSecret.sensitive", r#"false"#)
-}
-pub(crate) fn mcp_http_transport_oauth_client_secret__sensitive_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_http_transport_oauth_client_secret__sensitive))
-}
-
 /// Default of `McpServerConfig.enabled`.
 pub(crate) fn mcp_server_config__enabled() -> bool {
     crate::serde_util::decoding_default("McpServerConfig.enabled", r#"true"#)
 }
 pub(crate) fn mcp_server_config__enabled_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_config__enabled))
+}
+
+/// Default of `McpServerOAuthClientSecret.value`.
+pub(crate) fn mcp_server_o_auth_client_secret__value() -> String {
+    crate::serde_util::decoding_default("McpServerOAuthClientSecret.value", r#""""#)
+}
+pub(crate) fn mcp_server_o_auth_client_secret__value_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_o_auth_client_secret__value))
+}
+
+/// Default of `McpServerOAuthClientSecret.sensitive`.
+pub(crate) fn mcp_server_o_auth_client_secret__sensitive() -> bool {
+    crate::serde_util::decoding_default("McpServerOAuthClientSecret.sensitive", r#"false"#)
+}
+pub(crate) fn mcp_server_o_auth_client_secret__sensitive_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(mcp_server_o_auth_client_secret__sensitive))
 }
 
 /// Default of `McpServerProjectOverride.enabled`.
@@ -529,10 +553,10 @@ pub(crate) fn server_settings__snooze_presets_or_null<'de, D: Deserializer<'de>>
 }
 
 /// Default of `ServerSettings.hiddenThreadTags`.
-pub(crate) fn server_settings__hidden_thread_tags() -> Vec<serde_json::Value> {
+pub(crate) fn server_settings__hidden_thread_tags() -> Vec<String> {
     crate::serde_util::decoding_default("ServerSettings.hiddenThreadTags", r#"[]"#)
 }
-pub(crate) fn server_settings__hidden_thread_tags_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<serde_json::Value>, D::Error> {
+pub(crate) fn server_settings__hidden_thread_tags_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__hidden_thread_tags))
 }
 
@@ -745,10 +769,10 @@ pub(crate) fn server_settings__ghq_clone_layout_or_null<'de, D: Deserializer<'de
 }
 
 /// Default of `ServerSettings.textGenerationModelSelection`.
-pub(crate) fn server_settings__text_generation_model_selection() -> ServerSettingsFullWireSpeechPostProcessingModelSelection {
+pub(crate) fn server_settings__text_generation_model_selection() -> ServerSettingsFullWireTextGenerationModelSelection {
     crate::serde_util::decoding_default("ServerSettings.textGenerationModelSelection", r#"{"instanceId":"codex","model":"gpt-6-luna","options":[{"id":"reasoningEffort","value":"low"}]}"#)
 }
-pub(crate) fn server_settings__text_generation_model_selection_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSpeechPostProcessingModelSelection, D::Error> {
+pub(crate) fn server_settings__text_generation_model_selection_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireTextGenerationModelSelection, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings__text_generation_model_selection))
 }
 
@@ -1238,10 +1262,10 @@ pub(crate) fn server_settings_full_wire__snooze_presets_or_null<'de, D: Deserial
 }
 
 /// Default of `ServerSettingsFullWire.hiddenThreadTags`.
-pub(crate) fn server_settings_full_wire__hidden_thread_tags() -> Vec<serde_json::Value> {
+pub(crate) fn server_settings_full_wire__hidden_thread_tags() -> Vec<String> {
     crate::serde_util::decoding_default("ServerSettingsFullWire.hiddenThreadTags", r#"[]"#)
 }
-pub(crate) fn server_settings_full_wire__hidden_thread_tags_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<serde_json::Value>, D::Error> {
+pub(crate) fn server_settings_full_wire__hidden_thread_tags_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__hidden_thread_tags))
 }
 
@@ -1454,10 +1478,10 @@ pub(crate) fn server_settings_full_wire__ghq_clone_layout_or_null<'de, D: Deseri
 }
 
 /// Default of `ServerSettingsFullWire.textGenerationModelSelection`.
-pub(crate) fn server_settings_full_wire__text_generation_model_selection() -> ServerSettingsFullWireSpeechPostProcessingModelSelection {
+pub(crate) fn server_settings_full_wire__text_generation_model_selection() -> ServerSettingsFullWireTextGenerationModelSelection {
     crate::serde_util::decoding_default("ServerSettingsFullWire.textGenerationModelSelection", r#"{"instanceId":"codex","model":"gpt-6-luna","options":[{"id":"reasoningEffort","value":"low"}]}"#)
 }
-pub(crate) fn server_settings_full_wire__text_generation_model_selection_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSpeechPostProcessingModelSelection, D::Error> {
+pub(crate) fn server_settings_full_wire__text_generation_model_selection_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireTextGenerationModelSelection, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_full_wire__text_generation_model_selection))
 }
 
@@ -2056,10 +2080,10 @@ pub(crate) fn server_settings_update_result__snooze_presets_or_null<'de, D: Dese
 }
 
 /// Default of `ServerSettingsUpdateResult.hiddenThreadTags`.
-pub(crate) fn server_settings_update_result__hidden_thread_tags() -> Vec<serde_json::Value> {
+pub(crate) fn server_settings_update_result__hidden_thread_tags() -> Vec<String> {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.hiddenThreadTags", r#"[]"#)
 }
-pub(crate) fn server_settings_update_result__hidden_thread_tags_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<serde_json::Value>, D::Error> {
+pub(crate) fn server_settings_update_result__hidden_thread_tags_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__hidden_thread_tags))
 }
 
@@ -2272,10 +2296,10 @@ pub(crate) fn server_settings_update_result__ghq_clone_layout_or_null<'de, D: De
 }
 
 /// Default of `ServerSettingsUpdateResult.textGenerationModelSelection`.
-pub(crate) fn server_settings_update_result__text_generation_model_selection() -> ServerSettingsFullWireSpeechPostProcessingModelSelection {
+pub(crate) fn server_settings_update_result__text_generation_model_selection() -> ServerSettingsFullWireTextGenerationModelSelection {
     crate::serde_util::decoding_default("ServerSettingsUpdateResult.textGenerationModelSelection", r#"{"instanceId":"codex","model":"gpt-6-luna","options":[{"id":"reasoningEffort","value":"low"}]}"#)
 }
-pub(crate) fn server_settings_update_result__text_generation_model_selection_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireSpeechPostProcessingModelSelection, D::Error> {
+pub(crate) fn server_settings_update_result__text_generation_model_selection_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ServerSettingsFullWireTextGenerationModelSelection, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_else(server_settings_update_result__text_generation_model_selection))
 }
 
@@ -2570,15 +2594,18 @@ pub(crate) fn orchestration_v2_thread_projection__visible_turn_items__known<'de,
 /// Evaluates every default, so that a test can prove they all decode.
 #[cfg(test)]
 pub(crate) fn evaluate_all() -> usize {
+    let _ = background_activity_settings__schema_version();
+    let _ = background_activity_settings__profile();
+    let _ = background_activity_settings__overrides();
     let _ = eas_device_host_config__access_token();
     let _ = eas_device_host_config__max_session_minutes();
     let _ = eas_device_host_config__idle_minutes();
     let _ = eas_device_host_config__max_concurrent_sessions();
     let _ = execution_environment_capabilities__repository_identity();
     let _ = mcp_http_transport__headers();
-    let _ = mcp_http_transport_oauth_client_secret__value();
-    let _ = mcp_http_transport_oauth_client_secret__sensitive();
     let _ = mcp_server_config__enabled();
+    let _ = mcp_server_o_auth_client_secret__value();
+    let _ = mcp_server_o_auth_client_secret__sensitive();
     let _ = mcp_server_project_override__enabled();
     let _ = mcp_server_variable__value();
     let _ = mcp_server_variable__sensitive();
@@ -2891,5 +2918,5 @@ pub(crate) fn evaluate_all() -> usize {
     let _ = usage_limit_source_config__management_key();
     let _ = usage_limit_source_config__enabled();
     let _ = worktree_cleanup_rules__worktree_keep_when();
-    321
+    324
 }

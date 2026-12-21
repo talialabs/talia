@@ -144,6 +144,8 @@ function stringType(keywords) {
  */
 const LEGACY = {
   ModelSelection: { read: "model_selection" },
+  // The defaulted copy of ModelSelection in the settings.
+  ServerSettingsFullWireTextGenerationModelSelection: { read: "model_selection" },
   Project: { read: "project_icon" },
   OrchestrationProjectShell: { read: "project_icon" },
   ChatFileAttachment: { read: "file_attachment", write: "file" },

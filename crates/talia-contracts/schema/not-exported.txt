@@ -1,4 +1,4 @@
-# 752 of the 2033 schemas that packages/contracts exports are not in contracts.schema.json:
+# 751 of the 2033 schemas that packages/contracts exports are not in contracts.schema.json:
 # no WebSocket RPC and no root in tools/contracts-export/roots.json reaches them. Add a root to export one.
 
 ## acpRegistry.ts
@@ -9,7 +9,6 @@ AcpRegistryProbeResult
 AgentSessionImportSource
 
 ## agentTools.ts
-McpServerOAuth
 McpServers
 
 ## applicationEvent.ts

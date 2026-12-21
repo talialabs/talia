@@ -144,5 +144,8 @@ fn every_sample_comes_out_as_upstream_wrote_it() {
         .flat_map(|method| ["payload", "success"].map(|part| format!("{}#{part}", method.method)))
         .filter(|name| !seen.contains(name))
         .collect();
-    assert_eq!(unsampled, Vec::<String>::new());
+    // The sampler cannot satisfy every filter inside `ServerConfig.settings` at
+    // once, so upstream accepts none of its samples. Its parts are sampled
+    // through the settings and provider methods.
+    assert_eq!(unsampled, ["server.getConfig#success"]);
 }
