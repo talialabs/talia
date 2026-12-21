@@ -36,7 +36,11 @@ fn matches_upstream() {
                     .iter()
                     .find(|run| run.id.as_str() == case.text("run"))
                     .expect("the run");
-                events_json(&rules::queued_run_cancellation_events(r, run, case.arg("now")))
+                events_json(&rules::queued_run_cancellation_events(
+                    r,
+                    run,
+                    case.arg("now"),
+                ))
             }
             other => panic!("no arm for {other}"),
         }
