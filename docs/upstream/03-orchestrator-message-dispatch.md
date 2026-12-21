@@ -75,7 +75,7 @@ Helpers outside the range that I read to understand calls:
 | CommandPolicy.ts:132 | `resolveMessageDispatchIntent` | `resolveDeliveryIntent`; then a `steer_active` whose target message is a maintenance command becomes queue; and a provider that cannot actively steer and for which `providerSwitchWaitsForTurn` is true becomes queue. |
 | CommandPolicy.ts:156 | `isActiveRun` | `preparing`, `starting`, `running` or `waiting`. Imported by Orchestrator.ts. |
 | CommandPolicy.ts:189 | `providerSwitchWaitsForTurn(turns)` | `supportsQueuedMessages && !(supportsInterrupt && supportsSteeringByInterruptRestart)`. |
-| CommandPolicy.ts:~270 | `resolveDeliveryIntent` | Rules listed in section 2.2. |
+| CommandPolicy.ts:253 | `resolveDeliveryIntent` | Rules listed in section 2.2. |
 | ThreadManagementService.ts:647 | A second `isActiveRun` | Uses `ACTIVE_RUN_STATUSES`. Not the one Orchestrator.ts imports. |
 
 ### Call sites in `dispatchOnce` (outside the range, read for context)
@@ -195,7 +195,7 @@ Every "no-op" above emits `thread.metadata-updated` with the unchanged thread an
 - **Title.** `onlyMaintenanceHistory`: every user message and user turn item is a maintenance command; if so, a store read of all user messages confirms it (a missing thread counts as empty). `seedsUntitledThread`: `titleSeed` is set, `getMessageCount === 0`, and `!hasTitleSetBeforeFirstMessage`. If not a maintenance command and (`seedsUntitledThread`, or a user send with `titleRenamed !== true` and `onlyMaintenanceHistory`): emit `thread.metadata-updated` with title = `titleSeed ?? title` and `titleRegeneration: { requestId: commandId, startedAt }`, and enqueue `pendingThreadTitleGenerationEffect(commandId, threadId, { type: "initial", messageId })`.
 
 #### Phase C: dispatch-mode resolution (~8948–9398), in order
-`resolveDeliveryIntent` (CommandPolicy.ts:~270), which runs first inside the resolvers:
+`resolveDeliveryIntent` (CommandPolicy.ts:253), which runs first inside the resolvers:
 - No `deliveryIntent`: keep the requested mode.
 - No active run (`findLast(isActiveRun)`): `start_immediately`.
 - `steer`: `steer_active` on the active run. `restart`: `restart_active` on it.
