@@ -218,6 +218,32 @@ async fn no_secret_reaches_the_log_or_a_refusal() {
     }
 }
 
+/// What talia leaves out says so, and changes nothing.
+#[tokio::test]
+async fn what_is_left_out_is_refused() {
+    let server = Server::unscripted().await;
+    let who = server.sign_in().await;
+    let cookie = [("cookie", who.cookie.as_str())];
+    for (path, body, reason) in [
+        (
+            "/api/auth/connect-devices/approve",
+            json!({ "pairingLinkId": "x" }),
+            "connect_device_approve_failed",
+        ),
+        (
+            "/api/auth/pairing-token",
+            json!({ "access": "read-only" }),
+            "pairing_credential_issuance_failed",
+        ),
+    ] {
+        let stranger = server.send(post(path, &body, &[])).await;
+        assert_eq!(stranger.status, 401);
+        let answer = server.send(post(path, &body, &cookie)).await;
+        assert_eq!(answer.status, 500);
+        assert!(answer.body.contains(reason), "{}", answer.body);
+    }
+}
+
 /// `Debug` of what other crates hold must not have a credential in it either.
 #[tokio::test]
 async fn a_client_session_does_not_hold_its_ticket() {

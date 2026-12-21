@@ -90,11 +90,7 @@ async fn rows(server: &Server) -> Value {
         let mut tables = Map::new();
         for (table, key) in TABLES {
             let mut query = conn.prepare(&format!("SELECT * FROM {table} ORDER BY {key}"))?;
-            let names: Vec<String> = query
-                .column_names()
-                .into_iter()
-                .map(str::to_owned)
-                .collect();
+            let names: Vec<String> = query.column_names().map(str::to_owned).collect();
             let rows = query.query_map([], |row| {
                 let mut object = Map::new();
                 for (index, name) in names.iter().enumerate() {
