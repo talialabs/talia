@@ -35,6 +35,4 @@ pub enum Cause {
     /// `ProjectionStoreThreadNotFoundError`.
     #[error("No orchestration projection exists for thread {0}.")]
     ThreadNotFound(ThreadId),
-    #[error("the fold for this event is not built yet")]
-    NotBuilt,
 }
