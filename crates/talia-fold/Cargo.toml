@@ -20,6 +20,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-store = { path = "../talia-store" }
 thiserror.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

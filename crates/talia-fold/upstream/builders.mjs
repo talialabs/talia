@@ -240,3 +240,13 @@ export const eventsOf = () => {
   });
   return event;
 };
+
+/** One scenario: a list of writes, each one transaction of the sink. */
+export const scenario = (name, build) => {
+  const writes = [];
+  build({
+    event: eventsOf(),
+    write: (events, options = {}) => writes.push({ ...options, events }),
+  });
+  return { name, writes };
+};

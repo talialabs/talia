@@ -5,10 +5,10 @@
 //! a provider thread without taking that thread's time.
 
 use talia_kernel::Overlay;
-use talia_model::{Event, EventBody, Run, ThreadRecords};
+use talia_model::{Event, EventBody, Plan, PlanId, Run, ThreadRecords};
 
-use crate::rules;
 use crate::turn_item::TurnItemFields;
+use crate::{pull_request, rules};
 
 /// `applyToProjection` over the pending events of one thread.
 #[derive(Clone, Copy, Debug, Default)]
@@ -118,17 +118,67 @@ pub fn apply_to_records(records: &mut ThreadRecords, event: &Event) {
                 &item.id
             });
         }
-        E::ThreadPullRequestLinkUpdated(_)
-        | E::ThreadVisitRecorded(_)
-        | E::RunBackgroundWorkCancelled(_)
-        | E::RunOutputSubmitted(_)
-        | E::SubagentUpdated(_)
-        | E::PlanUpdated(_)
-        | E::CheckpointCaptured(_)
-        | E::CheckpointRollbackRequested(_)
-        | E::ContextHandoffUpdated(_)
-        | E::ContextTransferCreated(_)
-        | E::ContextTransferUpdated(_) => {}
+        E::ThreadPullRequestLinkUpdated(link) => {
+            pull_request::apply_link(&mut records.thread, link);
+        }
+        E::ThreadVisitRecorded(visit) => rules::visit(&mut records.thread, visit),
+        E::RunBackgroundWorkCancelled(cancelled) => {
+            if let Some(run) = records
+                .runs
+                .iter_mut()
+                .find(|run| run.id == cancelled.run_id)
+            {
+                run.restart_cancelled_background_work =
+                    Some(Some(cancelled.restart_cancelled_background_work.clone()));
+            }
+        }
+        E::RunOutputSubmitted(submitted) => {
+            if let Some(run) = records
+                .runs
+                .iter_mut()
+                .find(|run| run.id == submitted.run_id)
+            {
+                run.output = Some(Some(submitted.output.clone()));
+            }
+        }
+        E::SubagentUpdated(subagent) => {
+            let mut next = (**subagent).clone();
+            let current = records.subagents.iter().find(|task| task.id == next.id);
+            if let Some(current) = current
+                && !matches!(next.completion_delivery, Some(Some(_)))
+                && matches!(current.completion_delivery, Some(Some(_)))
+            {
+                next.completion_delivery
+                    .clone_from(&current.completion_delivery);
+            }
+            upsert(&mut records.subagents, next, |item| &item.id);
+        }
+        E::PlanUpdated(plan) => upsert(&mut records.plans, (**plan).clone(), plan_id),
+        E::CheckpointCaptured(checkpoint) => {
+            upsert(&mut records.checkpoints, (**checkpoint).clone(), |item| {
+                &item.id
+            });
+        }
+        E::CheckpointRollbackRequested(_) => {}
+        E::ContextHandoffUpdated(handoff) => {
+            upsert(&mut records.context_handoffs, (**handoff).clone(), |item| {
+                &item.id
+            });
+        }
+        E::ContextTransferCreated(transfer) | E::ContextTransferUpdated(transfer) => {
+            upsert(
+                &mut records.context_transfers,
+                (**transfer).clone(),
+                |item| &item.id,
+            );
+        }
+    }
+}
+
+fn plan_id(plan: &Plan) -> &PlanId {
+    match plan {
+        Plan::ProposedPlan(plan) => &plan.id,
+        Plan::TodoList(plan) => &plan.id,
     }
 }
 

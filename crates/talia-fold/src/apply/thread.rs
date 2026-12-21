@@ -1,12 +1,22 @@
 //! `orchestration_v2_projection_threads`.
 
 use talia_contracts::OrchestrationV2AppThreadForkedFrom as ForkedFrom;
-use talia_model::{Event, EventBody, Thread};
+use talia_model::{Event, EventBody, Thread, ThreadId};
 use talia_store::rusqlite::params;
 use talia_store::{Query, WriteTx};
 
-use super::{payload, text};
+use super::{payload, stored_record, text};
 use crate::error::Cause;
+
+/// The stored thread, for an event that names only what changes in it.
+pub(super) fn read(tx: &WriteTx<'_>, thread_id: &ThreadId) -> Result<Thread, Cause> {
+    stored_record(
+        tx,
+        "SELECT payload_json FROM orchestration_v2_projection_threads WHERE thread_id = ?1",
+        thread_id.as_str(),
+    )?
+    .ok_or_else(|| Cause::ThreadNotFound(thread_id.clone()))
+}
 
 pub(super) fn write(tx: &WriteTx<'_>, event: &Event, thread: &Thread) -> Result<(), Cause> {
     let payload_json = payload(thread)?;

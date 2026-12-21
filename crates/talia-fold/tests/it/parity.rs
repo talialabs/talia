@@ -232,3 +232,13 @@ async fn search_text() {
 async fn thread_events() {
     check("threads").await;
 }
+
+#[tokio::test]
+async fn tasks_plans_checkpoints_and_transfers() {
+    check("work").await;
+}
+
+#[tokio::test]
+async fn events_that_name_only_what_changes() {
+    check("named-changes").await;
+}

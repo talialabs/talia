@@ -1,7 +1,7 @@
 //! What both of upstream's folds do to a record before storing it.
 
 use talia_contracts::OrchestrationV2ProviderThreadPendingBackgroundTasksItem as Task;
-use talia_model::{Event, ProviderThread, ProviderTurn};
+use talia_model::{Event, ProviderThread, ProviderTurn, Thread, ThreadVisit};
 
 macro_rules! each_task {
     ($task:expr, $inner:ident => $body:expr) => {
@@ -95,6 +95,14 @@ pub(crate) fn attribute_tasks(
                 task.needs_user_action_at = Some(Some(marked));
             }
         });
+    }
+}
+
+/// A visit changes read state only (`applyOrchestrationV2ThreadVisit`).
+pub(crate) fn visit(thread: &mut Thread, visit: &ThreadVisit) {
+    thread.last_visited_at = visit.last_visited_at;
+    if visit.opens.is_some() {
+        thread.opens.clone_from(&visit.opens);
     }
 }
 
