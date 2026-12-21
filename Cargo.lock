@@ -1466,6 +1466,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-shell"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-store"
 version = "0.0.0"
 dependencies = [
