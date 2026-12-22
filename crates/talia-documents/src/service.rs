@@ -22,6 +22,8 @@ const TIME_LIMIT: Duration = Duration::from_secs(15);
 /// A failure of the machine is tried again after this.
 const RETRY_AFTER: Duration = Duration::from_secs(1);
 const REMEMBERED_FAILURES: usize = 1024;
+/// Makes the unfinished files distinct, among all the extractors there are.
+static ATTEMPTS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 struct State {
@@ -42,8 +44,6 @@ enum Failure {
 pub struct DocumentText {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
-    /// Makes the unfinished files distinct.
-    attempt: AtomicU64,
 }
 
 /// A caller's hold on the one parse of a path. The last one out takes the
@@ -98,7 +98,6 @@ impl DocumentText {
         Self {
             clock,
             state: Mutex::default(),
-            attempt: AtomicU64::new(0),
         }
     }
 
@@ -113,9 +112,6 @@ impl DocumentText {
         let sidecar = extracted_text_path(path);
         if exists(&sidecar).await {
             return Some(sidecar);
-        }
-        if !format.supported() {
-            return None;
         }
         let running = Running {
             service: self,
@@ -144,7 +140,7 @@ impl DocumentText {
         }
         let pending = {
             let mut name = sidecar.as_os_str().to_owned();
-            let attempt = self.attempt.fetch_add(1, Ordering::Relaxed);
+            let attempt = ATTEMPTS.fetch_add(1, Ordering::Relaxed);
             name.push(format!(".{attempt}.part"));
             PathBuf::from(name)
         };

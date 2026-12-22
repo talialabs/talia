@@ -5,7 +5,7 @@
 //! CLI.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
@@ -376,6 +376,30 @@ pub(crate) struct Source<'a> {
     pub server: &'a str,
     pub tool: &'a str,
     pub uri: &'a str,
+}
+
+/// A document [`snapshot`] wrote, removed again unless someone takes its
+/// reference: thread deletion finds only the files some item names.
+pub(crate) struct Stored(Option<(PathBuf, Value)>);
+
+impl Stored {
+    pub(crate) fn new(attachments_dir: &Path, reference: Value) -> Self {
+        let id = reference["attachmentId"].as_str().unwrap_or_default();
+        let path = attachments_dir.join(format!("{id}.html"));
+        Self(Some((path, reference)))
+    }
+
+    pub(crate) fn take(mut self) -> Option<Value> {
+        self.0.take().map(|(_, reference)| reference)
+    }
+}
+
+impl Drop for Stored {
+    fn drop(&mut self) {
+        if let Some((path, _)) = &self.0 {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// `snapshotMcpApp`: the document becomes an attachment of the thread; returns

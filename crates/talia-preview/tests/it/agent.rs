@@ -14,13 +14,13 @@ use tokio::sync::Notify;
 
 use crate::support::{environment, install, installed_browser, processes_under, site};
 
-struct Agents {
+pub struct Agents {
     broker: Broker,
     sessions: Arc<Sessions>,
 }
 
 impl Agents {
-    async fn call(
+    pub async fn call(
         &self,
         session: &str,
         operation: Operation,
@@ -33,30 +33,35 @@ impl Agents {
             provider_session_id: session.to_owned(),
             provider_instance_id: "codex".to_owned(),
         };
-        let ask = Ask::new(operation, input, tab.map(str::to_owned));
+        // As the tools do: a call waits as long as its input says.
+        let timeout_ms = input.get("timeoutMs").and_then(Value::as_u64);
+        let ask = Ask {
+            timeout_ms,
+            ..Ask::new(operation, input, tab.map(str::to_owned))
+        };
         self.broker.invoke(&scope, ask).await.result
     }
 
-    async fn status(&self) -> Result<Value, Failure> {
+    pub async fn status(&self) -> Result<Value, Failure> {
         self.call("one", Operation::Status, json!({}), None).await
     }
 
-    async fn value(&self, expression: &str) -> Result<Value, Failure> {
+    pub async fn value(&self, expression: &str) -> Result<Value, Failure> {
         let input = json!({ "expression": expression });
         self.call("one", Operation::Evaluate, input, None).await
     }
 }
 
 /// A browser and the agents' way to it.
-struct World {
-    agents: Agents,
-    server: Arc<ServerBrowser>,
+pub struct World {
+    pub agents: Agents,
+    pub server: Arc<ServerBrowser>,
     clock: Arc<SystemClock>,
-    home: tempfile::TempDir,
+    pub home: tempfile::TempDir,
 }
 
 impl World {
-    async fn start(browser: &std::path::Path) -> anyhow::Result<Self> {
+    pub async fn start(browser: &std::path::Path) -> anyhow::Result<Self> {
         let home = tempfile::tempdir()?;
         install(home.path(), browser)?;
         let clock = Arc::new(SystemClock::new());
@@ -353,5 +358,80 @@ async fn an_agent_opens_reads_and_drives_a_tab() -> anyhow::Result<()> {
     server.shutdown().await;
     assert!(server.is_idle().await);
     assert_eq!(processes_under(home.path()), Vec::<u32>::new());
+    Ok(())
+}
+
+/// A page with a password, a frame of its own site and a button.
+const FORM: &str = "<!doctype html><title>form</title>\
+    <h1>Sign in</h1>\
+    <label>Secret <input type=password value=hunter2></label>\
+    <p>Your word is hunter2, kept.</p>\
+    <button onclick=\"console.log('pressed it')\">Press</button>\
+    <iframe title=inner srcdoc='<a href=\"/next\">within</a>'></iframe>";
+
+#[tokio::test]
+async fn an_agent_reads_a_page_without_its_passwords() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    let app = Router::new().route("/", get(|| async { Html(FORM) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = format!("http://{}/", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let open = json!({ "url": address, "show": false });
+    let opened = agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    agents
+        .value("document.querySelector('button').click()")
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+
+    let page = agents
+        .call("one", Operation::Snapshot, json!({}), None)
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(page["title"], "form");
+    assert_eq!(page["loading"], false);
+    let tree = page["accessibilityTree"].as_str().unwrap_or_default();
+    assert!(
+        tree.contains("heading \"Sign in\" [level=1] [ref=t3-"),
+        "{tree}"
+    );
+    assert!(tree.contains("button \"Press\""), "{tree}");
+    // The frame's elements stand under it, with refs of their own.
+    assert!(tree.contains("link \"within\""), "{tree}");
+    assert!(tree.contains("-f1e"), "{tree}");
+    assert!(!tree.contains("hunter2"), "{tree}");
+    let visible = page["visibleText"].as_str().unwrap_or_default();
+    assert!(
+        visible.contains("Your word is ••••••••, kept."),
+        "{visible}"
+    );
+    assert!(
+        page["consoleEntries"].to_string().contains("pressed it"),
+        "{page}"
+    );
+    assert!(
+        page["networkEntries"].to_string().contains(&address),
+        "{page}"
+    );
+    assert_eq!(page["screenshot"]["mimeType"], "image/png");
+    assert_eq!(page["screenshot"]["width"], 1280);
+    assert!(
+        page["screenshot"]["data"]
+            .as_str()
+            .is_some_and(|data| data.starts_with("iVBOR"))
+    );
+
+    let small = json!({ "pixelsRequired": false });
+    let page = agents
+        .call("one", Operation::Snapshot, small, None)
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(page["screenshot"], json!({ "width": 1280, "height": 800 }));
+    world.server.shutdown().await;
     Ok(())
 }

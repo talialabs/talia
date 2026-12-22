@@ -21,7 +21,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 use url::Url;
 
-use super::link::{self, Authorization, Redirect};
+use super::{Authorization, Redirect, link};
 use crate::flow::{Callback, Controls, Given, Phase, Refused, StopSessions, TIMEOUT, iso, refused};
 
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(90);

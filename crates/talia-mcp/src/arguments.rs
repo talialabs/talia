@@ -304,7 +304,7 @@ impl Check<'_> {
             return value;
         }
         if let Some(options) = options(schema) {
-            let chosen = options.iter().find(|option| {
+            let fits = |option: &&Value| {
                 is_of_kind(option, &value)
                     && match (tag(option), &value) {
                         (Some((name, wanted, required)), Value::Object(object)) => {
@@ -312,7 +312,16 @@ impl Check<'_> {
                         }
                         _ => true,
                     }
-            });
+            };
+            // Of objects no tag tells apart, one whose fields are all there.
+            let whole = |option: &&Value| match &value {
+                Value::Object(object) => (option["required"].as_array().into_iter().flatten())
+                    .filter_map(Value::as_str)
+                    .all(|name| object.contains_key(name)),
+                _ => true,
+            };
+            let complete = options.iter().find(|option| fits(option) && whole(option));
+            let chosen = complete.or_else(|| options.iter().find(fits));
             return match chosen {
                 Some(option) => self.value(option, value, false, at, kind),
                 None => {

@@ -175,6 +175,18 @@ pub trait SettingsReader: Send + Sync {
 #[async_trait]
 pub trait SettingsWriter: Send + Sync {
     async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause>;
+
+    /// `updateProjectMcpServer`: one server of a project's own is added,
+    /// replaced or, with `None`, removed, on the settings as they are then.
+    async fn update_project_mcp_server(
+        &self,
+        project: &str,
+        name: &str,
+        server: Option<Value>,
+    ) -> Result<Arc<ServerSettings>, Cause> {
+        let _ = (project, name, server);
+        Err(crate::cause("these settings have no project servers"))
+    }
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always
@@ -369,12 +381,33 @@ pub trait ProviderSnapshots: Send + Sync {
     }
 }
 
+/// The text of the documents among a message's files, made before the agent
+/// is told where they are (`makeAttachmentTextPreparer`). Always `wants`.
+/// `talia-web`; `talia-sessions` asks before a turn starts or is steered.
+#[async_trait]
+pub trait AttachmentTexts: Send + Sync {
+    async fn prepare(&self, attachments: &[ChatAttachment]);
+}
+
 /// Keeps sessions from opening while the credentials they would use are being
 /// changed (`ProviderAdapterRegistry.ts`, `withAccess`). Always `wants`.
 /// `talia-sign-ins`; `talia-sessions` asks before it opens one.
 pub trait SignInGate: Send + Sync {
     /// The error is written for the user.
     fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+
+    /// Signs the instance's account out when that is what a message without
+    /// attachments asks for; `false`: the message is for the agent
+    /// (`tryHandlePromptCommand`). The error is written for the user.
+    /// `talia-turn-start` asks before a turn starts.
+    fn prompt_command<'a>(
+        &'a self,
+        _instance: &'a ProviderInstanceId,
+        _text: &'a str,
+        _sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async { Ok(false) })
+    }
 }
 
 /// Lets a session open until the credentials change.

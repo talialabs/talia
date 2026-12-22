@@ -515,6 +515,7 @@ fn server(rig: &Rig, settings: &Value) -> anyhow::Result<talia_app::App> {
         os: Os::Linux,
         ports: Arc::new(move || Ok(port)),
         working_directory: env.cwd,
+        expo_url: String::new(),
     };
     assemble(&[&around, &devices]).map_err(|problems| anyhow::anyhow!("{problems:?}"))
 }

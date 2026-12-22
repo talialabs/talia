@@ -11,7 +11,7 @@ use talia_provider::*;
 use tokio::sync::mpsc::Receiver;
 use tokio::task::JoinHandle;
 
-use crate::codex::{Codex, ensure, factory_of, from, native, opened, policy, selection};
+use crate::codex::{Codex, ensure, factory_with, from, native, opened, policy, selection};
 
 pub type Done = JoinHandle<Result<(), AdapterError>>;
 
@@ -39,7 +39,7 @@ pub async fn soon<T>(work: impl Future<Output = T>) -> T {
 impl Play {
     pub async fn new() -> Self {
         let clock = Arc::new(ManualClock::at(0));
-        let (factory, mut codexes) = factory_of(Path::new("/nowhere"), 1, |host| {
+        let (factory, mut codexes) = factory_with(Path::new("/nowhere"), 1, |host| {
             host.env.clock = clock.clone();
         });
         let mut codex = codexes.remove(0);

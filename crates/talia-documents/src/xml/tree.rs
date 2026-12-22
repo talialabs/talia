@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use indexmap::IndexMap;
 
-use crate::stop::{Cancel, Flow};
+use crate::stop::{Cancel, Flow, Stop};
 
 pub(crate) type Id = usize;
 
@@ -93,6 +93,22 @@ pub(crate) struct Node {
     pub office_math: Option<OfficeMath>,
     pub office_math_char: Option<String>,
     pub math_expression: bool,
+    pub epub_table: bool,
+    pub epub_block: bool,
+    pub epub_svg: bool,
+    pub epub_svg_text: bool,
+    /// A label of a drawing that starts its own line.
+    pub epub_svg_label_break: bool,
+    pub epub_script: Option<Script>,
+    pub mathml_style: bool,
+    /// `mtable`, `mtr` or `mtd`.
+    pub mathml_table: Option<&'static str>,
+    /// On `semantics`: only its first element is shown.
+    pub mathml_first_child_seen: Option<bool>,
+    /// The base that limits or prescripts moved away from the front.
+    pub mathml_script_base: Option<Id>,
+    pub mathml_fenced: bool,
+    pub quoted_mathml_cell: bool,
     /// Whether a column element's namespace is SpreadsheetML's, if it was
     /// looked at.
     pub xlsx_spreadsheet: Option<bool>,
@@ -141,6 +157,10 @@ pub(crate) struct Tree {
 
 pub(crate) const ROOT: Id = 0;
 
+/// The most matches one search keeps. A tree has fewer elements, but a formula
+/// that is drawn many times is searched as often.
+const MAX_FOUND: usize = 250_000;
+
 impl Tree {
     pub fn new(cancel: Cancel) -> Self {
         let root = Node {
@@ -157,6 +177,29 @@ impl Tree {
     pub fn push(&mut self, node: Node) -> Id {
         self.nodes.push(node);
         self.nodes.len() - 1
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Moves in the nodes of another tree of the same document and answers
+    /// where its `id` now is. What it held stays counted, with this tree.
+    pub fn graft(&mut self, mut other: Tree, id: Id) -> Id {
+        let offset = self.nodes.len();
+        for node in &mut other.nodes {
+            for child in &mut node.children {
+                if let Child::Node(child) = child {
+                    *child += offset;
+                }
+            }
+            if let Some(base) = &mut node.mathml_script_base {
+                *base += offset;
+            }
+        }
+        self.nodes.append(&mut other.nodes);
+        self.share.own += std::mem::take(&mut other.share.own);
+        offset + id
     }
 
     #[cfg(test)]
@@ -214,6 +257,9 @@ impl Tree {
             self.cancel.check()?;
             let name = self.name(child);
             if names.contains(&name) {
+                if found.len() == MAX_FOUND {
+                    return Err(Stop::Truncated);
+                }
                 found.push(child);
             } else if !skip.contains(&name) {
                 let at = stack.len();

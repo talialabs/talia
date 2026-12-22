@@ -87,12 +87,9 @@ impl Codex {
             let result = match is_it {
                 true => result.clone(),
                 false => {
-                    // Beside the point, whenever they come.
                     let other = message["method"].as_str().unwrap();
-                    assert!(
-                        ["config/read", "thread/name/set"].contains(&other),
-                        "{other} instead of {method}"
-                    );
+                    let is_usual = matches!(other, "config/read" | "thread/name/set");
+                    assert!(is_usual, "{other} instead of {method}");
                     json!({ "config": {} })
                 }
             };
@@ -152,11 +149,11 @@ pub fn factory_beside(
     starts: usize,
     imported: Option<Arc<dyn ImportedWork>>,
 ) -> (CodexFactory, Vec<Codex>) {
-    factory_of(home, starts, |host| host.imported = imported)
+    factory_with(home, starts, |host| host.imported = imported)
 }
 
-/// The same with a host of the test's own.
-pub fn factory_of(
+/// The same with a server that `change` has made another one.
+pub fn factory_with(
     home: &Path,
     starts: usize,
     change: impl FnOnce(&mut Host),
@@ -192,6 +189,8 @@ pub fn factory_of(
         reads: None,
         settings_writer: None,
         imported: None,
+        managed: None,
+        state_dir: home.join("state"),
         spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
     };
     change(&mut host);
