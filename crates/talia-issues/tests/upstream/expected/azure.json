@@ -1,0 +1,5690 @@
+{
+ "projects": [
+  {
+   "id": "p1",
+   "repositoryIdentity": {
+    "canonicalKey": "dev.azure.com/acme/web%20shop/_git/site",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://dev.azure.com/acme/Web%20Shop/_git/Site"
+    },
+    "provider": "azure-devops",
+    "owner": "acme/Web%20Shop/_git",
+    "name": "Site",
+    "displayName": "acme/Web%20Shop/_git/Site"
+   }
+  },
+  {
+   "id": "p2",
+   "repositoryIdentity": {
+    "canonicalKey": "old.visualstudio.com/tool/_git/tool",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://old.visualstudio.com/Tool/_git/Tool"
+    },
+    "provider": "azure-devops",
+    "owner": "Tool/_git",
+    "name": "Tool",
+    "displayName": "Tool/_git/Tool"
+   }
+  }
+ ],
+ "steps": [
+  {
+   "method": "list",
+   "input": {
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "old.visualstudio.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "9",
+       "displayKey": "#9",
+       "title": "Item 9",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/9",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Done"
+       },
+       "createdAt": "2026-01-09T00:00:00.000Z",
+       "updatedAt": "2026-02-09T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bea@example.test",
+         "name": "Bea Example",
+         "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+        }
+       ],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "old.visualstudio.com",
+       "scope": "Tool",
+       "key": "9",
+       "displayKey": "#9",
+       "title": "Item 9",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/9",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Done"
+       },
+       "createdAt": "2026-01-09T00:00:00.000Z",
+       "updatedAt": "2026-02-09T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bea@example.test",
+         "name": "Bea Example",
+         "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+        }
+       ],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p2",
+       "projectTitle": "Project p2"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Item 8",
+       "url": "https://dev.azure.com/acme/Tool/_workitems/edit/8",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "open",
+        "name": "Active"
+       },
+       "createdAt": "2026-01-08T00:00:00.000Z",
+       "updatedAt": "2026-02-08T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "old.visualstudio.com",
+       "scope": "Tool",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Item 8",
+       "url": "https://dev.azure.com/acme/Tool/_workitems/edit/8",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "open",
+        "name": "Active"
+       },
+       "createdAt": "2026-01-08T00:00:00.000Z",
+       "updatedAt": "2026-02-08T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p2",
+       "projectTitle": "Project p2"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Item 7",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Resolved"
+       },
+       "createdAt": "2026-01-07T00:00:00.000Z",
+       "updatedAt": "2026-02-07T00:00:00.5Z",
+       "closedAt": "2026-02-07T00:00:00Z",
+       "assignees": [
+        {
+         "login": "Bea Example <bea@example.test>",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "ui",
+         "color": null
+        },
+        {
+         "name": "crash",
+         "color": null
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "old.visualstudio.com",
+       "scope": "Tool",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Item 7",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Resolved"
+       },
+       "createdAt": "2026-01-07T00:00:00.000Z",
+       "updatedAt": "2026-02-07T00:00:00.5Z",
+       "closedAt": "2026-02-07T00:00:00Z",
+       "assignees": [
+        {
+         "login": "Bea Example <bea@example.test>",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "ui",
+         "color": null
+        },
+        {
+         "name": "crash",
+         "color": null
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p2",
+       "projectTitle": "Project p2"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      },
+      {
+       "projectId": "p2",
+       "tracker": "azure-devops",
+       "host": "old.visualstudio.com",
+       "scope": "Tool"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://old.visualstudio.com",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Tool",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p2",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"workItems\":[{\"id\":9},{\"id\":7},{\"id\":10},{\"id\":8}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://old.visualstudio.com",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Tool",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Tool' AND [System.State] NOT IN ('done', 'resolved', 'closed') ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p2",
+     "reply": {
+      "stdout": "{\"workItems\":[{\"id\":9},{\"id\":7},{\"id\":10},{\"id\":8}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemsbatch",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "ids": [
+       9,
+       7,
+       10,
+       8
+      ],
+      "fields": [
+       "System.Id",
+       "System.Title",
+       "System.State",
+       "System.CreatedDate",
+       "System.ChangedDate",
+       "System.CreatedBy",
+       "System.AssignedTo",
+       "System.CommentCount",
+       "System.Tags",
+       "System.TeamProject",
+       "Microsoft.VSTS.Common.ClosedDate"
+      ]
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"count\":5,\"value\":[{\"id\":10,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/10\",\"fields\":{\"System.Title\":\" \",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-00T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-00T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 10\",\"System.CommentCount\":2}},{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]},{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}},{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://old.visualstudio.com",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemsbatch",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Tool",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "ids": [
+       9,
+       7,
+       10,
+       8
+      ],
+      "fields": [
+       "System.Id",
+       "System.Title",
+       "System.State",
+       "System.CreatedDate",
+       "System.ChangedDate",
+       "System.CreatedBy",
+       "System.AssignedTo",
+       "System.CommentCount",
+       "System.Tags",
+       "System.TeamProject",
+       "Microsoft.VSTS.Common.ClosedDate"
+      ]
+     },
+     "cwd": "p2",
+     "reply": {
+      "stdout": "{\"count\":5,\"value\":[{\"id\":10,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/10\",\"fields\":{\"System.Title\":\" \",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-00T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-00T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 10\",\"System.CommentCount\":2}},{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]},{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}},{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "closed",
+    "involvement": "assigned",
+    "assignee": "alan@example.test",
+    "query": " it's ",
+    "labels": [
+     "ui",
+     "cra'sh"
+    ],
+    "sort": "created",
+    "limit": 2
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "dev.azure.com": "@Me"
+     },
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "9",
+       "displayKey": "#9",
+       "title": "Item 9",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/9",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Done"
+       },
+       "createdAt": "2026-01-09T00:00:00.000Z",
+       "updatedAt": "2026-02-09T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bea@example.test",
+         "name": "Bea Example",
+         "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+        }
+       ],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Item 7",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Resolved"
+       },
+       "createdAt": "2026-01-07T00:00:00.000Z",
+       "updatedAt": "2026-02-07T00:00:00.5Z",
+       "closedAt": "2026-02-07T00:00:00Z",
+       "assignees": [
+        {
+         "login": "Bea Example <bea@example.test>",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "ui",
+         "color": null
+        },
+        {
+         "name": "crash",
+         "color": null
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {
+      "dev.azure.com acme/web shop": "2026-01-07T00:00:00.000Z|7"
+     },
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=3",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] IN ('done', 'resolved', 'closed') AND [System.AssignedTo] = @Me AND [System.Title] CONTAINS 'it''s' AND [System.Tags] CONTAINS 'ui' AND [System.Tags] CONTAINS 'cra''sh' AND [System.AssignedTo] = 'alan@example.test' ORDER BY [System.CreatedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"workItems\":[{\"id\":9},{\"id\":7},{\"id\":10},{\"id\":8}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemsbatch",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "ids": [
+       9,
+       7
+      ],
+      "fields": [
+       "System.Id",
+       "System.Title",
+       "System.State",
+       "System.CreatedDate",
+       "System.ChangedDate",
+       "System.CreatedBy",
+       "System.AssignedTo",
+       "System.CommentCount",
+       "System.Tags",
+       "System.TeamProject",
+       "Microsoft.VSTS.Common.ClosedDate"
+      ]
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"count\":3,\"value\":[{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]},{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "all",
+    "involvement": "authored",
+    "limit": 100
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "dev.azure.com": "@Me"
+     },
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "9",
+       "displayKey": "#9",
+       "title": "Item 9",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/9",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Done"
+       },
+       "createdAt": "2026-01-09T00:00:00.000Z",
+       "updatedAt": "2026-02-09T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bea@example.test",
+         "name": "Bea Example",
+         "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+        }
+       ],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Item 8",
+       "url": "https://dev.azure.com/acme/Tool/_workitems/edit/8",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "open",
+        "name": "Active"
+       },
+       "createdAt": "2026-01-08T00:00:00.000Z",
+       "updatedAt": "2026-02-08T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Item 7",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Resolved"
+       },
+       "createdAt": "2026-01-07T00:00:00.000Z",
+       "updatedAt": "2026-02-07T00:00:00.5Z",
+       "closedAt": "2026-02-07T00:00:00Z",
+       "assignees": [
+        {
+         "login": "Bea Example <bea@example.test>",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "ui",
+         "color": null
+        },
+        {
+         "name": "crash",
+         "color": null
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=101",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.CreatedBy] = @Me ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"workItems\":[{\"id\":9},{\"id\":7},{\"id\":10},{\"id\":8}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemsbatch",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "ids": [
+       9,
+       7,
+       10,
+       8
+      ],
+      "fields": [
+       "System.Id",
+       "System.Title",
+       "System.State",
+       "System.CreatedDate",
+       "System.ChangedDate",
+       "System.CreatedBy",
+       "System.AssignedTo",
+       "System.CommentCount",
+       "System.Tags",
+       "System.TeamProject",
+       "Microsoft.VSTS.Common.ClosedDate"
+      ]
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"count\":5,\"value\":[{\"id\":10,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/10\",\"fields\":{\"System.Title\":\" \",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-00T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-00T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 10\",\"System.CommentCount\":2}},{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]},{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}},{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "involvement": "mentioned",
+    "refresh": true
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "dev.azure.com": "@Me"
+     },
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "9",
+       "displayKey": "#9",
+       "title": "Item 9",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/9",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Done"
+       },
+       "createdAt": "2026-01-09T00:00:00.000Z",
+       "updatedAt": "2026-02-09T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bea@example.test",
+         "name": "Bea Example",
+         "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+        }
+       ],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Item 8",
+       "url": "https://dev.azure.com/acme/Tool/_workitems/edit/8",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "open",
+        "name": "Active"
+       },
+       "createdAt": "2026-01-08T00:00:00.000Z",
+       "updatedAt": "2026-02-08T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Item 7",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Resolved"
+       },
+       "createdAt": "2026-01-07T00:00:00.000Z",
+       "updatedAt": "2026-02-07T00:00:00.5Z",
+       "closedAt": "2026-02-07T00:00:00Z",
+       "assignees": [
+        {
+         "login": "Bea Example <bea@example.test>",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "ui",
+         "color": null
+        },
+        {
+         "name": "crash",
+         "color": null
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"workItems\":[{\"id\":9},{\"id\":7},{\"id\":10},{\"id\":8}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemsbatch",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "ids": [
+       9,
+       7,
+       10,
+       8
+      ],
+      "fields": [
+       "System.Id",
+       "System.Title",
+       "System.State",
+       "System.CreatedDate",
+       "System.ChangedDate",
+       "System.CreatedBy",
+       "System.AssignedTo",
+       "System.CommentCount",
+       "System.Tags",
+       "System.TeamProject",
+       "Microsoft.VSTS.Common.ClosedDate"
+      ]
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"count\":5,\"value\":[{\"id\":10,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/10\",\"fields\":{\"System.Title\":\" \",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-00T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-00T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 10\",\"System.CommentCount\":2}},{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]},{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}},{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "cursors": {
+     "dev.azure.com acme/web shop": "2026-02-07T00:00:00.5Z|7"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "9",
+       "displayKey": "#9",
+       "title": "Item 9",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/9",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Done"
+       },
+       "createdAt": "2026-01-09T00:00:00.000Z",
+       "updatedAt": "2026-02-09T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bea@example.test",
+         "name": "Bea Example",
+         "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+        }
+       ],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Item 8",
+       "url": "https://dev.azure.com/acme/Tool/_workitems/edit/8",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "open",
+        "name": "Active"
+       },
+       "createdAt": "2026-01-08T00:00:00.000Z",
+       "updatedAt": "2026-02-08T00:00:00.5Z",
+       "closedAt": null,
+       "assignees": [],
+       "labels": [],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Item 7",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Resolved"
+       },
+       "createdAt": "2026-01-07T00:00:00.000Z",
+       "updatedAt": "2026-02-07T00:00:00.5Z",
+       "closedAt": "2026-02-07T00:00:00Z",
+       "assignees": [
+        {
+         "login": "Bea Example <bea@example.test>",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "ui",
+         "color": null
+        },
+        {
+         "name": "crash",
+         "color": null
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') AND ([System.ChangedDate] < '2026-02-07T00:00:00.5Z' OR ([System.ChangedDate] = '2026-02-07T00:00:00.5Z' AND [System.Id] < 7)) ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"workItems\":[{\"id\":9},{\"id\":7},{\"id\":10},{\"id\":8}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemsbatch",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "ids": [
+       9,
+       7,
+       10,
+       8
+      ],
+      "fields": [
+       "System.Id",
+       "System.Title",
+       "System.State",
+       "System.CreatedDate",
+       "System.ChangedDate",
+       "System.CreatedBy",
+       "System.AssignedTo",
+       "System.CommentCount",
+       "System.Tags",
+       "System.TeamProject",
+       "Microsoft.VSTS.Common.ClosedDate"
+      ]
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"count\":5,\"value\":[{\"id\":10,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/10\",\"fields\":{\"System.Title\":\" \",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-00T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-00T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 10\",\"System.CommentCount\":2}},{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]},{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}},{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "cursors": {
+     "dev.azure.com acme/web shop": "x"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "The cursor was not one Azure DevOps handed out."
+      }
+     ],
+     "nextCursors": {
+      "dev.azure.com acme/web shop": "x"
+     },
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "none"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') AND [System.Title] CONTAINS 'none' ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"workItems\":[]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "explode"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Azure DevOps CLI command failed."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') AND [System.Title] CONTAINS 'explode' ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "boom",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "limit"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Azure DevOps API rate limit exceeded."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') AND [System.Title] CONTAINS 'limit' ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "TF400733: the request was blocked",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "signed out"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "Azure DevOps CLI is not authenticated. Run `az devops login` and retry."
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Azure DevOps CLI is not authenticated. Run `az devops login` and retry."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') AND [System.Title] CONTAINS 'signed out' ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "Please run 'az login' to setup account.",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "garbage"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Azure DevOps returned an unreadable listIssues response."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "wiql",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query-parameters",
+      "timePrecision=true",
+      "$top=51",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "query": "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Web Shop' AND [System.State] NOT IN ('done', 'resolved', 'closed') AND [System.Title] CONTAINS 'garbage' ORDER BY [System.ChangedDate] DESC, [System.Id] DESC"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "azure-devops",
+     "host": "dev.azure.com",
+     "scope": "acme/Web Shop",
+     "key": "7",
+     "displayKey": "#7",
+     "title": "Item 7",
+     "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7",
+     "author": {
+      "login": "alan@example.test",
+      "name": "Alan Example",
+      "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+     },
+     "state": {
+      "category": "closed",
+      "name": "Resolved"
+     },
+     "createdAt": "2026-01-07T00:00:00.000Z",
+     "updatedAt": "2026-02-07T00:00:00.5Z",
+     "closedAt": "2026-02-07T00:00:00Z",
+     "assignees": [
+      {
+       "login": "Bea Example <bea@example.test>",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "ui",
+       "color": null
+      },
+      {
+       "name": "crash",
+       "color": null
+      }
+     ],
+     "commentCount": 2,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": false,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "New"
+      },
+      {
+       "category": "open",
+       "name": "Active"
+      },
+      {
+       "category": "closed",
+       "name": "Resolved"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": null,
+     "body": "Press it",
+     "comments": [
+      {
+       "id": "101",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "body": "First",
+       "createdAt": "2026-01-02T00:00:00Z",
+       "url": null,
+       "reactions": []
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "bea@example.test",
+        "name": "Bea Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+       },
+       "body": "Second",
+       "createdAt": "2026-01-03T00:00:00Z",
+       "url": null,
+       "reactions": [
+        {
+         "content": "heart",
+         "count": 2,
+         "actors": [],
+         "viewerHasReacted": true
+        },
+        {
+         "content": "thumbs-up",
+         "count": 1,
+         "actors": [],
+         "viewerHasReacted": false
+        }
+       ]
+      }
+     ],
+     "commentsCursor": "older",
+     "events": [
+      {
+       "id": "update-2-0",
+       "kind": "state-changed",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "Active"
+      },
+      {
+       "id": "update-2-1",
+       "kind": "renamed",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "Item 7"
+      },
+      {
+       "id": "update-2-2",
+       "kind": "unlabeled",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "old"
+      },
+      {
+       "id": "update-2-3",
+       "kind": "labeled",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "crash"
+      },
+      {
+       "id": "update-2-4",
+       "kind": "unassigned",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "alan@example.test"
+      },
+      {
+       "id": "update-2-5",
+       "kind": "assigned",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "bea@example.test"
+      },
+      {
+       "id": "update-3-0",
+       "kind": "closed",
+       "actor": null,
+       "createdAt": "2026-01-04T00:00:00Z",
+       "detail": "Closed"
+      },
+      {
+       "id": "update-4-0",
+       "kind": "reopened",
+       "actor": null,
+       "createdAt": "2026-01-05T00:00:00Z",
+       "detail": "Active"
+      }
+     ],
+     "linkedPullRequests": [
+      {
+       "repository": "Web Shop/site",
+       "number": 41,
+       "title": "Fix the button",
+       "url": "https://dev.azure.com/acme/Web%20Shop/_git/site/pullrequest/41",
+       "state": "merged",
+       "isDraft": false,
+       "closesIssue": false
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=7",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":102,\"text\":\"Second\",\"createdDate\":\"2026-01-03T00:00:00Z\",\"createdBy\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"},\"reactions\":[{\"type\":\"heart\",\"count\":2,\"isCurrentUserEngaged\":true},{\"type\":\"Like\",\"count\":1},{\"type\":\"eyes\",\"count\":1},{\"type\":\"smile\",\"count\":0}]},{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"id\":100,\"text\":\"Gone\",\"createdDate\":\"2026-01-01T00:00:00Z\",\"isDeleted\":true},{\"id\":\"bad\"}],\"continuationToken\":\"older\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "updates",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "id=7",
+      "--query-parameters",
+      "$top=100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":1,\"revisedDate\":\"2026-01-01T00:00:00Z\",\"fields\":{\"System.State\":{\"newValue\":\"New\"}}},{\"id\":2,\"revisedDate\":\"9999-01-01T00:00:00Z\",\"revisedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"fields\":{\"System.ChangedDate\":{\"oldValue\":\"2026-01-01T00:00:00Z\",\"newValue\":\"2026-01-02T00:00:00Z\"},\"System.State\":{\"oldValue\":\"New\",\"newValue\":\"Active\"},\"System.Title\":{\"oldValue\":\"Old\",\"newValue\":\" Item 7 \"},\"System.Tags\":{\"oldValue\":\"ui; old\",\"newValue\":\"ui; crash\"},\"System.AssignedTo\":{\"oldValue\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"newValue\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}},{\"id\":3,\"revisedDate\":\"2026-01-04T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Active\",\"newValue\":\"Closed\"}}},{\"id\":4,\"revisedDate\":\"2026-01-05T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Closed\",\"newValue\":\"Active\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "41",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"pullRequestId\":41,\"title\":\"Fix the button\",\"status\":\"completed\",\"isDraft\":false,\"sourceRefName\":\"refs/heads/fix\",\"targetRefName\":\"refs/heads/main\",\"creationDate\":\"2026-01-05T00:00:00Z\",\"url\":\"https://dev.azure.com/acme/_apis/git/repositories/r/pullRequests/41\",\"repository\":{\"name\":\"site\",\"project\":{\"name\":\"Web Shop\"}}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "42",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "TF401180: The requested pull request was not found.",
+      "code": 1
+     }
+    },
+    {
+     "args": [
+      "repos",
+      "pr",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "43",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"pullRequestId\":43,\"title\":\"Fix the button\",\"status\":\"completed\",\"isDraft\":false,\"sourceRefName\":\"refs/heads/fix\",\"targetRefName\":\"refs/heads/main\",\"creationDate\":\"2026-01-05T00:00:00Z\",\"url\":\"https://dev.azure.com/acme/_apis/git/repositories/r/pullRequests/41\",\"repository\":null}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "9"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "azure-devops",
+     "host": "dev.azure.com",
+     "scope": "acme/Web Shop",
+     "key": "9",
+     "displayKey": "#9",
+     "title": "Item 9",
+     "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/9",
+     "author": {
+      "login": "alan@example.test",
+      "name": "Alan Example",
+      "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+     },
+     "state": {
+      "category": "closed",
+      "name": "Done"
+     },
+     "createdAt": "2026-01-09T00:00:00.000Z",
+     "updatedAt": "2026-02-09T00:00:00.5Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bea@example.test",
+       "name": "Bea Example",
+       "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+      }
+     ],
+     "labels": [],
+     "commentCount": 2,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": false,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "To Do"
+      },
+      {
+       "category": "open",
+       "name": "Active"
+      },
+      {
+       "category": "closed",
+       "name": "Done"
+      }
+     ],
+     "viewer": null,
+     "body": "About 9",
+     "comments": [
+      {
+       "id": "101",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "body": "First",
+       "createdAt": "2026-01-02T00:00:00Z",
+       "url": null,
+       "reactions": []
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "bea@example.test",
+        "name": "Bea Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+       },
+       "body": "Second",
+       "createdAt": "2026-01-03T00:00:00Z",
+       "url": null,
+       "reactions": [
+        {
+         "content": "heart",
+         "count": 2,
+         "actors": [],
+         "viewerHasReacted": true
+        },
+        {
+         "content": "thumbs-up",
+         "count": 1,
+         "actors": [],
+         "viewerHasReacted": false
+        }
+       ]
+      }
+     ],
+     "commentsCursor": "older",
+     "events": [
+      {
+       "id": "update-2-0",
+       "kind": "state-changed",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "Active"
+      },
+      {
+       "id": "update-2-1",
+       "kind": "renamed",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "Item 7"
+      },
+      {
+       "id": "update-2-2",
+       "kind": "unlabeled",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "old"
+      },
+      {
+       "id": "update-2-3",
+       "kind": "labeled",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "crash"
+      },
+      {
+       "id": "update-2-4",
+       "kind": "unassigned",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "alan@example.test"
+      },
+      {
+       "id": "update-2-5",
+       "kind": "assigned",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "bea@example.test"
+      },
+      {
+       "id": "update-3-0",
+       "kind": "closed",
+       "actor": null,
+       "createdAt": "2026-01-04T00:00:00Z",
+       "detail": "Closed"
+      },
+      {
+       "id": "update-4-0",
+       "kind": "reopened",
+       "actor": null,
+       "createdAt": "2026-01-05T00:00:00Z",
+       "detail": "Active"
+      }
+     ],
+     "linkedPullRequests": []
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "9",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "updates",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "id=9",
+      "--query-parameters",
+      "$top=100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":1,\"revisedDate\":\"2026-01-01T00:00:00Z\",\"fields\":{\"System.State\":{\"newValue\":\"New\"}}},{\"id\":2,\"revisedDate\":\"9999-01-01T00:00:00Z\",\"revisedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"fields\":{\"System.ChangedDate\":{\"oldValue\":\"2026-01-01T00:00:00Z\",\"newValue\":\"2026-01-02T00:00:00Z\"},\"System.State\":{\"oldValue\":\"New\",\"newValue\":\"Active\"},\"System.Title\":{\"oldValue\":\"Old\",\"newValue\":\" Item 7 \"},\"System.Tags\":{\"oldValue\":\"ui; old\",\"newValue\":\"ui; crash\"},\"System.AssignedTo\":{\"oldValue\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"newValue\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}},{\"id\":3,\"revisedDate\":\"2026-01-04T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Active\",\"newValue\":\"Closed\"}}},{\"id\":4,\"revisedDate\":\"2026-01-05T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Closed\",\"newValue\":\"Active\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=9",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":102,\"text\":\"Second\",\"createdDate\":\"2026-01-03T00:00:00Z\",\"createdBy\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"},\"reactions\":[{\"type\":\"heart\",\"count\":2,\"isCurrentUserEngaged\":true},{\"type\":\"Like\",\"count\":1},{\"type\":\"eyes\",\"count\":1},{\"type\":\"smile\",\"count\":0}]},{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"id\":100,\"text\":\"Gone\",\"createdDate\":\"2026-01-01T00:00:00Z\",\"isDeleted\":true},{\"id\":\"bad\"}],\"continuationToken\":\"older\"}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "8"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Azure DevOps could not find the requested work item.",
+     "reason": "not-found"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=8",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":102,\"text\":\"Second\",\"createdDate\":\"2026-01-03T00:00:00Z\",\"createdBy\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"},\"reactions\":[{\"type\":\"heart\",\"count\":2,\"isCurrentUserEngaged\":true},{\"type\":\"Like\",\"count\":1},{\"type\":\"eyes\",\"count\":1},{\"type\":\"smile\",\"count\":0}]},{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"id\":100,\"text\":\"Gone\",\"createdDate\":\"2026-01-01T00:00:00Z\",\"isDeleted\":true},{\"id\":\"bad\"}],\"continuationToken\":\"older\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "8",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "updates",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "id=8",
+      "--query-parameters",
+      "$top=100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":1,\"revisedDate\":\"2026-01-01T00:00:00Z\",\"fields\":{\"System.State\":{\"newValue\":\"New\"}}},{\"id\":2,\"revisedDate\":\"9999-01-01T00:00:00Z\",\"revisedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"fields\":{\"System.ChangedDate\":{\"oldValue\":\"2026-01-01T00:00:00Z\",\"newValue\":\"2026-01-02T00:00:00Z\"},\"System.State\":{\"oldValue\":\"New\",\"newValue\":\"Active\"},\"System.Title\":{\"oldValue\":\"Old\",\"newValue\":\" Item 7 \"},\"System.Tags\":{\"oldValue\":\"ui; old\",\"newValue\":\"ui; crash\"},\"System.AssignedTo\":{\"oldValue\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"newValue\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}},{\"id\":3,\"revisedDate\":\"2026-01-04T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Active\",\"newValue\":\"Closed\"}}},{\"id\":4,\"revisedDate\":\"2026-01-05T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Closed\",\"newValue\":\"Active\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "404"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Azure DevOps CLI command failed."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=404",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":102,\"text\":\"Second\",\"createdDate\":\"2026-01-03T00:00:00Z\",\"createdBy\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"},\"reactions\":[{\"type\":\"heart\",\"count\":2,\"isCurrentUserEngaged\":true},{\"type\":\"Like\",\"count\":1},{\"type\":\"eyes\",\"count\":1},{\"type\":\"smile\",\"count\":0}]},{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"id\":100,\"text\":\"Gone\",\"createdDate\":\"2026-01-01T00:00:00Z\",\"isDeleted\":true},{\"id\":\"bad\"}],\"continuationToken\":\"older\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "404",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "TF401232: Work item 404 does not exist.",
+      "code": 1
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "updates",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "id=404",
+      "--query-parameters",
+      "$top=100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":1,\"revisedDate\":\"2026-01-01T00:00:00Z\",\"fields\":{\"System.State\":{\"newValue\":\"New\"}}},{\"id\":2,\"revisedDate\":\"9999-01-01T00:00:00Z\",\"revisedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"fields\":{\"System.ChangedDate\":{\"oldValue\":\"2026-01-01T00:00:00Z\",\"newValue\":\"2026-01-02T00:00:00Z\"},\"System.State\":{\"oldValue\":\"New\",\"newValue\":\"Active\"},\"System.Title\":{\"oldValue\":\"Old\",\"newValue\":\" Item 7 \"},\"System.Tags\":{\"oldValue\":\"ui; old\",\"newValue\":\"ui; crash\"},\"System.AssignedTo\":{\"oldValue\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"newValue\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}},{\"id\":3,\"revisedDate\":\"2026-01-04T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Active\",\"newValue\":\"Closed\"}}},{\"id\":4,\"revisedDate\":\"2026-01-05T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Closed\",\"newValue\":\"Active\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "401"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueUnavailableError",
+     "reason": "unauthenticated",
+     "tracker": "azure-devops"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=401",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":102,\"text\":\"Second\",\"createdDate\":\"2026-01-03T00:00:00Z\",\"createdBy\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"},\"reactions\":[{\"type\":\"heart\",\"count\":2,\"isCurrentUserEngaged\":true},{\"type\":\"Like\",\"count\":1},{\"type\":\"eyes\",\"count\":1},{\"type\":\"smile\",\"count\":0}]},{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"id\":100,\"text\":\"Gone\",\"createdDate\":\"2026-01-01T00:00:00Z\",\"isDeleted\":true},{\"id\":\"bad\"}],\"continuationToken\":\"older\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "401",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "Before you can run Azure DevOps commands, you need to run the login command (az devops login).",
+      "code": 1
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "updates",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "id=401",
+      "--query-parameters",
+      "$top=100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":1,\"revisedDate\":\"2026-01-01T00:00:00Z\",\"fields\":{\"System.State\":{\"newValue\":\"New\"}}},{\"id\":2,\"revisedDate\":\"9999-01-01T00:00:00Z\",\"revisedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"fields\":{\"System.ChangedDate\":{\"oldValue\":\"2026-01-01T00:00:00Z\",\"newValue\":\"2026-01-02T00:00:00Z\"},\"System.State\":{\"oldValue\":\"New\",\"newValue\":\"Active\"},\"System.Title\":{\"oldValue\":\"Old\",\"newValue\":\" Item 7 \"},\"System.Tags\":{\"oldValue\":\"ui; old\",\"newValue\":\"ui; crash\"},\"System.AssignedTo\":{\"oldValue\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"newValue\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}},{\"id\":3,\"revisedDate\":\"2026-01-04T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Active\",\"newValue\":\"Closed\"}}},{\"id\":4,\"revisedDate\":\"2026-01-05T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Closed\",\"newValue\":\"Active\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "429"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Azure DevOps API rate limit exceeded.",
+     "reason": "rate-limited"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=429",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":102,\"text\":\"Second\",\"createdDate\":\"2026-01-03T00:00:00Z\",\"createdBy\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"},\"reactions\":[{\"type\":\"heart\",\"count\":2,\"isCurrentUserEngaged\":true},{\"type\":\"Like\",\"count\":1},{\"type\":\"eyes\",\"count\":1},{\"type\":\"smile\",\"count\":0}]},{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"id\":100,\"text\":\"Gone\",\"createdDate\":\"2026-01-01T00:00:00Z\",\"isDeleted\":true},{\"id\":\"bad\"}],\"continuationToken\":\"older\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "429",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "TF400733: the request was blocked",
+      "code": 1
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "updates",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "id=429",
+      "--query-parameters",
+      "$top=100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":1,\"revisedDate\":\"2026-01-01T00:00:00Z\",\"fields\":{\"System.State\":{\"newValue\":\"New\"}}},{\"id\":2,\"revisedDate\":\"9999-01-01T00:00:00Z\",\"revisedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"fields\":{\"System.ChangedDate\":{\"oldValue\":\"2026-01-01T00:00:00Z\",\"newValue\":\"2026-01-02T00:00:00Z\"},\"System.State\":{\"oldValue\":\"New\",\"newValue\":\"Active\"},\"System.Title\":{\"oldValue\":\"Old\",\"newValue\":\" Item 7 \"},\"System.Tags\":{\"oldValue\":\"ui; old\",\"newValue\":\"ui; crash\"},\"System.AssignedTo\":{\"oldValue\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"newValue\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}},{\"id\":3,\"revisedDate\":\"2026-01-04T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Active\",\"newValue\":\"Closed\"}}},{\"id\":4,\"revisedDate\":\"2026-01-05T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Closed\",\"newValue\":\"Active\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "x"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Azure DevOps could not find the requested work item.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "07"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Azure DevOps could not find the requested work item.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p2",
+    "tracker": "azure-devops",
+    "host": "old.visualstudio.com",
+    "scope": "Tool",
+    "key": "8"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "azure-devops",
+     "host": "old.visualstudio.com",
+     "scope": "Tool",
+     "key": "8",
+     "displayKey": "#8",
+     "title": "Item 8",
+     "url": "https://dev.azure.com/acme/Tool/_workitems/edit/8",
+     "author": {
+      "login": "alan@example.test",
+      "name": "Alan Example",
+      "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+     },
+     "state": {
+      "category": "open",
+      "name": "Active"
+     },
+     "createdAt": "2026-01-08T00:00:00.000Z",
+     "updatedAt": "2026-02-08T00:00:00.5Z",
+     "closedAt": null,
+     "assignees": [],
+     "labels": [],
+     "commentCount": 2,
+     "projectId": "p2",
+     "projectTitle": "Project p2",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": false,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "To Do"
+      },
+      {
+       "category": "open",
+       "name": "Active"
+      },
+      {
+       "category": "closed",
+       "name": "Done"
+      }
+     ],
+     "viewer": null,
+     "body": "About 8",
+     "comments": [
+      {
+       "id": "101",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "body": "First",
+       "createdAt": "2026-01-02T00:00:00Z",
+       "url": null,
+       "reactions": []
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "bea@example.test",
+        "name": "Bea Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar"
+       },
+       "body": "Second",
+       "createdAt": "2026-01-03T00:00:00Z",
+       "url": null,
+       "reactions": [
+        {
+         "content": "heart",
+         "count": 2,
+         "actors": [],
+         "viewerHasReacted": true
+        },
+        {
+         "content": "thumbs-up",
+         "count": 1,
+         "actors": [],
+         "viewerHasReacted": false
+        }
+       ]
+      }
+     ],
+     "commentsCursor": "older",
+     "events": [
+      {
+       "id": "update-2-0",
+       "kind": "state-changed",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "Active"
+      },
+      {
+       "id": "update-2-1",
+       "kind": "renamed",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "Item 7"
+      },
+      {
+       "id": "update-2-2",
+       "kind": "unlabeled",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "old"
+      },
+      {
+       "id": "update-2-3",
+       "kind": "labeled",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "crash"
+      },
+      {
+       "id": "update-2-4",
+       "kind": "unassigned",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "alan@example.test"
+      },
+      {
+       "id": "update-2-5",
+       "kind": "assigned",
+       "actor": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "createdAt": "2026-01-02T00:00:00Z",
+       "detail": "bea@example.test"
+      },
+      {
+       "id": "update-3-0",
+       "kind": "closed",
+       "actor": null,
+       "createdAt": "2026-01-04T00:00:00Z",
+       "detail": "Closed"
+      },
+      {
+       "id": "update-4-0",
+       "kind": "reopened",
+       "actor": null,
+       "createdAt": "2026-01-05T00:00:00Z",
+       "detail": "Active"
+      }
+     ],
+     "linkedPullRequests": []
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://old.visualstudio.com",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Tool",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p2",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://old.visualstudio.com",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Tool",
+      "workItemId=8",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p2",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":102,\"text\":\"Second\",\"createdDate\":\"2026-01-03T00:00:00Z\",\"createdBy\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"},\"reactions\":[{\"type\":\"heart\",\"count\":2,\"isCurrentUserEngaged\":true},{\"type\":\"Like\",\"count\":1},{\"type\":\"eyes\",\"count\":1},{\"type\":\"smile\",\"count\":0}]},{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"id\":100,\"text\":\"Gone\",\"createdDate\":\"2026-01-01T00:00:00Z\",\"isDeleted\":true},{\"id\":\"bad\"}],\"continuationToken\":\"older\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://old.visualstudio.com",
+      "--id",
+      "8",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p2",
+     "reply": {
+      "stdout": "{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://old.visualstudio.com",
+      "--area",
+      "wit",
+      "--resource",
+      "updates",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Tool",
+      "id=8",
+      "--query-parameters",
+      "$top=100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p2",
+     "reply": {
+      "stdout": "{\"value\":[{\"id\":1,\"revisedDate\":\"2026-01-01T00:00:00Z\",\"fields\":{\"System.State\":{\"newValue\":\"New\"}}},{\"id\":2,\"revisedDate\":\"9999-01-01T00:00:00Z\",\"revisedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"fields\":{\"System.ChangedDate\":{\"oldValue\":\"2026-01-01T00:00:00Z\",\"newValue\":\"2026-01-02T00:00:00Z\"},\"System.State\":{\"oldValue\":\"New\",\"newValue\":\"Active\"},\"System.Title\":{\"oldValue\":\"Old\",\"newValue\":\" Item 7 \"},\"System.Tags\":{\"oldValue\":\"ui; old\",\"newValue\":\"ui; crash\"},\"System.AssignedTo\":{\"oldValue\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"newValue\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}},{\"id\":3,\"revisedDate\":\"2026-01-04T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Active\",\"newValue\":\"Closed\"}}},{\"id\":4,\"revisedDate\":\"2026-01-05T00:00:00Z\",\"fields\":{\"System.State\":{\"oldValue\":\"Closed\",\"newValue\":\"Active\"}}},{\"id\":\"bad\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "cursor": "older"
+   },
+   "answer": {
+    "ok": {
+     "comments": [
+      {
+       "id": "101",
+       "author": {
+        "login": "alan@example.test",
+        "name": "Alan Example",
+        "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar"
+       },
+       "body": "First",
+       "createdAt": "2026-01-02T00:00:00Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "nextCursor": null
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=7",
+      "--query-parameters",
+      "$top=100",
+      "order=desc",
+      "$expand=reactions",
+      "api-version=7.1-preview.4",
+      "continuationToken=older",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"comments\":[{\"id\":101,\"text\":\"First\",\"createdDate\":\"2026-01-02T00:00:00Z\",\"createdBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "cursor": "@secret"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "comments",
+     "detail": "The cursor was not one Azure DevOps handed out."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "summaries",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "keys": [
+     "7",
+     "9",
+     "7"
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "summaries",
+     "detail": "This tracker does not support reading linked issues together."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "summaries",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "keys": [
+     "x",
+     "404"
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "summaries",
+     "detail": "This tracker does not support reading linked issues together."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "templates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "templates",
+     "detail": "This tracker does not support issue templates."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "candidates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop"
+   },
+   "answer": {
+    "ok": {
+     "labels": [
+      {
+       "name": "ui",
+       "color": null,
+       "description": null
+      },
+      {
+       "name": "crash",
+       "color": null,
+       "description": null
+      }
+     ],
+     "assignees": [
+      {
+       "login": "alan@example.test",
+       "name": "Alan Example",
+       "avatarUrl": "https://dev.azure.com/acme/_apis/identities/alan/avatar",
+       "id": "alan@example.test"
+      },
+      {
+       "login": "bea@example.test",
+       "name": null,
+       "avatarUrl": "https://dev.azure.com/acme/_apis/identities/bea/avatar",
+       "id": "bea@example.test"
+      }
+     ],
+     "truncated": true
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "tags",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"ui\"},{\"name\":\"crash\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "team",
+      "list",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--project",
+      "Web Shop",
+      "--top",
+      "10",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "[{\"id\":\"t1\"},{\"id\":\"t2\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "team",
+      "list-member",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--project",
+      "Web Shop",
+      "--team",
+      "t2",
+      "--top",
+      "100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "[{\"identity\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"identity\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"ALAN@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"identity\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"group\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\",\"isContainer\":true}}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "team",
+      "list-member",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--project",
+      "Web Shop",
+      "--team",
+      "t1",
+      "--top",
+      "100",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "[{\"identity\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"}},{\"identity\":{\"displayName\":\" \",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\",\"isContainer\":false}}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "title": "New",
+    "body": "Words",
+    "labels": [
+     "ui",
+     "crash"
+    ],
+    "assignees": [
+     "bea@example.test"
+    ]
+   },
+   "answer": {
+    "ok": {
+     "key": "11",
+     "displayKey": "#11",
+     "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/11"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "create",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--project",
+      "Web Shop",
+      "--type",
+      "Issue",
+      "--title=New",
+      "--description=Words",
+      "--fields",
+      "System.Tags=ui; crash",
+      "System.AssignedTo=bea@example.test",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":11,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/11\",\"fields\":{\"System.Title\":\"Item 11\",\"System.State\":\"To Do\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-01T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-01T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 11\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "title": "@title",
+    "body": "@body",
+    "labels": [],
+    "assignees": []
+   },
+   "answer": {
+    "ok": {
+     "key": "11",
+     "displayKey": "#11",
+     "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/11"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "create",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--project",
+      "Web Shop",
+      "--type",
+      "Issue",
+      "--title=@-",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": "@title",
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":11,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/11\",\"fields\":{\"System.Title\":\"Item 11\",\"System.State\":\"To Do\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-01T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-01T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 11\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "11",
+      "--description=@-",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": "@body",
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":11,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/11\",\"fields\":{\"System.Title\":\"Item 11\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-01T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-01T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 11\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "title": "New",
+    "body": "",
+    "labels": [],
+    "assignees": [
+     "a",
+     "b"
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "create",
+     "detail": "An Azure DevOps work item has one assignee at most."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "title": "New",
+    "body": "",
+    "labels": [
+     "@x"
+    ],
+    "assignees": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "create",
+     "detail": "Azure DevOps takes no label or assignee that starts with `@`."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comment",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "body": "@said"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "comments",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=7",
+      "--query-parameters",
+      "format=markdown",
+      "api-version=7.1-preview.4",
+      "--http-method",
+      "POST",
+      "--in-file",
+      "<body>",
+      "--media-type",
+      "application/json",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": {
+      "text": "@said"
+     },
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":103}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comment",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "x",
+    "body": "Said"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "comment",
+     "detail": "Azure DevOps could not find the requested work item.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "title": "Renamed",
+    "labels": [
+     "a",
+     "b"
+    ],
+    "assignees": [
+     "bea@example.test"
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--title=Renamed",
+      "--fields",
+      "System.Tags=a; b",
+      "System.AssignedTo=bea@example.test",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 7\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "title": "@t",
+    "body": "@b",
+    "labels": [],
+    "assignees": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--title=@-",
+      "--fields",
+      "System.Tags=",
+      "System.AssignedTo=",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": "@t",
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 7\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--fields",
+      "Microsoft.VSTS.TCM.ReproSteps=@-",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": "@b",
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 7\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "9",
+    "body": "Plain"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "9",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Done\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2,\"System.AssignedTo\":{\"displayName\":\"Bea Example\",\"uniqueName\":\"bea@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/bea/avatar\"}}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "9",
+      "--description=Plain",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":9,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/9\",\"fields\":{\"System.Title\":\"Item 9\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-09T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-09T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 9\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "body": "Steps"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--fields",
+      "Microsoft.VSTS.TCM.ReproSteps=Steps",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 7\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "8",
+    "title": "Elsewhere"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "update",
+     "detail": "Azure DevOps could not find the requested work item.",
+     "reason": "not-found"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "8",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":8,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/8\",\"fields\":{\"System.Title\":\"Item 8\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Tool\",\"System.CreatedDate\":\"2026-01-08T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-08T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 8\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "assignees": [
+     "@x"
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "update",
+     "detail": "Azure DevOps takes no label or assignee that starts with `@`."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "state": "Closed"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--state",
+      "Closed",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 7\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "state": "Resolved"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "update",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--state",
+      "Resolved",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Active\",\"System.WorkItemType\":\"Issue\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":\"About 7\",\"System.CommentCount\":2}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "state": "Done"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "setState",
+     "detail": "This work item has no \"Done\" state."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "state": "Nope"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "setState",
+     "detail": "This work item has no \"Nope\" state."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "boards",
+      "work-item",
+      "show",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--id",
+      "7",
+      "--expand",
+      "relations",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"id\":7,\"url\":\"https://dev.azure.com/acme/_apis/wit/workItems/7\",\"fields\":{\"System.Title\":\"Item 7\",\"System.State\":\"Resolved\",\"System.WorkItemType\":\"Bug\",\"System.TeamProject\":\"Web Shop\",\"System.CreatedDate\":\"2026-01-07T00:00:00.000Z\",\"System.ChangedDate\":\"2026-02-07T00:00:00.5Z\",\"System.CreatedBy\":{\"displayName\":\"Alan Example\",\"uniqueName\":\"alan@example.test\",\"imageUrl\":\"https://dev.azure.com/acme/_apis/identities/alan/avatar\"},\"System.Description\":null,\"System.CommentCount\":2,\"Microsoft.VSTS.TCM.ReproSteps\":\"Press it\",\"System.Tags\":\"ui; crash; ui\",\"System.AssignedTo\":\"Bea Example <bea@example.test>\",\"Microsoft.VSTS.Common.ClosedDate\":\"2026-02-07T00:00:00Z\"},\"relations\":[{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F42\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F41\"},{\"rel\":\"ArtifactLink\",\"url\":\"vstfs:///Git/PullRequestId/p%2Fr%2F43\"},{\"rel\":\"Hyperlink\",\"url\":\"https://example.test\"}]}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "workitemtypes",
+      "--api-version",
+      "7.1",
+      "--route-parameters",
+      "project=Web Shop",
+      "--query",
+      "{value: value[].{name: name, isDisabled: isDisabled || `false`, states: (states || `[]`)[].{name: name, category: category}}}",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{\"value\":[{\"name\":\"Feature\",\"isDisabled\":true,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"}]},{\"name\":\"Issue\",\"isDisabled\":false,\"states\":[{\"name\":\"To Do\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Done\",\"category\":\"Completed\"}]},{\"name\":\"Bug\",\"isDisabled\":false,\"states\":[{\"name\":\"New\",\"category\":\"Proposed\"},{\"name\":\"Active\",\"category\":\"InProgress\"},{\"name\":\"Resolved\",\"category\":\"Resolved\"},{\"name\":\"Closed\",\"category\":\"Completed\"}]}]}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "subjectId": "101",
+    "content": "heart",
+    "reacted": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "commentsReactions",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=7",
+      "commentId=101",
+      "reactionType=heart",
+      "--query-parameters",
+      "api-version=7.1-preview.1",
+      "--http-method",
+      "PUT",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "subjectId": "101",
+    "content": "thumbs-up",
+    "reacted": false
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "commentsReactions",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=7",
+      "commentId=101",
+      "reactionType=like",
+      "--query-parameters",
+      "api-version=7.1-preview.1",
+      "--http-method",
+      "DELETE",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "subjectId": "101",
+    "content": "hooray",
+    "reacted": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "commentsReactions",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=7",
+      "commentId=101",
+      "reactionType=hooray",
+      "--query-parameters",
+      "api-version=7.1-preview.1",
+      "--http-method",
+      "PUT",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "subjectId": "101",
+    "content": "eyes",
+    "reacted": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "react",
+     "detail": "Azure DevOps has no such reaction."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "content": "heart",
+    "reacted": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "react",
+     "detail": "Azure DevOps reactions go on comments only."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "7",
+    "subjectId": "x",
+    "content": "heart",
+    "reacted": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "react",
+     "detail": "The comment id names no Azure DevOps comment."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "azure-devops",
+    "host": "dev.azure.com",
+    "scope": "acme/Web Shop",
+    "key": "9",
+    "subjectId": "101",
+    "content": "laugh",
+    "reacted": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "react",
+     "detail": "Azure DevOps CLI command failed."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "devops",
+      "invoke",
+      "--detect",
+      "false",
+      "--organization",
+      "https://dev.azure.com/acme",
+      "--area",
+      "wit",
+      "--resource",
+      "commentsReactions",
+      "--api-version",
+      "7.1-preview",
+      "--route-parameters",
+      "project=Web Shop",
+      "workItemId=9",
+      "commentId=101",
+      "reactionType=smile",
+      "--query-parameters",
+      "api-version=7.1-preview.1",
+      "--http-method",
+      "PUT",
+      "--only-show-errors",
+      "--output",
+      "json"
+     ],
+     "stdin": null,
+     "body": null,
+     "cwd": "p1",
+     "reply": {
+      "stdout": "",
+      "stderr": "boom",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/7"
+   },
+   "answer": {
+    "ok": {
+     "projectId": "p1",
+     "tracker": "azure-devops",
+     "host": "dev.azure.com",
+     "scope": "acme/Web Shop",
+     "key": "7",
+     "writable": true
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://dev.azure.com/ACME/web%20shop/_workitems/edit/7/"
+   },
+   "answer": {
+    "ok": {
+     "projectId": "p1",
+     "tracker": "azure-devops",
+     "host": "dev.azure.com",
+     "scope": "acme/Web Shop",
+     "key": "7",
+     "writable": true
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://old.visualstudio.com/Tool/_workitems/edit/8"
+   },
+   "answer": {
+    "ok": {
+     "projectId": "p2",
+     "tracker": "azure-devops",
+     "host": "old.visualstudio.com",
+     "scope": "Tool",
+     "key": "8",
+     "writable": true
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://old.visualstudio.com/DefaultCollection/Tool/_workitems/edit/8"
+   },
+   "answer": {
+    "ok": {
+     "projectId": "p2",
+     "tracker": "azure-devops",
+     "host": "old.visualstudio.com",
+     "scope": "Tool",
+     "key": "8",
+     "writable": true
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://dev.azure.com/acme/Other/_workitems/edit/7"
+   },
+   "answer": {
+    "ok": {
+     "projectId": "p1",
+     "tracker": "azure-devops",
+     "host": "dev.azure.com",
+     "scope": "acme/other",
+     "key": "7",
+     "writable": false
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://other.visualstudio.com/Tool/_workitems/edit/8"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "resolveUrl",
+     "detail": "No project in T3 Code is on other.visualstudio.com. Add any other.visualstudio.com project to read its issues."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://server.test/tfs/Proj/_workitems/edit/3"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "resolveUrl",
+     "detail": "No project in T3 Code is on server.test. Add any server.test project to read its issues."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://dev.azure.com/acme/_workitems/edit/3"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "resolveUrl",
+     "detail": "This is not a recognised issue URL.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": {
+    "url": "https://dev.azure.com/acme/Web%20Shop/_workitems/edit/0"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "resolveUrl",
+     "detail": "This is not a recognised issue URL.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "list",
+   "input": {
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "Azure CLI (`az`) with the Azure DevOps extension is required but not available on PATH."
+      },
+      {
+       "tracker": "azure-devops",
+       "host": "old.visualstudio.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": false,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "Azure CLI (`az`) with the Azure DevOps extension is required but not available on PATH."
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Azure CLI (`az`) with the Azure DevOps extension is required but not available on PATH."
+      },
+      {
+       "projectId": "p2",
+       "projectTitle": "Project p2",
+       "message": "Azure CLI (`az`) with the Azure DevOps extension is required but not available on PATH."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "azure-devops",
+       "host": "dev.azure.com",
+       "scope": "acme/Web Shop"
+      },
+      {
+       "projectId": "p2",
+       "tracker": "azure-devops",
+       "host": "old.visualstudio.com",
+       "scope": "Tool"
+      }
+     ]
+    }
+   },
+   "calls": [],
+   "missing": true
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p2",
+    "tracker": "azure-devops",
+    "host": "old.visualstudio.com",
+    "scope": "Tool",
+    "key": "8",
+    "refresh": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueUnavailableError",
+     "reason": "tool-missing",
+     "tracker": "azure-devops"
+    }
+   },
+   "calls": [],
+   "missing": true
+  }
+ ]
+}

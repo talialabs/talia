@@ -3,17 +3,22 @@
 
 use std::rc::Rc;
 
+use std::collections::HashMap;
+
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use rune_kit::markdown::CodeFrame;
+use talia_native_client::attached::{self, Attached};
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
 use talia_native_client::work::{self, Action as Did, Sign};
 
+use crate::app::conversation::Loaded;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{approval, ask, icons, printed, tables};
+use crate::media;
+use crate::{approval, ask, diff_stat, icons, printed, tables};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -25,6 +30,8 @@ pub struct Shown<'a> {
     pub root: Option<&'a str>,
     /// The next row is another step, so this one adds no room under itself.
     pub tight: bool,
+    /// Of sent messages, by attachment.
+    pub pictures: &'a HashMap<String, Loaded>,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -66,7 +73,12 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             col().pb(room).child(step(look, &line, key, shown.open))
         }
         Row::Answer(item) => answer(item, shown),
-        Row::Fold { key, label, open } => fold(look, key, label, *open),
+        Row::Fold {
+            key,
+            label,
+            open,
+            diff,
+        } => fold(look, key, label, *open, *diff),
         Row::Working { since, paused } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -119,7 +131,7 @@ fn earlier(look: &Look, older: Older) -> El {
     )
 }
 
-fn fold(look: &Look, key: &str, label: &str, open: bool) -> El {
+fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
     let toggles = key.to_owned();
     col().pt(20.0).pb(7.0).child(
         row()
@@ -131,7 +143,13 @@ fn fold(look: &Look, key: &str, label: &str, open: bool) -> El {
             .expanded(open)
             .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
             .child(text(label).font(SMALL_MEDIUM).color(look.muted))
-            .child(chevron(look, open)),
+            .child(chevron(look, open))
+            .children(diff.map(|(added, removed)| {
+                row()
+                    .grow(1.0)
+                    .justify_end()
+                    .child(diff_stat::view(look, added, removed))
+            })),
     )
 }
 
@@ -155,7 +173,9 @@ fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
 fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
-        Kind::User { text, attachments } => user(look, text, *attachments),
+        Kind::User {
+            text, attachments, ..
+        } => user(look, text, &attached::attached(attachments), shown.pictures),
         Kind::Assistant { text, streaming } => said(look, &item.id, text, *streaming).pb(10.0),
         Kind::Plan { text, streaming } => col().py(6.0).child(
             col()
@@ -206,20 +226,15 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     }
 }
 
-fn user(look: &Look, words: &str, attachments: usize) -> El {
-    let files = match attachments {
-        0 => None,
-        1 => Some("1 attachment".to_owned()),
-        many => Some(format!("{many} attachments")),
-    };
-    col().pt(24.0).pb(28.0).items_end().child(
+fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<String, Loaded>) -> El {
+    // What was sent without words shows alone, without a bubble around it.
+    let bubble = (!words.trim().is_empty()).then(|| {
         col()
             .role("article")
             .label("You")
             .max_w_frac(0.8)
             .px(14.0)
             .py(10.0)
-            .gap(6.0)
             .radius(14.0)
             .fill(look.bubble)
             .child(
@@ -229,8 +244,14 @@ fn user(look: &Look, words: &str, attachments: usize) -> El {
                     .wrap_anywhere()
                     .selectable(true),
             )
-            .children(files.map(|files| text(files).font(TINY).color(look.muted))),
-    )
+    });
+    col()
+        .pt(24.0)
+        .pb(28.0)
+        .gap(8.0)
+        .items_end()
+        .children(media::above(look, attached, pictures))
+        .children(bubble)
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.

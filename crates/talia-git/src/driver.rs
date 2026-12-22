@@ -16,6 +16,7 @@ use crate::review::ReviewState;
 use crate::status::StatusState;
 use crate::vcs::{Done, GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
 use crate::version::GitVersion;
+use crate::worktrees::IndexRefreshes;
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const CHECK_IGNORE_MAX_STDIN_BYTES: usize = 256 * 1024;
@@ -121,6 +122,7 @@ pub struct GitDriver {
     pub(crate) permits: Arc<Semaphore>,
     pub(crate) config_locks: KeyedLocks,
     pub(crate) creation_locks: KeyedLocks,
+    pub(crate) index_refreshes: Arc<IndexRefreshes>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) status: Arc<StatusState>,
     pub(crate) branch_list: Arc<RefsState>,
@@ -151,6 +153,7 @@ impl GitDriver {
             permits: Arc::new(Semaphore::new(crate::core::CONCURRENCY)),
             config_locks: KeyedLocks::default(),
             creation_locks: KeyedLocks::default(),
+            index_refreshes: Arc::default(),
             clock: Arc::new(SystemClock::new()),
             status: Arc::default(),
             branch_list: Arc::default(),

@@ -1,7 +1,7 @@
 mod boot;
 mod client;
 mod clone_killed;
-mod defaults;
+mod commands;
 mod first_turn;
 mod install;
 mod lan;
@@ -9,6 +9,7 @@ mod launches;
 mod legacy;
 mod login_path;
 mod memory;
+mod pairing;
 mod server;
 mod sign_in;
 mod start_stop;

@@ -10,6 +10,7 @@ mod actions;
 mod agent_target;
 mod configured;
 mod directory;
+mod eas;
 mod env;
 mod error;
 mod expo;

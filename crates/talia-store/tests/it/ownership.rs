@@ -26,6 +26,28 @@ async fn one_server_owns_a_state_directory() {
 }
 
 #[tokio::test]
+async fn a_store_beside_the_owner_makes_and_migrates_nothing() {
+    let directory = TempDir::new().unwrap();
+    let state = StateDir::new(directory.path());
+    assert!(Store::beside(state.clone()).await.is_err());
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+
+    open_at(&directory, HEAD - 1).await.unwrap().close().await;
+    let database = directory.path().join("statev2.sqlite");
+    let before = fs::read(&database).unwrap();
+    let error = Store::beside(state.clone()).await.err().unwrap();
+    assert!(matches!(error, Error::Migration(_)), "{error}");
+    assert_eq!(fs::read(&database).unwrap(), before);
+
+    let owner = open(&directory).await;
+    let second = Store::beside(state.clone()).await.unwrap();
+    second.close().await;
+    assert!(owner.owns_database());
+    assert!(is_owner_lock_held(&state).unwrap());
+    owner.close().await;
+}
+
+#[tokio::test]
 async fn notices_a_replaced_lock_file() {
     let directory = TempDir::new().unwrap();
     let state = StateDir::new(directory.path());

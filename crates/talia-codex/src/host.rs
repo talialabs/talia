@@ -1,13 +1,46 @@
 //! What the server gives this driver.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talia_codex_client::{Command, Connection, Env, Error};
-use talia_kernel::{ImportedWork, RateLimitReports, Reads, SettingsReader, SettingsWriter};
+use talia_kernel::{
+    CommandStops, ImportedWork, RateLimitReports, Reads, SettingsReader, SettingsWriter,
+};
 use talia_provider::{Continuations, McpSessions};
 
 use crate::managed::Managed;
+
+/// Commands a person is stopping outside their turn (`userStoppedCommandItemIds`):
+/// their end asks for no turn.
+#[derive(Debug, Default)]
+pub struct StoppedCommands(Mutex<HashSet<String>>);
+
+impl StoppedCommands {
+    fn lock(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a person stopped it; asked once, when it ends.
+    pub(crate) fn take(&self, command: &str) -> bool {
+        self.lock().remove(command)
+    }
+}
+
+impl CommandStops for StoppedCommands {
+    fn variable(&self) -> &'static str {
+        "CODEX_TOOL_CALL_ID"
+    }
+
+    fn stopping(&self, command: &str) {
+        self.lock().insert(command.to_owned());
+    }
+
+    fn abandoned(&self, command: &str) {
+        self.lock().remove(command);
+    }
+}
 
 /// Starts an app-server.
 pub type Spawn = Arc<dyn Fn(&Command) -> Result<Connection, Error> + Send + Sync>;
