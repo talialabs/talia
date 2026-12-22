@@ -9,6 +9,7 @@ mod engine;
 mod keys;
 mod masking;
 pub mod profiles;
+mod recording;
 pub mod reported;
 mod snapshot;
 pub mod tab;
