@@ -4,9 +4,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::RpcError;
-use talia_contracts::{ProjectTrackedFolder, lit};
+use talia_contracts::{OrchestrationV2GetWorktreeThreadIdsInput, ProjectTrackedFolder, lit};
 use talia_contracts_rpc::{
     WorkspaceFolder, WorkspaceFolderState, WorkspaceFoldersError, WorkspaceFoldersErrorOperation,
     WorkspaceListFoldersInput, WorkspaceListFoldersResult,
@@ -14,6 +14,7 @@ use talia_contracts_rpc::{
 use talia_kernel::ImportedWork;
 use talia_store::Store;
 
+use crate::at_risk::reason_to_keep;
 use crate::broadcaster::real_folder;
 use crate::error::VcsError;
 use crate::feature::Services;
@@ -41,9 +42,15 @@ pub(crate) async fn threads_in(store: &Store, path: &str) -> talia_store::Result
 }
 
 impl Services {
-    /// Refuses to remove a worktree that a project, a thread or the server that
-    /// the data was imported from still uses.
-    pub(crate) async fn refuse_used_worktree(&self, cwd: &str, path: &str) -> Result<(), VcsError> {
+    /// Refuses to remove a worktree that a project, a thread, a program or the
+    /// server that the data was imported from still uses, or that has work which
+    /// is nowhere else.
+    pub(crate) async fn refuse_used_worktree(
+        &self,
+        cwd: &str,
+        path: &str,
+        force: bool,
+    ) -> Result<(), VcsError> {
         let refused = |detail: &str| {
             VcsError::command("TaskFolders.remove", "git worktree remove", cwd, detail)
         };
@@ -77,11 +84,32 @@ impl Services {
         let threads = threads_in(&self.store, &target)
             .await
             .map_err(|error| refused(&format!("Could not list the threads' worktrees: {error}")))?;
-        if threads.is_empty() {
-            Ok(())
-        } else {
-            Err(refused("The worktree is still used by a thread."))
+        if !threads.is_empty() {
+            return Err(refused("The worktree is still used by a thread."));
         }
+        let git = &self.workflow.git;
+        let real = real_folder(&target).await.into();
+        match reason_to_keep(git, self.env.clock.as_ref(), real, force).await {
+            Some(reason) => Err(refused(&reason)),
+            None => Ok(()),
+        }
+    }
+
+    /// Who uses a worktree, so that the app can ask whether it goes with its
+    /// last thread.
+    pub(crate) async fn worktree_thread_ids(
+        &self,
+        input: OrchestrationV2GetWorktreeThreadIdsInput,
+    ) -> Result<Value, RpcError> {
+        let threads = threads_in(&self.store, &input.worktree_path).await;
+        let threads = threads.map_err(|error| {
+            tracing::warn!(%error, "could not list the threads of a worktree");
+            RpcError::Fail(json!({
+                "_tag": "OrchestrationV2GetShellSnapshotError",
+                "message": "Failed to load the worktree's threads",
+            }))
+        })?;
+        Ok(json!({ "threadIds": threads }))
     }
 
     /// The project's tracked folders with what is there now. Repositories

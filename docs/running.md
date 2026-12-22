@@ -150,7 +150,9 @@ in what both work with:
   `~/.t3`, also for new talia threads there: "File restore requires an isolated worktree". It
   would put the whole worktree back to how it was, and with it remove what an agent of T3 Code
   has changed there since. "Revert and keep changes" works, and in new worktrees of talia both do.
-- talia removes no worktree that it was given by the import; do that in T3 Code. One that is
+- talia removes no worktree that it was given by the import; do that in T3 Code. After "Delete the
+  worktree too?" it says so. Its own it removes then only if nothing is lost: no uncommitted changes,
+  no commits that were not pushed, no program still running there. One of the import that is
   gone is made again, in the same place below `~/.t3/worktrees`, by a message in its thread.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions: the first message in an imported thread goes on in a copy of the
