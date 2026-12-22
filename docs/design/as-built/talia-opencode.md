@@ -3,7 +3,7 @@
 OpenCode 1.x as a provider: `provider-opencode/src` (`driver.ts`, `adapter.ts`,
 `OpenCodeServerOwner.ts`, `OpenCodeServerLedger.ts`, `status.ts`) on top of
 `opencode serve`, over HTTP and server-sent events. `OpenCodeFeature` registers
-it. The scripted agent is `parity/fake-opencode`; scenarios 50 and 51.
+it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 53.
 
 ## What exists
 
@@ -27,21 +27,26 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 and 51.
 - `owner.rs` and `server.rs` share one server among the sessions of an instance.
   `session/open.rs` gives a server talia started the MCP token of the session,
   and gives an external server none.
-- `permissions.rs` decides what OpenCode may do without asking.
+- `permissions.rs` decides what OpenCode may do without asking, and
+  `session/children.rs` writes that into the sessions of subagents: when one
+  appears, when a `task` call names it, and before each prompt.
+- A question or request that no turn takes is refused, so that OpenCode does not
+  wait for ever.
 - talia reads and writes none of OpenCode's own files.
 
 ## Missing
 
 - OpenCode 2 (another protocol): refused with a sentence that says so.
-- Subagents: calls of the `task` tool are not shown, and a permission a subagent
-  asks for reaches the thread only through its parent session.
-- Turns OpenCode starts itself when a background task ends.
+- Subagents are not shown (no thread or item of their own); what one asks is
+  asked in the thread it works for.
+- Turns OpenCode starts itself when a background task ends: what such a turn
+  asks is refused.
 - Rollback and fork: answered as unsupported.
 - Background compaction (talia's session interface has no place for it).
 - Titles and other text written by OpenCode.
 - OpenCode Go usage limits, models of one folder.
-- Unit and integration tests of the session: it is proven by the parity
-  scenario and the walk only.
+- A test of OpenCode 2 and of a server somebody else runs that stops answering:
+  as upstream, a turn on the latter goes on until it answers again.
 
 ## What surprised
 
@@ -50,3 +55,5 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 and 51.
   comes first must be asked about again (`session/events.rs`).
 - Upstream against itself differs in the order of events when a scripted agent
   answers at once, so the fake waits between them.
+- A server ended by a signal has exit code 0 in upstream's sentence.
+- After OpenCode died, upstream's next turn on that thread fails too.
