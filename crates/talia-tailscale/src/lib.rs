@@ -130,7 +130,7 @@ impl Tailscale {
         if holders.is_empty() {
             return Ok(RootHolder::Nobody);
         }
-        if holders.iter().any(|holder| *holder == parse::Holder::Ours) {
+        if holders.contains(&parse::Holder::Ours) {
             return Ok(RootHolder::Ours);
         }
         let mut dead = Vec::new();
