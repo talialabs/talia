@@ -48,12 +48,14 @@
 //! assert!(app.rpc.is_built("server.probe"));
 //! ```
 
+mod body_deadline;
 mod lifecycle;
 mod registry;
 mod route;
 mod rpc;
 mod server;
 
+pub use body_deadline::BodyDeadline;
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
 pub use registry::{
     App, Feature, HttpRoute, Need, Problem, Problems, Registry, SocketClosedHook, Want, assemble,

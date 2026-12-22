@@ -185,6 +185,16 @@ pub trait SettingsReader: Send + Sync {
     }
 }
 
+/// `remoteSshDeviceHosts` over the `deviceHosts` a client saves: an SSH host
+/// that turns out to be this machine is not kept. Always `wants`.
+/// `talia-devices`.
+#[async_trait]
+pub trait DeviceHostFilter: Send + Sync {
+    /// Those of `hosts`, as the client sent them, that are another machine, in
+    /// their order. One that cannot be read is kept for the settings to refuse.
+    async fn remote_hosts(&self, hosts: Vec<Value>) -> Vec<Value>;
+}
+
 /// Changes the environment's settings as a client's `server.updateSettings`
 /// does, and answers with them as they are then. Always `wants`.
 /// `talia-settings`.
@@ -750,6 +760,11 @@ pub trait WorktreeRestore: Send + Sync {
     /// is for the user. It opens a terminal there, so the caller must not have
     /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+    /// The folder to scan for what `cwd` offers: the project's own for a
+    /// worktree of a thread that is gone (`workspaceScanDirectory`).
+    async fn scan_directory(&self, cwd: &str) -> String {
+        cwd.to_owned()
+    }
 }
 
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
@@ -2620,6 +2635,9 @@ pub struct LinkedLaunch {
     /// The thread there that wrote the first message
     /// (`OrchestrationV2LinkedSender`).
     pub sender: Option<serde_json::Value>,
+    /// The workflow run there whose step the thread is
+    /// (`OrchestrationV2WorkflowOrigin`). Only beside `origin`.
+    pub workflow_run: Option<serde_json::Value>,
 }
 
 /// Why an agent's launch made no thread.

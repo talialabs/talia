@@ -3,6 +3,7 @@
 
 mod adapters;
 mod auto;
+pub mod cache;
 mod claude;
 pub mod config;
 mod disabled;
@@ -35,7 +36,7 @@ use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
     AgentDownloads, DriverList, Env, InstanceModes, InstanceUsage, ProviderSnapshot,
-    ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
+    ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -180,6 +181,7 @@ impl Feature for ProvidersFeature {
         let models = app.wants::<ClaudeModels>();
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
+        let worktrees = app.wants::<dyn WorktreeRestore>();
         let settings = settings_of(reader.clone());
         app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
             Arc::clone(&settings),
@@ -205,6 +207,10 @@ impl Feature for ProvidersFeature {
                 let maintenance = Maintenance::new(registry, clock);
                 maintenance.downloads_from(Arc::new(maintain::Downloaded(downloads.clone())));
                 providers.look_for_releases(Arc::new(maintenance));
+                providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(worktrees) = worktrees.get() {
+                    providers.know_worktrees(Arc::clone(worktrees));
+                }
                 providers
             }))
         });
