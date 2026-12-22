@@ -18,23 +18,26 @@ pub mod viewer;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_prims::{Clock, UuidSource};
+use talia_prims::{Clock, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
-use self::tab::{Context, Place, Tab};
+use self::tab::{CLOSE_GRACE, CRASHED, Context, Place, Tab};
 use self::viewer::Output;
 use crate::cdp::{self, BROWSER, CdpError};
 use crate::chrome::install::{Archives, Installer, Release, WAIT};
 use crate::chrome::launch::{Launch, LaunchError, Running, launch, sandbox_wanted};
 use crate::chrome::{self, BrowserError};
-use crate::model::{Adjustment, Clear, Event, EventBody, PreviewError, Runtime, Snapshot};
-use crate::sessions::{Open, Sessions};
+use crate::model::{
+    Adjustment, Clear, Event, EventBody, NavStatus, PreviewError, Runtime, Snapshot,
+};
+use crate::sessions::{Open, Sessions, Status};
 
 /// Where the browser is found and where it keeps what it keeps.
 #[derive(Clone, Debug)]
@@ -122,6 +125,8 @@ struct Adopted {
     target: String,
 }
 
+/// How long a browser just started has to answer.
+const ANSWER_LIMIT: Duration = Duration::from_secs(10);
 /// How many tabs one agent session, and the whole server, may have open
 /// before an agent's next one, or a pop-up, is refused.
 const AGENT_TAB_LIMIT: usize = 8;
@@ -309,6 +314,11 @@ impl ServerBrowser {
                 let server = Arc::clone(self);
                 let info = event.params["targetInfo"].clone();
                 tokio::spawn(async move { server.popup(browser, info).await });
+            }
+            "Target.targetCrashed" => {
+                if let Some(target) = event.params["targetId"].as_str() {
+                    self.page_crashed(&browser, target).await;
+                }
             }
             "Target.targetDestroyed" => {
                 if let Some(target) = event.params["targetId"].as_str() {
@@ -532,7 +542,11 @@ impl ServerBrowser {
             "Target.setDiscoverTargets",
             json!({ "discover": true }),
         );
-        discovering.await.map_err(failed)?;
+        // The lock is held: a browser that says nothing must not keep it.
+        timeout(&*self.clock, ANSWER_LIMIT, discovering)
+            .await
+            .ok_or_else(|| failed("the browser does not answer"))?
+            .map_err(failed)?;
         tokio::spawn(forward(
             self.pages.clone(),
             Arc::downgrade(&browser),
@@ -548,7 +562,9 @@ impl ServerBrowser {
         Ok(browser)
     }
 
-    /// One tab fewer in `browser`; it closes with its last.
+    /// One tab fewer in `browser`. The scratch browser closes with its last; a
+    /// profile's stays until the server stops, as upstream's context does, so
+    /// that cookies that last a session outlive the tabs.
     async fn let_go(&self, home: &Home, browser: &Arc<Running>) {
         let mut browsers = self.browsers.lock().await;
         let Some(held) = browsers.get_mut(home) else {
@@ -559,15 +575,13 @@ impl ServerBrowser {
             return;
         }
         held.tabs = held.tabs.saturating_sub(1);
-        if held.tabs > 0 {
+        if held.tabs > 0 || matches!(home, Home::Profile(_)) {
             return;
         }
         if let Some(held) = browsers.remove(home) {
             held.browser.close().await;
-            if *home == Home::Scratch {
-                let directory = profiles::scratch_directory(&self.config.state_dir);
-                let _ = tokio::fs::remove_dir_all(directory).await;
-            }
+            let directory = profiles::scratch_directory(&self.config.state_dir);
+            let _ = tokio::fs::remove_dir_all(directory).await;
         }
     }
 
@@ -731,8 +745,54 @@ impl ServerBrowser {
         }
     }
 
-    /// `browser` died: its tabs are closed, so that none stays blank.
+    /// A page crashed: its tab says so and gets a new one, which whoever looks
+    /// next makes. The address is not loaded again by itself.
+    async fn page_crashed(&self, browser: &Arc<Running>, target: &str) {
+        let Some((tab, _)) = self.tab_of(browser, target) else {
+            return;
+        };
+        let key = (tab.thread_id.clone(), tab.tab_id.clone());
+        let status = Status {
+            nav_status: NavStatus::LoadFailed {
+                url: tab.address(),
+                title: String::new(),
+                code: -2,
+                description: CRASHED.to_owned(),
+                download: None,
+            },
+            can_go_back: false,
+            can_go_forward: false,
+        };
+        let _ = self.sessions.report_status(&key.0, &key.1, status, true);
+        tab.hand_over();
+        let slot = self.tabs().get(&key).cloned();
+        if let Some(slot) = slot {
+            self.end(&key, &slot).await;
+        }
+    }
+
+    /// `browser` died: its processes are ended and its tabs closed, so that
+    /// none stays blank.
     async fn browser_gone(&self, browser: &Arc<Running>) {
+        {
+            // Under the lock, so that no browser starts on the directory
+            // before what is left of this one has ended.
+            let mut browsers = self.browsers.lock().await;
+            let home = browsers
+                .iter()
+                .find(|(_, held)| Arc::ptr_eq(&held.browser, browser))
+                .map(|(home, _)| home.clone());
+            if let Some(home) = home
+                && let Some(held) = browsers.remove(&home)
+            {
+                held.browser.close().await;
+                // Its last tab, which would remove it, no longer finds it.
+                if home == Home::Scratch {
+                    let directory = profiles::scratch_directory(&self.config.state_dir);
+                    let _ = tokio::fs::remove_dir_all(directory).await;
+                }
+            }
+        }
         let gone: Vec<(Key, Arc<Slot>)> = self
             .tabs()
             .iter()
@@ -749,17 +809,60 @@ impl ServerBrowser {
         }
     }
 
+    /// Deletes what a profile keeps. Its tabs close with it, as upstream's do
+    /// with their context; agents' own tabs are not of a profile. It runs in
+    /// a task of its own, to its end: a caller that goes away must not leave
+    /// the directory half deleted, or a browser still writing into it.
+    pub async fn clear_profile(&self, profile: &str) -> io::Result<()> {
+        if profile == profiles::INCOGNITO {
+            return Ok(());
+        }
+        let me = self
+            .me
+            .upgrade()
+            .ok_or_else(|| io::Error::other("stopped"))?;
+        let profile = profile.to_owned();
+        tokio::spawn(async move { me.delete_profile(&profile).await })
+            .await
+            .map_err(io::Error::other)?
+    }
+
+    async fn delete_profile(&self, profile: &str) -> io::Result<()> {
+        // Held until the directory is gone, so that no browser starts on it.
+        let mut browsers = self.browsers.lock().await;
+        let held = browsers.remove(&Home::Profile(profile.to_owned()));
+        if let Some(held) = &held {
+            held.browser.close().await;
+        }
+        let directory = profiles::directory(&self.config.state_dir, profile);
+        let removed = match tokio::fs::remove_dir_all(directory).await {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+        drop(browsers);
+        if let Some(held) = held {
+            self.browser_gone(&held.browser).await;
+        }
+        removed
+    }
+
     /// Ends every page and every browser.
     pub async fn shutdown(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         let keys: Vec<Key> = self.tabs().keys().cloned().collect();
-        for key in keys {
-            self.drop_tab(&key).await;
-        }
+        let dropped = async {
+            for key in keys {
+                self.drop_tab(&key).await;
+            }
+        };
+        // However many there are: the browsers are ended next.
+        let _ = timeout(&*self.clock, CLOSE_GRACE, dropped).await;
         let mut browsers = self.browsers.lock().await;
-        for (_, held) in browsers.drain() {
-            held.browser.close().await;
-        }
+        // Side by side: each may take its time to save its profile.
+        let closing = browsers
+            .drain()
+            .map(|(_, held)| async move { held.browser.close().await });
+        futures_util::future::join_all(closing).await;
     }
 
     /// Whether no browser runs.

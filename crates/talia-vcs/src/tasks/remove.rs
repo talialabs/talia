@@ -21,7 +21,7 @@ use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
 
 /// Unlinks links and removes the folders that leaves empty; files and
 /// checkouts stay. True when nothing of `target` is left.
-fn remove_links(target: &Path) -> bool {
+pub(crate) fn remove_links(target: &Path) -> bool {
     let Ok(found) = std::fs::symlink_metadata(target) else {
         return !target.exists();
     };
