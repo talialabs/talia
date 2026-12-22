@@ -265,10 +265,11 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
 }
 
-/// Where the turns of a Claude instance report what its account has left
-/// (`onUsageLimits` of `ClaudeAdapter`). Always `wants`. `talia-providers`.
+/// Where the turns of an instance report what its account has left
+/// (`onUsageLimits` of an adapter). Always `wants`. `talia-providers`.
 pub trait RateLimitReports: Send + Sync {
-    /// `info` is the `rate_limit_info` of a `rate_limit_event`.
+    /// `info` is what [`ProviderStatus::reported`] of the instance reads. For
+    /// Claude it is the `rate_limit_info` of a `rate_limit_event`.
     fn rate_limit(&self, instance: &ProviderInstanceId, info: &serde_json::Value);
 }
 
@@ -1160,6 +1161,87 @@ pub trait DriverFactory: Send + Sync {
         instance: &ProviderInstanceId,
         config: &serde_json::Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause>;
+    /// What the provider list says about an instance. `None`: the driver is
+    /// listed as one that does not work here. (Claude's is in `talia-providers`.)
+    /// An error says why `config` does not read.
+    /// `config` is as for [`Self::adapter`], with `enabled` always set to
+    /// whether the instance is on.
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &serde_json::Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(None)
+    }
+    /// Who writes titles and commit messages with this driver. `None`: nobody.
+    fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
+        None
+    }
+}
+
+/// One instance as the provider list shows it (`ManagedProvider` of
+/// `provider-core/src/server/managedProvider.ts`). Snapshots are `ServerProvider`
+/// as JSON. The list sets `instanceId`, `driver`, `checkedAt`, `accentColor`,
+/// and `displayName` when the settings give one. `continuation.groupKey` is the
+/// adapter's `continuation_key`. Keys may come in any order.
+#[async_trait]
+pub trait ProviderStatus: Send + Sync {
+    /// What is shown until the first check has ended, and all that is shown of
+    /// an instance that is off. `now` is in epoch milliseconds.
+    fn pending(&self, now: i64) -> serde_json::Value;
+    /// Asks the agent. With `usageLimits` when the account's are known.
+    async fn check(&self, now: i64) -> serde_json::Value;
+    /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
+    /// again. `None`: this driver has none.
+    async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
+        None
+    }
+    /// The windows of the limits that a turn's report changes, as an array of
+    /// `ServerProviderUsageWindow`. The default takes the report for just that.
+    fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
+        Some(info.clone())
+    }
+    /// What the instance offers in one folder, `None` when that is what it
+    /// offers everywhere. `machine` is the last checked snapshot.
+    async fn folder(&self, _cwd: &str, _machine: &serde_json::Value) -> Option<FolderCatalog> {
+        None
+    }
+}
+
+/// The commands and skills of one project beside the user's own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FolderCatalog {
+    pub skills: serde_json::Value,
+    pub slash_commands: serde_json::Value,
+    /// The agent did not answer for this folder, so `slash_commands` are the
+    /// machine's.
+    pub pending: bool,
+}
+
+/// One question to a model outside of any thread, answered in the form of
+/// `schema`.
+#[derive(Clone, Debug)]
+pub struct TextQuestion {
+    /// The provider instance's entry in the settings, `null` for a built-in one.
+    pub instance: serde_json::Value,
+    pub selection: ModelSelection,
+    pub cwd: String,
+    pub prompt: String,
+    /// As stored; images are shown to the model.
+    pub attachments: Vec<serde_json::Value>,
+    pub schema: &'static str,
+    /// Run in a folder kept for titles instead of `cwd`.
+    pub for_title: bool,
+}
+
+/// `TextGenerationOperations.Runner`. Dropping the future stops the model.
+#[async_trait]
+pub trait TextGenerator: Send + Sync {
+    /// Whether it writes for instances of this driver.
+    fn writes(&self, driver: &str) -> bool;
+    /// The object the model answered with; whether it fits the schema is for
+    /// the asker to check. The error is upstream's `TextGenerationError.detail`.
+    async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
 }
 
 #[derive(Clone, Default)]

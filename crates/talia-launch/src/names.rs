@@ -10,13 +10,12 @@ use serde_json::Value;
 use talia_app::{Need, ServerOptions, Want};
 use talia_contracts::{BranchNamingMode as Mode, ServerSettings};
 use talia_git::BranchNaming;
-use talia_kernel::{Cause, Env, SettingsReader, cause};
+use talia_kernel::{Cause, DriverList, Env, SettingsReader, TextGenerator, TextQuestion, cause};
 use talia_model::ProjectId;
 
-use crate::title::claude::{ClaudeTitles, Question, of_this_server};
 use crate::title::prompt::{attachment_lines, limit_section};
 use crate::title::writer::{self, Writer};
-use crate::title::{self, TitleError};
+use crate::title::{TitleError, Writers, invalid};
 
 /// `BRANCH_NAME_TIMEOUT`
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -124,12 +123,13 @@ pub fn prompt(naming: &Naming, message: &str, attachments: &[Value]) -> String {
     lines.join("\n")
 }
 
-/// Asks Claude.
+/// Asks the model of the settings.
 pub struct Namer {
     pub settings: Want<dyn SettingsReader>,
     pub options: Need<ServerOptions>,
     pub env: Need<Env>,
-    pub claude: OnceLock<ClaudeTitles>,
+    pub drivers: Need<DriverList>,
+    pub(crate) writers: OnceLock<Writers>,
 }
 
 impl Namer {
@@ -144,21 +144,25 @@ impl Namer {
             serde_json::to_value(&*settings).map_err(|error| TitleError(error.to_string()))?;
         let project = request.project_id.as_str();
         let own = "sourceControlWriterModelSelection";
-        let writer = writer::choose(&settings, &all, project, Some(own))?;
-        let claude = || of_this_server(self.options.get(), self.env.get());
-        let claude = self.claude.get_or_init(claude);
-        ask(claude, writer, &Naming::of(&settings, project), request).await
+        let writers = self.writers.get_or_init(|| {
+            Writers::of_this_server(self.options.get(), self.env.get(), self.drivers.get())
+        });
+        let writer = {
+            let writes = |driver: &str| writers.writes(driver);
+            writer::choose(&settings, &all, project, Some(own), &writes)?
+        };
+        ask(writers, writer, &Naming::of(&settings, project), request).await
     }
 }
 
-/// One question to Claude (`generateBranchName` of `textGenerationOperations.ts`).
+/// One question to a model (`generateBranchName` of `textGenerationOperations.ts`).
 pub async fn ask(
-    claude: &ClaudeTitles,
+    generator: &dyn TextGenerator,
     writer: Writer,
     naming: &Naming,
     request: NameRequest,
 ) -> Result<String, TitleError> {
-    let question = Question {
+    let question = TextQuestion {
         instance: writer.instance,
         selection: writer.selection,
         cwd: request.cwd,
@@ -167,11 +171,11 @@ pub async fn ask(
         schema: JSON_SCHEMA,
         for_title: false,
     };
-    let answer = tokio::time::timeout(TIMEOUT, claude.ask(&question)).await;
-    let answer =
-        answer.unwrap_or_else(|_| Err(TitleError("Timed out after 20 seconds.".to_owned())))?;
+    let answer = tokio::time::timeout(TIMEOUT, generator.ask(&question)).await;
+    let answer = answer.unwrap_or_else(|_| Err("Timed out after 20 seconds.".to_owned()));
+    let answer = answer.map_err(TitleError)?;
     let branch = answer.get("branch").and_then(Value::as_str);
-    Ok(naming.format(branch.ok_or_else(title::claude::invalid)?))
+    Ok(naming.format(branch.ok_or_else(|| invalid(&question))?))
 }
 
 #[async_trait]
