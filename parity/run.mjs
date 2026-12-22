@@ -24,6 +24,7 @@ const usage = `usage: parity/run <scenario>... | --priority N | --all
                        to write, except against "upstream"
   --serial             start the two servers one after the other
   --jobs N             play N scenarios at once; their lines come as they end
+  --shard i/n          only each n-th of the chosen scenarios, from the i-th, for machines side by side
   --known              a failing step that is listed in known.tsv does not fail its scenario
   --verbose            every step, not only the first that failed
   --keep               keep the sandboxes (their paths are printed)
@@ -43,6 +44,7 @@ try {
       "no-write": { type: "boolean" },
       serial: { type: "boolean" },
       jobs: { type: "string", default: "1" },
+      shard: { type: "string", default: "1/1" },
       known: { type: "boolean" },
       verbose: { type: "boolean" },
       keep: { type: "boolean" },
@@ -74,10 +76,17 @@ if (values.list) {
 }
 
 const unknown = positionals.filter((name) => !scenarios.some((scenario) => scenario.name === name));
-const selected = scenarios.filter(
-  (scenario) =>
-    values.all || positionals.includes(scenario.name) || String(scenario.priority) === values.priority,
-);
+const [part, parts] = values.shard.split("/").map(Number);
+if (!(part >= 1 && part <= parts)) {
+  console.error("--shard is like 1/3");
+  process.exit(2);
+}
+const selected = scenarios
+  .filter(
+    (scenario) =>
+      values.all || positionals.includes(scenario.name) || String(scenario.priority) === values.priority,
+  )
+  .filter((_, index) => index % parts === part - 1);
 if (unknown.length > 0 || selected.length === 0) {
   console.error(unknown.length > 0 ? `no such scenario: ${unknown.join(", ")}` : "no scenario selected");
   console.error(usage);

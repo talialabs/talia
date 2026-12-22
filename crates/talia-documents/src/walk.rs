@@ -90,6 +90,9 @@ pub(crate) fn text(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
     if hidden(&node.name) {
         return Ok(());
     }
+    if node.epub_svg_label_break {
+        sink(Part::ThematicBreak)?;
+    }
     if node.math_expression && node.name == "mspace" {
         return sink(Part::MathmlSpace);
     }
@@ -121,6 +124,9 @@ pub(crate) fn text(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
             for child in &node.children {
                 match child {
                     Child::Text(value) => sink(Part::text(value))?,
+                    Child::Node(child) if tree.node(*child).quoted_mathml_cell => {
+                        quoted(tree, *child, sink)?;
+                    }
                     Child::Node(child) => text(tree, *child, sink)?,
                 }
             }
@@ -130,6 +136,18 @@ pub(crate) fn text(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
         sink(Part::MathBoundary)?;
     }
     Ok(())
+}
+
+/// A table cell whose text holds the table's own separators.
+fn quoted(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
+    let escape = |value: &str| js::head(value, MAX_OUTPUT).replace('"', "\"\"");
+    sink(Part::text("\""))?;
+    text(tree, id, &mut |part| match part {
+        Part::Text(value) => sink(Part::Text(Cow::Owned(escape(&value)))),
+        Part::Image(description) => sink(Part::Image(&Arc::from(escape(description)))),
+        other => sink(other),
+    })?;
+    sink(Part::text("\""))
 }
 
 /// ODF boxes and notes can sit inline, so breaks go only between their own
@@ -241,7 +259,7 @@ pub(crate) fn paragraphs(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
     if hidden(&node.name) {
         return Ok(());
     }
-    if node.image_description.is_some() || node.math_expression {
+    if node.image_description.is_some() || node.math_expression || node.epub_svg_label_break {
         return text(tree, id, sink);
     }
     for child in &node.children {
@@ -276,6 +294,11 @@ pub(crate) fn paragraphs(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
             | "article"
                 if element.has_text =>
             {
+                sink(Part::LineStart)?;
+                paragraphs(tree, child, sink)?;
+                sink(Part::LineStart)?;
+            }
+            _ if element.epub_block && element.has_text => {
                 sink(Part::LineStart)?;
                 paragraphs(tree, child, sink)?;
                 sink(Part::LineStart)?;
@@ -421,6 +444,9 @@ pub(crate) fn table(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
         paragraphs(tree, caption, sink)?;
         sink(Part::LineStart)?;
     }
+    if tree.node(id).epub_table {
+        return xhtml_table(tree, id, sink);
+    }
     let mut row_count = 0_u64;
     for row in tree.all(id, &["tr", "table-row"], &["caption"])? {
         // Word nests a cell inside w:sdt when a content control wraps it.
@@ -484,6 +510,125 @@ pub(crate) fn table(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
                 }
             }
             sink(Part::text("\n"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The leading digits of `colspan` or `rowspan`; 1 without any.
+fn span(value: Option<&str>) -> u64 {
+    let value = value
+        .unwrap_or_default()
+        .trim_start_matches(['\t', '\n', '\u{c}', '\r', ' ']);
+    let value = value.strip_prefix('+').unwrap_or(value);
+    if !value.starts_with(|c: char| c.is_ascii_digit()) {
+        return 1;
+    }
+    value
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .fold(0_u64, |sum, digit| {
+            sum.saturating_mul(10)
+                .saturating_add(u64::from(digit - b'0'))
+        })
+}
+
+/// A table of XHTML, whose cells can span rows as well as columns.
+fn xhtml_table(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
+    // The row up to which each column is taken. Not on the stack, which
+    // nested tables share.
+    let mut taken = vec![0_u64; MAX_COLUMNS as usize];
+    let mut row_index = 0_u64;
+    let mut row_count = 0_u64;
+    // Legacy XHTML puts footers before the body; they are read last.
+    let (footers, mut parts): (Vec<Id>, Vec<Id>) =
+        tree.elements(id).partition(|it| tree.name(*it) == "tfoot");
+    parts.extend(footers);
+    for part in parts {
+        let group = matches!(tree.name(part), "thead" | "tbody" | "tfoot");
+        if !group && tree.name(part) != "tr" {
+            continue;
+        }
+        if group {
+            taken.fill(0);
+        }
+        let rows: Vec<Id> = if group {
+            tree.elements(part).collect()
+        } else {
+            vec![part]
+        };
+        for row in rows {
+            if tree.name(row) != "tr" {
+                continue;
+            }
+            tree.cancel.check()?;
+            row_index += 1;
+            let cells: Vec<(Id, u64)> = tree
+                .elements(row)
+                .filter(|it| matches!(tree.name(*it), "td" | "th"))
+                .map(|it| (it, span(tree.attr(it, "rowspan"))))
+                .collect();
+            // How many cells there are up to the last with text.
+            let mut shown = cells.len();
+            while shown > 0 && !has_cell_text(tree, cells[shown - 1].0)? {
+                shown -= 1;
+            }
+            if shown > 0 {
+                row_count += 1;
+                if row_count > MAX_ROWS {
+                    return Err(Stop::Truncated);
+                }
+                if row_count == 1 {
+                    sink(Part::LineStart)?;
+                }
+            }
+            // An empty cell can still reserve columns in later rows.
+            let reserving = cells.iter().rposition(|cell| cell.1 != 1);
+            let walked = shown.max(reserving.map_or(0, |at| at + 1));
+            let mut column = 0_u64;
+            let mut last_column = 0_u64;
+            for (at, &(cell, row_span)) in cells.iter().take(walked).enumerate() {
+                tree.cancel.check()?;
+                while column < MAX_COLUMNS && taken[column as usize] > row_index {
+                    column += 1;
+                }
+                let width = span(tree.attr(cell, "colspan")).clamp(1, 1000);
+                let end = column.saturating_add(width);
+                let inside = column < MAX_COLUMNS;
+                if !inside && has_cell_text(tree, cell)? {
+                    return Err(Stop::Truncated);
+                }
+                if row_span != 1 {
+                    // A zero row span covers the rest of the row group.
+                    let end_row = if row_span == 0 {
+                        u64::from(u32::MAX)
+                    } else {
+                        row_index + row_span.min(65_534)
+                    };
+                    for slot in column.min(MAX_COLUMNS)..end.min(MAX_COLUMNS) {
+                        let slot = &mut taken[slot as usize];
+                        *slot = (*slot).max(end_row);
+                    }
+                }
+                if inside && at < shown {
+                    if column > last_column {
+                        let gap = (column - last_column) as usize;
+                        sink(Part::Text(Cow::Owned("\t".repeat(gap))))?;
+                    }
+                    sink(Part::CellStart)?;
+                    paragraphs(tree, cell, sink)?;
+                    sink(Part::Fallback(odf_value(tree, cell)))?;
+                    sink(Part::CellEnd)?;
+                    last_column = column;
+                }
+                column = end;
+            }
+            if shown > 0 {
+                sink(Part::text("\n"))?;
+            }
+        }
+        if group {
+            taken.fill(0);
         }
     }
     Ok(())

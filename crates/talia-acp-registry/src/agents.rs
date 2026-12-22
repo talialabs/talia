@@ -8,12 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
-use talia_app::{Need, ServerOptions};
+use talia_app::{Need, ServerOptions, Want};
 use talia_claude::settings::set;
 use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::{Command, Env, process_env};
 use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_kernel::Env as Kernel;
+use talia_kernel::ProviderSnapshots;
+use talia_model::ProviderInstanceId;
 use talia_prims::UuidSource;
 
 use crate::binaries::Binaries;
@@ -25,6 +27,7 @@ use crate::refusal::Refusal;
 use crate::settings::{Instance, Source};
 use crate::snapshot::Inspection;
 use crate::spawner::{Marked, RUN_PREFIX, RUN_TEMP};
+use crate::url_auth::UrlAuth;
 
 /// Stands in for the registry, for a test on this computer.
 const OTHER_REGISTRY: &str = "TALIA_ACP_REGISTRY_URL";
@@ -401,15 +404,36 @@ pub struct Shared {
     /// Absent for one already made.
     server: Option<(Need<Kernel>, Need<ServerOptions>)>,
     agents: OnceLock<Agents>,
+    /// The pages the agents ask a person to open.
+    pub(crate) url_auth: Arc<UrlAuth>,
 }
 
 impl Shared {
     #[must_use]
-    pub fn new(env: Need<Kernel>, options: Need<ServerOptions>) -> Arc<Self> {
+    pub fn new(
+        env: Need<Kernel>,
+        options: Need<ServerOptions>,
+        snapshots: Want<dyn ProviderSnapshots>,
+    ) -> Arc<Self> {
+        let url_auth = UrlAuth::new(move |instance| {
+            if let Some(snapshots) = snapshots.get()
+                && let Ok(instance) = ProviderInstanceId::new(instance)
+            {
+                snapshots.restate(&instance);
+            }
+        });
         Arc::new(Self {
             server: Some((env, options)),
             agents: OnceLock::new(),
+            url_auth,
         })
+    }
+
+    /// `server.acceptAcpRegistryUrlAuth`: a person continued the page an agent
+    /// asked for. False when that request no longer stands.
+    #[must_use]
+    pub fn accept_page(&self, instance: &str, elicitation: &str, now: i64) -> bool {
+        self.url_auth.accept(instance, elicitation, now)
     }
 
     /// For a test of agents of the user's own.
@@ -418,6 +442,7 @@ impl Shared {
         Arc::new(Self {
             server: None,
             agents: OnceLock::new(),
+            url_auth: UrlAuth::new(|_| {}),
         })
     }
 
@@ -427,6 +452,7 @@ impl Shared {
         Arc::new(Self {
             server: None,
             agents: OnceLock::from(agents),
+            url_auth: UrlAuth::new(|_| {}),
         })
     }
 

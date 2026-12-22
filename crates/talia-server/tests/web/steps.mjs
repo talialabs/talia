@@ -117,6 +117,9 @@ const LOOKS = {
     conversationTab: async () => {},
     showConversation: async () => {},
     showTerminal: async () => {},
+    /** What a draft says of its project. */
+    draftOf: (page, project) =>
+      page.getByRole("heading", { name: /^What should we build in/ }).getByRole("combobox", { name: project, exact: true }),
     /** The rows of a process in the diagnostics page's lists. */
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
     /** The palette's field. */
@@ -169,6 +172,8 @@ const LOOKS = {
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
+    /** In the headline, which only a screen reader hears. */
+    draftOf: (page, project) => page.getByRole("heading", { name: `What should we build in ${project}?`, exact: true }),
     /** The process id is part of the name's cell. */
     processRows: (page, pid) =>
       page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`PID ${pid}$`) }) }),
@@ -476,11 +481,25 @@ async function longThread(walk) {
   await fresh.context().close();
 }
 
-/** Opens a new thread in the project, whatever is open now. */
-async function newThread({ page }) {
+/**
+ * Opens a new thread of Claude in the walk's own project, whatever is open now and
+ * whatever projects and agents the steps before left behind.
+ */
+async function newThread(walk) {
+  const { page, sandbox } = walk;
   await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
-  await page.waitForURL(/\/draft\//);
+  // With more projects than one the button asks for one, or takes one by itself.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  if (!(await page.getByRole("option", { name: /^No project/ }).isVisible())) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
+  }
+  await page.getByRole("option").filter({ has: page.getByText(sandbox.project, { exact: true }) }).click();
+  // The draft of that project, and no longer what was open.
+  await LOOKS[walk.look].draftOf(page, basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
+  // A draft keeps the agent of the thread before it.
+  await pickAccount(walk, "Claude");
 }
 
 async function choose({ page }, access) {
@@ -1086,6 +1105,8 @@ function lastTurns(rows) {
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
+  // A part of the walk (`--shard`) may have none of the steps that leave a thread.
+  if (kept.length === 0 && walk.sharded) return walk.detail("no step of this part left a thread");
   assert.ok(kept.length > 0, "a step before left a thread");
   await walk.restart();
   for (const { name, address, rows } of kept) {
@@ -1154,10 +1175,15 @@ async function branchOff(walk) {
   await remember(walk, "branched");
 }
 
+/** The composer's menu of agents and models, whichever it shows now. */
+async function modelMenu(page) {
+  await page.locator("[data-chat-provider-model-picker]").last().click();
+  return page.getByRole("dialog", { name: "Choose model" });
+}
+
 /** Codex and its first model, for a new thread. */
 async function pickCodex({ page, shoot }) {
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: "Codex", exact: true }).click();
   await shoot("codex-models");
   await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
@@ -1212,6 +1238,7 @@ async function codex(walk) {
   await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
 
   await newThread(walk);
+  await pickCodex(walk);
   await choose(walk, "Supervised");
   await send(page, "PARITY ASK first");
   const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
@@ -1371,14 +1398,14 @@ async function openCode(walk) {
   writeFileSync(file, JSON.stringify(settings));
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
-  await page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 });
+  await LOOKS[walk.look].chooseProvider(page, "OpenCode");
+  // The redesigned page says it without the label.
+  await page.getByText(/^Authenticated( · opencode)?|Authenticated Limited support/).first().waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-settings");
   await page.goto(origin);
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: "OpenCode", exact: true }).click();
   await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().waitFor();
   await shoot("opencode-models");
@@ -1441,10 +1468,9 @@ async function addAccount(walk) {
   await settle();
 }
 
-/** Moves the open thread to the account of that name, keeping the model if it can. */
+/** Moves the open thread or draft to the account of that name, with that model. */
 async function pickAccount({ page }, account, model = /^Claude Opus 5\.5/) {
-  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: account, exact: true }).click();
   await picker.getByRole("option", { name: model }).first().click();
   // The menu stays open for the options of the model.
@@ -1620,7 +1646,7 @@ async function accountThatCannotRun(walk) {
   await page.getByRole("button", { name: "Finish later" }).click();
   await page.goto(origin);
   await newThread(walk);
-  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
+  await modelMenu(page);
   await settle();
   await shoot("account-that-cannot-run-picker");
 }
@@ -2351,12 +2377,20 @@ const REGISTRY_AGENTS = [
 ];
 
 /** The agent the registry's `npm` installs: it answers every prompt the same. */
-const WALK_AGENT = `import { createInterface } from "node:readline";
+const WALK_AGENT = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+let waiting;
+const answers = ({ id, params }, text) => {
+  const content = { type: "text", text };
+  const update = { sessionUpdate: "agent_message_chunk", content };
+  send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+  send({ id, result: { stopReason: "end_turn" } });
+};
 for await (const line of createInterface({ input: process.stdin })) {
-  const { id, method, params } = JSON.parse(line);
+  const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") {
-    const agentCapabilities = { loadSession: true, sessionCapabilities: { list: {}, delete: {} } };
+    const agentCapabilities = { loadSession: true, providers: {}, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
     send({ id, result: { sessionId: "walk-session" } });
@@ -2364,6 +2398,16 @@ for await (const line of createInterface({ input: process.stdin })) {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
     const older = { sessionId: "older-session", cwd: params.cwd, title: "An older talk" };
     send({ id, result: { sessions: [kept, older] } });
+  } else if (method?.startsWith("providers/")) {
+    const at = new URL("walk-providers.json", import.meta.url);
+    let current = existsSync(at)
+      ? JSON.parse(readFileSync(at, "utf8"))
+      : { apiType: "openai", baseUrl: "https://router.example.test/v1" };
+    if (method === "providers/set") current = { apiType: params.apiType, baseUrl: params.baseUrl };
+    if (method === "providers/disable") current = null;
+    writeFileSync(at, JSON.stringify(current));
+    const provider = { providerId: "walk-router", supported: ["openai"], required: false, current };
+    send({ id, result: method === "providers/list" ? { providers: [provider] } : {} });
   } else if (method === "session/load") {
     for (const [sessionUpdate, text] of [["user_message_chunk", "What did we decide?"], ["agent_message_chunk", "We decided to keep it."]]) {
       const update = { sessionUpdate, content: { type: "text", text } };
@@ -2371,10 +2415,14 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id, result: {} });
   } else if (method === "session/prompt") {
-    const content = { type: "text", text: "The registry agent answers." };
-    const update = { sessionUpdate: "agent_message_chunk", content };
-    send({ method: "session/update", params: { sessionId: params.sessionId, update } });
-    send({ id, result: { stopReason: "end_turn" } });
+    if (params.prompt.some(({ text }) => text?.includes("open your page"))) {
+      waiting = { id, params };
+      const page = { mode: "url", url: "https://sign-in.example.test/walk", elicitationId: "walk-page" };
+      const asked = { sessionId: params.sessionId, message: "Sign in to the walk router", ...page };
+      send({ id: "walk-asks", method: "elicitation/create", params: asked });
+    } else answers({ id, params }, "The registry agent answers.");
+  } else if (id === "walk-asks" && !method) {
+    answers(waiting, "The page was answered with " + result?.action + ".");
   } else if (id !== undefined) {
     send({ id, result: {} });
   }
@@ -2536,9 +2584,7 @@ async function registryAgents(walk) {
 
     await page.goto(origin);
     await newThread(walk);
-    // Whichever agent the thread before this one had.
-    await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-    const picker = page.getByRole("dialog", { name: "Choose model" });
+    const picker = await modelMenu(page);
     await picker.getByRole("button", { name: "Walk Agent", exact: true }).click();
     await picker.getByRole("option", { name: /^Default/ }).first().click();
     await page.keyboard.press("Escape");
@@ -2547,6 +2593,29 @@ async function registryAgents(walk) {
     await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-thread");
+
+    // A page the agent asks to have opened waits in the provider list.
+    await page.context().route("https://sign-in.example.test/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "Signed in." }));
+    const thread = page.url();
+    await send(page, "Now open your page.");
+    await page.goto(`${origin}/settings/providers`);
+    await LOOKS[walk.look].chooseProvider(page, "Walk Agent");
+    const go = page.getByText("Continue authentication", { exact: true });
+    await go.waitFor({ timeout: 30_000 });
+    await page.getByText("Sign in to the walk router", { exact: true }).waitFor();
+    await settle();
+    await shoot("registry-page-asked");
+    const accepting = walk.calls.list.length;
+    const [opened] = await Promise.all([page.waitForEvent("popup"), go.click()]);
+    await opened.close();
+    await go.waitFor({ state: "hidden", timeout: 30_000 });
+    const accepted = walk.calls.list
+      .slice(accepting)
+      .filter(({ method }) => method === "server.acceptAcpRegistryUrlAuth");
+    assert.deepEqual(accepted.map(({ status }) => status), ["ok"], "the person continues");
+    await page.goto(thread);
+    await said(page, "The page was answered with accept.").waitFor({ timeout: 30_000 });
 
     const listing = walk.calls.list.length;
     await page.goto(`${origin}/settings/providers`);
@@ -2571,6 +2640,25 @@ async function registryAgents(walk) {
       .filter(({ method }) => /AcpRegistrySession/.test(method));
     assert.ok(sessions.length >= 2, "the page lists and deletes");
     assert.deepEqual(sessions.filter(({ status }) => status !== "ok"), [], "every call is answered");
+
+    const setting = walk.calls.list.length;
+    await page.getByRole("button", { name: "List providers", exact: true }).click();
+    const address = page.getByRole("textbox", { name: "walk-router base URL" });
+    await address.waitFor({ timeout: 30_000 });
+    await address.fill("https://other.example.test/v1");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Saving", exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
+    await settle();
+    await page.getByRole("button", { name: "Disable", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+    await page.getByText("Disabled", { exact: true }).waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-providers");
+    const providers = walk.calls.list
+      .slice(setting)
+      .filter(({ method }) => /AcpRegistry(Provider|.*Providers)/.test(method));
+    assert.ok(providers.length >= 4, "the page lists, sets and disables");
+    assert.deepEqual(providers.filter(({ status }) => status !== "ok"), [], "every call is answered");
     await page.goto(origin);
     // The list is drawn anew while the app loads, and a click into that is lost.
     await settle();
@@ -2658,8 +2746,7 @@ async function kiro(walk) {
   await page.goto(origin);
   await newThread(walk);
   await choose(walk, "Supervised");
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: "Kiro", exact: true }).click();
   await picker.getByRole("option", { name: /^Claude Sonnet 5\.5/ }).first().click();
   await page.keyboard.press("Escape");
@@ -3036,6 +3123,16 @@ async function mergeRequest(walk) {
   }
 }
 
+/**
+ * The one call of this walk that may fail: the app asks about the requests that
+ * threads of earlier steps are linked to. This GitHub does not have `acme/walk`,
+ * and the GitLab project's remote is gone again (and talia reads no GitLab).
+ */
+const unreadable = ({ method, status, payload }) =>
+  status === "FAILS" &&
+  method === "pullRequests.detail" &&
+  [`github.com/acme/walk`, `gitlab.com/acme/group`].includes(`${payload.host}/${payload.repository}`);
+
 /** The pull requests page lists, opens and comments, and every call it makes is answered. */
 async function pullRequestsPage(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -3083,11 +3180,10 @@ async function pullRequestsPage(walk) {
     await settle();
     await shoot("pull-request-commented");
     assert.ok(fake.asked.includes("PullRequestCore"), "the pull request is read from GitHub");
-    // A thread of the step before is linked to a pull request that this GitHub does not have.
     const calls = walk.calls.list
       .filter(({ method, status }) => method.startsWith("pullRequests.") && (status === "FAILS" || status === "missing"))
-      .filter(({ payload }) => !JSON.stringify(payload).includes("acme/walk"))
-      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+      .filter((call) => !unreadable(call))
+      .map(({ method, status, payload, detail }) => `${status} ${method} ${payload.repository}#${payload.number} ${detail}`);
     assert.deepEqual(calls, [], "every call of the page is answered");
   } finally {
     fake.close();
@@ -3346,6 +3442,8 @@ async function pullRequestThreads(walk) {
     await LOOKS[walk.look].checkOut(page);
     await page.getByText("Checked out", { exact: true }).waitFor();
     await page.waitForURL(/\/draft\//);
+    await composer(page).waitFor();
+    await pickAccount(walk, "Claude");
     await shoot("pull-request-checked-out");
     const made = worktrees(walk).filter((folder) => !before.includes(folder));
     assert.equal(made.length, 1, "one worktree more");
@@ -4304,6 +4402,7 @@ async function taskFolder(walk) {
   await page.waitForURL(/\/draft\//);
   await composer(page).waitFor();
   await settle();
+  await pickAccount(walk, "Claude");
   await LOOKS[walk.look].chooseNewWorktree(page);
   await settle();
   await shoot("task-folder-new");
@@ -4393,6 +4492,21 @@ async function preview(walk) {
     await send(page, `PARITY CALL preview_evaluate {"expression":"location.pathname + ' ' + 6 * 7"}`);
     await said(page, '"value":"/agent 42"').waitFor();
     await shoot("preview-of-the-agent");
+    // A snapshot's first block names the page it read.
+    await send(page, `PARITY CALL preview_snapshot {}`);
+    await said(page, `{"url":"http://127.0.0.1:${port}/agent"}`).waitFor();
+    // It clicks in the page, and waits for what never comes.
+    const clicks = () => heard.filter((url) => url === "/clicked").length;
+    const before = clicks();
+    await send(page, `PARITY CALL preview_act {"action":"click","locator":"body"}`);
+    await waitUntil(() => clicks() > before, "the agent's click reaches the page", 30_000);
+    await send(page, `PARITY CALL preview_wait_for {"text":"never there","timeoutMs":100}`);
+    await said(page, "timed out after 100ms").waitFor();
+    // It records the tab, and the video becomes a file of the thread.
+    await send(page, `PARITY CALL preview_recording_start {}`);
+    await said(page, '"recording":true').waitFor();
+    await send(page, `PARITY CALL preview_recording_stop {}`);
+    await said(page, '"mimeType":"video/').waitFor();
     await LOOKS[walk.look].closePanel(page);
   } finally {
     site.closeAllConnections();
@@ -4551,6 +4665,69 @@ async function triage({ page, origin, look, sandbox, settle, shoot }) {
   await composer(page).waitFor();
 }
 
+/**
+ * A model API set up in settings, here a server of the walk, writes the title of
+ * a new thread.
+ */
+async function textGenerator(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const asked = [];
+  const api = createHttpServer((request, response) => {
+    request.resume().on("end", () => {
+      asked.push(request.url);
+      const content = JSON.stringify({ title: "Named by the walk API", needsRefinement: false });
+      const reply =
+        request.url === "/v1/models"
+          ? { data: [{ id: "walk-mini" }] }
+          : { choices: [{ finish_reason: "stop", message: { content } }] };
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
+    });
+  });
+  await new Promise((done) => api.listen(0, "127.0.0.1", done));
+  try {
+    await page.goto(`${origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add generator" }).click();
+    const wizard = page.getByRole("dialog", { name: "Add a text generator" });
+    // By its words: the redesigned look draws the services as buttons, not radios.
+    await wizard.getByText("Custom", { exact: true }).click();
+    await wizard.getByLabel("Base URL").fill(`http://127.0.0.1:${api.address().port}/v1`);
+    await wizard.getByLabel("Name (optional)").fill("Walk API");
+    await wizard.getByRole("button", { name: "Connect", exact: true }).click();
+    await wizard.getByText("Walk API is connected and lists 1 model.", { exact: false }).waitFor();
+    await settle();
+    await shoot("text-generator-connected");
+    // The first of the three pickers: titles and other generated text.
+    await wizard.getByRole("button", { name: /Haiku|GPT|Sonnet|Opus/ }).first().click();
+    const picker = page.getByRole("dialog", { name: "Choose model" });
+    await picker.getByRole("button", { name: "Walk API", exact: true }).click();
+    await picker.getByRole("option", { name: /walk-mini/ }).first().click();
+    await picker.waitFor({ state: "hidden" });
+    await wizard.getByRole("button", { name: "Test", exact: true }).first().click();
+    await wizard.getByText("walk-mini answered. It works.").first().waitFor();
+    await shoot("text-generator-tested");
+    await wizard.getByRole("button", { name: "Done" }).click();
+
+    await page.goto(origin);
+    await newThread(walk);
+    await send(page, "Say what you are called");
+    const threads = page.getByRole("navigation", { name: "Threads" });
+    await threads.getByText("Named by the walk API").first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("text-generator-title");
+    assert.ok(asked.filter((url) => url === "/v1/chat/completions").length >= 2, `asked ${asked}`);
+
+    await page.goto(`${origin}/settings/providers`);
+    await page.getByRole("button", { name: "More actions for Walk API" }).click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByText("No text generators yet").waitFor();
+    await page.goto(origin);
+  } finally {
+    api.closeAllConnections();
+    api.close();
+  }
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -4636,6 +4813,7 @@ const STEPS = [
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
   { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
+  { name: "a text generator of one's own", run: textGenerator, needs: ["add a project"] },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },

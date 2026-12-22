@@ -29,6 +29,8 @@ pub struct Input<'a> {
     pub launch_settings: Option<Map<String, Value>>,
     pub append_file: Option<String>,
     pub mcp: Option<&'a Mcp>,
+    /// The setting for feedback to the server's makers.
+    pub agent_feedback: Option<&'a str>,
     pub tool_search_override: bool,
     pub prompt_suggestions: bool,
     pub env: Env,
@@ -77,7 +79,9 @@ pub fn build(input: Input<'_>) -> Options {
         }),
         inline_append,
     ];
-    let mut instructions = runtime_instructions(input.runtime);
+    let feedback = input.agent_feedback.filter(|_| input.mcp.is_some());
+    let feedback = feedback.and_then(crate::mcp::feedback_line);
+    let mut instructions = runtime_instructions(input.runtime, feedback);
     if let Some(mcp) = input.mcp {
         instructions.push_str(&mcp.instructions());
     }

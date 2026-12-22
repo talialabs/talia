@@ -18,3 +18,4 @@ record flow packages/provider-core
 record links apps/server
 record antigravity apps/server
 record chatgpt apps/server
+record token apps/server

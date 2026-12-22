@@ -4,12 +4,14 @@
   heavy cargo nextest run -p talia-json
 
 - At most N heavy commands run at once; N is the number in $STATE/slots.max. Who asked first starts first.
-- Commands that take about one core (one parity scenario, a walk with --only, a recording) have three places
+- Commands that take about one core (one parity scenario, a walk with --only, a recording, cargo fmt) have three places
   of their own, so that ten seconds of work do not wait behind builds.
 - TALIA_HEAVY_FIRST=1 goes to the front: for the coordinator's checks and for a branch that answers a review.
 - While $STATE/HOLD exists nothing new starts, and running commands are frozen
   (SIGSTOP) until it is removed. `talia-hold on|off|kill|status` manages it.
 - The command runs at low CPU and disk priority. Its exit code is passed on.
+- If there is a program $STATE/elsewhere, it gets the command first: it may run it on another machine. TALIA_HERE=1
+  keeps a command here.
 """
 import fcntl, os, re, signal, subprocess, sys, time
 
@@ -30,6 +32,8 @@ def say(text):
 
 def is_light(command):
     """Does this take about one core and little memory? Anything not known here is heavy."""
+    if command[:2] == ["cargo", "fmt"]:
+        return True
     script = next((a for a in command[:2] if not os.path.basename(a).startswith(("node", "bash", "sh"))), "")
     name = os.path.basename(script)
     if name in ("record.sh", "regenerate.sh"):
@@ -152,6 +156,9 @@ def main():
         return
     if os.environ.get("TALIA_HEAVY"):  # already inside a slot
         os.execvp(sys.argv[1], sys.argv[1:])
+    elsewhere = os.path.join(STATE, "elsewhere")
+    if not os.environ.get("TALIA_HERE") and os.access(elsewhere, os.X_OK):
+        os.execv(elsewhere, [elsewhere, *sys.argv[1:]])  # it calls this script again for what stays here
     os.makedirs(SLOTS, exist_ok=True)
     for s in (signal.SIGTERM, signal.SIGHUP):  # so that a ticket goes when its command is stopped
         signal.signal(s, lambda number, _: sys.exit(128 + number))

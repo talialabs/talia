@@ -34,7 +34,7 @@ pub(crate) struct Services {
     pub stopping: CancellationToken,
     /// Takes agents' calls to the browser.
     pub broker: Broker,
-    state_dir: PathBuf,
+    pub state_dir: PathBuf,
     environment_id: OnceCell<String>,
 }
 

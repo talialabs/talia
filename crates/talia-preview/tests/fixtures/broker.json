@@ -2138,6 +2138,292 @@
     "orientation": "landscape"
    },
    "message": null
+  },
+  {
+   "name": "PreviewAutomationClickInput",
+   "input": {},
+   "message": "Provide exactly one target."
+  },
+  {
+   "name": "PreviewAutomationClickInput",
+   "input": {
+    "locator": "a"
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationClickInput",
+   "input": {
+    "selector": "a",
+    "locator": "b"
+   },
+   "message": "Provide exactly one target."
+  },
+  {
+   "name": "PreviewAutomationClickInput",
+   "input": {
+    "x": 1
+   },
+   "message": "Coordinates require both x and y."
+  },
+  {
+   "name": "PreviewAutomationClickInput",
+   "input": {
+    "x": 1,
+    "y": 2
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationClickInput",
+   "input": {
+    "x": 1,
+    "y": 2,
+    "locator": "a"
+   },
+   "message": "Provide exactly one target."
+  },
+  {
+   "name": "PreviewAutomationHoverInput",
+   "input": {},
+   "message": "Provide exactly one target."
+  },
+  {
+   "name": "PreviewAutomationHoverInput",
+   "input": {
+    "y": 2
+   },
+   "message": "Coordinates require both x and y."
+  },
+  {
+   "name": "PreviewAutomationHoverInput",
+   "input": {
+    "selector": "a"
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationSelectInput",
+   "input": {
+    "values": []
+   },
+   "message": "Provide exactly one of selector or locator."
+  },
+  {
+   "name": "PreviewAutomationSelectInput",
+   "input": {
+    "values": [],
+    "selector": "a",
+    "locator": "b"
+   },
+   "message": "Provide exactly one of selector or locator."
+  },
+  {
+   "name": "PreviewAutomationSelectInput",
+   "input": {
+    "values": [
+     "x"
+    ],
+    "locator": "a"
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationDragInput",
+   "input": {
+    "source": "a",
+    "target": "b"
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationUploadInput",
+   "input": {
+    "paths": []
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationUploadInput",
+   "input": {
+    "paths": [
+     "/a"
+    ],
+    "selector": "a",
+    "locator": "b"
+   },
+   "message": "Provide at most one of selector or locator."
+  },
+  {
+   "name": "PreviewAutomationTypeInput",
+   "input": {
+    "text": ""
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationTypeInput",
+   "input": {
+    "text": "a",
+    "selector": "a",
+    "locator": "b"
+   },
+   "message": "Provide at most one of selector or locator."
+  },
+  {
+   "name": "PreviewAutomationPressInput",
+   "input": {
+    "key": " "
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationPressInput",
+   "input": {
+    "key": "a"
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationScrollInput",
+   "input": {},
+   "message": "Provide deltaX or deltaY."
+  },
+  {
+   "name": "PreviewAutomationScrollInput",
+   "input": {
+    "deltaX": 0
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationScrollInput",
+   "input": {
+    "deltaY": 1,
+    "selector": "a",
+    "locator": "b"
+   },
+   "message": "Provide at most one of selector or locator."
+  },
+  {
+   "name": "PreviewAutomationWaitForInput",
+   "input": {},
+   "message": "Provide at least one wait condition."
+  },
+  {
+   "name": "PreviewAutomationWaitForInput",
+   "input": {
+    "timeoutMs": 5
+   },
+   "message": "Provide at least one wait condition."
+  },
+  {
+   "name": "PreviewAutomationWaitForInput",
+   "input": {
+    "selector": "a",
+    "locator": "b"
+   },
+   "message": "Provide at most one of selector or locator."
+  },
+  {
+   "name": "PreviewAutomationWaitForInput",
+   "input": {
+    "text": " x "
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationWaitForInput",
+   "input": {
+    "urlIncludes": "/a"
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationTypeInput",
+   "input": {},
+   "message": "Missing key\n  at [\"text\"]"
+  },
+  {
+   "name": "PreviewAutomationPressInput",
+   "input": {},
+   "message": "Missing key\n  at [\"key\"]"
+  },
+  {
+   "name": "PreviewAutomationPressInput",
+   "input": {
+    "key": ""
+   },
+   "message": "Expected a value with a length of at least 1\n  at [\"key\"]"
+  },
+  {
+   "name": "PreviewAutomationPressInput",
+   "input": {
+    "key": " a"
+   },
+   "message": "Expected a string with no leading or trailing whitespace\n  at [\"key\"]"
+  },
+  {
+   "name": "PreviewAutomationSelectInput",
+   "input": {
+    "locator": "a"
+   },
+   "message": "Missing key\n  at [\"values\"]"
+  },
+  {
+   "name": "PreviewAutomationDragInput",
+   "input": {},
+   "message": "Missing key\n  at [\"source\"]"
+  },
+  {
+   "name": "PreviewAutomationDragInput",
+   "input": {
+    "source": "a"
+   },
+   "message": "Missing key\n  at [\"target\"]"
+  },
+  {
+   "name": "PreviewAutomationUploadInput",
+   "input": {},
+   "message": "Missing key\n  at [\"paths\"]"
+  },
+  {
+   "name": "PreviewAutomationUploadInput",
+   "input": {
+    "paths": [
+     ""
+    ]
+   },
+   "message": "Expected a value with a length of at least 1\n  at [\"paths\"][0]"
+  },
+  {
+   "name": "PreviewAutomationClickInput",
+   "input": {
+    "locator": " "
+   },
+   "message": "Expected a non-blank string\n  at [\"locator\"]"
+  },
+  {
+   "name": "PreviewAutomationDragInput",
+   "input": {
+    "source": " ",
+    "target": "b"
+   },
+   "message": "Expected a non-blank string\n  at [\"source\"]"
+  },
+  {
+   "name": "PreviewAutomationWaitForInput",
+   "input": {
+    "text": " "
+   },
+   "message": "Expected a non-blank string\n  at [\"text\"]"
+  },
+  {
+   "name": "PreviewAutomationWaitForInput",
+   "input": {
+    "urlIncludes": " "
+   },
+   "message": "Expected a non-blank string\n  at [\"urlIncludes\"]"
   }
  ],
  "viewports": [

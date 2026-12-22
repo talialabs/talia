@@ -288,12 +288,14 @@ impl SessionCheck for Service {
             id: id.clone(),
             _watch: stop.drop_guard(),
         };
-        let recorded = auth
-            .write(move |core, tx| core.socket_opened(tx, &id))
-            .await;
-        if let Err(error) = recorded {
-            tracing::error!(%error, "could not record an open socket");
-        }
+        // Not waited for: the upgrade is answered after this, and a long write
+        // (the rewrite of a database) must not hold it up. Writes run in the
+        // order they were submitted, so the close recorded on drop comes after.
+        let core = Arc::clone(&auth.core);
+        drop(auth.store.write(move |tx| -> Result<()> {
+            core.socket_opened(tx, &id)
+                .inspect_err(|error| tracing::error!(%error, "could not record an open socket"))
+        }));
         tokio::spawn(watch);
         Socket::new(ended, open)
     }
