@@ -2,18 +2,24 @@
 //!
 //! - [`flow`]: one instance's sign-in as a state machine, for every driver.
 //! - [`claude`], [`codex`]: how each agent does it.
+//! - [`antigravity`]: the same for Google's agent, which has a state machine of
+//!   its own.
 //! - [`service`]: which instance a call is about, and the sessions and other
 //!   instances a change concerns.
 
+pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod flow;
+mod process;
 pub mod service;
 
 use std::sync::{Arc, OnceLock};
 
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
+use talia_antigravity::catalog::Catalogs;
+use talia_antigravity::managed::Runtimes;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
@@ -50,6 +56,8 @@ impl Feature for SignInsFeature {
             sessions: app.needs::<dyn Sessions>(),
             settings: settings.clone(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
+            catalogs: app.wants::<Catalogs>(),
+            runtimes: app.wants::<Runtimes>(),
         };
         let built = OnceLock::new();
         let source = Source(Arc::new(move || {

@@ -1,8 +1,7 @@
 //! Puts the driver into the server's list. What an instance's adapter and its
 //! entry in the provider list share is made once.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
@@ -13,8 +12,8 @@ use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
-use crate::catalog::Catalog;
-use crate::flavor::{Antigravity, DRIVER, catalog_file};
+use crate::catalog::{Catalog, Catalogs};
+use crate::flavor::{Antigravity, DRIVER};
 use crate::launch::Instance;
 use crate::managed::{self, Runtimes};
 use crate::spawner::{Leasing, Marked};
@@ -29,13 +28,15 @@ impl Feature for AntigravityFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        let catalogs = Arc::new(Catalogs::default());
+        app.provides(Arc::clone(&catalogs));
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
             host: OnceLock::new(),
-            catalogs: Mutex::default(),
+            catalogs: Arc::clone(&catalogs),
             runtimes: Arc::default(),
         };
         // `talia-install` asks what of the managed runtime is in use.
@@ -50,8 +51,7 @@ struct Driver {
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
     host: OnceLock<Host>,
-    /// By instance and way to sign in.
-    catalogs: Mutex<HashMap<(String, String), Arc<Catalog>>>,
+    catalogs: Arc<Catalogs>,
     runtimes: Arc<Runtimes>,
 }
 
@@ -84,13 +84,8 @@ impl Driver {
                 Arc::clone(&self.runtimes),
                 Arc::clone(&self.host().env.clock),
             );
-        let key = (id.to_string(), instance.auth_method.clone());
-        let mut catalogs = self.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
-        let catalog = catalogs.entry(key).or_insert_with(|| {
-            let file = catalog_file(&instance.profile);
-            Arc::new(Catalog::open(file, &instance.auth_method))
-        });
-        Ok((Arc::new(instance), Arc::clone(catalog)))
+        let catalog = self.catalogs.of(id.as_str(), &instance);
+        Ok((Arc::new(instance), catalog))
     }
 }
 

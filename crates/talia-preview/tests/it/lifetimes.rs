@@ -1,0 +1,187 @@
+//! Pages and browsers end when their tabs do, however they end. These count
+//! the browser's processes, so they need Linux and Playwright's headless shell.
+
+use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt as _;
+
+use crate::support::{PATIENCE, Server, Viewer, installed_browser, processes_under, site};
+
+/// Waits until `done` says so.
+async fn until<T>(what: &str, mut done: impl AsyncFnMut() -> Option<T>) -> anyhow::Result<T> {
+    tokio::time::timeout(PATIENCE, async {
+        loop {
+            if let Some(found) = done().await {
+                return found;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .map_err(|_| anyhow::anyhow!("never: {what}"))
+}
+
+async fn tabs(server: &Server) -> Vec<Value> {
+    let list = server
+        .call("preview.list", json!({ "threadId": "t1" }))
+        .await
+        .unwrap_or_default();
+    list["sessions"].as_array().cloned().unwrap_or_default()
+}
+
+async fn close(server: &Server, tab: &str) -> anyhow::Result<()> {
+    server
+        .call("preview.close", json!({ "threadId": "t1", "tabId": tab }))
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    Ok(())
+}
+
+async fn no_processes(server: &Server) -> anyhow::Result<()> {
+    until("the browser ends", async || {
+        processes_under(server.home.path()).is_empty().then_some(())
+    })
+    .await
+}
+
+fn skipped() -> anyhow::Result<()> {
+    eprintln!("skipped: no headless browser in Playwright's cache, or no /proc");
+    Ok(())
+}
+
+fn browser() -> Option<std::path::PathBuf> {
+    installed_browser().filter(|_| cfg!(target_os = "linux"))
+}
+
+#[tokio::test]
+async fn a_tab_closed_while_its_browser_starts_leaves_nothing() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    until("the browser starts", async || {
+        (!processes_under(server.home.path()).is_empty()).then_some(())
+    })
+    .await?;
+    close(&server, &tab).await?;
+    no_processes(&server).await?;
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_browser_that_dies_takes_its_tabs_and_the_next_one_lives() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    server.open_tab(&site).await?;
+    server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    let pids = processes_under(server.home.path());
+    let killed = std::process::Command::new("kill")
+        .arg("-9")
+        .args(pids.iter().map(u32::to_string))
+        .status()?;
+    anyhow::ensure!(!pids.is_empty(), "no browser to kill");
+    // Some of them may have ended on their own by now.
+    let _ = killed;
+    until("the tab closes", async || {
+        tabs(&server).await.is_empty().then_some(())
+    })
+    .await?;
+
+    let next = server.open_tab(&site).await?;
+    server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    close(&server, &next).await?;
+    no_processes(&server).await?;
+    server.stop().await
+}
+
+/// Presses the mouse at a point of the page.
+async fn click(viewer: &mut Viewer, x: u32, y: u32) -> anyhow::Result<()> {
+    for action in ["down", "up"] {
+        viewer
+            .send(json!({ "type": "mouse", "action": action, "x": x, "y": y, "button": "left" }))
+            .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_popup_becomes_a_tab_and_one_that_closes_goes() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let opener = server.open_tab(&format!("{site}opener")).await?;
+    server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    let mut viewer = server.watch(&opener, "operator").await?;
+    viewer
+        .until_said(|said| said["type"] == "control" && said["controller"] == "you")
+        .await?;
+
+    click(&mut viewer, 20, 20).await?;
+    let said = viewer.until_said(|said| said["type"] == "popup").await?;
+    let popup = said["tabId"].as_str().unwrap_or_default().to_owned();
+    let second = until("the popup loads", async || {
+        tabs(&server)
+            .await
+            .into_iter()
+            .find(|tab| tab["tabId"] == popup.as_str() && tab["navStatus"]["title"] == "second")
+    })
+    .await?;
+    assert_eq!(second["openerTabId"], opener.as_str());
+
+    click(&mut viewer, 20, 130).await?;
+    until("a third tab opens", async || {
+        (tabs(&server).await.len() == 3).then_some(())
+    })
+    .await?;
+    until("it closes itself", async || {
+        (tabs(&server).await.len() == 2).then_some(())
+    })
+    .await?;
+
+    close(&server, &opener).await?;
+    close(&server, &popup).await?;
+    no_processes(&server).await?;
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_viewer_that_leaves_while_attaching_holds_nothing() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    // Asks for the socket and is gone before the answer.
+    for _ in 0..5 {
+        let mut gone = tokio::net::TcpStream::connect(server.address).await?;
+        let request = format!(
+            "GET /api/preview-stream/ws?threadId=t1&tabId={tab}&wsTicket=operator HTTP/1.1\r\n\
+             Host: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+             Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+        );
+        gone.write_all(request.as_bytes()).await?;
+        gone.flush().await?;
+        drop(gone);
+    }
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| said["type"] == "control" && said["controller"] != "another-viewer")
+        .await?;
+    server.stop().await
+}

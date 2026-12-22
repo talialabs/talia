@@ -38,7 +38,7 @@ use talia_rules::GoalCommand;
 use crate::records::sent_message;
 use crate::refuse::{failed, projection, unbuilt, value};
 use crate::steer::Steer;
-use crate::{Services, ask, goals, guards, limit, queue, start, steer};
+use crate::{Services, ask, goals, guards, limit, output, queue, start, steer};
 
 /// Queued agent messages older than this keep other agents from steering past
 /// them (`QUEUED_TURN_STEER_WINDOW_MS`).
@@ -177,8 +177,6 @@ fn refuse_what_is_not_built(
         "Waking a thread with a result"
     } else if value(&message.source_plan_ref).is_some() {
         "Implementing a plan"
-    } else if value(&message.output_schema).is_some() {
-        "Asking for a result under a schema"
     } else if value(&message.idle_compaction) == Some(&IdleCompaction::BeforeCacheExpires) {
         "Compacting an idle thread by itself"
     } else {
@@ -379,6 +377,9 @@ impl Send<'_, '_> {
         }
         if thread.archived_at.is_some() {
             return Err(self.fail(format!("Thread {id} is archived.")));
+        }
+        if let Some(problem) = output::request_problem(self.message) {
+            return Err(self.fail(problem));
         }
         self.mark_first_visit();
         let own = value(&self.message.sender_thread_id) == Some(id);
@@ -983,7 +984,9 @@ impl Send<'_, '_> {
                     selection,
                     !message.attachments.is_empty(),
                 ))
-                || self.is_fresh())
+                // A result is asked of one whole turn.
+                || self.is_fresh()
+                || value(&message.output_schema).is_some())
         {
             mode = queue_after_active();
         }

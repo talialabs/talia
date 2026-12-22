@@ -264,6 +264,18 @@ pub trait Lookup: Send + Sync {
     /// What Claude wrote into `agent-<agent>.jsonl` of this folder after
     /// `from` (`readWorkflowAgentTranscript`). Only a file inside Claude's own
     /// folder is read.
+    /// The folder with the transcript of `agent`, which Claude names after
+    /// the session and a project folder it picks itself
+    /// (`findSubagentTranscriptDir`).
+    fn subagent_transcripts(
+        &self,
+        _cwd: Option<&str>,
+        _native_thread_id: &str,
+        _agent: &str,
+    ) -> Option<String> {
+        None
+    }
+
     fn agent_transcript(
         &self,
         _cwd: Option<&str>,

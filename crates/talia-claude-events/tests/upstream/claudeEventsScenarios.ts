@@ -309,6 +309,8 @@ const call = (id: string, name: string, input: unknown) => ({ type: "tool_use", 
 const said = (value: string) => ({ type: "text", text: value });
 const transcript = (agent: string, ...lines: ReadonlyArray<string>) => ({ file: `${RUN}/agent-${agent}.jsonl`, text: lines.join("") });
 const done = { ...running, lastProgressAt: 1_700_000_005_000, resultPreview: "a.ts is fine" };
+// The transcript of a subagent of the session.
+const own = (agent: string, ...lines: ReadonlyArray<string>) => ({ file: `projects/-workspace/${SESSION}/subagents/agent-${agent}.jsonl`, text: lines.join("") });
 
 export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scenario> => [
   ...TAPES.map(tape),
@@ -1527,6 +1529,52 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       wait(1000),
       snapshot("w1", "toolu_w", [member(0, "error", { ...running, attempt: 2, lastProgressAt: 1_700_000_005_000 })]),
       system("task_notification", { task_id: "w1", tool_use_id: "toolu_w", status: "failed", output_file: "", summary: "It failed." }),
+    ],
+  },
+  {
+    name: "subagent_effort",
+    files: true,
+    steps: [
+      ...begin("Delegate"),
+      ...agentInBackground("a1", "toolu_a"),
+      ...agentInBackground("a2", "toolu_b"),
+      wait(10),
+      // Claude writes its first reply some time after the start.
+      own("a1", replies("e-1", "m1", [said("Looking.")], null, { effort: "medium" })),
+      // To the second after the start, when upstream looks.
+      wait(990),
+      // This one ends before anything was read.
+      own("a2", replies("e-2", "m1", [said("Done.")], "end_turn", { effort: "low" })),
+      ended("a2"),
+      wait(1000),
+      ended("a1"),
+      says("msg_2", "Both looked."),
+      result(),
+    ],
+  },
+  {
+    name: "forked_skill",
+    files: true,
+    steps: [
+      ...begin("/review"),
+      system("task_started", { task_id: "f1", description: "/review", task_type: "local_agent", prompt: "Review it" }),
+      wait(10),
+      own("f1",
+        writes("f-1", "user", { content: "Review it" }),
+        replies("f0000000-fork-2", "m1", [call("toolu_f", "Read", { file_path: "/workspace/a.ts" })], "tool_use"),
+      ),
+      wait(1000),
+      // Shown from the file already.
+      uses("m1", "toolu_f", "Read", { file_path: "/workspace/a.ts" }, { parent_tool_use_id: "forked-command-review", uuid: "f0000000-fork-2" }),
+      toolResult("toolu_f", "1\ta", { parent_tool_use_id: "forked-command-review" }),
+      own("f1",
+        gets("f-3", "toolu_f", "1\ta"),
+        replies("f-4", "m2", [said("The report:")]),
+        replies("f-5", "m2", [said("a.ts is fine.")], "end_turn"),
+      ),
+      ended("f1", { summary: "/review" }),
+      says("msg_2", "It is fine."),
+      result(),
     ],
   },
 ];

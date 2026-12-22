@@ -22,7 +22,7 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   resumed session is not cancelled while a child works, a turn stays open while one does,
   and a sleeping swarm worker that wakes gets a turn.
 - `managed.rs`: the runtime that the server downloads (`talia-install.md`), used where no
-  `agy` on `PATH` serves. `probe.rs` asks every `agy` on `PATH` for its version and
+  `agy` on `PATH` serves. `on_path.rs` asks every `agy` on `PATH` for its version and
   `acp --help`, up to the first that serves; one that does not say is run only when there
   is nothing else.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
@@ -30,11 +30,12 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 
 ## What differs from upstream
 
-- **Signing in is not possible in the app.** The profile is talia's own, so a login made in T3 Code or in a terminal is not in it. Until there is
-  a dialog, sign in with the profile's environment:
-  `agy acp --login --gemini-dir <profile> --app-data-dir antigravity-acp`.
-- To know the models without a sign-in dialog, talia opens one session in
-  `<profile>/talia-probe` when it knows none. Upstream learns them when the user signs in.
+- The profile is talia's own, so a login made in T3 Code or in a terminal is not in it:
+  sign in under Settings > Providers (`talia-sign-ins.md`).
+- Until a sign-in, a sign-out or a session has told whether somebody is signed in, talia
+  opens one session in `<profile>/talia-probe`, which also tells the models. Upstream says
+  "not checked yet" and has none. No such session opens while somebody signs in or out
+  (`Catalog::look`, `Catalog::setting_up`).
 - A version that is too old is refused in the provider list, not when a session starts.
 - MCP servers of the profile and its plugins: their names are not given again
   (`profile_mcp.rs`), but the first prompt does not wait for them.
@@ -74,5 +75,5 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 ## Checked by
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
-19 to 23 and 33 to 35, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 23 and 33 to 36, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

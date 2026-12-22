@@ -16,3 +16,4 @@ record() {
 }
 record flow packages/provider-core
 record links apps/server
+record antigravity apps/server

@@ -24,7 +24,7 @@ The code that fetches, runs and removes is kept in few files:
   `state.rs`: what the settings page is told. `service.rs`: the four calls.
 
 `talia-antigravity` reads the runtime (`managed.rs`), uses it where no `agy` on
-`PATH` serves (`probe.rs` asks each, as upstream), holds it while a session runs
+`PATH` serves (`on_path.rs` asks each, as upstream), holds it while a session runs
 from it, and says `canInstall`.
 
 A release is accepted on its SHA-512, its size, the listing of its archive and

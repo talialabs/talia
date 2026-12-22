@@ -26,6 +26,7 @@ use crate::items::{Common, Status, Strong, driver, item, item_id, native_ref, no
 use crate::present::first_text;
 use crate::session::{ClaudeEvents, Process};
 use crate::tools::ToolCall;
+use crate::transcript::Follows;
 use crate::turn::{Frame, TurnState};
 use crate::workflow::{self, Coordinator, Workflows};
 
@@ -63,6 +64,18 @@ impl Child {
         self.next_ordinal += 1;
         self.next_ordinal
     }
+
+    /// The closing reply so far: Claude writes the blocks of one message one
+    /// at a time.
+    fn replied(&mut self, message_id: Option<String>, text: &str) {
+        self.last_text = match self.last_text.take() {
+            Some(earlier) if message_id.is_some() && message_id == self.last_message => {
+                Some(format!("{earlier}\n{text}"))
+            }
+            _ => Some(text.to_owned()),
+        };
+        self.last_message = message_id;
+    }
 }
 
 /// What an `Agent` call asked for, until its task starts.
@@ -89,6 +102,8 @@ pub(crate) struct Subagents {
     /// Their notifications, which come before their last lines.
     pub held_forks: IndexMap<String, Frame>,
     pub workflows: Workflows,
+    /// The transcripts of subagents that are read while they run.
+    pub follows: Follows,
 }
 
 impl Subagents {
@@ -208,6 +223,32 @@ impl Subagents {
             child.child_root.clone(),
             ordinal,
         ))
+    }
+
+    /// The thread of `task` and the ordinal of its last item.
+    pub fn thread_end(&self, task: &str) -> Option<(ThreadId, NodeId, u64)> {
+        let child = self.by_task.get(task)?;
+        let (thread, root) = (child.child_thread.clone(), child.child_root.clone());
+        Some((thread, root, child.next_ordinal))
+    }
+
+    pub fn set_thread_end(&mut self, task: &str, ordinal: u64) {
+        if let Some(child) = self.by_task.get_mut(task) {
+            child.next_ordinal = ordinal;
+        }
+    }
+
+    pub fn replied(&mut self, task: &str, message_id: Option<String>, text: &str) {
+        if let Some(child) = self.by_task.get_mut(task) {
+            child.replied(message_id, text);
+        }
+    }
+
+    /// Whether the effort of `task` still has to be read from its transcript.
+    pub fn lacks_effort(&self, task: &str) -> bool {
+        self.by_task.get(task).is_some_and(|child| {
+            child.runs() && child.effort.is_none() && !matches!(child.task.workflow, Some(Some(_)))
+        })
     }
 
     pub fn thread_of(&self, task: &str) -> Option<ThreadId> {
@@ -639,6 +680,16 @@ impl ClaudeEvents {
             child.run_tool_use = Some(tool_use.to_owned());
         }
         child.effort = child.effort.take().or(change.effort);
+        // An effort nobody named stays unknown until the transcript says it,
+        // which at the latest is when the subagent ends.
+        if child.effort.is_none()
+            && lifecycle_changed
+            && !running
+            && !is_new
+            && !matches!(child.task.workflow, Some(Some(_)))
+        {
+            child.effort = self.transcript_effort(turn, change.task);
+        }
         // A Stop is evidence only about the lifecycle it was asked in.
         let cancelled = change.status == Status::Cancelled;
         let workflows = &self.subagents.workflows;
@@ -1032,13 +1083,7 @@ impl ClaudeEvents {
         let message_id = frames::api_message(message, "id")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        child.last_text = match child.last_text.take() {
-            Some(earlier) if message_id.is_some() && message_id == child.last_message => {
-                Some(format!("{earlier}\n{text}"))
-            }
-            _ => Some(text.clone()),
-        };
-        child.last_message = message_id;
+        child.replied(message_id, &text);
         let (thread, root, ordinal) = (
             child.child_thread.clone(),
             child.child_root.clone(),

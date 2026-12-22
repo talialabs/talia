@@ -186,6 +186,7 @@ impl World {
         let current = Arc::clone(&world_settings);
         let clock = ManualClock::default();
         let sign_ins = SignIns::new(Deps {
+            runtime: None,
             env: Env {
                 clock: Arc::new(clock.clone()),
                 uuids: crate::codex::random_ids(),
@@ -199,6 +200,7 @@ impl World {
             settings: Arc::new(move || current.current()),
             reads: Arc::new(Threads(sessions)),
             sessions: Arc::clone(&released) as _,
+            catalogs: Arc::default(),
             snapshots: Some(Arc::clone(&read_again) as _),
         });
         let world = Self {
@@ -488,10 +490,11 @@ async fn an_instance_without_a_sign_in_says_so() {
     let world = World::new(Vec::new());
     // The login of this one is not `codex`'s own, which must not be changed.
     let managed = json!({"driver": "codex", "config": {"setupMode": "managed"}});
-    world.configure(&json!({"managed": managed}));
+    let other = json!({"driver": "acpRegistry", "enabled": true});
+    world.configure(&json!({"managed": managed, "other": other}));
     let refused = |instance: &str| world.call("start", json!({"instanceId": instance}));
     let unsupported = "This provider does not support sign-in in T3 Code.";
-    for one in ["antigravity", "managed"] {
+    for one in ["other", "managed"] {
         let state = world.follow(one).recv().await.unwrap();
         assert_eq!(
             (&state["phase"], &state["methods"]),

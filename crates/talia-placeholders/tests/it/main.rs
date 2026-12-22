@@ -21,7 +21,6 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
     match method {
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
-        "preview.list" => theirs["serverEpoch"] = json!("00000000-0000-0000-0000-000000000000"),
         // On purpose: true, so that the app does not ask to star upstream.
         "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
@@ -92,13 +91,6 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
 #[tokio::test]
 async fn what_cannot_be_done_is_refused_in_a_sentence() {
     let app = app();
-    let request = RpcRequest::local("server.searchAcpRegistry", json!({"query": ""}));
-    let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {
-        panic!("a typed error");
-    };
-    serde_json::from_value::<talia_contracts_rpc::AcpRegistryOperationError>(error)
-        .expect("upstream's error");
-
     let request = RpcRequest::local("agentSessions.import", json!({}));
     let Err(RpcError::Die(sentence)) = app.rpc.call(request).await else {
         panic!("a defect");

@@ -1,7 +1,7 @@
 //! `git.runStackedAction`: commit and push as one action, told as it goes
 //! (`runStackedAction` of `GitWorkflowService.ts` and `GitManager.ts`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -234,21 +234,7 @@ impl Action {
     }
 
     async fn needs_push(&self, status: &StatusDetails) -> Result<bool, Failed> {
-        if !status.has_upstream {
-            return Ok(true);
-        }
-        let Some(branch) = &status.branch else {
-            return Ok(false);
-        };
-        if status.ahead_count > 0 {
-            return Ok(true);
-        }
-        // A current upstream says nothing about a separate push remote.
-        match self.git.resolve_push_target(&self.cwd, branch, true).await {
-            Ok(target) => Ok(target.is_some_and(|target| target.via_push_remote)),
-            Err(error) if error.is_cancelled() => Err(error.into()),
-            Err(_) => Ok(false),
-        }
+        needs_push(&self.git, &self.cwd, status).await
     }
 
     /// The pull request a thread's action opened, or found open, is shown on
@@ -474,6 +460,7 @@ impl Action {
             thread: thread.as_deref(),
             stop: &self.stop,
             terms: forge.terms(),
+            given: None,
         };
         requests.open(opening, &mut told).await
     }
@@ -836,6 +823,30 @@ impl Action {
 fn id<T: serde::Serialize>(id: &Option<Option<T>>) -> Option<String> {
     let value = serde_json::to_value(id.as_ref()?.as_ref()?).ok()?;
     value.as_str().map(str::to_owned)
+}
+
+/// Whether the branch has to be pushed before its pull request can be opened
+/// (`createPrNeedsPush`).
+pub(crate) async fn needs_push(
+    git: &GitDriver,
+    cwd: &Path,
+    status: &StatusDetails,
+) -> Result<bool, Failed> {
+    if !status.has_upstream {
+        return Ok(true);
+    }
+    let Some(branch) = &status.branch else {
+        return Ok(false);
+    };
+    if status.ahead_count > 0 {
+        return Ok(true);
+    }
+    // A current upstream says nothing about a separate push remote.
+    match git.resolve_push_target(cwd, branch, true).await {
+        Ok(target) => Ok(target.is_some_and(|target| target.via_push_remote)),
+        Err(error) if error.is_cancelled() => Err(error.into()),
+        Err(_) => Ok(false),
+    }
 }
 
 fn push_step(pushed: &Pushed) -> Value {
