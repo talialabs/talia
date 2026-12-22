@@ -8,6 +8,7 @@ mod losses;
 mod neighbours;
 mod restore;
 mod scan;
+mod task_launches;
 mod task_losses;
 mod tasks;
 mod undo;
