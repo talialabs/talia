@@ -5,6 +5,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
 
+/**
+ * The system prompt, without the texts about the server's own tools between its
+ * first heading and what it says of the harness: they leave out the tools talia
+ * does not have yet.
+ */
+const system = (text) =>
+  `${text.split("\n").find((line) => line.startsWith("#"))}\n${text.slice(text.indexOf("<runtime_info>"))}`;
+
 /** The requests that change something, without what differs between servers. */
 function asked(t) {
   const path = join(dirname(t.project), "opencode.log");
@@ -15,7 +23,9 @@ function asked(t) {
     .map((line) => JSON.parse(line))
     // `/mcp` carries the token of this run.
     .filter((entry) => entry.method && entry.method !== "GET" && entry.path !== "/mcp")
-    .map(({ pid: _pid, ...entry }) => entry);
+    .map(({ pid: _pid, ...entry }) =>
+      entry.body?.system ? { ...entry, body: { ...entry.body, system: system(entry.body.system) } } : entry,
+    );
 }
 
 export default {
