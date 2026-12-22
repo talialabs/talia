@@ -19,7 +19,7 @@
 # with Metal and talks over the network. It loads no library of its own, compiles no code while it
 # runs, and asks for no camera, microphone or other program.
 set -euo pipefail
-[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,21p "$0" >&2; exit 2; }
+[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,20p "$0" >&2; exit 2; }
 [ "$(uname)" = Darwin ] || { echo "sign-mac: this needs a Mac" >&2; exit 2; }
 identity=$2
 profile=${3:-talia}

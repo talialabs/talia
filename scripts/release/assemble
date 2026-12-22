@@ -10,7 +10,7 @@
 # <out>/staging for the checks. The source checkout gives talia's licence and the crates.
 set -euo pipefail
 tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-[ $# = 7 ] || { sed -n 2,12p "$0" >&2; exit 2; }
+[ $# = 7 ] || { sed -n 2,10p "$0" >&2; exit 2; }
 kind=$1 platform=$2 version=$3 source=$4 built=$5 upstream=$6 out=$7
 case $platform in
   linux-x64) target=x86_64-unknown-linux-gnu; readme=linux; arch=x64 ;;
