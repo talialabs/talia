@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::core::KeyedLocks;
 use crate::error::{Error, Result};
 use crate::refs::RefsState;
+use crate::review::ReviewState;
 use crate::status::StatusState;
 use crate::vcs::{GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
 use crate::version::GitVersion;
@@ -54,6 +55,7 @@ pub struct GitDriver {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) status: Arc<StatusState>,
     pub(crate) branch_list: Arc<RefsState>,
+    pub(crate) review: Arc<ReviewState>,
     pub(crate) version: Arc<GitVersion>,
     /// The handle's own cancel token, for work that outlives one request.
     pub(crate) lifetime: CancellationToken,
@@ -83,6 +85,7 @@ impl GitDriver {
             clock: Arc::new(SystemClock::new()),
             status: Arc::default(),
             branch_list: Arc::default(),
+            review: Arc::default(),
             version: Arc::default(),
             refs: Arc::default(),
             lifetime,

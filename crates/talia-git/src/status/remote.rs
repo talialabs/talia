@@ -178,7 +178,11 @@ impl GitDriver {
         Ok(self.run_git(exec).await?.exit_code == 0)
     }
 
-    async fn comparison_base(&self, cwd: &Path, base: &str) -> Result<Option<ComparisonBase>> {
+    pub(crate) async fn comparison_base(
+        &self,
+        cwd: &Path,
+        base: &str,
+    ) -> Result<Option<ComparisonBase>> {
         let full = if base.starts_with("refs/heads/") || base.starts_with("refs/remotes/") {
             base.to_owned()
         } else if base.contains('/') && !base.starts_with("refs/") {

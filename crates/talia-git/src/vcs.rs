@@ -324,6 +324,7 @@ impl VcsProcess {
             } else {
                 ""
             },
+            stop_at_limit: false,
             cancel: &self.cancel,
             on_stderr: None,
             on_stdout: match invoke.on_stdout.as_mut() {
