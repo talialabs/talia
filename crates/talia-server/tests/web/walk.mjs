@@ -227,7 +227,7 @@ try {
     await delay(1_500);
   };
   const walk = {
-    real, sandbox, origin, token: server.token,
+    kept: [], real, sandbox, origin, token: server.token,
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     restart: async () => {
       await server.stop();
@@ -256,6 +256,8 @@ try {
       // What a locator could have found instead.
       detail(await walk.page.locator("body").ariaSnapshot().catch(() => ""));
       await shoot(`FAILED-${step.name.replaceAll(/\W+/g, "-")}`).catch(() => {});
+      // What the step left open must not stand in the way of the next one.
+      await walk.page.goto(origin).catch(() => {});
     }
   }
 } catch (error) {

@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -397,6 +397,167 @@ async function queue(walk) {
   assert.equal(await page.getByRole("region", { name: /queued message/ }).count(), 0, "the queue is empty");
 }
 
+/** For the last step: what the open thread looks like now. */
+async function remember({ page, kept }, name) {
+  await page.waitForURL((url) => !url.pathname.startsWith("/draft/"));
+  kept.push({ name, address: page.url(), rows: await conversation(page) });
+}
+
+/** Takes the last message back, and the files of its turn too if `button` says so. */
+async function takeBack(walk, button, picture) {
+  const { page, settle, shoot } = walk;
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.waitFor();
+  await shoot(`${picture}-question`);
+  await dialog.getByRole("button", { name: button }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await said(page, "Wrote parity.txt.").waitFor({ state: "hidden" });
+  await settle();
+  await shoot(picture);
+  assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
+  await composer(page).fill("");
+}
+
+/** The folders of the worktrees, by the project's file in each. */
+function worktrees({ sandbox }) {
+  const root = join(sandbox.base, "worktrees");
+  const files = existsSync(root) ? readdirSync(root, { recursive: true }) : [];
+  return files.filter((name) => name.endsWith("/README.md")).map((name) => join(root, dirname(name)));
+}
+
+/** Starts a thread in a worktree of its own and returns the folder. */
+async function inNewWorktree(walk, text, answer) {
+  const { page, settle } = walk;
+  const before = worktrees(walk);
+  await newThread(walk);
+  await page.getByRole("combobox", { name: "Workspace" }).click();
+  await page.getByRole("option", { name: "New worktree" }).click();
+  await send(page, text);
+  await said(page, answer).waitFor();
+  await settle();
+  const made = worktrees(walk).filter((folder) => !before.includes(folder));
+  assert.equal(made.length, 1, "one worktree more");
+  return made[0];
+}
+
+/**
+ * A message is taken back, once with what the agent did to a file and once
+ * without it, and the thread goes on from there. The app offers the first only
+ * to a thread with a worktree of its own.
+ */
+async function undo(walk) {
+  const { page, settle } = walk;
+  const folder = await inNewWorktree(walk, "Hello before the undo", HELLO);
+  const file = join(folder, "parity.txt");
+  const readme = join(folder, "README.md");
+  const committed = readFileSync(readme, "utf8");
+  const before = await conversation(page);
+
+  const write = async () => {
+    // An edit of one's own since the last turn: taken back with the files too.
+    writeFileSync(readme, "my own words\n");
+    await send(page, "PARITY WRITE a file to take back");
+    await said(page, "Wrote parity.txt.").waitFor();
+    await settle();
+    assert.equal(readFileSync(file, "utf8"), "parity\n", "the agent wrote the file");
+  };
+  await write();
+  await takeBack(walk, "Revert files too", "undone-with-files");
+  assert.ok(!existsSync(file), "the agent's file is gone from the disk");
+  assert.equal(readFileSync(readme, "utf8"), committed, "the changed file is as it was");
+  assert.deepEqual(await conversation(page), before, "the conversation is as it was");
+
+  await write();
+  await takeBack(walk, "Revert and keep changes", "undone-without-files");
+  assert.equal(readFileSync(file, "utf8"), "parity\n", "the file stays as the agent left it");
+  assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and so does the other");
+  assert.deepEqual(await conversation(page), before, "the conversation is as it was, again");
+
+  await send(page, "PARITY TOOL after the undo");
+  await approveIfAsked(page, "The command ran.");
+  await settle();
+  await remember(walk, "undo");
+}
+
+/** The scripted agent asks for its command even with full access. */
+async function approveIfAsked(page, answer) {
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.or(said(page, answer)).first().waitFor();
+  if (await approve.isVisible()) await approve.click();
+  await said(page, answer).waitFor();
+}
+
+/** A thread gets a worktree of its own, and the agent works in it. */
+async function worktree(walk) {
+  const { page, sandbox, shoot } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  const folder = await inNewWorktree(walk, "PARITY WRITE a file", "Wrote parity.txt.");
+  await shoot("worktree");
+  assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "the agent works in the worktree");
+  assert.ok(!existsSync(join(sandbox.project, "parity.txt")), "the project's own folder is untouched");
+  await page.getByRole("combobox", { name: /^Branch: (?!main$|Select ref$)/ }).waitFor();
+  await remember(walk, "worktree");
+}
+
+/** A terminal in the thread's folder runs a command. */
+async function terminal(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "Hello before the terminal");
+  await said(page, HELLO).waitFor();
+  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
+  const drawer = page.getByRole("region", { name: "Terminal" });
+  await drawer.getByText(/[$#]\s*$/).first().waitFor();
+  await settle(800);
+  // The shell has to work out both, so that its echo of the keys is no answer.
+  await page.keyboard.type("echo talia-$((40+2)); pwd > where.txt\n");
+  await drawer.getByText(/talia-42/).first().waitFor();
+  await settle(800);
+  await shoot("terminal");
+  const where = join(sandbox.project, "where.txt");
+  assert.equal(readFileSync(where, "utf8").trim(), sandbox.project, "the shell is in the project's folder");
+  rmSync(where);
+  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
+  await remember(walk, "terminal");
+}
+
+/** What is not committed after a turn, down to the line. */
+async function review(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await page.getByRole("button", { name: /^Changes .*1 additions, 0 deletions/ }).click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("button", { name: "Expand parity.txt" }).click();
+  await panel.getByText(/^\s*parity\s*$/).first().waitFor();
+  await settle(800);
+  await shoot("review");
+  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  await remember(walk, "review");
+}
+
+/** The threads of the steps before are the same after another restart, and go on. */
+async function restartAgain(walk) {
+  const { page, settle, shoot, kept } = walk;
+  assert.ok(kept.length > 0, "a step before left a thread");
+  await walk.restart();
+  for (const { name, address, rows } of kept) {
+    await page.goto(address);
+    await page.locator("[data-timeline-row-id]").first().waitFor();
+    await settle();
+    assert.deepEqual(await conversation(page), rows, `the thread of "${name}" after the restart`);
+    await send(page, "Still there?");
+    await said(page, "Still there?").waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await said(page, HELLO).waitFor();
+    await settle();
+    await shoot(`${name}-after-restart`);
+  }
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one.
@@ -416,6 +577,11 @@ const STEPS = [
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
+  { name: "undo, with and without files", run: undo, needs: ["add a project"] },
+  { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a terminal", run: terminal, needs: ["add a project"] },
+  { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
