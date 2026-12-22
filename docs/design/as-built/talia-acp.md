@@ -69,9 +69,12 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   a turn), the parts of a tool call sent one by one, its terminals.
 - Of work after the prompt, what only other agents than `agy` have: monitors and
   background tasks named by the agent, work states of the second protocol.
-- **Subagents' words**: what one does is not in its thread (upstream also writes its
-  result there as an answer). Talia's ingestion does not unsettle a settled subagent
-  thread whose work is resumed.
+- **Subagents**: what one says and calls in its own session is read in its thread
+  only while a turn that knows it runs; what arrives before the call that names it
+  is dropped. ACP's `subagent_update` and `session_message`, and the single agents'
+  own ways of naming subagents (Claude, Copilot, Devin, Droid, OMP, OpenCode), are
+  not read. Talia's ingestion does not unsettle a settled subagent thread whose work
+  is resumed.
 - No watch for an agent that has gone silent, no notice of a retry, of a model other
   than the chosen one, or of an MCP server the agent cannot reach.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
