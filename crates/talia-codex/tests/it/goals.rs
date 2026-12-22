@@ -485,6 +485,8 @@ async fn a_goal_waits_for_a_delegated_task_and_wakes_with_its_end() {
     assert_eq!(asked["input"][0]["text"], "The task is done.");
     assert_eq!(sets(&mut play, "active").await["status"], "active");
     soon(sent).await.unwrap().unwrap();
+    // Shown once Codex says so itself.
+    is_now(&mut play, "active").await;
     assert_eq!(
         shown(&mut play).await.last(),
         Some(&(GoalStatus::Active, false))
