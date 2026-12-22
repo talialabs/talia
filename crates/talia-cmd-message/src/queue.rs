@@ -54,8 +54,9 @@ pub(crate) async fn queue(
     }
     let new = NewRun {
         message,
-        text: message.text.clone(),
+        text: send.text(),
         notification: None,
+        wake: send.wake.clone(),
         follows_thread_selection: delivery.follows_thread_selection,
         ordinal,
         attempt_id: derive::run_attempt(&run_id, 1),

@@ -81,7 +81,8 @@ async fn task_records(
         ..Default::default()
     };
     let found = records.of(parent_id, &fields, filter).await?;
-    let is_card = |item: &TurnItem| matches!(item, TurnItem::Subagent(card) if card.subagent_id == *task_id);
+    let is_card =
+        |item: &TurnItem| matches!(item, TurnItem::Subagent(card) if card.subagent_id == *task_id);
     Ok(TaskRecords {
         task: found.subagents.into_iter().find(|task| task.id == *task_id),
         node: found.nodes.into_iter().find(|node| node.id == *task_id),
@@ -151,7 +152,11 @@ impl Delegation {
         let cancelled = result_task.and_then(|task| value(&task.cancelled_run_id));
         let cancelled =
             rules::cancel_covers_run(&controls.runs, &controls.messages, cancelled, result_run);
-        let waits = if cancelled { cancel_awaits_work } else { !has_result };
+        let waits = if cancelled {
+            cancel_awaits_work
+        } else {
+            !has_result
+        };
         let was_stopped = matches!(
             rules::delegated_task_terminal_status(run_outcome(result_run)),
             Some(TaskStatus::Interrupted | TaskStatus::Cancelled)
@@ -407,7 +412,9 @@ impl Delegation {
             turn_item_run_ids: Some(ids.into_iter().map(Some).collect()),
             turn_item_types: Some(types),
             provider_turn_attempt_ids: Some(
-                all().filter_map(|run| run.active_attempt_id.clone()).collect(),
+                all()
+                    .filter_map(|run| run.active_attempt_id.clone())
+                    .collect(),
             ),
             attempt_ids: Some(attempt.into_iter().cloned().collect()),
             ..Default::default()
@@ -420,7 +427,8 @@ impl Delegation {
         ];
         let mut said = records.of(child_id, &fields, filter).await?;
         // A steered run's attempt can point at a turn that another attempt started.
-        let has_own = { said.provider_turns.iter() }.any(|turn| turn.run_attempt_id.as_ref() == attempt);
+        let has_own =
+            { said.provider_turns.iter() }.any(|turn| turn.run_attempt_id.as_ref() == attempt);
         let named = { said.attempts.first() }.and_then(|attempt| attempt.provider_turn_id.clone());
         if let (false, Some(turn)) = (has_own, named) {
             let steered = crate::support::turns_by_id(records.reads, child_id, turn).await?;
@@ -460,8 +468,8 @@ impl Delegation {
                     talia_contracts::OrchestrationV2RuntimeRequestResponseCapability::Message(_)
                 )
                 && asked.nodes.iter().any(|node| {
-                    node.id == request.node_id
-                        && { node.run_id.as_ref() }.is_some_and(|run| led_here.contains(&run))
+                    node.id == request.node_id && { node.run_id.as_ref() }
+                        .is_some_and(|run| led_here.contains(&run))
                 })
         };
         let open = asked.runtime_requests.iter().filter(is_open);

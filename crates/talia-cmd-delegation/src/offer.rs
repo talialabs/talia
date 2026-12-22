@@ -169,7 +169,9 @@ impl Delegation {
                 run_ids: Some(vec![run_id]),
                 ..Default::default()
             };
-            sent.runs = { records.of(thread_id, &[RecordField::Runs], filter) }.await?.runs;
+            sent.runs = { records.of(thread_id, &[RecordField::Runs], filter) }
+                .await?
+                .runs;
             let attempt = { sent.runs.first() }.and_then(|run| run.active_attempt_id.clone());
             let filter = RecordFilter {
                 provider_turn_attempt_ids: Some(attempt.into_iter().collect()),
@@ -210,7 +212,10 @@ impl Delegation {
                     let thread_id = offer.wake.thread_id.clone();
                     let mut waiting = lock(&self.offers().waiting);
                     let is_new = !waiting.contains_key(&thread_id);
-                    waiting.entry(thread_id.clone()).or_default().push_back(offer);
+                    waiting
+                        .entry(thread_id.clone())
+                        .or_default()
+                        .push_back(offer);
                     if is_new {
                         tasks.spawn(self.clone().send_for(thread_id));
                     }
@@ -256,7 +261,8 @@ impl Delegation {
             };
             let wait = FIRST_RETRY * 2u32.pow(attempt.min(6));
             let offer = Offer { wake, delay: None };
-            self.offers().send(Asked::Later(offer, wait.min(LAST_RETRY)));
+            self.offers()
+                .send(Asked::Later(offer, wait.min(LAST_RETRY)));
         }
     }
 
@@ -332,6 +338,9 @@ impl Delegation {
     /// A command of the server's own. The caller holds no lock.
     pub(crate) async fn dispatch(&self, command: Command) -> Result<(), DispatchError> {
         let dispatcher = self.services().dispatcher.get();
-        dispatcher.dispatch(command, Default::default()).await.map(drop)
+        dispatcher
+            .dispatch(command, Default::default())
+            .await
+            .map(drop)
     }
 }

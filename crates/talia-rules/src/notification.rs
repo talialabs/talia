@@ -1,6 +1,7 @@
 //! The card of a message that nobody wrote: a notice instead of its text
 //! (`packages/provider-core/src/server/notification.ts`).
 
+use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts::{
     OrchestrationV2ConversationMessageDelegatedCompletion as Completion,
     OrchestrationV2Notification as Notification, OrchestrationV2NotificationSource as Source,
@@ -10,7 +11,6 @@ use talia_contracts::{
     OrchestrationV2TurnItemNotification as NotificationItem,
     OrchestrationV2TurnItemUserMessage as UserMessage,
 };
-use talia_contracts::TrimmedNonEmptyString;
 use talia_model::*;
 use talia_prims::js;
 
@@ -49,7 +49,11 @@ fn report(task: Option<&Subagent>) -> Report {
     };
     let label = task.and_then(|task| {
         let title = task.title.as_deref().map(js::trim);
-        report_label(title.filter(|title| !title.is_empty()).unwrap_or(&task.prompt))
+        report_label(
+            title
+                .filter(|title| !title.is_empty())
+                .unwrap_or(&task.prompt),
+        )
     });
     Report { label, outcome }
 }
@@ -99,7 +103,8 @@ pub fn delegated_completion_notification(
         format!("Delegated task{label} {verb}")
     } else {
         let of_run = tasks.iter().filter(|task| {
-            task.origin == Origin::AppOwned && task.run_id.as_ref() == Some(&completion.parent_run_id)
+            task.origin == Origin::AppOwned
+                && task.run_id.as_ref() == Some(&completion.parent_run_id)
         });
         many_summary(&reports, of_run.count(), verb)
     };
@@ -121,11 +126,17 @@ fn many_summary(reports: &[Report], delegated: usize, verb: &str) -> String {
         (&[Outcome::Failed][..], "failed", "failed"),
         (&[Outcome::Cancelled], "was stopped", "were stopped"),
         (&[Outcome::Updated], "updated", "updated"),
-        (&[Outcome::Completed, Outcome::Unknown], "finished", "finished"),
+        (
+            &[Outcome::Completed, Outcome::Unknown],
+            "finished",
+            "finished",
+        ),
     ];
     let groups: Vec<_> = { groups.into_iter() }
         .filter_map(|(outcomes, one, many)| {
-            let members = reports.iter().filter(|report| outcomes.contains(&report.outcome));
+            let members = reports
+                .iter()
+                .filter(|report| outcomes.contains(&report.outcome));
             let members: Vec<&Report> = members.collect();
             let labels = members.iter().filter_map(|report| report.label.as_deref());
             let labels = labels.collect::<Vec<_>>().join(", ");
@@ -176,7 +187,10 @@ pub fn notification_turn_item(
     message: &Message,
     tasks: &[Subagent],
 ) -> TurnItem {
-    let completion = message.delegated_completion.as_ref().and_then(Option::as_ref);
+    let completion = message
+        .delegated_completion
+        .as_ref()
+        .and_then(Option::as_ref);
     let notice = match completion {
         Some(completion) => Some(delegated_completion_notification(completion, tasks)),
         None => message.notification.clone().flatten(),
