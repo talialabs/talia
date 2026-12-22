@@ -70,6 +70,9 @@ pub struct Limits {
     pub reset_credits: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<Unavailable>,
+    /// Where else the account's usage can be seen, as `{label, url}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_usage: Option<Value>,
     /// The person has not let talia read the account's usage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs_usage_access: Option<bool>,
@@ -116,6 +119,7 @@ fn unavailable(checked_at: &str, reason: Reason) -> Limits {
             reason,
             message: None,
         }),
+        external_usage: None,
         needs_usage_access: None,
     }
 }
@@ -306,6 +310,7 @@ pub fn response_limits(response: &Value, checked_at: &str) -> (Limits, Option<St
             && extra["monthly_limit"].as_f64() == Some(0.0))
         .then_some(true),
         unavailable: None,
+        external_usage: None,
         needs_usage_access: None,
     };
     (limits, overage_included)
@@ -336,6 +341,57 @@ impl Published {
 
     pub fn reports(&self) -> u64 {
         self.reports
+    }
+
+    /// `usageReports`: the last check, if one read the limits, then what turns
+    /// changed since, by the time they said so. True for the latter, which name
+    /// only some windows.
+    pub fn readings(&self, driver: &str) -> Vec<(Limits, bool)> {
+        let Some(limits) = &self.limits else {
+            return Vec::new();
+        };
+        let Some(check) = &self.reported_over else {
+            return vec![(limits.clone(), false)];
+        };
+        // `planUsageWindows`: Codex spends its credits after the plan's windows.
+        let has_plan = driver == "codex"
+            && limits
+                .windows
+                .iter()
+                .any(|window| window.id == "primary" || window.id == "secondary");
+        let mut later: Vec<(Limits, bool)> = Vec::new();
+        for window in &limits.windows {
+            if has_plan && window.id == "individual" {
+                continue;
+            }
+            let Some(at) = self.reported_at.get(&window.id) else {
+                continue;
+            };
+            if check.as_ref().is_some_and(|check| *at <= check.checked_at) {
+                continue;
+            }
+            match later
+                .iter_mut()
+                .find(|(limits, _)| limits.checked_at == *at)
+            {
+                Some((limits, _)) => limits.windows.push(window.clone()),
+                None => later.push((
+                    Limits {
+                        checked_at: at.clone(),
+                        windows: vec![window.clone()],
+                        zero_spend_cap: None,
+                        credential_fingerprint: None,
+                        reset_credits: None,
+                        external_usage: None,
+                        unavailable: None,
+                        needs_usage_access: None,
+                    },
+                    true,
+                )),
+            }
+        }
+        let check = check.as_ref().map(|check| (Limits::clone(check), false));
+        check.into_iter().chain(later).collect()
     }
 
     /// Takes a check's limits for what they are, forgetting what came before:
@@ -412,6 +468,7 @@ impl Published {
             credential_fingerprint: None,
             reset_credits,
             unavailable,
+            external_usage: None,
             needs_usage_access: None,
         });
         self.reports += 1;

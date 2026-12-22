@@ -2,8 +2,10 @@
 //! as anything here asks: work nobody asked for, such as looking for local
 //! servers again, only runs while somebody looks.
 //!
-//! The server has no power monitor of its own: upstream learns that from the
-//! desktop app, and without one the host never holds work back.
+//! The server has no power monitor of its own: upstream learns battery, lock,
+//! sleep and heat from its desktop app, and without one its snapshot stays
+//! stale and holds nothing back. So "pause on battery" and "when locked" are
+//! the desktop app's.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -86,6 +88,12 @@ impl Leases {
             }
         }
         leases.insert(key, lease);
+    }
+
+    /// `removeRpcClient`: a socket that closed looks at nothing.
+    pub fn remove(&self, session: &str, connection: &str) {
+        self.lock()
+            .retain(|key, _| key.session != session || key.connection != connection);
     }
 
     /// `shouldRunOpportunisticWork`: somebody is looking, on a device that does

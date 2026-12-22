@@ -95,11 +95,27 @@ impl ConfigPart for Service {
     }
 }
 
-fn open(env: Env, random: Arc<dyn Random>, options: &ServerOptions) -> Result<Core, HookError> {
+pub(crate) fn open(
+    env: Env,
+    random: Arc<dyn Random>,
+    options: &ServerOptions,
+) -> Result<Core, HookError> {
     let uuids = env.uuids.as_ref();
     let environment_id = files::environment_id(&options.state_dir, uuids)?;
     let key = files::signing_key(&options.state_dir, random.as_ref(), uuids)?;
-    let cookies = CookieNames::new(options, &environment_id);
+    core(env, random, options, &environment_id, &key)
+}
+
+/// From what the two files hold; nothing is read or written. The environment's
+/// id only goes into the names of cookies.
+pub(crate) fn core(
+    env: Env,
+    random: Arc<dyn Random>,
+    options: &ServerOptions,
+    environment_id: &str,
+    key: &[u8],
+) -> Result<Core, HookError> {
+    let cookies = CookieNames::new(options, environment_id);
     let remote = is_remote_reachable(options.host.as_deref());
     let descriptor = Descriptor {
         policy: if remote {
@@ -119,7 +135,7 @@ fn open(env: Env, random: Arc<dyn Random>, options: &ServerOptions) -> Result<Co
     Ok(Core {
         env,
         random,
-        signer: Signer::new(&key)?,
+        signer: Signer::new(key)?,
         cookies,
         descriptor,
         changes: Changes::default(),

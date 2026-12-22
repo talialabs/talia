@@ -1,0 +1,241 @@
+//! What the server says, on an open socket.
+
+use super::*;
+
+impl Worker {
+    pub(super) async fn receive(&mut self, link: &mut Link, text: &str) -> Result<(), Ended> {
+        let Received { message, reply } = link.conversation.receive(text).map_err(Ended::Lost)?;
+        if let Some(reply) = reply {
+            link.send(reply).await?;
+        }
+        match message {
+            None => Ok(()),
+            Some(Message::Defect(reason)) => Err(Ended::Lost(reason)),
+            Some(Message::Chunk(id, values)) if id == link.shell => {
+                let mut changed = false;
+                for value in values {
+                    // An item this client cannot read must not hide the others.
+                    if let Ok(item) = serde_json::from_str::<ShellItem>(value.get()) {
+                        changed |= self.shell.apply(item);
+                    }
+                }
+                if changed {
+                    let shell = Arc::new(self.shell.view());
+                    self.publish(|view| view.shell = shell);
+                }
+                self.subscribe_vcs(link).await
+            }
+            Some(Message::Chunk(id, values))
+                if { link.vcs.as_ref() }.is_some_and(|it| it.request == Some(id)) =>
+            {
+                for value in values {
+                    let Ok(VcsEvent { local: Some(local) }) = serde_json::from_str(value.get())
+                    else {
+                        continue;
+                    };
+                    let revision = vcs::revision(&local);
+                    let Some(checkout) = &mut link.vcs else {
+                        break;
+                    };
+                    let changed = local.is_repo && checkout.revision != revision;
+                    checkout.revision = revision;
+                    checkout.status = vcs::changes(local);
+                    let changes = checkout.changes();
+                    let cwd = checkout.cwd.clone();
+                    self.publish(|view| view.changes = changes);
+                    if changed {
+                        let payload = vcs::preview_request(&cwd);
+                        let origin = Origin::Diff { cwd };
+                        self.call(link, "review.getDiffPreview", payload, origin)
+                            .await?;
+                    }
+                }
+                Ok(())
+            }
+            Some(Message::Chunk(id, values))
+                if { self.run.as_ref() }.is_some_and(|run| run.request == Some(id)) =>
+            {
+                if let Some(run) = &mut self.run {
+                    run.events(&values);
+                }
+                self.publish_run();
+                Ok(())
+            }
+            Some(Message::Chunk(id, values)) if Some(id) == link.thread => {
+                let Some(thread) = &mut self.thread else {
+                    return Ok(());
+                };
+                let mut changed = false;
+                for value in values {
+                    let applied = serde_json::from_str::<ThreadItem>(value.get())
+                        .map_err(|error| Gap(error.to_string()))
+                        .and_then(|item| thread.apply(item));
+                    match applied {
+                        Ok(change) => changed |= change,
+                        Err(Gap(reason)) if thread.sequence().is_none() => {
+                            thread.set_problem(format!("This thread cannot be read: {reason}"));
+                            changed = true;
+                        }
+                        Err(Gap(_)) => {
+                            thread.forget_place();
+                            return self.subscribe_thread(link).await;
+                        }
+                    }
+                }
+                if changed {
+                    self.publish_thread();
+                    // An item that ended is asked about once more.
+                    self.ask_details(link).await?;
+                }
+                Ok(())
+            }
+            Some(Message::Chunk(id, values)) => {
+                if self.details.has(id) {
+                    self.details.frames(id, &values);
+                    self.publish_details();
+                } else {
+                    self.follow_values(id, &values);
+                }
+                Ok(())
+            }
+            Some(Message::Exit(id, result)) => {
+                if id == link.shell {
+                    let why = result
+                        .err()
+                        .map_or_else(String::new, |refusal| refusal.text);
+                    return Err(Ended::Lost(format!("The list of threads ended. {why}")));
+                }
+                if let Some(checkout) = &mut link.vcs
+                    && checkout.request == Some(id)
+                {
+                    checkout.request = None;
+                    return Ok(());
+                }
+                if let Some(run) = &mut self.run
+                    && run.request == Some(id)
+                {
+                    run.request = None;
+                    run.opened = false;
+                    if let Err(refusal) = result {
+                        run.failed(&refusal.text);
+                        self.publish_run();
+                    }
+                    return Ok(());
+                }
+                if Some(id) == link.thread {
+                    link.thread = None;
+                    if let (Some(thread), Err(refusal)) = (&mut self.thread, result) {
+                        thread.set_problem(refusal.text);
+                        self.publish_thread();
+                    }
+                    return Ok(());
+                }
+                if self.details.has(id) {
+                    self.details.ended(id, result);
+                    self.publish_details();
+                    // The item may have ended while it was asked about.
+                    return self.ask_details(link).await;
+                }
+                if self.follow_ended(id, result.as_ref().err()) {
+                    return Ok(());
+                }
+                match self.answered(id, result) {
+                    Some(Followup::Diff { cwd, preview }) => {
+                        let checkout = { link.vcs.as_mut() }.filter(|it| it.cwd == cwd);
+                        if let Some(checkout) = checkout {
+                            checkout.preview = preview;
+                            let changes = checkout.changes();
+                            self.publish(|view| view.changes = changes);
+                        }
+                        Ok(())
+                    }
+                    Some(Followup::Opened { terminal }) => {
+                        let run = self.run.as_mut().filter(|run| run.terminal == terminal);
+                        let Some(run) = run else {
+                            return Ok(());
+                        };
+                        run.opened = true;
+                        run.attach(link).await?;
+                        let input = run.input();
+                        self.call(link, "terminal.write", input, Origin::Other)
+                            .await
+                    }
+                    Some(Followup::Message(sending)) => self.step(link, sending).await,
+                    Some(Followup::Branch(thread, branch)) => {
+                        let id = commands::id("command", random());
+                        let payload = commands::branch(&id, &thread, &branch);
+                        self.command(link, payload, Origin::Other).await
+                    }
+                    None => Ok(()),
+                }
+            }
+        }
+    }
+
+    /// Returns what there is left to do.
+    pub(super) fn answered(
+        &mut self,
+        id: RequestId,
+        result: Result<Option<Box<RawValue>>, Refusal>,
+    ) -> Option<Followup> {
+        let index = self
+            .commands
+            .iter()
+            .position(|command| command.request == Some(id))?;
+        let command = self.commands.remove(index);
+        let value = match result {
+            Err(refusal) => {
+                self.unsent(command.origin, refusal);
+                return None;
+            }
+            Ok(value) => value.and_then(|value| serde_json::from_str::<Value>(value.get()).ok()),
+        };
+        match command.origin {
+            Origin::Message(mut sending) => {
+                sending.goes_on(value).then_some(Followup::Message(sending))
+            }
+            Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
+            Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
+            Origin::Diff { cwd } => Some(Followup::Diff {
+                cwd,
+                preview: value.as_ref().and_then(vcs::preview),
+            }),
+            Origin::Branches { cwd } => {
+                let branches = Arc::new((cwd, catalog::branches(&value?)));
+                self.publish(|view| view.branches = branches);
+                None
+            }
+            Origin::Called { number } => {
+                let answer = Ok(value.unwrap_or_default());
+                self.tell(Event::Answered { number, answer });
+                None
+            }
+            Origin::Request { .. } | Origin::Other => None,
+        }
+    }
+
+    pub(super) fn unsent(&self, origin: Origin, refusal: Refusal) {
+        let reason = refusal.text.as_str();
+        match origin {
+            Origin::Called { number } => self.tell(Event::Answered {
+                number,
+                answer: Err(refusal),
+            }),
+            Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
+            Origin::Terminal { .. } => self.fail(reason),
+            Origin::Request {
+                thread,
+                request,
+                feedback,
+            } => self.tell(Event::NotAnswered {
+                thread,
+                request,
+                feedback,
+                reason: reason.to_owned(),
+            }),
+            Origin::Other | Origin::Switch { .. } => self.fail(reason),
+            // The counts of the status stay.
+            Origin::Branches { .. } | Origin::Diff { .. } => {}
+        }
+    }
+}

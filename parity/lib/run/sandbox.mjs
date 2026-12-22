@@ -40,6 +40,17 @@ export function addAgent({ bin }, name) {
 export const addCodex = (sandbox) => addAgent(sandbox, "codex");
 
 /**
+ * No test takes the machine's own sleep lock: this `systemd-inhibit` notes what it was asked in
+ * `inhibit.log` of the sandbox and runs the command.
+ */
+function addInhibitor({ bin, dir }) {
+  const path = join(bin, "systemd-inhibit");
+  const script = `echo "$*" >> '${join(dir, "inhibit.log")}'\nwhile [ "\${1#--}" != "$1" ]; do shift; done\nexec "$@"`;
+  writeFileSync(path, `#!/bin/sh\n${script}\n`);
+  chmodSync(path, 0o755);
+}
+
+/**
  * A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal
  * length. A scenario may add to the first `settings`, and have a scripted
  * `codex` or another `agent` beside the `claude`.
@@ -63,7 +74,10 @@ export function createSandbox(root, side, { settings = {}, agent, codex = false 
   writeFileSync(join(paths.base, "userdata", "settings.json"), JSON.stringify({ ...SETTINGS, ...settings }));
 
   symlinkSync(process.execPath, join(paths.bin, "node"));
+  // Both servers look for tailscale; the machine's own is never asked.
+  writeFileSync(join(paths.bin, "tailscale"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   addAgent(paths, "claude");
+  addInhibitor(paths);
   if (codex) addCodex(paths);
   if (agent) addAgent(paths, agent);
 

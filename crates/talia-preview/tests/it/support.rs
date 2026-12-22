@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -16,10 +16,10 @@ use axum::routing::get;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_app::{
-    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble,
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, Want, assemble,
 };
 use talia_auth::{Connection, SessionCheck, TicketUse};
-use talia_kernel::{EffectTable, Env};
+use talia_kernel::{EffectTable, Env, PageRenderer};
 use talia_preview::PreviewFeature;
 use talia_preview::chrome::install::{Archives, Download};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
@@ -57,6 +57,19 @@ impl SessionCheck for Tickets {
     async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
         let bearer = parts.headers.get("authorization");
         signed_in(bearer.and_then(|value| value.to_str().ok()?.strip_prefix("Bearer ")))
+    }
+
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
     }
 
     async fn authenticate_upgrade(
@@ -182,9 +195,25 @@ pub fn environment(home: &std::path::Path) -> Vec<(OsString, OsString)> {
     ]
 }
 
+/// Takes what the feature offers to the rest of the server.
+#[derive(Default)]
+struct Takes(OnceLock<Want<dyn PageRenderer>>);
+
+impl Feature for Takes {
+    fn name(&self) -> &'static str {
+        "takes"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let _ = self.0.set(app.wants::<dyn PageRenderer>());
+    }
+}
+
 /// A running server of the preview alone.
 pub struct Server {
     pub app: App,
+    /// What draws an agent's page.
+    pub renderer: Arc<dyn PageRenderer>,
     pub address: std::net::SocketAddr,
     pub home: tempfile::TempDir,
     /// One per socket the server took, to end it as a revoked session is.
@@ -195,7 +224,14 @@ pub struct Server {
 impl Server {
     /// With `browser`, installed where the server looks for one.
     pub async fn start(browser: Option<&PathBuf>) -> anyhow::Result<Self> {
-        let home = tempfile::tempdir()?;
+        Self::start_in(tempfile::tempdir()?, browser).await
+    }
+
+    /// With what `home` already holds.
+    pub async fn start_in(
+        home: tempfile::TempDir,
+        browser: Option<&PathBuf>,
+    ) -> anyhow::Result<Self> {
         if let Some(browser) = browser {
             install(home.path(), browser)?;
         }
@@ -221,8 +257,11 @@ impl Server {
             environment: environment(home.path()),
             archives: Arc::new(Offline),
         };
-        let mut app =
-            assemble(&[&around, &preview]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+        let takes = Takes::default();
+        let mut app = assemble(&[&around, &preview, &takes])
+            .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+        let renderer = takes.0.get().and_then(Want::get);
+        let renderer = Arc::clone(renderer.ok_or_else(|| anyhow::anyhow!("no renderer"))?);
         for (_, _, hook) in &app.start {
             hook(CancellationToken::new())
                 .await
@@ -239,6 +278,7 @@ impl Server {
         });
         Ok(Self {
             app,
+            renderer,
             address,
             home,
             open,

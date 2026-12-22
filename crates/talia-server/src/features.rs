@@ -16,6 +16,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_codex::CodexFeature),
         Box::new(talia_antigravity::AntigravityFeature),
         Box::new(talia_opencode::OpenCodeFeature),
+        Box::new(talia_muse::MuseFeature),
         Box::new(talia_pi::PiFeature),
         Box::new(talia_acp_registry::AcpRegistryFeature),
         Box::new(talia_kiro::KiroFeature),
@@ -28,6 +29,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_sign_ins::SignInsFeature),
         Box::new(talia_install::InstallFeature),
+        // Its start hook must have run when the recovery starts turns again.
+        Box::new(talia_launch_slots::LaunchSlotsFeature),
         // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),
@@ -63,7 +66,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_peers::PeersFeature::default()),
         Box::new(talia_handoff::HandoffFeature),
         Box::new(talia_feedback::FeedbackFeature),
-        Box::new(talia_storage::StorageFeature),
+        Box::new(talia_storage::StorageFeature::from_environment()),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_limit_sources::LimitSourcesFeature),
         Box::new(talia_host::HostFeature::default()),

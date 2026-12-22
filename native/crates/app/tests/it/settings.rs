@@ -1,0 +1,328 @@
+//! Settings, limits, accounts and the servers this app knows.
+
+use std::time::{Duration, Instant};
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::settings::{Appearance, defaults, providers};
+use talia_native_client::{Action, Event, Store};
+use talia_native_testing::{Home, PATIENCE, Server, call};
+
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, settle};
+
+fn said(runtime: &Runtime<App>, key: &str) -> String {
+    let elements = runtime.elements();
+    let element = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("no {key}"));
+    element.label.clone().unwrap_or_default()
+}
+
+#[test]
+fn the_card_shows_what_is_left_of_the_limits() {
+    let runtime = scene("limits");
+    assert!(said(&runtime, "limit-five_hour").starts_with("Session: 54% left"));
+    assert!(said(&runtime, "limit-seven_day").starts_with("Weekly: 59% left"));
+    // A week of another model than the thread's is folded away.
+    assert!(runtime.find("limit-seven_day_fable").is_none());
+    assert!(runtime.find("limits-more").is_some());
+    // Nothing is low, so nothing is said above the message field.
+    assert!(runtime.find("low-limit").is_none());
+}
+
+#[test]
+fn the_folded_limits_open_and_close() {
+    let mut runtime = scene("limits");
+    runtime.click("limits-more");
+    settle(&mut runtime);
+    assert!(said(&runtime, "limit-seven_day_fable").starts_with("Weekly · Fable: 88% left"));
+    runtime.click("limits-more");
+    settle(&mut runtime);
+    assert!(runtime.find("limit-seven_day_fable").is_none());
+}
+
+#[test]
+fn a_nearly_spent_session_is_said_until_it_is_put_away() {
+    let mut runtime = scene("limits-low");
+    assert_eq!(said(&runtime, "low-limit"), "Claude usage low, 14% left");
+    runtime.click("low-dismiss");
+    settle(&mut runtime);
+    assert!(runtime.find("low-limit").is_none());
+}
+
+#[test]
+fn the_notice_offers_another_provider() {
+    let mut runtime = scene("limits-low");
+    runtime.click("low-switch");
+    settle(&mut runtime);
+    let chosen = main_of(&runtime).selection().expect("a model");
+    assert_eq!(chosen.instance_id, "codex");
+    assert_eq!(chosen.model, "gpt-6-sol");
+    assert!(runtime.find("low-limit").is_none());
+}
+
+fn page_of(runtime: &Runtime<App>) -> Option<Page> {
+    main_of(runtime).settings_page()
+}
+
+/// The last change that was asked of the server, with its number.
+fn asked(runtime: &Runtime<App>) -> (u64, Value) {
+    match actions(runtime).last() {
+        Some(Action::Call { number, call }) => {
+            assert_eq!(call.method, "server.updateSettings");
+            (*number, call.payload.clone())
+        }
+        other => panic!("no change was asked for: {other:?}"),
+    }
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, settings: Value) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let answer = Ok(settings);
+    main.heard(Event::Answered { number, answer });
+    settle(runtime);
+}
+
+#[test]
+fn the_page_opens_from_the_sidebar_and_closes_again() {
+    let mut runtime = scene("light");
+    assert!(runtime.find("settings").is_none());
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::Appearance));
+    runtime.click("nav-threads");
+    settle(&mut runtime);
+    assert_eq!(page_of(&runtime), Some(Page::Threads));
+    runtime.click("close-settings");
+    settle(&mut runtime);
+    assert!(runtime.find("settings").is_none());
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("settings").is_none());
+}
+
+#[test]
+fn a_default_is_changed_on_the_server_and_put_back() {
+    let mut runtime = scene("settings-threads");
+    // Nothing to put back while nothing was chosen.
+    assert!(runtime.find("reset-access").is_none());
+    runtime.click("default-access-trigger");
+    settle(&mut runtime);
+    runtime.click("default-access-option-auto");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime);
+    assert_eq!(payload, json!({"patch": {"defaultRuntimeMode": "auto"}}));
+    answer(&mut runtime, number, json!({"defaultRuntimeMode": "auto"}));
+    assert_eq!(defaults(main_of(&runtime).server_config()).access, "auto");
+    runtime.click("reset-access");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        payload,
+        json!({"patch": {"defaultRuntimeMode": "full-access"}})
+    );
+}
+
+#[test]
+fn a_model_is_chosen_for_new_threads() {
+    let mut runtime = scene("settings-threads");
+    runtime.click("default-model-trigger");
+    settle(&mut runtime);
+    runtime.click("default-model-option-codex\ngpt-6-sol");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        payload,
+        json!({"patch": {"defaultModelSelection": {"instanceId": "codex", "model": "gpt-6-sol"}}})
+    );
+}
+
+#[test]
+fn a_provider_is_switched_off_and_a_refusal_is_said() {
+    let mut runtime = scene("settings-providers");
+    runtime.click("enable-claudeAgent");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime);
+    assert_eq!(
+        payload["providerInstanceMutation"]["instanceId"],
+        "claudeAgent"
+    );
+    assert_eq!(
+        payload["providerInstanceMutation"]["instance"]["enabled"],
+        false
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    let answer = Err(talia_native_client::Refusal {
+        tag: String::new(),
+        text: "Not allowed here.".into(),
+    });
+    main.heard(Event::Answered { number, answer });
+    settle(&mut runtime);
+    assert_eq!(
+        main_of(&runtime).settings_problem(),
+        Some("Not allowed here.")
+    );
+}
+
+#[test]
+fn the_appearance_is_chosen_and_kept() {
+    let folder = Home::new();
+    let store = Store::new(folder.path());
+    let host = host_with(store.clone(), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "settings")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    runtime.click("theme-dark");
+    settle(&mut runtime);
+    assert_eq!(runtime.state.dark, Some(true));
+    assert_eq!(store.appearance(), Appearance::Dark);
+    runtime.click("theme-system");
+    settle(&mut runtime);
+    assert_eq!(runtime.state.dark, None);
+    assert_eq!(store.appearance(), Appearance::System);
+}
+
+/// Draws as a screen would until `done`. The server needs real time for its part.
+fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    let start = Instant::now();
+    while !done(runtime) {
+        assert!(start.elapsed() < PATIENCE, "{what} did not happen");
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn claude_is_on(runtime: &Runtime<App>) -> Option<bool> {
+    let config = runtime.state.main()?.server_config();
+    let all = providers(config);
+    let claude = all.iter().find(|one| one.instance == "claudeAgent")?;
+    Some(claude.enabled)
+}
+
+fn access(runtime: &Runtime<App>) -> Option<String> {
+    let config = runtime.state.main()?.server_config();
+    config.loaded().then(|| defaults(config).access)
+}
+
+/// The config stream and the changes against a real server: what another client changes arrives
+/// here, and what is changed here is taken.
+#[test]
+fn settings_are_the_servers() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, session, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, session, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the configuration", |runtime| {
+        claude_is_on(runtime) == Some(true)
+    });
+
+    // Changed elsewhere, as the web app does.
+    let change = json!({"patch": {"defaultRuntimeMode": "auto"}});
+    tokio.block_on(call(&session, "server.updateSettings", &change));
+    until(&mut runtime, "the other client's change", |runtime| {
+        access(runtime).as_deref() == Some("auto")
+    });
+
+    // Changed here.
+    runtime.click("open-settings");
+    runtime.frame(FRAME);
+    runtime.click("nav-threads");
+    runtime.frame(FRAME);
+    runtime.click("reset-access");
+    until(&mut runtime, "the reset", |runtime| {
+        access(runtime).as_deref() == Some("full-access")
+    });
+    runtime.click("nav-providers");
+    runtime.frame(FRAME);
+    runtime.click("enable-claudeAgent");
+    until(&mut runtime, "the provider going off", |runtime| {
+        claude_is_on(runtime) == Some(false)
+    });
+    assert_eq!(main_of(&runtime).settings_problem(), None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_model_list_and_a_new_thread_follow_the_configuration() {
+    let mut runtime = scene("new-thread");
+    let mut config = talia_native::settings_scenes::config(46);
+    config["settings"]["defaultThreadEnvMode"] = "local".into();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    // A provider that signs in brings its models with it, without a new connection.
+    let providers = &main_of(&runtime).catalog().providers;
+    assert!(providers.iter().any(|one| one.instance == "codex"));
+    // The thread being written starts as the settings now say.
+    runtime.click("message");
+    enter(&mut runtime, "Go");
+    settle(&mut runtime);
+    let launch = actions(&runtime)
+        .iter()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == "orchestration.launchThread" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        })
+        .expect("a launch");
+    assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
+}
+
+/// As when the server has just started: it looks at its providers after the app is connected.
+#[test]
+fn a_new_thread_gets_its_model_when_the_providers_are_known() {
+    let mut runtime = scene("tools");
+    let full = talia_native::settings_scenes::config(46);
+    let mut early = full.clone();
+    early["providers"] = json!([]);
+    early["settings"]["defaultModelSelection"] = Value::Null;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&early);
+        // No other thread's model is taken over.
+        let shell = std::sync::Arc::make_mut(&mut main.view.shell);
+        for row in &mut shell.threads {
+            std::sync::Arc::make_mut(row).selection.model.clear();
+        }
+    });
+    runtime.click("new-thread");
+    settle(&mut runtime);
+    let model = |runtime: &Runtime<App>| {
+        let selection = main_of(runtime).selection().cloned();
+        selection.map(|one| one.model).unwrap_or_default()
+    };
+    assert_eq!(model(&runtime), "");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.configured(&json!({
+            "type": "providerStatuses",
+            "payload": {"providers": full["providers"]},
+        }));
+    });
+    settle(&mut runtime);
+    assert!(!model(&runtime).is_empty());
+}

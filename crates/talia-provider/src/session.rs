@@ -82,6 +82,23 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// Whether the account's login is still the one the session was opened
+    /// with (`isUsageLoginCurrent`); `None` when the session cannot tell.
+    /// `retry` is the login the account is known to have now, by email and
+    /// workspace, for a retry that is still running.
+    fn is_usage_login_current(&self, _retry: Option<(&str, &str)>) -> Option<bool> {
+        None
+    }
+    /// The context window of a selection, when the adapter knows it before the
+    /// agent has answered with it (`getModelContextWindow`).
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        None
+    }
+    /// Whether the window reported under `previous` holds under `next`
+    /// (`canReuseContextUsage`).
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        false
+    }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         None
@@ -186,6 +203,13 @@ pub trait SessionRuntime: Send + Sync {
         false
     }
 
+    /// Stops what a load for a restart keeps at work for `run`, once that run
+    /// ended for good before its turn began. A load for another run stays.
+    async fn end_restart_load(&self, _thread: &ProviderThread, _run: &RunId) {}
+
+    /// Hands the load of `run` to `retry`, the run that tries it again.
+    fn retry_restart_load(&self, _thread: &ProviderThread, _run: &RunId, _retry: &RunId) {}
+
     /// Sends the logs of a thread to those who make the agent, and answers with
     /// what they call it. `None`: this agent has no such thing.
     async fn upload_feedback(
@@ -253,6 +277,12 @@ pub trait AdapterCatalog: Send + Sync {
     /// `None` when no such instance is configured.
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
     async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// The instance's settings entry, secrets filled in, for telling later
+    /// whether a process was started with others. `None` when no such
+    /// instance is configured, or the registry has no settings.
+    async fn instance_settings(&self, _instance: &ProviderInstanceId) -> Option<serde_json::Value> {
+        None
+    }
     /// What a provider switch asks about an instance (`getMetadata`). `None`
     /// when no such instance is configured. The default is upstream's for a
     /// registry without instance settings.

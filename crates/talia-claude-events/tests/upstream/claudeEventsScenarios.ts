@@ -1611,4 +1611,255 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       result(),
     ],
   },
+  // ---- Cases of upstream's own tests that no recording showed ----
+  {
+    name: "retries_outlast_the_budget",
+    steps: [
+      ...begin("Summarize"),
+      retry(1, { error_status: 503, error: "server_error" }),
+      wait(9 * 60_000),
+      wait(60_000),
+      wait(20_000),
+    ],
+  },
+  {
+    name: "retries_go_silent",
+    steps: [
+      ...begin("Summarize"),
+      ...Array.from({ length: 12 }, (_, at) => [
+        retry(at + 1, { max_retries: 400, retry_delay_ms: 60_000, error_status: null, error: "unknown" }),
+        wait(60_000),
+      ]).flat(),
+      wait(9 * 60_000),
+      wait(60_000),
+      wait(20_000),
+    ],
+  },
+  ...(["allowed", "rejected"] as const).map((status) => ({
+    name: `blocking_limit_${status}`,
+    steps: [
+      ...begin("Continue"),
+      limit({ status, rateLimitType: "five_hour", resetsAt: 1767330000 }),
+      says("msg_1", "Prompt is too long", { error: "invalid_request" }),
+      result({ is_error: true, result: "Prompt is too long", terminal_reason: "blocking_limit" }),
+    ],
+  })),
+  ...([false, true] as const).map((answeredAfter) => ({
+    name: answeredAfter ? "limit_then_answer_then_api_error" : "limit_then_api_error",
+    steps: [
+      ...begin("Continue"),
+      limit({ status: "rejected", rateLimitType: "five_hour", resetsAt: 1767330000 }),
+      says("msg_1", "You've hit your limit", { error: "rate_limit" }),
+      ...(answeredAfter ? [says("msg_2", "Going on after all.")] : []),
+      result({ is_error: true, result: "API Error", terminal_reason: "api_error" }),
+    ],
+  })),
+  {
+    name: "completed_without_starting",
+    steps: [{ turn: "Bump this PR" }, wait(5), lifecycle("completed"), wait(1000)],
+  },
+  {
+    name: "rejected_wake_limit",
+    steps: [
+      ...begin("Build it"),
+      ...inBackground("b1", "toolu_1"),
+      result(),
+      roster(),
+      ended("b1"),
+      limit({ status: "rejected", rateLimitType: "five_hour", resetsAt: 1767330000, overageStatus: "rejected" }),
+      says("msg_2", "You've hit your session limit", { error: "rate_limit" }),
+      result({ is_error: true, result: "You've hit your session limit", api_error_status: 429, terminal_reason: "api_error", ...origin() }),
+      init(),
+      nothing(),
+      { wake: true },
+      wait(1000),
+    ],
+  },
+  ...([false, true] as const).map((later) => ({
+    name: later ? "two_notices_the_second_later" : "two_notices_together",
+    steps: [
+      ...begin("Watch, run and reply"),
+      ...inBackground("m1", "toolu_m"),
+      ...inBackground("b1", "toolu_1", "echo token"),
+      ended("m1", { run_id: "run-monitor" }),
+      ...(later ? [] : [ended("b1", { run_id: "run-command" })]),
+      says("msg_2", "Three lines."),
+      result(),
+      init(),
+      says("msg_3", "event"),
+      { wake: true },
+      ...(later ? [ended("b1", { run_id: "run-command" })] : []),
+      result({ result: "event", ...origin() }),
+      result({ num_turns: 0, result: "", ...origin({ runId: "run-monitor" }) }),
+      init(),
+      says("msg_4", "The token."),
+      { wake: true },
+      result({ result: "The token.", ...origin() }),
+      wait(1000),
+    ],
+  })),
+  {
+    name: "wakeup_that_came_early",
+    steps: [
+      ...begin("Build and check in two minutes"),
+      ...inBackground("b1", "toolu_1"),
+      ...wakeup("toolu_s", 120),
+      result(),
+      wait(10_000),
+      roster(),
+      ended("b1"),
+      nothing(),
+      wait(80_000),
+      init(),
+      { wake: true },
+      says("msg_2", "Built."),
+      result({ result: "Built." }),
+      wait(1000),
+    ],
+  },
+  {
+    name: "empty_wake_result_then_the_wake",
+    steps: [
+      ...begin("Audit both in the background"),
+      ...agentInBackground("a1", "toolu_a"),
+      ...agentInBackground("a2", "toolu_b"),
+      result({ result: "Started." }),
+      ended("a1", { tool_use_id: "toolu_a" }),
+      ended("a2", { tool_use_id: "toolu_b" }),
+      init(),
+      nothing(),
+      init(),
+      { wake: true },
+      says("msg_3", "Both audited."),
+      result({ result: "Both audited.", ...origin() }),
+      wait(1000),
+    ],
+  },
+  ...([true, false] as const).map((focused) => ({
+    name: focused ? "mod_pane_that_wants_focus" : "mod_pane_beside",
+    steps: [
+      ...begin("Run rm -r build"),
+      system("ui_panes", {
+        panes: [{ id: "blast-radius", title: "Blast Radius", plugin: "blast-radius", rows: 10 }],
+        shown_id: "blast-radius",
+        focused_id: null,
+        focus_requested_id: focused ? "blast-radius" : null,
+      }),
+      system("ui_invalidate", { event: "ui.render" }),
+      wait(1000),
+    ],
+  })),
+  ...(["before", "between"] as const).map((other) => {
+    const inside = { parent_tool_use_id: "toolu_a", subagent_type: "Explore" };
+    const another = () => agentStarted("a2", "toolu_b", { description: "Check the changelog" });
+    const reported = () =>
+      system("task_progress", { task_id: "a1", tool_use_id: "toolu_a", description: "Reading", usage: { total_tokens: 1, tool_uses: 1, duration_ms: 1 } });
+    const bashDone = () => toolResult("toolu_bash", "a", inside);
+    return {
+      name: `late_progress_names_the_call_${other}`,
+      steps: [
+        ...begin("Audit in the background"),
+        // No call is named until the progress.
+        agentStarted("a1", "toolu_a", { tool_use_id: undefined }),
+        result({ result: "Auditing." }),
+        ...(other === "before" ? [another()] : []),
+        says("msg_s1", "First.", inside),
+        uses("msg_s1", "toolu_bash", "Bash", { command: "ls" }, inside),
+        ...(other === "between" ? [another(), bashDone(), reported()] : [reported(), bashDone()]),
+        says("msg_s2", "Second.", inside),
+        ended("a1", { tool_use_id: "toolu_a", summary: "Second." }),
+        { wake: true },
+        result({ result: "The auditor finished.", ...origin() }),
+        wait(1000),
+      ],
+    };
+  }),
+  {
+    name: "frames_before_the_subagent_starts",
+    steps: [
+      ...begin("Run an auditor"),
+      says("msg_s1", "Starting early.", { parent_tool_use_id: "toolu_a" }),
+      uses("msg_s1", "toolu_bash", "Bash", { command: "ls" }, { parent_tool_use_id: "toolu_a" }),
+      toolResult("toolu_bash", "a", { parent_tool_use_id: "toolu_a" }),
+      agentStarted("a1", "toolu_a"),
+      says("msg_s2", "Still working.", { parent_tool_use_id: "toolu_a" }),
+      system("task_progress", { task_id: "a1", description: "Checking the diffs", usage: { total_tokens: 1, tool_uses: 1, duration_ms: 1 } }),
+      says("msg_s3", "Early auditor done.", { parent_tool_use_id: "toolu_a" }),
+      ended("a1", { tool_use_id: "toolu_a", summary: "Early auditor done." }),
+      result({ result: "The auditor finished." }),
+      wait(1000),
+    ],
+  },
+  ...(["api_error", "aborted_streaming"] as const).map((reason) => ({
+    name: `workflow_after_root_${reason}`,
+    steps: [
+      ...begin("Run the workflow"),
+      ...workflowStarted("w1", "toolu_w"),
+      snapshot("w1", "toolu_w", [member(0, "start", { ...running, agentId: undefined }), member(1, "queued")]),
+      wait(10),
+      result({ result: "Root turn ended.", terminal_reason: reason, is_error: reason === "api_error" }),
+      wait(1000),
+    ],
+  })),
+  {
+    name: "goal_at_the_stop_hook_block_cap",
+    steps: [
+      ...begin("/goal never.txt exists"),
+      synthetic("Goal set: never.txt exists"),
+      says("msg_1", "The file does not exist."),
+      ...["goal-check-1", "goal-check-2"].map((id) =>
+        frame({
+          type: "user",
+          message: { role: "user", content: "Stop hook feedback:\n[never.txt exists]: missing" },
+          parent_tool_use_id: null,
+          isSynthetic: true,
+        }),
+      ),
+      system("notification", {
+        key: "stop-hook-block-cap",
+        text: "A hook blocked the turn from ending 2 consecutive times — overriding and ending turn.",
+        priority: "high",
+        color: "warning",
+      }),
+      result({ result: "The file is still missing." }),
+      wait(1000),
+    ],
+  },
+  ...(
+    [
+      ["503_cooldown", 503, `API Error: 503 [claude/claude-opus-5-5] [429]: {"type":"error","error":{"type":"rate_limit_error","message":"Please try again later."}} (reset after 4m 6s).`, undefined],
+      ["503_overloaded", 503, `API Error: 503 [claude/claude-opus-5-5] [429]: {"type":"error","error":{"type":"overloaded_error","message":"Please try again later."}} (reset after 4m 6s).`, undefined],
+      ["429_beside_an_earlier_reset", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down (reset after 1h2m3s) (last error: rate_limit_error: Please try again later.)", 60],
+      ["429_short_retry_after", 429, "API Error: Request rejected (429) · This request would exceed your account's rate limit. Please try again later. (retry after 4m16s)", undefined],
+      ["429_retry_before_last_error", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down via provider anthropic (retry after 1m) (last error: rate_limit_error (retry after 1h))", undefined],
+      ["429_nested_retry", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down (last error: rate_limit_error (retry after 1h))", undefined],
+      ["429_without_cooldown", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down", undefined],
+    ] as const
+  ).map(([name, status, value, reset]) => ({
+    name: `gateway_${name}`,
+    steps: [
+      ...begin("Continue"),
+      ...(reset === undefined
+        ? []
+        : [limit({ status: "rejected", rateLimitType: "five_hour", resetsAt: START / 1000 + reset })]),
+      says("msg_1", value, { error: status === 503 ? "server_error" : "rate_limit" }),
+      result({ is_error: true, result: value, terminal_reason: "api_error", api_error_status: status }),
+    ],
+  })),
+  {
+    name: "organization_restricts_the_model",
+    steps: [
+      ...begin("Hello"),
+      system("informational", { level: "warning", content: "A warning that names no model." }),
+      ...[["claude-fable-5-2", "claude-opus-4-8"], [MODEL, "claude-opus-4-6"]].map(([requested, effective]) =>
+        system("informational", {
+          level: "warning",
+          content: `Model "${requested}" is restricted by your organization's settings. Using ${effective} instead.`,
+          model_restriction: { requested_model: requested, effective_model: effective, at: "start" },
+        }),
+      ),
+      says("msg_1", "Hello."),
+      result(),
+    ],
+  },
 ];

@@ -31,6 +31,8 @@ struct Server {
     catalog: Option<Value>,
     /// Instead of `/opt/codex`.
     path: Option<PathBuf>,
+    /// The release that is offered.
+    latest: Option<String>,
     /// How often somebody has the program now.
     held: Arc<()>,
     pass: SignInPass,
@@ -44,6 +46,9 @@ impl Programs for Server {
             version: self.version.clone()?,
             held: Arc::clone(&self.held) as _,
         })
+    }
+    fn offered(&self, _: &Program) -> Option<String> {
+        self.latest.clone()
     }
 }
 
@@ -138,6 +143,37 @@ async fn the_page_reads_what_upstream_says() {
             expected["usageLimits"].is_null(),
             "{name}"
         );
+    }
+}
+
+/// Versions are compared by their numbers, and no button is offered that the
+/// server cannot serve yet.
+#[tokio::test]
+async fn a_newer_release_is_said_to_be_out() {
+    let said = "Version 0.170.0 is out. Use Update Codex in this provider's settings.";
+    for (latest, status, message) in [
+        (Some("0.170.0"), "behind_latest", json!(said)),
+        (Some("0.166.0"), "current", Value::Null),
+        (Some("0.99.0"), "current", Value::Null),
+        (None, "unknown", Value::Null),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let server = Server {
+            version: Some("0.166.0".to_owned()),
+            latest: latest.map(str::to_owned),
+            ..Server::default()
+        };
+        let (factory, _) = factory_with(home.path(), 0, |host| {
+            cannot_start(host, server);
+        });
+        let config = json!({"enabled": true, "config": {"setupMode": "managed"}});
+        let status_of = factory.status(&from(json!("codex-work")), &config);
+        let snapshot = status_of.unwrap().unwrap().check(0).await;
+        let advisory = &snapshot["versionAdvisory"];
+        assert_eq!(advisory["status"], status, "{latest:?}");
+        assert_eq!(advisory["latestVersion"], json!(latest), "{latest:?}");
+        assert_eq!(advisory["message"], message, "{latest:?}");
+        assert_eq!(advisory["canUpdate"], false, "{latest:?}");
     }
 }
 
@@ -471,7 +507,7 @@ async fn a_session_holds_the_program() {
     assert_eq!(Arc::strong_count(&held), 2);
 }
 
-fn mcp() -> Arc<McpSessions> {
+pub fn mcp() -> Arc<McpSessions> {
     let sessions = McpSessions::default();
     sessions.set(McpSession {
         thread_id: from(json!("thread")),

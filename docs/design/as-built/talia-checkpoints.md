@@ -17,9 +17,16 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   `command:effect:checkpoint.capture:<run>`. A Stop that came after the agent's
   end becomes the run's end here. Then it tells the parent of a delegated task,
   if `DelegationHooks` exists.
-- `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
-  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status. In the
-  background, ended by the feature's stop hook.
+- `Refreshes` (`refresh.rs`): what `RunFinalizationService` reads again after a
+  capture, also one with nothing to do. The file index (`FileIndex`) and the git
+  status (`VcsStatusRefresh`) of the run's folder, then the project's repository
+  if none is known (`ProjectFolders::find_repository`) and, if the thread is on
+  the branch checked out there, not the default one, and no newer run works, its
+  pull request. Tracked repositories the run has a checkpoint of get their status
+  read. In the background, ended by the feature's stop hook. Where upstream
+  interrupts a lookup for a newer one, the newer one here waits for it: a dropped
+  git or forge read could leave a half-done cache. Proved against upstream
+  (`tests/upstream/after-run.sh`).
 - `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
   `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
   between two turns, without the files that only a pull or a rebase brought in.
@@ -31,9 +38,31 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   checkpoints go last. Only the last attempt tells the client.
   With files it first reserves the folder (`FolderLeases::undo` of the kernel,
   `talia-vcs`) until everything is recorded: no turn starts in it, above it or
-  below it, so nobody comes to it after `Isolation` looked.
+  below it, so nobody comes to it after `Isolation` looked. A rewind of the
+  conversation alone reserves only the folder itself.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
+
+What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
+`talia-git/src/checkpoints/restore.rs`; `tests/it/restore.rs`):
+
+- Before each attempt the folder is saved as `pre-rewind`, and put back from
+  there when the attempt fails or is cancelled. If a `pre-rewind` is there
+  already, an earlier undo could not put it back or the server ended; it stays,
+  and this attempt saves to `pre-rewind-2` and so on. Upstream puts the old one
+  back and deletes it, with everything since. The log names a snapshot that
+  stayed, for finding it by hand. All go when an undo succeeds, as upstream.
+- When putting back fails too, the undo is not tried again: another try would take
+  the half restored folder for the person's work. The person is told the ref that
+  has it. Not when nothing changed at all, as with a locked index.
+- A submodule that fails makes the undo fail, and all of it is put back. Upstream
+  says nothing and deletes the snapshot. `GitDriver::save_files` says which
+  submodules it saved, also those that only the checkpoint has (a turn deleted
+  `.gitmodules`); another one is not touched, and the undo fails. The user's
+  `submodule.recurse` is off for these commands.
+- The files go back in a task of its own, which keeps the folder reserved. The
+  engine drops an effect 5 s after its thread was deleted, and git can take
+  longer. A stopping server waits up to 10 s for it.
 
 What goes wrong with git is a checkpoint with the status `error` or `missing`,
 not a failed effect: the effect fails only when its run is missing or not over,
@@ -67,9 +96,6 @@ with the scripted `claude`.
     turn start). The rollback then fails before the agent goes back: no session
     opens in a folder that is gone.
   - Task folders and tracked repositories, with `rollbackUnrestored`.
-- Of what upstream refreshes after a capture (`RunFinalizationService`): the
-  file search's index, the pull request, the repository's identity after a first
-  remote was added, and the status of tracked repositories.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands

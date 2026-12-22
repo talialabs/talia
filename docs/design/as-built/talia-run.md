@@ -31,7 +31,13 @@ that close first look like agents that died.
 - `routing.rs`: which events belong to this run. `streaming.rs`: which text is written now.
 - `ingest.rs`: one adapter event into stored events. `bounds.rs`: limits on what is stored. A thread
   is stored as upstream's decoder leaves it, with `pendingBackgroundTasks`, `goal` and the other keys
-  that have a default; the run's own copy stays as the adapter sent it, as upstream's does.
+  that have a default; the run's own copy stays as the adapter sent it, as upstream's does. A turn, or
+  a native subagent, that ends on a usage limit asks `ProviderSnapshots` to read the account's limits
+  again at once.
+  A native subagent that is taken up again takes its thread out of the settled list, unless it was
+  settled during that work (the thread has no run whose start would do it). The thread made for a
+  subagent in a worktree asks `VcsStatusRefresh` which branch is checked out, because a rename can
+  have run while the thread was made.
 
 ## What others have to do
 
@@ -52,7 +58,7 @@ that close first look like agents that died.
 
 - Usage is written with every report, as upstream does for a thread somebody looks at. Upstream
   holds it back for the others. Upstream also puts several events into one commit; here each is one.
-- Media sizes of messages, analytics, delegate launches and the cooldown of a limited model, preview
+- Media sizes of messages, analytics, preview
   activity, MCP liveness, app context, the start of a background compaction, `refreshAfterTurn`,
   renaming a child's model when it changes, and the texts for single SQLite errors (the general text
   is used).

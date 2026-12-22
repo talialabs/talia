@@ -5,8 +5,10 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
-use talia_provider::StartTurn;
+use talia_provider::failure::{FailurePlace, retry_item};
+use talia_provider::{AdapterEvent, StartTurn};
 use tokio_util::sync::CancellationToken;
 
 use super::background::Held;
@@ -76,6 +78,8 @@ pub(crate) struct Turn {
     echoed: Option<String>,
     pub tools: IndexMap<String, ToolCall>,
     pub subagents: IndexMap<String, Subagent>,
+    /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
+    pub subagents_outlive: bool,
     /// The calls that are shown as the subagent they are about.
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
@@ -99,6 +103,15 @@ pub(crate) struct Turn {
     pub completed_step: Option<Option<String>>,
     /// Finished messages, for the snapshot of the thread.
     pub messages: Vec<Message>,
+    /// The request the agent says it is making again.
+    pub retry: Option<Retry>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Retry {
+    pub failure: ProviderFailure,
+    pub retry: ProviderRetry,
+    pub started: Timestamp,
 }
 
 /// `TOOL_UPDATE_PERSIST_EVERY`
@@ -124,6 +137,42 @@ impl Turn {
         self.echoed.as_deref() == Some(message_id)
     }
 
+    /// `emitProviderRetry`: the row while the agent tries again, and after.
+    pub fn show_retry(&mut self, emit: &mut Emit<'_>, status: ItemStatus) {
+        let Some(state) = self.retry.clone() else {
+            return;
+        };
+        let ordinal = self.ordinal(&format!("terminal-failure:{}", self.id));
+        let place = FailurePlace {
+            id: None,
+            driver: emit.names.driver.clone(),
+            thread: self.input.thread_id.clone(),
+            run: Some(self.input.run_id.clone()),
+            node: Some(self.input.root_node_id.clone()),
+            provider_thread: self.input.provider_thread.id.clone(),
+            provider_turn: self.id.clone(),
+            ordinal: u64::try_from(ordinal).unwrap_or(0),
+        };
+        let now = emit.now;
+        let item = retry_item(
+            place,
+            state.failure,
+            state.retry,
+            status,
+            state.started,
+            now,
+        );
+        emit.out.push(AdapterEvent::TurnItemUpdated {
+            item: Box::new(item),
+            rate_limited: None,
+            retry_model: None,
+            session_scoped: false,
+        });
+        if status != ItemStatus::Running {
+            self.retry = None;
+        }
+    }
+
     pub fn new(
         input: StartTurn,
         id: ProviderTurnId,
@@ -143,6 +192,7 @@ impl Turn {
             echoed: None,
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
+            subagents_outlive: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
             stopped_calls: HashSet::new(),
@@ -158,6 +208,7 @@ impl Turn {
             boundary,
             completed_step: None,
             messages: Vec::new(),
+            retry: None,
         }
     }
 
@@ -276,6 +327,39 @@ impl Turn {
         emit.item(item);
     }
 
+    /// The item of a `/compact` turn whose agent told nothing of compacting.
+    /// `false` when it told.
+    pub fn compacted(&mut self, emit: &mut Emit<'_>) -> bool {
+        if self
+            .tools
+            .keys()
+            .any(|id| id.starts_with("acp-compaction:"))
+        {
+            return false;
+        }
+        let native = format!("{}:compaction", self.native);
+        let ordinal = self.ordinal(&native);
+        emit.item(json!({
+            "id": emit.names.item(&native),
+            "threadId": self.input.thread_id,
+            "runId": self.input.run_id,
+            "nodeId": self.input.root_node_id,
+            "providerThreadId": self.input.provider_thread.id,
+            "providerTurnId": self.id,
+            "nativeItemRef": emit.names.native(&native, "weak"),
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "type": "compaction",
+            "driver": emit.names.driver,
+            "status": "completed",
+            "title": "Context compacted",
+            "startedAt": self.started,
+            "completedAt": emit.now,
+            "updatedAt": emit.now,
+        }));
+        true
+    }
+
     fn compaction_fields(
         &self,
         emit: &Emit<'_>,
@@ -304,7 +388,7 @@ impl Turn {
     }
 
     /// Whether an update changes what is seen (`shouldPersistToolUpdate`).
-    fn shows(
+    pub(super) fn shows(
         &mut self,
         previous: Option<&ToolCall>,
         next: &ToolCall,

@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use futures_util::future::join_all;
 use serde_json::{Map, Value, json};
 use talia_contracts::{
     ProviderOptionDescriptor as Descriptor, ServerProviderAuthStatus as AuthStatus,
@@ -16,6 +17,7 @@ use talia_prims::js;
 use talia_rules as rules;
 use unicode_normalization::UnicodeNormalization as _;
 
+use super::folder::with_folder_models;
 use super::{missing, modes, provider};
 use crate::Delegation;
 use crate::support::value;
@@ -205,6 +207,36 @@ impl Delegation {
         for instance in stale {
             providers = snapshots.refresh(&instance).await;
         }
+        let folder = match caller {
+            Some(caller) => self.folder_of(caller).await,
+            None => None,
+        };
+        if let Some(folder) = &folder {
+            let is_known = |found: &Provider| {
+                let mut folders = found.workspace_snapshots.iter().flatten();
+                folders.any(|snapshot| snapshot.cwd.as_str() == folder)
+            };
+            let mut unscanned = providers
+                .iter()
+                .filter(|it| it.enabled && (refresh || !is_known(it)))
+                .map(|it| it.instance_id.clone())
+                .collect::<Vec<_>>()
+                .into_iter();
+            // A fresh scan drops what the others know of the folder, so it goes
+            // first and alone.
+            if refresh && let Some(first) = unscanned.next() {
+                providers = snapshots.rescan_folder(&first, folder).await;
+            }
+            let rest: Vec<ProviderInstanceId> = unscanned.collect();
+            if !rest.is_empty() {
+                let scans = rest
+                    .iter()
+                    .map(|instance| snapshots.refresh_folder(instance, folder));
+                join_all(scans).await;
+                providers = snapshots.current();
+            }
+        }
+        let providers = with_folder_models(providers, folder.as_deref());
 
         let search = arguments.get("search").and_then(Value::as_str);
         let terms: Vec<String> = folded(search.unwrap_or_default())

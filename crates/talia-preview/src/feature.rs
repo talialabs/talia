@@ -6,11 +6,13 @@ use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use axum::extract::Request;
-use axum::http::Method;
+use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
-use talia_kernel::{EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect};
+use talia_kernel::{
+    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PageRenderer, PendingEffect,
+};
 use talia_mcp::ToolError;
 use talia_prims::{Clock, UuidSource};
 use tokio::sync::OnceCell;
@@ -19,11 +21,14 @@ use tokio_util::sync::CancellationToken;
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
 use crate::open_route;
+use crate::render::Renderer;
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
 use crate::{chrome, rpc, stream, tools};
 
 const STREAM: &str = "/api/preview-stream/ws";
+const DOWNLOAD: &str = "/api/preview-stream/download";
+const UPLOAD: &str = "/api/preview-stream/upload";
 
 pub(crate) struct Services {
     pub sessions: Arc<Sessions>,
@@ -163,6 +168,8 @@ impl Feature for PreviewFeature {
         let services = Shared(Arc::new(LazyLock::new(build)));
         rpc::register(app, &services);
         tools::register(app, &services);
+        let renderer = Arc::new(Renderer::new(services.clone()));
+        app.provides::<dyn PageRenderer>(renderer.clone());
         let watched = services.clone();
         app.http(
             Method::GET,
@@ -171,6 +178,30 @@ impl Feature for PreviewFeature {
                 let services = watched.clone();
                 async move { stream::serve(services.get(), request).await }
             }),
+        );
+        let fetching = services.clone();
+        app.http(
+            Method::GET,
+            DOWNLOAD,
+            get(move |request: Request| {
+                let services = fetching.clone();
+                async move { stream::download(services.get(), request).await }
+            }),
+        );
+        let sending = services.clone();
+        app.http(
+            Method::POST,
+            UPLOAD,
+            post(move |request: Request| {
+                let services = sending.clone();
+                async move { stream::upload(services.get(), request).await }
+            }),
+        );
+        // Upstream says so of this path, which its `GET /api/preview-stream/*` takes.
+        app.http(
+            Method::GET,
+            UPLOAD,
+            get(|| async { (StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed") }),
         );
         let opening = services.clone();
         app.http(
@@ -196,9 +227,11 @@ impl Feature for PreviewFeature {
         let stopped = services.clone();
         app.on_stop(move || {
             let services = stopped.clone();
+            let renderer = Arc::clone(&renderer);
             async move {
                 let services = services.get();
                 services.stopping.cancel();
+                renderer.ended().await;
                 services.browser.shutdown().await;
                 Ok(())
             }

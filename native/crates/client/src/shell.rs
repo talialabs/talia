@@ -109,11 +109,14 @@ pub struct ThreadRow {
     /// The project's actions.
     pub actions: Arc<Vec<ProjectAction>>,
     pub state: ThreadState,
+    /// Why its last run failed (`lastError`).
+    pub error: Option<String>,
     pub section: Section,
     /// The newest thing the user or a run did (`resolveThreadActivityTimestamp`).
     pub at: Millis,
     /// When the running turn began.
     pub since: Option<Millis>,
+    pub marks: Watermarks,
     /// What its section is sorted by, newest first.
     order: Millis,
 }
@@ -141,9 +144,11 @@ impl ThreadRow {
             root: String::new(),
             actions: Arc::default(),
             state,
+            error: None,
             section: Section::of(state, false),
             at,
             since: (state == ThreadState::Working).then_some(at),
+            marks: Watermarks::default(),
             order: at,
         }
     }
@@ -153,6 +158,14 @@ impl ThreadRow {
         self.section = Section::Settled;
         self
     }
+}
+
+/// The times of a thread as the server writes them, for telling it that they were seen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Watermarks {
+    pub updated: String,
+    pub visited: Option<String>,
+    pub completed: Option<String>,
 }
 
 /// Where the web app puts a thread: the list, or one of the two shelves under it.
@@ -293,11 +306,17 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             )
         }),
         state,
+        error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,
         at,
         since: (section == Section::Working)
             .then(|| started.or(requested))
             .flatten(),
+        marks: Watermarks {
+            updated: thread.updated_at.clone(),
+            visited: thread.last_visited_at.clone(),
+            completed: thread.latest_run_completed_at.clone(),
+        },
         order,
     }
 }

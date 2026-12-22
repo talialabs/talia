@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_kernel::cause;
 use talia_model::*;
 use talia_provider::*;
 
+use super::failure::cause;
 use super::{Failed, Shared, native_id};
 use crate::adapter::driver;
 
@@ -54,13 +54,29 @@ impl SessionRuntime for CodexSession {
         self.0.lock().events.startup.session()
     }
 
+    /// `canReuseCodexContextUsage`: another reasoning effort keeps the tokenizer
+    /// and the window; any other change needs what the new model reports.
+    fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
+        let without_effort = |selection: &ModelSelection| {
+            let mut selection = selection.clone();
+            if let Some(options) = &mut selection.options {
+                options.retain(|option| option.id.as_str() != "reasoningEffort");
+            }
+            selection
+        };
+        talia_rules::model_selections_equal(&without_effort(previous), &without_effort(next))
+    }
+
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,
             compact: true,
+            apply_model_selection: true,
             apply_thread_title: true,
             unload_thread: true,
             reports_steer_acceptance: true,
+            // Commands, terminals and subagents all live in the app-server.
+            background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
     }
@@ -129,6 +145,17 @@ impl SessionRuntime for CodexSession {
         })
     }
 
+    async fn apply_model_selection(
+        &self,
+        thread: &ProviderThread,
+        selection: ModelSelection,
+    ) -> Result<(), AdapterError> {
+        if let Some(native) = native_id(thread) {
+            self.0.apply_tier(native, Some(&selection)).await;
+        }
+        Ok(())
+    }
+
     async fn apply_thread_title(
         &self,
         thread: &ProviderThread,
@@ -156,6 +183,18 @@ impl SessionRuntime for CodexSession {
             payload: None,
             cause: Some(cause(error)),
         })
+    }
+
+    async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
+        if let Some(native) = native_id(thread) {
+            self.0.end_load_of(native, run).await;
+        }
+    }
+
+    fn retry_restart_load(&self, thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        if let Some(native) = native_id(thread) {
+            self.0.lock().events.goal_load_retried(native, run, retry);
+        }
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {

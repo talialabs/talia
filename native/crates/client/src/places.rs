@@ -1,0 +1,429 @@
+//! What the message field suggests for `@`, `/` and `$`, and what choosing one writes into it
+//! (`useComposerMenuItems.ts` and `onSelectComposerItem` of the web app).
+
+pub mod files;
+pub mod link;
+mod search;
+pub mod trigger;
+
+use serde_json::{Value, json};
+
+pub use search::skills as ranked_skills;
+pub use trigger::{Kind, Trigger, detect};
+
+/// How many files and folders one search asks for.
+const MOST_ENTRIES: u32 = 80;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Skill {
+    pub name: String,
+    pub display: Option<String>,
+    pub description: Option<String>,
+    pub short: Option<String>,
+    pub scope: Option<String>,
+    pub path: String,
+    pub enabled: bool,
+    pub user_invocable: bool,
+}
+
+impl Skill {
+    /// What the list calls it.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        let display = self.display.as_deref().map(str::trim);
+        display.filter(|one| !one.is_empty()).unwrap_or(&self.name)
+    }
+
+    fn key(&self) -> String {
+        self.name.trim().to_lowercase()
+    }
+
+    fn offered(&self) -> bool {
+        self.enabled && self.user_invocable
+    }
+
+    /// The group of the `$` list: where it comes from.
+    fn source<'a>(&self, provider: &'a str) -> &'a str {
+        let path = self.path.replace('\\', "/");
+        if path.contains("/.codex/plugins/") || path.contains("/.agents/plugins/") {
+            return "Plugins";
+        }
+        let scope = self.scope.as_deref().unwrap_or_default().trim();
+        match scope.to_lowercase().as_str() {
+            "user" | "personal" => "Personal",
+            "repo" | "repository" | "project" | "workspace" | "local" => "Project",
+            _ => provider,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Command {
+    pub name: String,
+    pub description: Option<String>,
+    pub hint: Option<String>,
+}
+
+/// The commands and skills of one provider, in one folder or on the machine.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Abilities {
+    pub commands: Vec<Command>,
+    pub skills: Vec<Skill>,
+}
+
+/// What a provider of `server.getConfig` can be asked for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Provided {
+    pub driver: String,
+    pub machine: Abilities,
+    /// Scanned folders, by folder.
+    pub folders: Vec<(String, Abilities)>,
+}
+
+impl Provided {
+    /// What applies in `cwd`, and whether that folder has been scanned.
+    #[must_use]
+    pub fn in_folder(&self, cwd: &str) -> (&Abilities, bool) {
+        let folder = self.folders.iter().find(|(one, _)| one == cwd);
+        folder.map_or((&self.machine, false), |(_, abilities)| (abilities, true))
+    }
+}
+
+fn text(value: &Value, key: &str) -> Option<String> {
+    value[key].as_str().map(str::to_owned)
+}
+
+fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map_or(&[], Vec::as_slice)
+}
+
+fn abilities(value: &Value) -> Abilities {
+    let commands = list(value, "slashCommands").iter().filter_map(|command| {
+        Some(Command {
+            name: text(command, "name")?,
+            description: text(command, "description"),
+            hint: text(&command["input"], "hint"),
+        })
+    });
+    let skills = list(value, "skills").iter().filter_map(|skill| {
+        Some(Skill {
+            name: text(skill, "name")?,
+            display: text(skill, "displayName"),
+            description: text(skill, "description"),
+            short: text(skill, "shortDescription"),
+            scope: text(skill, "scope"),
+            path: text(skill, "path").unwrap_or_default(),
+            enabled: skill["enabled"] == json!(true),
+            user_invocable: skill["userInvocable"] != json!(false),
+        })
+    });
+    Abilities {
+        commands: commands.collect(),
+        skills: skills.collect(),
+    }
+}
+
+/// Reads one provider of `server.getConfig` or `server.refreshProviders`.
+#[must_use]
+pub fn provided(provider: &Value) -> Provided {
+    let folders = list(provider, "workspaceSnapshots");
+    let folders = folders
+        .iter()
+        .filter_map(|folder| Some((text(folder, "cwd")?, abilities(folder))));
+    Provided {
+        driver: text(provider, "driver").unwrap_or_default(),
+        machine: abilities(provider),
+        folders: folders.collect(),
+    }
+}
+
+/// The request that has the server look into a folder for commands and skills.
+#[must_use]
+pub fn scan(instance: &str, cwd: &str) -> (&'static str, Value) {
+    let payload = json!({"instanceId": instance, "cwd": cwd});
+    ("server.refreshProviders", payload)
+}
+
+/// The provider `instance` in the answer to [`scan`].
+#[must_use]
+pub fn scanned(answer: &Value, instance: &str) -> Option<Provided> {
+    let mut providers = list(answer, "providers").iter();
+    let provider = providers.find(|one| one["instanceId"] == instance)?;
+    Some(provided(provider))
+}
+
+/// A file or folder of the thread's folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub path: String,
+    pub folder: bool,
+}
+
+#[must_use]
+pub fn search(cwd: &str, query: &str) -> (&'static str, Value) {
+    // The server takes 256 characters.
+    let query: String = query.trim().chars().take(256).collect();
+    let payload = json!({"cwd": cwd, "query": query, "limit": MOST_ENTRIES});
+    ("projects.searchEntries", payload)
+}
+
+#[must_use]
+pub fn found(answer: &Value) -> Vec<Found> {
+    let entries = list(answer, "entries").iter().filter_map(|entry| {
+        Some(Found {
+            path: text(entry, "path")?,
+            folder: entry["kind"] == "directory",
+        })
+    });
+    entries.collect()
+}
+
+/// A project that `@` can name.
+#[derive(Clone, Copy, Debug)]
+pub struct Project<'a> {
+    pub title: &'a str,
+    pub root: &'a str,
+}
+
+/// What choosing a row does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pick {
+    /// Writes a link to a file or folder.
+    Path(String),
+    /// Opens the list of models.
+    Model,
+    /// Writes `/name `.
+    Command(String),
+    /// Writes `$name `.
+    Skill(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    File,
+    Folder,
+    Model,
+    Command,
+    Skill,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// Stays the same while the list is searched.
+    pub id: String,
+    pub sign: Sign,
+    /// Set apart in front of the label: `/skill:`.
+    pub prefix: &'static str,
+    pub label: String,
+    pub description: String,
+    /// The heading it stands under.
+    pub group: String,
+    pub pick: Pick,
+}
+
+/// What the rows are made from.
+pub struct Offer<'a> {
+    pub abilities: &'a Abilities,
+    pub driver: &'a str,
+    /// The provider's name, as the headings give it.
+    pub provider: &'a str,
+    /// Nothing but spaces stands before the trigger: only then does a command work.
+    pub at_start: bool,
+    /// `/compact` can be sent: the thread has something to compact and nothing else goes along.
+    pub compact: bool,
+    /// The provider's `/clear` is left out: the web app has its own for a thread with messages.
+    pub hide_clear: bool,
+    pub projects: &'a [Project<'a>],
+    pub found: &'a [Found],
+}
+
+const PATHS: &str = "Files and folders";
+
+fn base_name(path: &str) -> &str {
+    path.trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+}
+
+fn paths(offer: &Offer<'_>, query: &str) -> Vec<Row> {
+    let query = query.trim().to_lowercase();
+    let mut exact = Vec::new();
+    let mut partial = Vec::new();
+    for project in offer.projects.iter().filter(|_| !query.is_empty()) {
+        let title = project.title.to_lowercase();
+        let folder = base_name(project.root).to_lowercase();
+        if title == query || folder == query {
+            exact.push(project);
+        } else if title.contains(&query) || folder.contains(&query) {
+            partial.push(project);
+        }
+    }
+    let projects = exact.into_iter().chain(partial).take(5).map(|project| Row {
+        id: format!("project:{}", project.root),
+        sign: Sign::Folder,
+        prefix: "",
+        label: project.title.to_owned(),
+        description: project.root.to_owned(),
+        group: PATHS.to_owned(),
+        pick: Pick::Path(project.root.to_owned()),
+    });
+    let entries = offer.found.iter().map(|entry| Row {
+        id: format!("path:{}", entry.path),
+        sign: if entry.folder {
+            Sign::Folder
+        } else {
+            Sign::File
+        },
+        prefix: "",
+        label: base_name(&entry.path).to_owned(),
+        description: entry
+            .path
+            .rsplit_once('/')
+            .map_or_else(String::new, |(folder, _)| folder.to_owned()),
+        group: PATHS.to_owned(),
+        pick: Pick::Path(entry.path.clone()),
+    });
+    projects.chain(entries).collect()
+}
+
+fn skill_description(skill: &Skill, else_words: &str) -> String {
+    let said = skill.short.clone().or_else(|| skill.description.clone());
+    said.unwrap_or_else(|| match skill.scope.as_deref() {
+        Some(scope) if !scope.is_empty() => format!("{scope} skill"),
+        _ => else_words.to_owned(),
+    })
+}
+
+fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
+    let skills = search::skills(&offer.abilities.skills, "");
+    let names: Vec<String> = skills.iter().map(|skill| skill.key()).collect();
+    let mut all = vec![search::Entry::Own {
+        name: "model",
+        description: "Switch response model for this thread",
+    }];
+    // Claude Code lists each skill as a command too; those are the skills.
+    let shadows = offer.driver == "antigravity";
+    let commands = offer.abilities.commands.iter().filter(|command| {
+        let name = command.name.trim().to_lowercase();
+        (shadows || !names.contains(&name))
+            && (command.name != "compact" || offer.compact)
+            && command.name != "fork"
+            && (command.name != "clear" || !offer.hide_clear)
+    });
+    all.extend(commands.map(|command| {
+        let said = command.description.clone().or_else(|| command.hint.clone());
+        let said = said.unwrap_or_else(|| "Run provider command".to_owned());
+        search::Entry::Command(command, said)
+    }));
+    all.extend(
+        skills
+            .into_iter()
+            .map(|skill| search::Entry::Skill(skill, skill_description(skill, ""))),
+    );
+    // Only skills and the model picker work inside a message.
+    all.retain(|entry| {
+        offer.at_start
+            || matches!(
+                entry,
+                search::Entry::Skill(..) | search::Entry::Own { name: "model", .. }
+            )
+    });
+    let ranked = search::entries(all, query);
+    let commands: Vec<String> = ranked
+        .iter()
+        .filter_map(|entry| match entry {
+            search::Entry::Command(command, _) => Some(command.name.trim().to_lowercase()),
+            _ => None,
+        })
+        .collect();
+    let rows = ranked.into_iter().filter_map(|entry| {
+        Some(match entry {
+            search::Entry::Own { name, description } => Row {
+                id: format!("slash:{name}"),
+                sign: Sign::Model,
+                prefix: "",
+                label: format!("/{name}"),
+                description: description.to_owned(),
+                group: "talia".to_owned(),
+                pick: Pick::Model,
+            },
+            search::Entry::Command(command, description) => Row {
+                id: format!("command:{}", command.name),
+                sign: Sign::Command,
+                prefix: "",
+                label: format!("/{}", command.name),
+                description,
+                group: offer.provider.to_owned(),
+                pick: Pick::Command(command.name.clone()),
+            },
+            search::Entry::Skill(skill, description) => {
+                if commands.contains(&skill.key()) {
+                    return None;
+                }
+                Row {
+                    id: format!("skill:{}", skill.name),
+                    sign: Sign::Skill,
+                    prefix: "/skill:",
+                    label: skill.label().to_owned(),
+                    description,
+                    group: "Skills".to_owned(),
+                    pick: Pick::Skill(skill.name.clone()),
+                }
+            }
+        })
+    });
+    grouped(rows.collect())
+}
+
+fn dollar(offer: &Offer<'_>, query: &str) -> Vec<Row> {
+    let found = search::skills(&offer.abilities.skills, query);
+    let rows = found.into_iter().map(|skill| Row {
+        id: format!("skill:{}", skill.name),
+        sign: Sign::Skill,
+        prefix: "",
+        label: skill.label().to_owned(),
+        description: skill_description(skill, "Run provider skill"),
+        group: skill.source(offer.provider).to_owned(),
+        pick: Pick::Skill(skill.name.clone()),
+    });
+    grouped(rows.collect())
+}
+
+/// Each group's rows together, groups in the order their first row came.
+fn grouped(rows: Vec<Row>) -> Vec<Row> {
+    let mut groups: Vec<(String, Vec<Row>)> = Vec::new();
+    for row in rows {
+        match groups.iter_mut().find(|(group, _)| *group == row.group) {
+            Some((_, rows)) => rows.push(row),
+            None => groups.push((row.group.clone(), vec![row])),
+        }
+    }
+    groups.into_iter().flat_map(|(_, rows)| rows).collect()
+}
+
+/// The rows of the list, in the order the keys go through them.
+#[must_use]
+pub fn rows(trigger: &Trigger, offer: &Offer<'_>) -> Vec<Row> {
+    match trigger.kind {
+        Kind::Path => paths(offer, &trigger.query),
+        Kind::Slash => slash(offer, &trigger.query),
+        Kind::Skill => dollar(offer, &trigger.query),
+    }
+}
+
+/// What the field holds after a row was chosen, and where the caret is then.
+#[must_use]
+pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
+    let words = match pick {
+        Pick::Path(path) => format!("{} ", link::file_link(path)),
+        Pick::Command(name) => format!("/{name} "),
+        Pick::Skill(name) => format!("${name} "),
+        // The word goes, and the list of models opens.
+        Pick::Model => String::new(),
+    };
+    trigger::replace(text, trigger, &words)
+}
+
+#[cfg(test)]
+mod tests;

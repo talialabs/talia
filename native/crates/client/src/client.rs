@@ -4,15 +4,19 @@
 //! What the server says is folded here and published as an immutable [`View`]. A reader that is slow
 //! misses the views in between, never the last one.
 
+mod act;
+mod calls;
 mod details;
+mod receive;
 mod run;
 
+use calls::Followed;
+pub use calls::{Call, Follow, NOT_REACHED, News};
 use run::Run;
 pub use run::{RunView, Script};
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -23,6 +27,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
+use crate::attached::{Decoder, File, Source};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
@@ -34,6 +39,7 @@ use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::Session;
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
 use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
 use details::Details;
@@ -52,9 +58,14 @@ pub enum Action {
     /// Shows a thread, or none.
     Open(Option<String>),
     /// Sends a message to a thread.
-    Send { thread: String, message: Outgoing },
+    Send {
+        thread: String,
+        message: Outgoing,
+    },
     /// Lists the branches of a folder.
-    Branches { cwd: String },
+    Branches {
+        cwd: String,
+    },
     /// Checks a branch out in the thread's folder.
     Switch {
         thread: String,
@@ -68,7 +79,9 @@ pub enum Action {
         into: Option<String>,
     },
     /// Stops what runs in a thread.
-    Stop { thread: String },
+    Stop {
+        thread: String,
+    },
     /// Runs a project action in a terminal in the thread's folder.
     Run(Script),
     /// Puts the terminal of the action away.
@@ -84,7 +97,10 @@ pub enum Action {
     RetryNow,
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
     /// its item is in [`View::details`].
-    Details { item: String, open: bool },
+    Details {
+        item: String,
+        open: bool,
+    },
     /// Answers an approval. `feedback` goes to the agent with a refusal, if its request takes one.
     Decide {
         thread: String,
@@ -99,7 +115,36 @@ pub enum Action {
         answers: Map<String, Value>,
     },
     /// Takes a question away without answering it.
-    Dismiss { thread: String, request: String },
+    Dismiss {
+        thread: String,
+        request: String,
+    },
+    /// Any other request. Its answer is an [`Event::Answered`] with the same number.
+    Call {
+        number: u64,
+        call: Call,
+    },
+    /// Any other stream. What it brings are [`Event::Streamed`] with the same number.
+    Follow {
+        number: u64,
+        follow: Follow,
+    },
+    Unfollow {
+        number: u64,
+    },
+    /// Gets a file and makes its pixels. Answered by an [`Event::Fetched`].
+    Fetch {
+        number: u64,
+        source: Source,
+        decode: Decoder,
+    },
+    /// Sends a file to the path the server gave for it. Answered by an [`Event::Answered`].
+    Upload {
+        number: u64,
+        path: String,
+        mime: &'static str,
+        bytes: Arc<[u8]>,
+    },
 }
 
 /// What happened once, as opposed to what is.
@@ -121,6 +166,18 @@ pub enum Event {
         feedback: Option<String>,
         reason: String,
     },
+    /// The answer to an [`Action::Call`].
+    Answered {
+        number: u64,
+        answer: Result<Value, Refusal>,
+    },
+    /// Of an [`Action::Follow`].
+    Streamed { number: u64, news: News },
+    /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
+    Fetched {
+        number: u64,
+        file: Result<File, Refusal>,
+    },
 }
 
 /// All there is to draw.
@@ -136,7 +193,7 @@ pub struct View {
     pub run: Option<Arc<RunView>>,
     /// Of the rows that are open, by item.
     pub details: Arc<HashMap<String, Arc<Detail>>>,
-    /// What a message can be run with.
+    /// What a message can be run with. The app fills it from the configuration it follows.
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
     pub branches: Arc<(String, Vec<Branch>)>,
@@ -146,7 +203,6 @@ pub struct Client {
     actions: mpsc::UnboundedSender<Action>,
     view: watch::Receiver<View>,
     events: mpsc::UnboundedReceiver<Event>,
-    worker: Option<JoinHandle<()>>,
 }
 
 impl Client {
@@ -157,6 +213,27 @@ impl Client {
     /// When the system gives no thread.
     pub fn start(
         session: Session,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch(session, Trust::default(), wake)
+    }
+
+    /// [`Client::start`] with a certificate of a test's own.
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    #[cfg(feature = "testing")]
+    pub fn start_trusting(
+        session: Session,
+        trust: Trust,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch(session, trust, wake)
+    }
+
+    fn launch(
+        session: Session,
+        trust: Trust,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -176,7 +253,8 @@ impl Client {
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
             session,
-            wake: Box::new(wake),
+            trust,
+            wake: Arc::new(wake),
             inbox,
             publisher,
             events: outbox,
@@ -186,15 +264,21 @@ impl Client {
             details: Details::default(),
             run: None,
             commands: Vec::new(),
+            followed: Vec::new(),
         };
-        let worker = std::thread::Builder::new()
+        // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
+        // drops the client may be the thread that draws.
+        std::thread::Builder::new()
             .name("talia-client".to_owned())
-            .spawn(move || runtime.block_on(worker.run()))?;
+            .spawn(move || {
+                runtime.block_on(worker.run());
+                // Dropping the runtime would wait for a name lookup that is still under way.
+                runtime.shutdown_background();
+            })?;
         Ok(Self {
             actions,
             view,
             events,
-            worker: Some(worker),
         })
     }
 
@@ -220,19 +304,7 @@ impl Client {
     }
 }
 
-impl Drop for Client {
-    fn drop(&mut self) {
-        // Without a sender the worker ends.
-        self.actions = mpsc::unbounded_channel().0;
-        if let Some(worker) = self.worker.take() {
-            // It panicked, which was printed then.
-            let _ = worker.join();
-        }
-    }
-}
-
-type Socket =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
 /// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
 /// id and does it once.
@@ -243,6 +315,8 @@ struct Command {
     request: Option<RequestId>,
     deadline: Instant,
     origin: Origin,
+    /// Sent again when the socket ended before the answer.
+    again: bool,
 }
 
 enum Followup {
@@ -260,7 +334,6 @@ enum Followup {
 
 /// What a command was for, to say when it did not work.
 enum Origin {
-    Config,
     Branches {
         cwd: String,
     },
@@ -285,12 +358,17 @@ enum Origin {
         request: String,
         feedback: Option<String>,
     },
+    /// An [`Action::Call`].
+    Called {
+        number: u64,
+    },
     Other,
 }
 
 struct Worker {
     session: Session,
-    wake: Box<dyn Fn() + Send + Sync>,
+    trust: Trust,
+    wake: Arc<dyn Fn() + Send + Sync>,
     inbox: mpsc::UnboundedReceiver<Action>,
     publisher: watch::Sender<View>,
     events: mpsc::UnboundedSender<Event>,
@@ -300,6 +378,7 @@ struct Worker {
     details: Details,
     run: Option<Run>,
     commands: Vec<Command>,
+    followed: Vec<Followed>,
 }
 
 /// The app is gone.
@@ -349,6 +428,12 @@ struct Page {
     thread: String,
     cursor: String,
     page: Result<HistoryPage, HttpError>,
+}
+
+/// A new id, as the web app makes them: `new_id("thread")`.
+#[must_use]
+pub fn new_id(kind: &str) -> String {
+    commands::id(kind, random())
 }
 
 fn random() -> [u8; 16] {
@@ -407,6 +492,22 @@ impl Worker {
                         self.fail("Not connected.");
                     }
                     Action::CloseRun => self.drop_run(),
+                    Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch {
+                        number,
+                        source,
+                        decode,
+                    } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
+                    Action::Follow { number, follow } => self.follow_later(number, follow),
+                    Action::Unfollow { number } => {
+                        self.unfollow(number);
+                    }
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -426,7 +527,8 @@ impl Worker {
             pair_again,
         };
         let session = self.session.clone();
-        let opened = connect(&session);
+        let trust = self.trust.clone();
+        let opened = connect(&session, &trust);
         tokio::pin!(opened);
         let opened = loop {
             tokio::select! {
@@ -445,6 +547,22 @@ impl Worker {
                     | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
                     Action::CloseRun => self.drop_run(),
+                    Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch {
+                        number,
+                        source,
+                        decode,
+                    } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
+                    Action::Follow { number, follow } => self.follow_later(number, follow),
+                    Action::Unfollow { number } => {
+                        self.unfollow(number);
+                    }
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -482,9 +600,7 @@ impl Worker {
         };
         let ended = self.converse(&mut link, &mut incoming).await;
         // Whatever was under way on this socket gets no answer any more.
-        for command in &mut self.commands {
-            command.request = None;
-        }
+        self.lose_calls();
         self.details.forget_requests();
         if let Some(run) = &mut self.run {
             run.request = None;
@@ -571,14 +687,7 @@ impl Worker {
         for command in &mut self.commands {
             command.send(link).await?;
         }
-        // Again for every connection: the server may be another version of itself.
-        let asked = |command: &Command| matches!(command.origin, Origin::Config);
-        if !self.commands.iter().any(asked) {
-            let origin = Origin::Config;
-            self.call(link, "server.getConfig", json!({}), origin)
-                .await?;
-        }
-        Ok(())
+        self.follow_again(link).await
     }
 
     async fn subscribe_shell(&mut self, link: &mut Link) -> Result<(), Ended> {
@@ -648,473 +757,36 @@ impl Worker {
         Ok(())
     }
 
-    async fn receive(&mut self, link: &mut Link, text: &str) -> Result<(), Ended> {
-        let Received { message, reply } = link.conversation.receive(text).map_err(Ended::Lost)?;
-        if let Some(reply) = reply {
-            link.send(reply).await?;
-        }
-        match message {
-            None => Ok(()),
-            Some(Message::Defect(reason)) => Err(Ended::Lost(reason)),
-            Some(Message::Chunk(id, values)) if id == link.shell => {
-                let mut changed = false;
-                for value in values {
-                    // An item this client cannot read must not hide the others.
-                    if let Ok(item) = serde_json::from_str::<ShellItem>(value.get()) {
-                        changed |= self.shell.apply(item);
-                    }
-                }
-                if changed {
-                    let shell = Arc::new(self.shell.view());
-                    self.publish(|view| view.shell = shell);
-                }
-                self.subscribe_vcs(link).await
-            }
-            Some(Message::Chunk(id, values))
-                if { link.vcs.as_ref() }.is_some_and(|it| it.request == Some(id)) =>
-            {
-                for value in values {
-                    let Ok(VcsEvent { local: Some(local) }) = serde_json::from_str(value.get())
-                    else {
-                        continue;
-                    };
-                    let revision = vcs::revision(&local);
-                    let Some(checkout) = &mut link.vcs else {
-                        break;
-                    };
-                    let changed = local.is_repo && checkout.revision != revision;
-                    checkout.revision = revision;
-                    checkout.status = vcs::changes(local);
-                    let changes = checkout.changes();
-                    let cwd = checkout.cwd.clone();
-                    self.publish(|view| view.changes = changes);
-                    if changed {
-                        let payload = vcs::preview_request(&cwd);
-                        let origin = Origin::Diff { cwd };
-                        self.call(link, "review.getDiffPreview", payload, origin)
-                            .await?;
-                    }
-                }
-                Ok(())
-            }
-            Some(Message::Chunk(id, values))
-                if { self.run.as_ref() }.is_some_and(|run| run.request == Some(id)) =>
-            {
-                if let Some(run) = &mut self.run {
-                    run.events(&values);
-                }
-                self.publish_run();
-                Ok(())
-            }
-            Some(Message::Chunk(id, values)) if Some(id) == link.thread => {
-                let Some(thread) = &mut self.thread else {
-                    return Ok(());
-                };
-                let mut changed = false;
-                for value in values {
-                    let applied = serde_json::from_str::<ThreadItem>(value.get())
-                        .map_err(|error| Gap(error.to_string()))
-                        .and_then(|item| thread.apply(item));
-                    match applied {
-                        Ok(change) => changed |= change,
-                        Err(Gap(reason)) if thread.sequence().is_none() => {
-                            thread.set_problem(format!("This thread cannot be read: {reason}"));
-                            changed = true;
-                        }
-                        Err(Gap(_)) => {
-                            thread.forget_place();
-                            return self.subscribe_thread(link).await;
-                        }
-                    }
-                }
-                if changed {
-                    self.publish_thread();
-                    // An item that ended is asked about once more.
-                    self.ask_details(link).await?;
-                }
-                Ok(())
-            }
-            Some(Message::Chunk(id, values)) => {
-                if self.details.has(id) {
-                    self.details.frames(id, &values);
-                    self.publish_details();
-                }
-                Ok(())
-            }
-            Some(Message::Exit(id, result)) => {
-                if id == link.shell {
-                    let why = result
-                        .err()
-                        .map_or_else(String::new, |refusal| refusal.text);
-                    return Err(Ended::Lost(format!("The list of threads ended. {why}")));
-                }
-                if let Some(checkout) = &mut link.vcs
-                    && checkout.request == Some(id)
-                {
-                    checkout.request = None;
-                    return Ok(());
-                }
-                if let Some(run) = &mut self.run
-                    && run.request == Some(id)
-                {
-                    run.request = None;
-                    run.opened = false;
-                    if let Err(refusal) = result {
-                        run.failed(&refusal.text);
-                        self.publish_run();
-                    }
-                    return Ok(());
-                }
-                if Some(id) == link.thread {
-                    link.thread = None;
-                    if let (Some(thread), Err(refusal)) = (&mut self.thread, result) {
-                        thread.set_problem(refusal.text);
-                        self.publish_thread();
-                    }
-                    return Ok(());
-                }
-                if self.details.has(id) {
-                    self.details.ended(id, result);
-                    self.publish_details();
-                    // The item may have ended while it was asked about.
-                    return self.ask_details(link).await;
-                }
-                match self.answered(id, result) {
-                    Some(Followup::Diff { cwd, preview }) => {
-                        let checkout = { link.vcs.as_mut() }.filter(|it| it.cwd == cwd);
-                        if let Some(checkout) = checkout {
-                            checkout.preview = preview;
-                            let changes = checkout.changes();
-                            self.publish(|view| view.changes = changes);
-                        }
-                        Ok(())
-                    }
-                    Some(Followup::Opened { terminal }) => {
-                        let run = self.run.as_mut().filter(|run| run.terminal == terminal);
-                        let Some(run) = run else {
-                            return Ok(());
-                        };
-                        run.opened = true;
-                        run.attach(link).await?;
-                        let input = run.input();
-                        self.call(link, "terminal.write", input, Origin::Other)
-                            .await
-                    }
-                    Some(Followup::Message(sending)) => self.step(link, sending).await,
-                    Some(Followup::Branch(thread, branch)) => {
-                        let id = commands::id("command", random());
-                        let payload = commands::branch(&id, &thread, &branch);
-                        self.command(link, payload, Origin::Other).await
-                    }
-                    None => Ok(()),
-                }
-            }
-        }
-    }
-
-    /// Returns what there is left to do.
-    fn answered(
-        &mut self,
-        id: RequestId,
-        result: Result<Option<Box<RawValue>>, Refusal>,
-    ) -> Option<Followup> {
-        let index = self
-            .commands
-            .iter()
-            .position(|command| command.request == Some(id))?;
-        let command = self.commands.remove(index);
-        let value = match result {
-            Err(refusal) => {
-                self.unsent(command.origin, &refusal.text);
-                return None;
-            }
-            Ok(value) => value.and_then(|value| serde_json::from_str::<Value>(value.get()).ok()),
-        };
-        match command.origin {
-            Origin::Message(mut sending) => {
-                sending.goes_on(value).then_some(Followup::Message(sending))
-            }
-            Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
-            Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
-            Origin::Diff { cwd } => Some(Followup::Diff {
-                cwd,
-                preview: value.as_ref().and_then(vcs::preview),
-            }),
-            Origin::Config => {
-                let catalog = Arc::new(Catalog::read(&value?));
-                self.publish(|view| view.catalog = catalog);
-                None
-            }
-            Origin::Branches { cwd } => {
-                let branches = Arc::new((cwd, catalog::branches(&value?)));
-                self.publish(|view| view.branches = branches);
-                None
-            }
-            Origin::Request { .. } | Origin::Other => None,
-        }
-    }
-
-    fn unsent(&self, origin: Origin, reason: &str) {
-        match origin {
-            Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
-            Origin::Terminal { .. } => self.fail(reason),
-            Origin::Request {
-                thread,
-                request,
-                feedback,
-            } => self.tell(Event::NotAnswered {
-                thread,
-                request,
-                feedback,
-                reason: reason.to_owned(),
-            }),
-            Origin::Other | Origin::Switch { .. } => self.fail(reason),
-            // The counts of the status stay.
-            Origin::Config | Origin::Branches { .. } | Origin::Diff { .. } => {}
-        }
-    }
-
-    /// An answer that there is no connection for.
-    fn refuse(&self, action: Action) {
-        if let Some((_, origin)) = answer_command(action, "") {
-            self.unsent(origin, "Not connected.");
-        }
-    }
-
-    /// A row was opened or closed while nothing can be asked.
-    fn want(&mut self, item: String, open: bool) {
-        if open {
-            self.details.open(item);
-        } else {
-            self.details.close(&item);
-        }
-        self.publish_details();
-    }
-
-    async fn ask_details(&mut self, link: &mut Link) -> Result<(), Ended> {
-        match &self.thread {
-            Some(thread) => self.details.ask(link, thread).await,
-            None => Ok(()),
-        }
-    }
-
-    async fn act(&mut self, link: &mut Link, action: Action) -> Result<(), Ended> {
-        match action {
-            Action::Open(thread) => {
-                for request in self.open(thread) {
-                    link.interrupt(request).await?;
-                }
-                self.subscribe_thread(link).await?;
-                self.subscribe_vcs(link).await
-            }
-            Action::Send { thread, message } => {
-                let shell = Arc::clone(&self.publisher.borrow().shell);
-                let running = shell
-                    .thread(&thread)
-                    .is_some_and(|thread| thread.state.is_running());
-                let id = commands::id("command", random());
-                let sending = Sending::new(thread, message, id, running);
-                self.step(link, Box::new(sending)).await
-            }
-            Action::Branches { cwd } => {
-                let payload = json!({"cwd": cwd, "limit": 200});
-                let origin = Origin::Branches { cwd };
-                self.call(link, "vcs.listRefs", payload, origin).await
-            }
-            Action::Switch {
-                thread,
-                cwd,
-                branch,
-            } => {
-                let payload = json!({"cwd": cwd, "refName": branch});
-                let origin = Origin::Switch { thread, branch };
-                self.call(link, "vcs.switchRef", payload, origin).await
-            }
-            Action::Queued { thread, run, into } => {
-                let id = commands::id("command", random());
-                let payload = match into {
-                    Some(into) => commands::steer_queued(&id, &thread, &run, &into),
-                    None => commands::unqueue(&id, &thread, &run),
-                };
-                self.command(link, payload, Origin::Other).await
-            }
-            Action::Stop { thread } => {
-                let id = commands::id("command", random());
-                self.command(link, commands::stop(&id, &thread), Origin::Other)
-                    .await
-            }
-            Action::Run(script) => {
-                if let Some(old) = self.run.take().and_then(|run| run.request) {
-                    link.interrupt(old).await?;
-                }
-                let run = Run::new(script, commands::id("terminal", random()));
-                let payload = run.open();
-                let terminal = run.terminal.clone();
-                self.run = Some(run);
-                self.publish_run();
-                let origin = Origin::Terminal { terminal };
-                self.call(link, "terminal.open", payload, origin).await
-            }
-            Action::CloseRun => {
-                let Some(run) = self.run.take() else {
-                    return Ok(());
-                };
-                self.publish_run();
-                if let Some(request) = run.request {
-                    link.interrupt(request).await?;
-                }
-                self.call(link, "terminal.close", run.close(), Origin::Other)
-                    .await
-            }
-            Action::SaveScripts { project, scripts } => {
-                let id = commands::id("command", random());
-                let payload = json!({
-                    "type": "project.update", "commandId": id, "projectId": project,
-                    "scripts": scripts,
-                });
-                self.call(link, "projects.mutate", payload, Origin::Other)
-                    .await
-            }
-            Action::Details { item, open: true } => {
-                self.details.open(item);
-                self.publish_details();
-                self.ask_details(link).await
-            }
-            Action::Details { item, open: false } => {
-                let request = self.details.close(&item);
-                self.publish_details();
-                match request {
-                    Some(request) => link.interrupt(request).await,
-                    None => Ok(()),
-                }
-            }
-            action @ (Action::Decide { .. } | Action::Answer { .. } | Action::Dismiss { .. }) => {
-                let id = commands::id("command", random());
-                match answer_command(action, &id) {
-                    Some((payload, origin)) => self.command(link, payload, origin).await,
-                    None => Ok(()),
-                }
-            }
-            Action::LoadOlder => {
-                let Some(thread) = &mut self.thread else {
-                    return Ok(());
-                };
-                if let Some(cursor) = thread.load_older() {
-                    let (session, pages) = (self.session.clone(), link.pages.clone());
-                    let thread = thread.id().to_owned();
-                    tokio::spawn(async move {
-                        let page = http::history(&session, &thread, &cursor).await;
-                        // The socket ended meanwhile.
-                        let _ = pages.send(Page {
-                            thread,
-                            cursor,
-                            page,
-                        });
-                    });
-                    self.publish_thread();
-                }
-                Ok(())
-            }
-            Action::RetryNow => Ok(()),
-        }
-    }
-
-    async fn step(&mut self, link: &mut Link, mut sending: Box<Sending>) -> Result<(), Ended> {
-        let (method, payload) = sending.next(&commands::id("command", random()));
-        let origin = Origin::Message(sending);
-        self.call(link, method, payload, origin).await
-    }
-
-    async fn command(
-        &mut self,
-        link: &mut Link,
-        payload: Value,
-        origin: Origin,
-    ) -> Result<(), Ended> {
-        let method = "orchestration.dispatchCommand";
-        self.call(link, method, payload, origin).await
-    }
-
-    async fn call(
-        &mut self,
-        link: &mut Link,
-        method: &'static str,
-        payload: Value,
-        origin: Origin,
-    ) -> Result<(), Ended> {
-        let mut command = Command {
-            method,
-            payload,
-            request: None,
-            deadline: Instant::now() + COMMAND_TIMEOUT,
-            origin,
-        };
-        let sent = command.send(link).await;
-        self.commands.push(command);
-        sent
-    }
-
-    fn turn_page(&mut self, page: Page) {
-        let Some(thread) = &mut self.thread else {
-            return;
-        };
-        if thread.id() != page.thread {
-            return;
-        }
-        match page.page {
-            Ok(rows) => {
-                thread.add_older(&page.cursor, rows);
-            }
-            Err(_) => thread.older_failed(),
-        }
-        self.publish_thread();
-    }
-
-    /// Returns the requests of the rows that were open, to be ended.
-    fn open(&mut self, thread: Option<String>) -> Vec<RequestId> {
-        if thread.as_deref() == self.thread.as_ref().map(ThreadFold::id) {
-            return Vec::new();
-        }
-        let ends = self.details.clear();
-        self.thread = thread.map(ThreadFold::new);
-        self.publish_thread();
-        self.publish_details();
-        ends
-    }
-
-    fn expire(&mut self) {
-        let now = Instant::now();
-        let (late, rest) = std::mem::take(&mut self.commands)
-            .into_iter()
-            .partition(|command| command.deadline <= now);
-        self.commands = rest;
-        let late: Vec<Command> = late;
-        for command in late {
-            self.unsent(
-                command.origin,
-                "The server did not confirm it within 60 seconds.",
-            );
-        }
-    }
-
-    fn not_sent(&self, thread: String, message: Outgoing, reason: &str) {
-        self.tell(Event::NotSent {
-            thread,
-            message,
-            reason: reason.to_owned(),
-        });
-    }
-
-    fn fail(&self, reason: &str) {
-        self.tell(Event::Failed {
-            reason: reason.to_owned(),
-        });
-    }
-
     fn tell(&self, event: Event) {
         // Nobody listens when the app is closing.
         let _ = self.events.send(event);
         (self.wake)();
+    }
+
+    /// Gets a file beside the socket, which it does not need.
+    fn get(&self, number: u64, source: Source, decode: Decoder) {
+        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let file = fetch(&origin, &trust, source, decode).await;
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Fetched { number, file });
+            wake();
+        });
+    }
+
+    /// Sends a file beside the socket.
+    fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
+        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let sent = http::send_file(&origin, &trust, &path, mime, &bytes).await;
+            let answer = sent.map_err(|error| calls::not_reached(&error.to_string()));
+            let answer = answer.map(|()| Value::Null);
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
+            wake();
+        });
     }
 
     fn publish(&self, change: impl FnOnce(&mut View)) {
@@ -1235,8 +907,8 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
-async fn connect(session: &Session) -> Result<(Socket, Capabilities), Unopened> {
-    let environment = http::environment(&session.origin).await;
+async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabilities), Unopened> {
+    let environment = http::environment_trusting(&session.origin, trust).await;
     let environment = environment.map_err(|error| Unopened::Failed(error.to_string()))?;
     // Before the token is sent anywhere.
     if environment.environment_id != session.environment_id {
@@ -1253,14 +925,57 @@ async fn connect(session: &Session) -> Result<(Socket, Capabilities), Unopened> 
         .parse()
         .map_err(|error| failed(&error))?;
     request.headers_mut().insert("authorization", bearer);
-    let opened = tokio_tungstenite::connect_async(request);
+    let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
+    let opened = async {
+        let stream = transport::open(&url, trust)
+            .await
+            .map_err(SocketError::Io)?;
+        tokio_tungstenite::client_async(request, stream).await
+    };
     let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
     match opened {
         Ok(Ok((socket, _))) => Ok((socket, environment.capabilities)),
         Ok(Err(SocketError::Http(answer))) if matches!(answer.status().as_u16(), 401 | 403) => {
             Err(Unopened::SignIn)
         }
+        // Without the library's "IO error:" before what `transport` says.
+        Ok(Err(SocketError::Io(error))) => Err(failed(&error)),
         Ok(Err(error)) => Err(failed(&error)),
         Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
     }
+}
+
+async fn fetch(
+    origin: &str,
+    trust: &Trust,
+    source: Source,
+    decode: Decoder,
+) -> Result<File, Refusal> {
+    let bytes: Arc<[u8]> = match source {
+        Source::File(bytes) => bytes,
+        Source::Path(path) => match http::file(origin, trust, &path).await {
+            Ok(bytes) => bytes.into(),
+            // Only the server's "no" is one; everything else can be tried again.
+            Err(error @ HttpError::SignInRefused) => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                });
+            }
+            Err(HttpError::Status(status)) if status.is_client_error() => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: status.to_string(),
+                });
+            }
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
+    };
+    let given = Arc::clone(&bytes);
+    // Takes a while for a large photo.
+    let decoded = tokio::task::spawn_blocking(move || decode(&given)).await;
+    Ok(File {
+        bytes,
+        decoded: decoded.ok().flatten(),
+    })
 }
