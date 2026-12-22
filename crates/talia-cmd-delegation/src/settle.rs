@@ -75,8 +75,8 @@ impl Delegation {
             ..Default::default()
         };
         let sent = { records.of(thread_id, &[RecordField::Messages], filter) }.await?;
-        let Some(ownership) = { sent.messages.first() }
-            .and_then(|message| value(&message.delegated_completion))
+        let Some(ownership) =
+            { sent.messages.first() }.and_then(|message| value(&message.delegated_completion))
         else {
             return Ok(());
         };
@@ -195,7 +195,9 @@ impl Delegation {
         };
         for task in &delivery.task_ids {
             let count = failures.get(task).copied().unwrap_or_default();
-            let delay = count.checked_sub(1).and_then(|index| START_RETRIES.get(index));
+            let delay = count
+                .checked_sub(1)
+                .and_then(|index| START_RETRIES.get(index));
             if let Some(delay) = delay {
                 retry.tasks.insert(task.clone());
                 retry.delay = retry.delay.max(*delay);

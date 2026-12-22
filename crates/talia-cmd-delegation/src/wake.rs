@@ -45,9 +45,8 @@ async fn task(
     let found = { cx.records(parent_id, &[RecordField::Subagents], filter) }.await?;
     let found = { found.subagents.into_iter() }.find(|task| task.origin == Origin::AppOwned);
     found.ok_or_else(|| {
-        let why = format!(
-            "Delegated task {task_id} is not an app-owned task of thread {parent_id}."
-        );
+        let why =
+            format!("Delegated task {task_id} is not an app-owned task of thread {parent_id}.");
         cx.fail(command, cause(why))
     })
 }
@@ -104,7 +103,8 @@ pub(crate) async fn wake_policy(
     };
     // The end of the parent's run has offered its wakes; one more would be a
     // second wake for the same result.
-    let may_be_late = wanted == Wake::Always && rules::is_terminal_delegated_task_status(updated.status);
+    let may_be_late =
+        wanted == Wake::Always && rules::is_terminal_delegated_task_status(updated.status);
     let parent = ParentRecords::read(&records(cx), &sent.parent_thread_id, &updated).await?;
     let is_late = may_be_late && parent.run.as_ref().is_some_and(rules::is_live_run);
     let planned = match is_late {
@@ -350,7 +350,8 @@ async fn accept_wake(
     let owed = cohort(&parent_run).cloned();
     let Some((owed, delivery)) = owed.and_then(|owed| {
         let delivery = owed.delivery.clone()?;
-        let is_out = delivery.message_id == message.id && delivery.generation == ownership.generation;
+        let is_out =
+            delivery.message_id == message.id && delivery.generation == ownership.generation;
         is_out.then_some((owed, delivery))
     }) else {
         return Ok(false);

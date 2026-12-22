@@ -139,9 +139,8 @@ pub(crate) async fn plan(
         return Ok(Planned::unchanged(updated));
     }
     let run = parent.run.as_ref();
-    let run = run.filter(|run| {
-        !is_away(&parent.wake.thread) && (cohort(run).is_none() || is_open(run))
-    });
+    let run =
+        run.filter(|run| !is_away(&parent.wake.thread) && (cohort(run).is_none() || is_open(run)));
     let Some(run) = run else {
         updated.completion_delivery = in_state(DeliveryState::Disposed);
         return Ok(Planned::unchanged(updated));
