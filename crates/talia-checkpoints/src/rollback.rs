@@ -151,9 +151,12 @@ fn reason(error: &talia_git::Error) -> String {
     let talia_git::Error::Exit(exit) = error else {
         return String::new();
     };
-    let said: Vec<_> = exit.detail.split_whitespace().collect();
-    let said: String = said.join(" ").chars().take(300).collect();
-    match said.trim_end_matches('.') {
+    let said = match exit.said.trim() {
+        "" => &exit.detail,
+        said => said,
+    };
+    let said: Vec<_> = said.split_whitespace().collect();
+    match said.join(" ").trim_end_matches('.') {
         "" => String::new(),
         said => format!(": {said}"),
     }

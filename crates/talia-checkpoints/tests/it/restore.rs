@@ -123,7 +123,9 @@ async fn a_cancelled_restore_leaves_the_folder_as_it_was() {
         let (folder, cancel) = (folder.clone(), cancel.clone());
         async move {
             let checkpoints = folder.checkpoints.with_cancel(cancel);
-            checkpoints.restore(UNDO, &folder.scope, &folder.checkpoint).await
+            checkpoints
+                .restore(UNDO, &folder.scope, &folder.checkpoint)
+                .await
         }
     });
     while folder.place.root.join("once").exists() {
@@ -174,8 +176,8 @@ async fn a_restore_that_fails_does_not_put_back_what_an_earlier_one_left() {
         folder.place.sh("repo", &refs);
     }
     assert_eq!(folder.a_txt(), "by the turn\n");
-    let recorded = { folder.checkpoints }.restore_recorded(UNDO, &folder.scope);
-    recorded.await;
+    let checkpoints = &folder.checkpoints;
+    checkpoints.restore_recorded(UNDO, &folder.scope).await;
     folder
         .place
         .sh("repo", "! git for-each-ref | grep pre-rewind");
@@ -244,7 +246,10 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
     place.sh("repo", &kept);
 
     std::fs::remove_file(&broken).unwrap();
-    checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap();
+    checkpoints
+        .restore(UNDO, &scope, &checkpoint)
+        .await
+        .unwrap();
     assert_eq!(read("sub/x.txt"), "by the turn\n");
     place.sh("repo", &gone);
 }
@@ -261,7 +266,10 @@ async fn a_submodule_that_cannot_be_saved_first_is_not_touched() {
     let script = "case \"$* \" in */sub\\ *\" write-tree \"*) exit 1;; esac";
     let git = git_that(&place, script);
     let checkpoints = place.checkpoints(&env().0, Some(git));
-    checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap_err();
+    checkpoints
+        .restore(UNDO, &scope, &checkpoint)
+        .await
+        .unwrap_err();
     place.sh("repo", "test \"$(cat a.txt sub/x.txt | uniq)\" = 'by hand'");
 }
 
@@ -293,7 +301,10 @@ async fn a_submodule_that_the_turn_unlisted_is_saved_and_put_back_too() {
         assert_eq!(read(), "by hand\n", "{unlist}");
         assert!(!place.repo().join(".gitmodules").exists());
 
-        checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap();
+        checkpoints
+            .restore(UNDO, &scope, &checkpoint)
+            .await
+            .unwrap();
         assert_eq!(read(), "by the turn\n", "{unlist}");
         assert!(place.repo().join(".gitmodules").exists());
         place.sh(
@@ -310,7 +321,10 @@ async fn submodules_that_git_cannot_list_are_put_back_all_the_same() {
     let script = "case \"$*\" in *\"submodule foreach\"*) exit 1;; esac";
     let git = git_that(&place, script);
     let checkpoints = place.checkpoints(&env().0, Some(git));
-    checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap();
+    checkpoints
+        .restore(UNDO, &scope, &checkpoint)
+        .await
+        .unwrap();
     place.sh("repo", "test \"$(cat sub/x.txt)\" = 'by the turn'");
 }
 
@@ -354,7 +368,7 @@ async fn a_restore_that_fails_keeps_what_the_turn_made_git_ignore() {
          echo secret > .env; mkdir -p keys/deep pkg/sub; echo key > keys/deep/key
          echo longer > notes.txt
          echo hidden > pkg/.gitignore; echo by-hand > pkg/hidden
-         echo '*' > pkg/sub/.gitignore; echo more > pkg/sub/more; echo new > new.txt",
+         echo more > pkg/sub/.gitignore; echo more > pkg/sub/more; echo new > new.txt",
     );
     let work = everything(&place);
     let refs = place.files(&place.repo());
@@ -389,7 +403,10 @@ async fn a_folder_with_a_file_that_git_cannot_read_is_not_restored() {
     let RestoreFailure::NotSaved(why) = done.unwrap_err().source else {
         panic!("it was saved")
     };
-    assert!(why.to_string().contains("locked.txt"), "{why}");
+    let talia_git::Error::Exit(why) = why else {
+        panic!("{why}")
+    };
+    assert!(why.said.contains("locked.txt"), "{why:?}");
     place.sh(
         "repo",
         "test \"$(cat a.txt)\" = 'by hand'; chmod 600 locked.txt; test $(cat locked.txt) = mine
@@ -435,7 +452,7 @@ async fn a_snapshot_never_takes_the_name_of_one_that_is_left() {
     place.sh("repo", &leave);
     let names = place.root.join("names");
     let script = format!(
-        "case \" $* \" in *\" clean \"*) git for-each-ref > {};; esac",
+        "case \" $* \" in *\" clean \"*) git \"$1\" \"$2\" for-each-ref > {};; esac",
         names.display()
     );
     let git = git_that(&place, &script);
@@ -480,8 +497,8 @@ async fn a_submodule_in_a_submodule_is_put_back_though_git_lists_none() {
         let broken = place.root.join("broken");
         std::fs::write(&broken, "").unwrap();
         let script = format!(
-            "case \"$PWD \" in *\"/repo/{fails} \") case \" $* \" in *\" clean \"*)
-             if [ -e {at} ]; then rm {at}; exit 1; fi;; esac;; esac
+            "case \"$* \" in *\"/repo/{fails} clean \"*)
+             if [ -e {at} ]; then rm {at}; exit 1; fi;; esac
              case \"$*\" in *\"submodule foreach\"*) exit 1;; esac",
             at = broken.display()
         );

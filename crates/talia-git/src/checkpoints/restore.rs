@@ -312,8 +312,8 @@ impl GitDriver {
             return Ok(Exposed::default());
         };
         let listing = ["ls-files", "--others", "--exclude-standard", "-z", "--"];
-        let listing = Invoke::new(RESTORE, cwd, args([&listing, scope]));
-        let mut names = self.names(listing).await?;
+        let listing = args([&listing, scope]);
+        let mut names = self.names(RESTORE, cwd, listing, &Env::new()).await?;
         // A repository in it ends with `/`, and git does not remove it.
         names.retain(|name| !name.ends_with(b"/") && saved.ignores(name));
         if names.is_empty() {

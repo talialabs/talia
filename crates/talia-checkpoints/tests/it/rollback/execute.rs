@@ -9,7 +9,7 @@ use talia_app::{Need, Want};
 use talia_checkpoints::{Refreshes, RollbackEffect, RollbackServices, Services, SharedCheckpoints};
 use talia_contracts::stored;
 use talia_kernel::testing::FakeSink;
-use talia_kernel::{EffectError, EffectTable, EffectHandler, EffectRequest, Env, PendingEffect};
+use talia_kernel::{EffectError, EffectHandler, EffectRequest, EffectTable, Env, PendingEffect};
 use talia_model::*;
 use talia_prims::ManualClock;
 use tokio_util::sync::CancellationToken;

@@ -105,6 +105,27 @@ pub fn checkpoint_ref(scope_id: &str, ordinal: u64) -> String {
     format!("{CHECKPOINT_REFS_PREFIX}/{key}/ordinal/{ordinal}")
 }
 
+/// How a folder was before a rewind, while one is under way. `name` is any
+/// checkpoint of the scope. When a rewind left one, the next adds `-2` and so on.
+/// The names of everything that a rewind keeps begin with this.
+pub fn pre_rewind_ref(name: &str) -> String {
+    let scope = name
+        .rsplit_once("ordinal/")
+        .map_or(name, |(scope, _)| scope);
+    format!("{scope}pre-rewind")
+}
+
+/// There once the files are back that the rewind `request` asked for, until it is
+/// recorded.
+pub fn rewound_ref(name: &str, request: &str) -> String {
+    let request: String = Sha256::digest(request.as_bytes())
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}-done-{request}", pre_rewind_ref(name))
+}
+
 /// Where a turn started, when that differs from the previous completion.
 pub fn turn_start_ref(checkpoint_ref: &str) -> String {
     format!("{checkpoint_ref}-start")
@@ -173,9 +194,8 @@ pub struct SavedFolder {
 impl SavedFolder {
     fn ignores(&self, path: &[u8]) -> bool {
         let folders = path.iter().enumerate().filter(|(_, byte)| **byte == b'/');
-        self.ignored.contains(path)
-            || self.ignored.contains(b"./".as_slice())
-            || { folders }.any(|(at, _)| self.ignored.contains(&path[..=at]))
+        self.ignored.contains(path) || self.ignored.contains(b"./".as_slice()) || { folders }
+            .any(|(at, _)| self.ignored.contains(&path[..=at]))
     }
 }
 

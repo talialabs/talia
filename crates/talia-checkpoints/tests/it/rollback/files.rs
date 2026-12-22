@@ -384,14 +384,15 @@ async fn an_undo_in_a_server_that_stops_is_finished_and_not_done_twice() {
     case.run(true).await.unwrap();
     assert_eq!(case.a_txt(), "since\n");
     assert!(!case.written().is_empty());
-    case.place.sh("repo", "! git for-each-ref | grep pre-rewind");
+    case.place
+        .sh("repo", "! git for-each-ref | grep pre-rewind");
 }
 
 /// Before: that the provider could not do it, and to look into the logs.
 #[tokio::test]
 async fn an_undo_says_which_submodule_or_file_stopped_it() {
     let mut case = Accepted::new("restores-files");
-    let refs: Vec<_> = { case.threads.main().checkpoints.iter() }
+    let refs: Vec<_> = { case.threads.main().checkpoints.into_iter() }
         .map(|checkpoint| checkpoint.r#ref.to_string())
         .collect();
     let submodule = format!(
@@ -401,13 +402,13 @@ async fn an_undo_says_which_submodule_or_file_stopped_it() {
            git update-ref $name $(git commit-tree -m sub $(git write-tree))
            git -C sub update-ref $name HEAD
          done
-         git reset -q",
+         git commit -qm sub",
         refs.join(" ")
     );
     case.place.sh("repo", &submodule);
     let answers = [
         (
-            "case \"$PWD $* \" in *\"/repo/sub clean \"*) echo 'no room.' >&2; exit 1;; esac",
+            "case \"$* \" in *\"/repo/sub clean \"*) echo 'no room.' >&2; exit 1;; esac",
             "The rollback failed in the submodule sub: no room. The files are only partly",
         ),
         (

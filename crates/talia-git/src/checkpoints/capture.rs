@@ -391,11 +391,7 @@ impl GitDriver {
         records: &[u8],
     ) -> Result<()> {
         let full: &[&str] = &["-c", "index.sparse=false"];
-        let update = args([
-            &INDEX_CONFIG,
-            full,
-            &["update-index", "-z", "--index-info"],
-        ]);
+        let update = args([&INDEX_CONFIG, full, &["update-index", "-z", "--index-info"]]);
         let update = Invoke::new(operation, cwd, update);
         self.vcs.run(update.env(env).stdin(records)).await?;
         Ok(())
@@ -413,19 +409,26 @@ impl GitDriver {
             "--",
             ".",
         ];
-        let listing = Invoke::new(CAPTURE, staging.cwd, args([&INDEX_CONFIG, &listing]));
-        let names = self.names(listing.env(&staging.env)).await?;
+        let listing = args([&INDEX_CONFIG, &listing]);
+        let names = { self.names(CAPTURE, staging.cwd, listing, &staging.env) }.await?;
         Ok(names.into_iter().collect())
     }
 
     /// The NUL-separated output of a command, as bytes.
-    pub(super) async fn names(&self, invoke: Invoke<'_>) -> Result<Vec<Vec<u8>>> {
+    pub(super) async fn names(
+        &self,
+        operation: &'static str,
+        cwd: &Path,
+        command: Vec<OsString>,
+        env: &Env,
+    ) -> Result<Vec<Vec<u8>>> {
         let mut names = Vec::new();
         let mut records = Records::default();
         let mut record = |record: &[u8]| names.push(record.to_owned());
         let mut sink = |chunk: &[u8]| records.push(chunk, &mut record);
+        let listing = Invoke::new(operation, cwd, command).env(env);
         self.vcs
-            .run(invoke.max_output(1).on_stdout(&mut sink))
+            .run(listing.max_output(1).on_stdout(&mut sink))
             .await?;
         Ok(names)
     }
@@ -863,9 +866,7 @@ impl GitDriver {
             .await;
         match result {
             // With --ignore-errors, exit 1 only reports the skipped files.
-            Err(Error::Exit(error))
-                if ignore_errors && error.exit_code == 1 && !staging.whole =>
-            {
+            Err(Error::Exit(error)) if ignore_errors && error.exit_code == 1 && !staging.whole => {
                 Ok(())
             }
             other => other.map(drop),
@@ -926,14 +927,8 @@ impl GitDriver {
             }
             let mut all = exclusions.to_vec();
             all.extend(unborn);
-            // With `whole`, its complaint is of a file that git cannot read.
-            Ok(match self.stage_files(staging, &all, true).await {
-                Err(Error::Exit(_)) if staging.whole => false,
-                other => {
-                    other?;
-                    true
-                }
-            })
+            self.stage_files(staging, &all, true).await?;
+            Ok(true)
         };
         match tokio::time::timeout(RECOVERY_TIMEOUT, recovery).await {
             Ok(Ok(true)) => Ok(()),

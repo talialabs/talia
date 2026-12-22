@@ -1,6 +1,5 @@
 //! The records a capture writes, and the names of their git refs.
 
-use sha2::{Digest as _, Sha256};
 use talia_contracts::{
     CheckpointRef, OrchestrationV2CheckpointFileSummary as FileSummary,
     OrchestrationV2CheckpointScopeKind as ScopeKind, OrchestrationV2CheckpointStatus as Status,
@@ -19,26 +18,6 @@ pub fn ref_of(scope: &CheckpointScopeId, ordinal: u64) -> String {
 /// has names of its own.
 pub fn imported_ref_of(scope: &CheckpointScopeId, ordinal: u64) -> String {
     talia_git::checkpoint_ref(&format!("{scope}:imported"), ordinal)
-}
-
-/// How the folder was before a rewind, while one is under way. `name` is any
-/// checkpoint of the scope. When a rewind left one, the next adds `-2` and so on.
-pub fn pre_rewind_ref(name: &str) -> String {
-    let scope = name
-        .rsplit_once("ordinal/")
-        .map_or(name, |(scope, _)| scope);
-    format!("{scope}pre-rewind")
-}
-
-/// There once the files are back that the rewind `request` asked for, until it is
-/// recorded.
-pub fn rewound_ref(name: &str, request: &str) -> String {
-    let request: String = Sha256::digest(request.as_bytes())
-        .iter()
-        .take(8)
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    format!("{}-done-{request}", pre_rewind_ref(name))
 }
 
 /// `makeRootRunScope`. Fails only when the folder's name is blank.
