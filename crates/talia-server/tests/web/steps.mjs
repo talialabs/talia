@@ -512,7 +512,7 @@ async function longThread(walk) {
  * Opens a new thread of Claude in the walk's own project, whatever is open now and
  * whatever projects and agents the steps before left behind.
  */
-async function newThread(walk) {
+async function newThread(walk, { account = "Claude" } = {}) {
   const { page, sandbox } = walk;
   await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
   // With more projects than one the button asks for one, or takes one by itself.
@@ -529,7 +529,7 @@ async function newThread(walk) {
   await LOOKS[walk.look].draftOf(page, sandbox.title ?? basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
   // A draft keeps the agent of the thread before it.
-  await pickAccount(walk, "Claude");
+  if (account) await pickAccount(walk, account);
 }
 
 async function choose({ page }, access) {
@@ -1738,6 +1738,75 @@ async function pi(walk) {
   await shoot("pi-answered");
 }
 
+/** Muse Code is turned on, says what it found, runs, asks, is stopped and resumes. */
+async function muse(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "muse");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    muse: { driver: "muse", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "Muse Code");
+  await page.getByText(/1\.4\.4-R2/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-settings");
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle();
+  // The draft is drawn anew when the providers arrive, which closes an open menu: once more then.
+  const twice = (act) => act().catch(act);
+  await twice(() => newThread(walk));
+  await twice(async () => {
+    const picker = await modelMenu(page);
+    await picker.getByRole("button", { name: "Muse Code", exact: true }).click();
+    await picker.getByRole("option", { name: /^Muse Parity 1/ }).first().waitFor();
+    await shoot("muse-models");
+    await picker.getByRole("option", { name: /^Muse Parity 1/ }).first().click();
+    // The menu stays open for the options of the model.
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+  });
+  // Chosen in the draft: an open thread does not show it in every look.
+  await choose(walk, "Supervised");
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("muse-stopped");
+  await send(page, "PARITY FAIL now");
+  await said(page, "The model is overloaded.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-failed");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Reply to: PARITY good morning").waitFor({ timeout: 30_000 });
+  await send(page, "PARITY ASK first");
+  // Once: the redesigned page lists the answer for the session first, and asks again about it.
+  const approve = page.getByRole("button", { name: /^(Allow once|Approve once|Approve)$/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("muse-permission");
+  await approve.click();
+  await said(page, "The command was allowed.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-allowed");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -2493,6 +2562,72 @@ async function diagnostics(walk) {
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
   assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
+}
+
+/**
+ * A machine short of memory: the sidebar warns, names the agent that uses the
+ * most and marks its thread. The server reads the machine's load from made-up
+ * files; the agent's processes are its real ones.
+ */
+async function memoryWarning(walk) {
+  const { page, settle, shoot, sandbox } = walk;
+  const machine = join(sandbox.dir, "short-of-memory");
+  mkdirSync(join(machine, "proc/pressure"), { recursive: true });
+  const stalls = (full) => `some avg10=${full} avg60=${full}\nfull avg10=${full} avg60=${full}\n`;
+  writeFileSync(join(machine, "proc/meminfo"), "MemTotal: 16777216 kB\nMemAvailable: 524288 kB\n");
+  writeFileSync(join(machine, "proc/pressure/memory"), stalls("50.00"));
+  writeFileSync(join(machine, "proc/pressure/cpu"), stalls("0.00"));
+  writeFileSync(join(machine, "proc/pressure/io"), stalls("0.00"));
+  // Whatever agent the draft has: run alone, the menu may hold only one.
+  await newThread(walk, { account: null });
+  sandbox.env.TALIA_PRESSURE_ROOT = machine;
+  try {
+    await walk.restart();
+    await page.reload();
+    await settle();
+    await send(page, "A thread on a machine short of memory");
+    await said(page, HELLO).waitFor();
+    // The thread's row: its agent uses the most.
+    const mark = page.getByRole("img", { name: /^Using .+ while this machine is low on memory/ });
+    await mark.first().waitFor({ timeout: 30_000 });
+    // The redesigned look keeps a second sidebar footer out of sight.
+    const warning = page.getByRole("button", { name: / is low on memory$/ });
+    await warning.filter({ visible: true }).first().click();
+    await page.getByText("Agents keep waiting while the system frees up memory").waitFor();
+    await page.getByRole("listitem").filter({ hasText: /\d (KB|MB|GB)/ }).first().waitFor();
+    await settle(500, 1_000);
+    await shoot("memory-warning");
+    await page.getByRole("button", { name: "For 1 hour" }).click();
+    await waitUntil(async () => (await warning.count()) === 0, "the warning is dismissed");
+  } finally {
+    delete sandbox.env.TALIA_PRESSURE_ROOT;
+    await walk.restart();
+  }
+}
+
+/**
+ * What the server warns of is listed on the diagnostics page: here a key
+ * binding that cannot be read, in a file that changes while the server runs.
+ */
+async function loggedWarning(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const file = join(sandbox.base, "userdata", "keybindings.json");
+  const before = existsSync(file) ? readFileSync(file, "utf8") : "[]";
+  writeFileSync(file, JSON.stringify([{ key: "mod+nothing+at+all", command: "no.such.command" }]));
+  const warning = page.getByText(/ignoring invalid keybinding entry/).first();
+  try {
+    // The server notices the change a moment later, and the page asks once.
+    await waitUntil(async () => {
+      await page.goto(`${origin}/settings/diagnostics`);
+      return warning.waitFor({ timeout: 12_000 }).then(() => true, () => false);
+    }, "the warning is listed", 60_000);
+    await warning.scrollIntoViewIfNeeded();
+    await settle(500, 1_000);
+    await shoot("logged-warning");
+  } finally {
+    writeFileSync(file, before);
+    await page.goto(origin);
+  }
 }
 
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
@@ -4560,6 +4695,8 @@ const IMPORTED = [
   { name: "undo in a worktree that T3 Code uses too", run: undoInOldWorktree, needs: ["an old long thread"] },
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
   { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];
@@ -5574,6 +5711,8 @@ const STEPS = [
   { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "publishing a project", run: publishProject, needs: ["add a project"] },
@@ -5610,6 +5749,7 @@ const STEPS = [
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "a thread of Pi", run: pi, needs: ["add a project"] },
+  { name: "a thread of Muse", run: muse, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },

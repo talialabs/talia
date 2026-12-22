@@ -86,6 +86,8 @@ pub(crate) struct Writer<'a, 'conn> {
     run_id: &'a str,
     at: &'a str,
     changed: bool,
+    /// Places in pools were given up: they go to the next in line.
+    freed: bool,
     /// Other runs this one's writes woke.
     touched: Touched,
 }
@@ -147,11 +149,11 @@ impl Writer<'_, '_> {
         if paused {
             // Nothing of a paused run goes on, so the places it holds go to the
             // next in line.
-            self.run(
+            self.freed |= self.run(
                 "UPDATE workflow_pool_places SET state = 'away' \
                  WHERE run_id = ?1 AND state IN ('held', 'back')",
                 params![run_id],
-            )?;
+            )? > 0;
         }
         Ok(paused)
     }
@@ -179,6 +181,12 @@ impl Writer<'_, '_> {
             "UPDATE workflow_runs SET held = 0, updated_at = ?1 \
              WHERE run_id = ?2 AND ended_at IS NULL AND status != 'paused'",
             params![at, run_id],
+        )?;
+        // Places given back to it are its own again.
+        self.run(
+            "UPDATE workflow_pool_places SET state = 'held' \
+             WHERE run_id = ?1 AND state = 'back'",
+            params![run_id],
         )?;
         Ok(())
     }
@@ -215,6 +223,7 @@ impl Writer<'_, '_> {
             forever: false,
             sender: Sender::default(),
             question: None,
+            grant: false,
         };
         let at = DateTimeUtc::parse(self.at).unwrap_or_default();
         // A parent whose wait does not take it goes on waiting, as upstream's.
@@ -254,10 +263,10 @@ impl Writer<'_, '_> {
                 params![run_id, preview],
             )?;
         }
-        self.run(
+        self.freed |= self.run(
             "DELETE FROM workflow_pool_places WHERE run_id = ?1",
             params![run_id],
-        )?;
+        )? > 0;
         // No replay comes after the end.
         self.tx.run(
             "DELETE FROM talia_workflow_journal WHERE run_id = ?1 AND action != ?2",
@@ -513,16 +522,17 @@ pub(crate) async fn write<T: Send + 'static>(
     run_id: &str,
     at: String,
     work: impl FnOnce(&mut Writer<'_, '_>) -> Result<T> + Send + 'static,
-) -> Result<T> {
+) -> Result<(T, bool)> {
     let changes = changes.clone();
     let run_id = run_id.to_owned();
     store
-        .write(move |tx| -> Result<T> {
+        .write(move |tx| -> Result<(T, bool)> {
             let mut writer = Writer {
                 tx,
                 run_id: &run_id,
                 at: &at,
                 changed: false,
+                freed: false,
                 touched: Touched::default(),
             };
             let result = work(&mut writer)?;
@@ -530,8 +540,9 @@ pub(crate) async fn write<T: Send + 'static>(
             if writer.changed {
                 told.push(run_id.clone());
             }
+            let freed = writer.freed;
             tell(writer.tx, changes, told);
-            Ok(result)
+            Ok((result, freed))
         })
         .await
 }
