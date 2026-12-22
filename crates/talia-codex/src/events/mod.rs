@@ -419,7 +419,10 @@ impl Events {
         turn.prompt_pending = pending.has_prompt;
         self.startup.turn_opened(thread, now, step);
         self.limited.shift_remove(&turn.provider_thread.id);
-        self.ended.retain(|_, it| it.native_thread != thread);
+        // A subagent of an earlier turn can still ask on its behalf.
+        let mut ended = std::mem::take(&mut self.ended);
+        ended.retain(|id, it| it.native_thread != thread || self.owns_subagents(id));
+        self.ended = ended;
         self.usage.entry(thread.to_owned()).or_default().begin(id);
         step.turn(&turn.thread, records::provider_turn(&turn, "running", None));
         self.startup.knows(thread, &turn.provider_thread);

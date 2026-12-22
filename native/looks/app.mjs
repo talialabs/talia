@@ -95,6 +95,8 @@ export function describe(tree) {
     if (!rect) continue;
     const color = rgba(element.color);
     color[3] *= element.opacity * (element.layerOpacity ?? 1);
+    // What waits for the pointer is not there, as on the page.
+    if (color[3] === 0) continue;
     texts.push({
       text: element.text.replace(/[\u200b-\u200f\u2060-\u2069\ufeff]/g, "").replace(/\s+/g, " ").trim(),
       rect,
