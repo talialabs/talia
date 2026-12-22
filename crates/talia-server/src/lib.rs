@@ -10,6 +10,7 @@ mod features;
 mod front;
 pub mod listing;
 pub mod logfile;
+pub mod login_path;
 mod methods;
 mod offline;
 pub mod options;
