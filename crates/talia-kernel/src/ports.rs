@@ -467,6 +467,80 @@ pub trait WorktreeRestore: Send + Sync {
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
+/// Removes worktrees that nobody needs any more (the git part of
+/// `storageCleanup.ts`). Which are due is the caller's to say; whether one can
+/// go without losing anything is checked here, and more strictly than upstream.
+/// Always `wants`: without it no worktree is cleaned up. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeCleanup: Send + Sync {
+    /// Whether the folder is there and cleanup may look at it at all.
+    async fn place(&self, worktree: &str) -> WorktreePlace;
+    /// Removes the worktree or says why it stays. Goes on when dropped.
+    async fn remove(&self, worktree: UnneededWorktree) -> WorktreeRemoval;
+    /// The folders among this server's worktrees that no thread has, not even a
+    /// deleted one. They are only reported.
+    async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorktreePlace {
+    Missing,
+    /// Why cleanup never removes it, whatever the settings say.
+    OffLimits(String),
+    /// Its real path, the same for every name of the folder.
+    Ours(PathBuf),
+}
+
+/// Asked again right before the removal; an answer is why the worktree stays.
+pub type KeptSince = Arc<dyn Fn() -> BoxFuture<'static, Option<String>> + Send + Sync>;
+
+#[derive(Clone)]
+pub struct UnneededWorktree {
+    pub path: String,
+    /// The project's folder, whose repository the worktree belongs to.
+    pub project_root: String,
+    /// The branch the threads are on. The worktree stays on any other.
+    pub branch: String,
+    /// The threads that may have this worktree. It stays if another one does.
+    pub threads: Vec<ThreadId>,
+    /// Files that git ignores keep it (`any-local-files`).
+    pub keep_ignored_files: bool,
+    /// `None` when it is due whatever its commits are.
+    pub only_if: Option<ShippedRule>,
+    pub kept_since: KeptSince,
+}
+
+/// Which commits make a worktree due that is not due by age.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShippedRule {
+    /// Its pull request was merged with them.
+    pub merged: bool,
+    /// The default branch has them all.
+    pub unchanged: bool,
+}
+
+/// Reasons are for the user, without a capital or a full stop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorktreeRemoval {
+    Missing,
+    /// `only_if` does not hold, with the reason if it could not be checked.
+    NotShipped(Option<String>),
+    Kept(String),
+    Failed(String),
+    Removed {
+        bytes: Option<u64>,
+        /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnusedFolder {
+    pub path: String,
+    pub reason: String,
+    pub bytes: Option<u64>,
+}
+
 /// Makes the worktrees of launched threads and shows clients how far each is
 /// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
 /// Always `wants`: without it such a launch is refused. `talia-vcs`.
@@ -1407,6 +1481,13 @@ pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 #[async_trait]
 pub trait TerminalActivity: Send + Sync {
     async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+
+    /// Whether a terminal of any thread is open that was started in one of
+    /// these folders or inside one, wherever its shell is now (`hasTerminal`
+    /// of `storageCleanup.ts`). Real paths and names both count.
+    async fn is_open_in(&self, _folders: &[PathBuf]) -> bool {
+        false
+    }
 
     /// Closes what a settled thread has no further use for
     /// (`TerminalManager.closeOnSettle`); returns once they are closed.
