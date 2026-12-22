@@ -533,6 +533,13 @@ impl DeviceService {
         })
     }
 
+    /// The hub of a ready host, if it has not exited meanwhile.
+    pub(crate) async fn live_hub(&self, host_id: Option<&str>) -> Option<ReadyHost> {
+        let ready = self.current_readiness(host_id).await?;
+        let host = self.host(&ready.host_id)?;
+        host.hub_running().then_some(ready)
+    }
+
     /// Lists a ready host's devices and publishes them.
     pub(crate) async fn refresh(&self, ready: &ReadyHost) -> Result<State, DeviceError> {
         let host = self.host(&ready.host_id);

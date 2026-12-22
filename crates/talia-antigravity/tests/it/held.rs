@@ -211,6 +211,22 @@ async fn a_later_turn_is_not_reopened_by_a_command_that_was_given_up() {
 }
 
 #[tokio::test]
+async fn stop_ends_the_row_of_a_command_given_up_in_an_earlier_turn() {
+    let (_folder, agent, mut session) = open().await;
+    given_up(&agent, &mut session).await;
+    let next = turn(&mut session, "and now", "antigravity-default");
+    let prompt = session.start(next).await;
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    let events = session
+        .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
+        .await;
+    stop.await.unwrap().unwrap();
+    assert_eq!(command_rows(&events), row("run-1", "interrupted"));
+}
+
+#[tokio::test]
 async fn a_command_that_was_given_up_fails_with_its_process() {
     let (_folder, agent, mut session) = open().await;
     given_up(&agent, &mut session).await;
@@ -346,19 +362,34 @@ async fn what_agy_says_by_itself_gets_a_turn() {
 }
 
 #[tokio::test]
-async fn a_turn_nobody_will_take_drops_what_it_held() {
+async fn a_request_that_fails_keeps_what_agy_said_for_the_next() {
     let (_folder, agent, mut session) = open().await;
     let prompt = begin(&mut session).await;
+    say(&agent, reply_over());
     agent.reply(&prompt, json!({"stopReason": "end_turn"}));
     session.terminal().await;
     say(&agent, words("The build passed."));
     let asked = session.wake().await;
+    assert!(session.runtime.has_background_work(None).await);
+    // One thread has no work of its own to show.
+    let thread = session.thread.clone();
+    assert!(!session.runtime.has_background_work(Some(&thread)).await);
+    // No run could be made of it.
     (asked.retire)();
-    assert!(!session.runtime.has_background_work(None).await);
-    // The turn finds nothing and ends at once.
+    say(&agent, words(" All of it."));
+    session.wake().await;
+    session.rest().await;
     woken(&mut session).await;
-    let status = session.terminal().await;
-    assert!(completed(&status), "{status:?}");
+    reply_ends(&agent, &mut session).await;
+    pass(&mut session, 3).await;
+    let events = session
+        .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
+        .await;
+    let text = events.iter().rev().find_map(|event| match event {
+        AdapterEvent::MessageUpdated(message) => Some(message.text.clone()),
+        _ => None,
+    });
+    assert_eq!(text.unwrap(), "The build passed. All of it.");
 }
 
 /// A session whose `agy` has these files about its subagents from the start.

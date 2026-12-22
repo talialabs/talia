@@ -312,11 +312,12 @@ try {
     headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     /** Another machine: the same program with a home of its own. */
-    another: async (name) => {
+    another: async (name, { env = {}, settings = {} } = {}) => {
       const its = createSandbox(root, name.replaceAll(" ", "-"));
+      Object.assign(its.env, env);
       const file = join(its.base, "userdata", "settings.json");
       const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-      writeFileSync(file, JSON.stringify({ ...before, environmentName: name }));
+      writeFileSync(file, JSON.stringify({ ...before, ...settings, environmentName: name }));
       const other = await startServer({ command, upstream, sandbox: its, port: await freePort() });
       others.push(other);
       return { ...other, sandbox: its };
