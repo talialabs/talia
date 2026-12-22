@@ -87,7 +87,13 @@ impl Adapters {
                 Some(adapter)
             }
             Err(error) => {
-                tracing::warn!(instance = %instance.id.as_str(), %error, "no adapter for this provider instance");
+                let id = instance.id.as_str();
+                // What a driver says about an entry may repeat what is in it.
+                if secrets::references(instance).is_empty() {
+                    tracing::warn!(instance = %id, %error, "no adapter for this provider instance");
+                } else {
+                    tracing::warn!(instance = %id, "no adapter for this provider instance");
+                }
                 None
             }
         }
