@@ -12,7 +12,7 @@ use talia_native_client::requests::Reply;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, choose, icons};
+use crate::{ask, choose, icons, limits};
 
 pub const FIELD: &str = "message";
 
@@ -52,6 +52,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .children(crate::failed::strip(look, main))
+        .children(limits::notice(look, main, app.now))
         .children(queue(look, main))
         .children(pictures(look, main))
         .children(ask::panel(look, main))
