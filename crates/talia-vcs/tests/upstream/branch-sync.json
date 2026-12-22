@@ -1,0 +1,19 @@
+{
+ "links": { "link": "wt" },
+ "rejected": ["rejected"],
+ "threads": [
+  { "id": "later", "worktree": "wt", "branch": "old", "updatedAt": "2026-01-01T00:00:03.000Z" },
+  { "id": "linked", "worktree": "link", "branch": "other", "updatedAt": "2026-01-01T00:00:02.000Z" },
+  { "id": "earlier", "worktree": "wt", "branch": "old", "updatedAt": "2026-01-01T00:00:01.000Z" },
+  { "id": "current", "worktree": "wt", "branch": "feature", "updatedAt": "2026-01-01T00:00:00.000Z" },
+  { "id": "unnamed", "worktree": "wt", "branch": null, "updatedAt": "2026-01-01T00:00:04.000Z" },
+  { "id": "same-time-b", "worktree": "wt", "branch": "old", "updatedAt": "2026-01-01T00:00:05.000Z" },
+  { "id": "same-time-a", "worktree": "wt", "branch": "old", "updatedAt": "2026-01-01T00:00:05.000Z" },
+  { "id": "archived", "worktree": "wt", "branch": "old", "updatedAt": "2026-01-01T00:00:00.500Z", "archivedAt": "2026-01-02T00:00:00.000Z" },
+  { "id": "rejected", "worktree": "wt", "branch": "old", "updatedAt": "2026-01-01T00:00:00.700Z" },
+  { "id": "deleted", "worktree": "wt", "branch": "old", "updatedAt": "2026-01-01T00:00:00.000Z", "deletedAt": "2026-01-02T00:00:00.000Z" },
+  { "id": "elsewhere", "worktree": "other", "branch": "old", "updatedAt": "2026-01-01T00:00:00.000Z" },
+  { "id": "root", "worktree": null, "branch": "old", "updatedAt": "2026-01-01T00:00:00.000Z" }
+ ],
+ "steps": ["feature", null, "second", "third"]
+}
