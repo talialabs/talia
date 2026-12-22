@@ -70,6 +70,44 @@ fn swarm(call: &ToolCall) -> Option<(&'static str, Option<&str>)> {
     })
 }
 
+const SCHEDULES: [&str; 2] = ["Run schedule", "Running schedule"];
+const CONTROLS: [&str; 6] = [
+    "Run send_message",
+    "Running send_message",
+    "Run send_message?",
+    "Run manage_subagents",
+    "Running manage_subagents",
+    "Run manage_subagents?",
+];
+
+fn is_schedule(call: &ToolCall) -> bool {
+    call.title
+        .as_deref()
+        .is_some_and(|title| SCHEDULES.contains(&title))
+}
+
+/// A command the agent waits for, which reports while it runs. A daemon may
+/// never end (`antigravityCommandOutlivesPrompt`).
+pub(crate) fn is_awaited_command(call: &ToolCall) -> bool {
+    let input = call.data.get("rawInput");
+    let daemon = input.is_some_and(|input| input["IsDaemon"] == true);
+    !is_schedule(call) && call.kind.as_deref() == Some("execute") && !daemon
+}
+
+/// Whether `agy` goes on with this after its prompt ends, and replies by itself
+/// when it is done (`antigravityToolOutlivesPrompt`).
+pub(crate) fn outlives_prompt(call: &ToolCall) -> bool {
+    is_schedule(call) || is_awaited_command(call)
+}
+
+/// Whether the call can wake, park or kill a detached child
+/// (`antigravityToolMayChangeOutlivingSubagents`).
+pub(crate) fn may_change_outliving(call: &ToolCall) -> bool {
+    let mcp = meta(call).is_some_and(|meta| meta["is_mcp_tool_call"] == true);
+    let control = |title: &str| CONTROLS.contains(&trim(title));
+    !mcp && (swarm(call).is_some() || call.title.as_deref().is_some_and(control))
+}
+
 /// Whether the call starts subagents (`classifyAntigravitySubagentToolCall`).
 /// A tool of an MCP server that has the same name does not.
 fn starts_subagents(call: &ToolCall) -> bool {

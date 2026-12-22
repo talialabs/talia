@@ -8,7 +8,8 @@ use std::path::Path;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use talia_antigravity::at_work::detached_children;
+use talia_acp::flavor::ChildrenQuery;
+use talia_antigravity::at_work::{children_at_work, detached_children, pending_reply};
 
 fn bytes(content: &Value) -> Vec<u8> {
     if let Some(text) = content.as_str() {
@@ -43,15 +44,50 @@ pub fn lay(profile: &Path, case: &Value) {
     }
 }
 
-#[test]
-fn the_same_children_are_at_work_as_upstream_finds() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/at-work.json")).unwrap();
+fn cases() -> (Vec<Value>, Vec<Value>) {
+    let fixture: Value = serde_json::from_str(include_str!("../fixtures/at-work.json")).unwrap();
+    let list = |key: &str| fixture[key].as_array().unwrap().clone();
+    (list("queries"), list("cases"))
+}
+
+fn words(value: &Value) -> Vec<String> {
+    let all = value.as_array().into_iter().flatten();
+    all.map(|it| it.as_str().unwrap().to_owned()).collect()
+}
+
+fn query(asked: &Value, session: &str) -> ChildrenQuery {
+    let sessions = asked["sessions"].as_object().into_iter().flatten();
+    ChildrenQuery {
+        session: session.to_owned(),
+        tasks: words(&asked["tasks"]),
+        sessions: sessions
+            .map(|(task, ids)| (task.clone(), words(ids)))
+            .collect(),
+        parked_only: asked["parkedOnly"] == true,
+        parked: words(&asked["parked"]),
+    }
+}
+
+/// Runs `answer` on every case's profile and names those that differ.
+fn each_case(answer: impl Fn(&Path, &str, &Value, &[Value]) -> Option<String>) {
+    let (queries, cases) = cases();
     let mut wrong = Vec::new();
     for case in &cases {
         let folder = tempfile::tempdir().unwrap();
         let profile = folder.path().canonicalize().unwrap();
         lay(&profile, case);
-        let children = detached_children(&profile, case["root"].as_str().unwrap());
+        let root = case["root"].as_str().unwrap();
+        if let Some(difference) = answer(&profile, root, case, &queries) {
+            wrong.push(format!("{}: {difference}", case["name"]));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_same_children_are_at_work_as_upstream_finds() {
+    each_case(|profile, root, case, _| {
+        let children = detached_children(profile, root);
         let children: Vec<Value> = children
             .into_iter()
             .map(|child| {
@@ -64,14 +100,30 @@ fn the_same_children_are_at_work_as_upstream_finds() {
                 })
             })
             .collect();
-        if Value::Array(children.clone()) != case["children"] {
-            wrong.push(format!(
-                "{}: {} instead of {}",
-                case["name"],
-                Value::Array(children),
-                case["children"]
-            ));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        let children = Value::Array(children);
+        (children != case["children"])
+            .then(|| format!("{children} instead of {}", case["children"]))
+    });
+}
+
+#[test]
+fn the_same_is_said_of_the_launching_calls() {
+    each_case(|profile, root, case, queries| {
+        let differing = queries.iter().enumerate().filter_map(|(index, asked)| {
+            let said = children_at_work(profile, &query(asked, root));
+            let said = json!([said.at_work, said.parked, said.ended, said.workers]);
+            let expected = &case["asked"][index];
+            (said != *expected).then(|| format!("asked {asked}: {said} instead of {expected}"))
+        });
+        let differing: Vec<String> = differing.collect();
+        (!differing.is_empty()).then(|| differing.join("; "))
+    });
+}
+
+#[test]
+fn a_reply_is_due_when_upstream_finds_one() {
+    each_case(|profile, root, case, _| {
+        let due = pending_reply(profile, root);
+        (due != case["reply"]).then(|| format!("{due} instead of {}", case["reply"]))
+    });
 }

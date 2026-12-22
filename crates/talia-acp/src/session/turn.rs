@@ -9,6 +9,7 @@ use talia_model::*;
 use talia_provider::StartTurn;
 use tokio_util::sync::CancellationToken;
 
+use super::background::Held;
 use super::emit::Emit;
 use super::subagents::Subagent;
 use super::text::Texts;
@@ -75,6 +76,8 @@ pub(crate) struct Turn {
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
     pub interrupted: bool,
+    /// What holds the turn once its prompt is answered.
+    pub held: Held,
     pub usage: Option<Object>,
     /// How many prompts were sent, and how many said what they used.
     pub prompts: usize,
@@ -92,7 +95,7 @@ pub(crate) struct Turn {
 /// `TOOL_UPDATE_PERSIST_EVERY`
 const SHOW_EVERY: usize = 10;
 
-fn status_name(status: Option<CallStatus>) -> &'static str {
+pub(super) fn status_name(status: Option<CallStatus>) -> &'static str {
     match status {
         Some(CallStatus::Completed) => "completed",
         Some(CallStatus::Failed) => "failed",
@@ -124,6 +127,7 @@ impl Turn {
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
             interrupted: false,
+            held: Held::default(),
             usage: None,
             prompts: 0,
             counted_prompts: 0,
@@ -287,6 +291,8 @@ impl Turn {
         };
         let calls = self.tools.values().filter(open);
         let calls = calls.filter(|call| !self.subagent_calls.contains(&call.id));
+        // A command that was given up runs on.
+        let calls = calls.filter(|call| !self.held.given_up.contains(&call.id));
         let calls: Vec<ToolCall> = calls.cloned().collect();
         for call in calls {
             self.tool(emit, &call, Some(status), |call| call, |_| None, &mut None);

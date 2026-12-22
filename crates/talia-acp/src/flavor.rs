@@ -2,8 +2,10 @@
 //!
 //! Every method has the answer of an agent without peculiarities.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -101,6 +103,8 @@ pub trait SteerBoundary: Send {
     fn permission(&mut self, _state: BoundaryState) -> Boundary {
         Boundary::Ignore
     }
+    /// The agent goes on with a reply that looked over (`onReplyResumed`).
+    fn resumed(&mut self) {}
 }
 
 /// Rewrites the reports of one agent process into what other agents send.
@@ -116,6 +120,9 @@ pub trait Rewrite: Send {
     fn prompted(&mut self) {}
 }
 
+/// How long a command is waited for in silence once the prompt is answered.
+pub const COMMAND_HOLD: Duration = Duration::from_secs(30 * 60);
+
 /// A subagent that still lives beside a session, by the agent's own records.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outliving {
@@ -127,6 +134,32 @@ pub struct Outliving {
     pub prompt: String,
     /// It waits to be woken and does nothing.
     pub parked: bool,
+}
+
+/// What is asked about the subagents that may outlive the prompt
+/// (`subagentsOutlivingPrompt`).
+#[derive(Debug, Clone, Default)]
+pub struct ChildrenQuery {
+    pub session: String,
+    /// The calls that launched them.
+    pub tasks: Vec<String>,
+    /// The sessions of a call's workers, where they are known.
+    pub sessions: HashMap<String, Vec<String>>,
+    /// Only the workers above are looked at.
+    pub parked_only: bool,
+    /// The calls whose workers wait to be woken.
+    pub parked: Vec<String>,
+}
+
+/// The calls whose subagents still work, wait to be woken, or are recorded as
+/// killed or stopped. All are empty when the agent's records prove nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChildrenAtWork {
+    pub at_work: Vec<String>,
+    pub parked: Vec<String>,
+    pub ended: Vec<String>,
+    /// The sessions of a call's workers, as far as they were learnt.
+    pub workers: HashMap<String, Vec<String>>,
 }
 
 #[async_trait]
@@ -165,6 +198,36 @@ pub trait Flavor: Send + Sync {
     /// (`outlivingSubagentsAtWork`). Work of theirs is not cancelled.
     async fn outliving_subagents(&self, _native: &str) -> Vec<Outliving> {
         Vec::new()
+    }
+    /// Whether the agent goes on after its prompt is answered: it waits for
+    /// commands and subagents, and replies by itself
+    /// (`deferFinalizeForBackgroundWork`, `enablePostSettleContinuation`).
+    fn works_after_prompt(&self) -> bool {
+        false
+    }
+    /// Whether what the call started runs on after the prompt
+    /// (`toolOutlivesPrompt`).
+    fn outlives_prompt(&self, _call: &ToolCall) -> bool {
+        false
+    }
+    /// Whether the call is a command that is given up when nothing is heard of
+    /// it for [`COMMAND_HOLD`] (`postSettleCommandHold`).
+    fn holds_as_command(&self, _call: &ToolCall) -> bool {
+        false
+    }
+    /// Which of the subagents that may outlive the prompt still work.
+    async fn children_at_work(&self, _query: ChildrenQuery) -> ChildrenAtWork {
+        ChildrenAtWork::default()
+    }
+    /// Whether the call can wake, park or end such a subagent
+    /// (`toolMayChangeOutlivingSubagents`).
+    fn may_change_outliving(&self, _call: &ToolCall) -> bool {
+        false
+    }
+    /// Whether a reply is queued or begun that has not said anything yet
+    /// (`hasPendingReply`).
+    async fn has_pending_reply(&self, _native: &str) -> bool {
+        false
     }
     /// The `_meta` of a request that opens a session.
     fn session_meta(&self, _initialized: &Value) -> Option<Value> {

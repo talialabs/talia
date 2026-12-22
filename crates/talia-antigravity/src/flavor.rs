@@ -7,7 +7,8 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use talia_acp::flavor::{
-    Card, Flavor, Form, Outliving, Rewrite, Start, SteerBoundary, SubagentReport,
+    Card, ChildrenAtWork, ChildrenQuery, Flavor, Form, Outliving, Rewrite, Start, SteerBoundary,
+    SubagentReport,
 };
 use talia_acp::js::{Object, object, text, trimmed};
 use talia_acp::mcp::own_tool;
@@ -233,6 +234,36 @@ impl Flavor for Antigravity {
     /// thread's MCP servers are attached.
     fn cancels_resumed_work(&self) -> bool {
         true
+    }
+
+    fn works_after_prompt(&self) -> bool {
+        true
+    }
+
+    fn outlives_prompt(&self, call: &ToolCall) -> bool {
+        subagents::outlives_prompt(call)
+    }
+
+    fn holds_as_command(&self, call: &ToolCall) -> bool {
+        subagents::is_awaited_command(call)
+    }
+
+    fn may_change_outliving(&self, call: &ToolCall) -> bool {
+        subagents::may_change_outliving(call)
+    }
+
+    async fn children_at_work(&self, query: ChildrenQuery) -> ChildrenAtWork {
+        let profile = self.instance.profile.clone();
+        let read = move || at_work::children_at_work(&profile, &query);
+        // Records that cannot be read prove nothing.
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
+    async fn has_pending_reply(&self, native: &str) -> bool {
+        let profile = self.instance.profile.clone();
+        let native = native.to_owned();
+        let read = move || at_work::pending_reply(&profile, &native);
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
     }
 
     async fn outliving_subagents(&self, native: &str) -> Vec<Outliving> {

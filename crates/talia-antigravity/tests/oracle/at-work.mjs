@@ -1,7 +1,8 @@
 // Writes tests/fixtures/at-work.json: who upstream finds still at work in the
-// files `agy` keeps about its subagents. Every case is a profile: files below
-// `antigravity-acp/brain`, some of them missing, cut off or not what they
-// should be.
+// files `agy` keeps about its subagents, what it says of the calls that
+// launched them, and whether it sees a reply that is still to come. Every case
+// is a profile: files below `antigravity-acp/brain`, some of them missing, cut
+// off or not what they should be.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -253,6 +254,41 @@ add("a cancelled worker woken since", { ...readWorker, ...members({ monitor: wor
 add("a parked worker after a stop", { ...readWorker, ...members({ monitor: worker(A, { wake_mode: "mentions" }) }), ...transcript(A, lines(cancelled)), ...stopNotice() });
 add("a parked worker beside a child at work", { ...swarm(A, { call: "w" }), ...child(B, { call: "c" }), ...members({ monitor: worker(A, { wake_mode: "mentions" }) }) });
 
+add("two workers of one launch, one killed", pair({ killed: true }, {}));
+add("two workers of one launch, both killed", pair({ killed: true }, { phase: "KILLED" }));
+add("two workers of one launch, one killed and one parked", pair({ killed: true }, { wake_mode: "mentions" }));
+add("two workers of one launch, one stopped and one idle", pair({ phase: "STOPPED" }, { wake_mode: "idle" }));
+add("a killed worker with no inbox", members({ monitor: worker(A, { killed: true }) }));
+
+const system_message = (content) => transcript(ROOT, lines(step({ step_index: 0 }), step({ type: "SYSTEM_MESSAGE", content })));
+add("a system message of high priority at the end", system_message("[Message] priority=MESSAGE_PRIORITY_HIGH done"));
+add("a system message of low priority at the end", system_message("[Message] priority=MESSAGE_PRIORITY_LOW done"));
+add("a system message of both priorities at the end", system_message("priority=MESSAGE_PRIORITY_LOW priority=MESSAGE_PRIORITY_HIGH"));
+add("a system message of no priority at the end", system_message("Go on"));
+add("a system message with no content at the end", system_message(undefined));
+add("a system message with null content at the end", system_message(null));
+add("an empty system message at the end", system_message(""));
+add("a system message answered", transcript(ROOT, lines(step({ type: "SYSTEM_MESSAGE" }), step({ step_index: 2 }))));
+const waiting = (priority) => message(ROOT, "w", { id: "w", sender: A, priority, timestamp: AFTER_STOP });
+add("a wake waiting for the root", waiting("MESSAGE_PRIORITY_HIGH"));
+add("a low message waiting for the root", waiting("MESSAGE_PRIORITY_LOW"));
+add("a wake the root has read", { ...waiting("MESSAGE_PRIORITY_HIGH"), ...receipts(ROOT, json({ w: true })) });
+add("a wake with receipts cut off", { ...waiting("MESSAGE_PRIORITY_HIGH"), ...receipts(ROOT, "{") });
+add("a wake with receipts cut off, and a system message", { ...waiting("MESSAGE_PRIORITY_HIGH"), ...receipts(ROOT, "{"), ...system_message("Go on") });
+add("a message cut off beside a wake", { ...waiting("MESSAGE_PRIORITY_HIGH"), [`${ROOT}/${system}/messages/x.json`]: "{" });
+
+// What each case is asked about its launching calls.
+const CALLS = ["call_child", "call_a", "call_b", "a", "b", "w", "c"];
+const queries = [
+  { tasks: CALLS },
+  { tasks: CALLS, sessions: { call_child: [A] } },
+  { tasks: CALLS, sessions: { call_child: [A, B], w: ["not.an.id"] }, parked: ["call_child", "w"] },
+  { tasks: ["call_child"], sessions: { call_child: [A] }, parked: ["call_child"] },
+  { tasks: ["call_child"], sessions: { call_child: [A, B] }, parkedOnly: true },
+  { tasks: [`swarm:${A}`, `swarm:${B}`] },
+  { tasks: [] },
+];
+
 const bytes = (content) => {
   if (typeof content === "string") return Buffer.from(content);
   if (content.base64 !== undefined) return Buffer.from(content.base64, "base64");
@@ -275,12 +311,29 @@ const answered = [];
 for (const it of cases) {
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agy-work-")));
   lay(profile, it);
-  const children = await Effect.runPromise(
-    Work.readAntigravityDetachedChildrenAtWork({ profileDirectory: profile, rootSessionId: it.root ?? ROOT }),
+  const where = { profileDirectory: profile, rootSessionId: it.root ?? ROOT };
+  const children = await Effect.runPromise(Work.readAntigravityDetachedChildrenAtWork(where));
+  const reply = await Effect.runPromise(
+    Work.readAntigravityPendingReply({ profileDirectory: profile, sessionId: where.rootSessionId }),
   );
+  const asked = [];
+  for (const query of queries) {
+    const said = await Effect.runPromise(
+      Work.readAntigravityChildrenAtWork({
+        ...where,
+        toolCallIds: query.tasks,
+        childSessionIds: new Map(Object.entries(query.sessions ?? {})),
+        parkedChildrenOnly: query.parkedOnly === true,
+        parkedTaskIds: query.parked ?? [],
+      }),
+    );
+    asked.push([said.atWork, said.parked, said.ended, Object.fromEntries(said.workerIds ?? [])]);
+  }
   fs.rmSync(profile, { recursive: true, force: true });
-  answered.push({ ...it, root: it.root ?? ROOT, children });
+  answered.push({ ...it, root: it.root ?? ROOT, children, reply, asked });
 }
-fs.writeFileSync(path.join(crate, "tests/fixtures/at-work.json"), `${JSON.stringify(answered, null, 1)}\n`);
+const written = JSON.stringify({ queries, cases: answered }, null, 1);
+fs.writeFileSync(path.join(crate, "tests/fixtures/at-work.json"), `${written}\n`);
 const spared = answered.filter((it) => it.children.some((child) => !child.parked));
-console.log(`${answered.length} cases, in ${spared.length} of them work goes on`);
+const replies = answered.filter((it) => it.reply);
+console.log(`${answered.length} cases, in ${spared.length} of them work goes on, in ${replies.length} a reply is due`);

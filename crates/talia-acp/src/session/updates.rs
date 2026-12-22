@@ -7,9 +7,10 @@ use talia_prims::{Random, uuid};
 use talia_provider::{AdapterEvent, SteerStatus};
 
 use super::State;
+use super::background::Follow;
 use super::emit::{Emit, record};
 use super::text::Kind;
-use super::turn::{PendingSteer, Turn};
+use super::turn::{PendingSteer, Turn, status_name};
 use crate::flavor::{Boundary, BoundaryState, SharedFlavor};
 use crate::js::{Object, object, text as text_of};
 use crate::model::{CallStatus, ToolCall};
@@ -35,6 +36,8 @@ pub(super) fn amended(
 }
 
 impl State {
+    /// Takes in one notification. Returns what is left to be done with the
+    /// state unlocked.
     pub(super) fn update(
         &mut self,
         flavor: &SharedFlavor,
@@ -43,7 +46,7 @@ impl State {
         out: &mut Vec<AdapterEvent>,
         now: Timestamp,
         random: &dyn Random,
-    ) {
+    ) -> Option<Follow> {
         let updates = parse(params);
         let state = updates
             .iter()
@@ -51,6 +54,8 @@ impl State {
         let active = [&self.active, &self.loading]
             .iter()
             .any(|known| known.as_deref() == Some(session));
+        let at = now.epoch_millis();
+        let works = flavor.works_after_prompt();
         if self
             .turn
             .as_ref()
@@ -59,32 +64,62 @@ impl State {
             self.boundary_update(params, &updates, out, now);
         }
         if state {
-            let ends_reply = updates.iter().any(|it| matches!(it, Update::Usage(_)))
-                && flavor.reply_ends_with_usage();
+            let ends_reply = works
+                && flavor.reply_ends_with_usage()
+                && updates.iter().any(|it| matches!(it, Update::Usage(_)));
             if ends_reply {
-                // Before the thread is told what was used, as upstream does.
-                self.with_turn(out, now, |_, turn, emit| {
-                    if turn.session == session && !turn.interrupted {
-                        turn.idle_subagents(emit);
+                match self.turn.as_mut() {
+                    Some(turn) if turn.session == session && !turn.interrupted => {
+                        turn.held.reply_open = false;
+                        turn.held.heard = at;
+                        return Some(Follow::ReplyEnded {
+                            session: session.to_owned(),
+                            updates,
+                        });
                     }
-                });
+                    // A reply can end before the turn asked for it starts.
+                    None if active => self.buffer_reply_end(params),
+                    _ => {}
+                }
             }
             self.session_state(session, updates, out, now);
-            return;
+            return None;
         }
         // The sessions of subagents report here too.
         if !active {
-            return;
+            if let Some(turn) = self.turn.as_mut()
+                && turn.has_subagent_session(session)
+            {
+                turn.held.heard = at;
+            }
+            return None;
         }
         if self.turn.is_none() {
+            if works
+                && !self.restart
+                && self.loading.is_none()
+                && let Some(asks) = self.buffer(flavor, params, &updates)
+            {
+                return asks.then_some(Follow::Wake);
+            }
             self.remember_history(params, &updates, now);
-            return;
+            return None;
         }
+        if works {
+            self.heard(flavor, &updates, at);
+        }
+        let mut look = false;
         for update in updates {
-            self.turn_update(flavor, session, update, out, now, random);
+            look |= self.turn_update(flavor, session, update, out, now, random);
         }
+        if !works {
+            return None;
+        }
+        self.rearm(flavor, at);
+        look.then_some(Follow::Look)
     }
 
+    /// Returns whether the subagents have to be looked at.
     fn turn_update(
         &mut self,
         flavor: &SharedFlavor,
@@ -93,16 +128,21 @@ impl State {
         out: &mut Vec<AdapterEvent>,
         now: Timestamp,
         random: &dyn Random,
-    ) {
-        self.with_turn(out, now, |state, turn, emit| match update {
+    ) -> bool {
+        let changed = self.with_turn(out, now, |state, turn, emit| match update {
             Update::Text { message_id, text } => {
                 turn.append_text(emit, Kind::Assistant, &text, message_id.as_deref());
+                false
             }
-            Update::Thought(text) => turn.append_text(emit, Kind::Reasoning, &text, None),
+            Update::Thought(text) => {
+                turn.append_text(emit, Kind::Reasoning, &text, None);
+                false
+            }
             Update::ToolCall(call) => {
                 let mut usage = state.usage.remove(session);
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
+                let previous = turn.tools.get(&call.id).map(|known| known.status);
                 turn.tool(
                     emit,
                     &call,
@@ -118,6 +158,15 @@ impl State {
                     // A summary does not hold the instructions.
                     state.told.remove(session);
                 }
+                // Whether the call may have started, ended or woken a subagent
+                // (`toolMayChangeOutlivingSubagents`).
+                turn.tools.get(&call.id).is_some_and(|known| {
+                    let runs = status_name(known.status) == "running";
+                    let ran = previous.is_some_and(|status| status_name(status) == "running");
+                    let done = known.status == Some(CallStatus::Completed);
+                    let was_done = previous == Some(Some(CallStatus::Completed));
+                    ((runs && !ran) || (done && !was_done)) && flavor.may_change_outliving(known)
+                })
             }
             Update::Plan { id, plan } => {
                 let known = state
@@ -144,6 +193,7 @@ impl State {
                     .entry(session.to_owned())
                     .or_default()
                     .extend(plan.map(|plan| (id, plan)));
+                false
             }
             Update::Notice {
                 severity,
@@ -151,6 +201,7 @@ impl State {
                 description,
             } => {
                 turn.notice(emit, &severity, &title, description.as_deref());
+                false
             }
             Update::Unknown(kind) => {
                 let mut data = Object::new();
@@ -174,18 +225,20 @@ impl State {
                     |call| flavor.subagent(call),
                     &mut None,
                 );
+                false
             }
             Update::ModeChanged(_)
             | Update::ConfigOptions(_)
             | Update::Commands(_)
             | Update::Usage(_)
-            | Update::SessionInfo(_) => {}
+            | Update::SessionInfo(_) => false,
         });
+        changed.unwrap_or(false)
     }
 
     /// Usage and title belong to the thread, not to a turn
     /// (`publishProviderThreadState`).
-    fn session_state(
+    pub(super) fn session_state(
         &mut self,
         session: &str,
         updates: Vec<Update>,

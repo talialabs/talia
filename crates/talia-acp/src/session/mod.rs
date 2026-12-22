@@ -5,6 +5,7 @@
 //! which sends the events of a change before the next one begins. What waits
 //! for the agent does so outside the lock.
 
+mod background;
 mod emit;
 mod history;
 mod open;
@@ -23,8 +24,10 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::Value;
 use talia_claude_cli::Spawner;
+use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_prims::Random;
+use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{
     AdapterError, AdapterEvent, Continuations, McpSessions, OpenAdapterSession, OpenSession,
     ProviderAdapter, SelectionTransition,
@@ -37,8 +40,10 @@ use crate::flavor::{Rewrite, SharedFlavor};
 use crate::js::{Object, text as text_of};
 use crate::prompt::Instructions;
 use crate::runtime::{Listener, Runtime};
+use crate::wire::Later;
+use background::{Follow, Waker};
 use emit::{Emit, Names};
-use turn::{PlanState, Turn};
+use turn::{Ending, PlanState, Turn};
 
 /// What the adapters of all instances share.
 #[derive(Clone)]
@@ -153,6 +158,8 @@ struct State {
     configured: Option<Configured>,
     policy: crate::policy::Policy,
     turn: Option<Turn>,
+    /// What the agent does beside and between the turns.
+    background: background::Background,
     /// Cancelled when the running turn is over.
     turn_over: CancellationToken,
     usage: HashMap<String, Value>,
@@ -186,6 +193,8 @@ struct Shared {
     state: Mutex<State>,
     /// Serialises what starts, stops or reconfigures the agent.
     transitions: tokio::sync::Mutex<()>,
+    /// Serialises the looks at the agent's records of its subagents.
+    looking: tokio::sync::Mutex<()>,
     /// Never locked while `state` is.
     rewrite: Mutex<Option<Box<dyn Rewrite>>>,
     /// The timer has to look again.
@@ -219,14 +228,15 @@ impl<F: FnOnce()> Drop for Undo<F> {
 struct Ear(Weak<Shared>);
 
 impl Listener for Ear {
-    fn update(&self, runtime: &Arc<Runtime>, mut params: Object) {
-        if let Some(shared) = self.0.upgrade()
-            && shared
-                .rewritten(|rewrite| rewrite.update(&mut params))
-                .unwrap_or(true)
-        {
-            shared.receive(runtime, &params);
+    fn update(&self, runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {
+        let shared = self.0.upgrade()?;
+        let kept = shared
+            .rewritten(|rewrite| rewrite.update(&mut params))
+            .unwrap_or(true);
+        if !kept {
+            return None;
         }
+        shared.receive(runtime, &params)
     }
 
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
@@ -248,7 +258,19 @@ impl Listener for Ear {
                     state.active = None;
                     state.configured = None;
                     state.restart = true;
+                    let fails = Shared::fails_held(state, &shared.adapter.flavor);
                     state.cancel_requests(out, now);
+                    state.forget_background(out, now);
+                    if fails {
+                        state.with_turn(out, now, |_, turn, emit| {
+                            turn.end_tools(emit, "failed", false);
+                        });
+                        let failure = provider_failure(FailureInput {
+                            class: Some(FailureClass::TransportError),
+                            ..FailureInput::default()
+                        });
+                        state.finish(&shared, Ending::Failed, Some(failure), out, now);
+                    }
                     if state.turn.is_none() && state.session.startup_phase.is_none() {
                         state.report_phase(None, out, now);
                     }
@@ -337,20 +359,19 @@ impl Shared {
         Some(change(&mut **rewrite))
     }
 
-    /// A `session/update` of the agent, already in the general form.
-    fn receive(&self, runtime: &Arc<Runtime>, params: &Object) {
+    /// A `session/update` of the agent, already in the general form. Returns
+    /// what has to be done before its next message is read.
+    fn receive(self: &Arc<Self>, runtime: &Arc<Runtime>, params: &Object) -> Option<Later> {
         let flavor = &self.adapter.flavor;
-        self.update(|state, out, now| {
+        let follow = self.update(|state, out, now| {
             if state
                 .runtime
                 .as_ref()
                 .is_none_or(|live| !Arc::ptr_eq(live, runtime))
             {
-                return;
+                return None;
             }
-            let Some(session) = text_of(params, "sessionId").map(str::to_owned) else {
-                return;
-            };
+            let session = text_of(params, "sessionId").map(str::to_owned)?;
             state.update(
                 flavor,
                 &session,
@@ -358,22 +379,39 @@ impl Shared {
                 out,
                 now,
                 &*self.adapter.host.random,
-            );
+            )
         });
+        let shared = Arc::clone(self);
+        match follow? {
+            Follow::Look => Some(Box::pin(async move { shared.reconcile(true).await })),
+            Follow::ReplyEnded { session, updates } => {
+                Some(Box::pin(shared.reply_ended(session, updates)))
+            }
+            Follow::Wake => {
+                self.offer(Waker::Provider);
+                None
+            }
+        }
     }
 }
 
-/// Lets time pass for text that is held back.
+/// Lets time pass for text that is held back and for what a turn waits for.
 async fn timer(shared: Weak<Shared>, changed: Arc<Notify>, ended: CancellationToken) {
     loop {
         let sleep = {
             let Some(shared) = shared.upgrade() else {
                 return;
             };
-            let due = shared.lock().turn.as_ref().and_then(Turn::text_due);
+            let due = {
+                let state = shared.lock();
+                let text = state.turn.as_ref().and_then(Turn::text_due);
+                let text = text.map(|due| due.epoch_millis());
+                let other = state.next_background_due(&shared.adapter.flavor);
+                [text, other].into_iter().flatten().min()
+            };
             let clock = &shared.adapter.host.env.clock;
             due.map(|due| {
-                let wait = due.epoch_millis() - clock.now_millis();
+                let wait = due - clock.now_millis();
                 clock.sleep(Duration::from_millis(u64::try_from(wait).unwrap_or(0)))
             })
         };
@@ -388,9 +426,7 @@ async fn timer(shared: Weak<Shared>, changed: Arc<Notify>, ended: CancellationTo
             () = changed.notified() => {}
             () = due => {
                 let Some(shared) = shared.upgrade() else { return };
-                shared.update(|state, out, now| {
-                    state.with_turn(out, now, |_, turn, emit| turn.flush_texts(emit));
-                });
+                shared.tick().await;
             }
         }
     }

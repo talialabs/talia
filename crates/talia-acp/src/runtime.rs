@@ -12,7 +12,7 @@ use tokio::sync::watch;
 use crate::error::{AUTH_REQUIRED, AcpError, INVALID_PARAMS};
 use crate::js::{Object, object, text, trimmed};
 use crate::update::mode_of_config;
-use crate::wire::{self, Peer, Wire};
+use crate::wire::{self, Later, Peer, Wire};
 
 /// How long an agent has to start and open its session.
 const STARTUP: Duration = Duration::from_secs(90);
@@ -25,8 +25,9 @@ const CLOSE: Duration = Duration::from_secs(10);
 /// Who hears what the agent does in its sessions. Called from the reading
 /// task, so in order, and none may wait.
 pub trait Listener: Send + Sync {
-    /// The parameters of a `session/update`.
-    fn update(&self, runtime: &Arc<Runtime>, params: Object);
+    /// The parameters of a `session/update`. What is returned is done before
+    /// the agent's next message is read.
+    fn update(&self, runtime: &Arc<Runtime>, params: Object) -> Option<Later>;
     /// A request of the agent, to be answered through [`Runtime::respond`].
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
     /// The process is gone.
@@ -81,13 +82,14 @@ impl Ears {
 }
 
 impl Peer for Ears {
-    fn notification(&self, method: &str, params: Value) {
-        if let (Some(runtime), "session/update", Value::Object(params)) =
+    fn notification(&self, method: &str, params: Value) -> Option<Later> {
+        let (Some(runtime), "session/update", Value::Object(params)) =
             (self.runtime(), method, params)
-        {
-            runtime.observe(&params);
-            self.listener.update(&runtime, params);
-        }
+        else {
+            return None;
+        };
+        runtime.observe(&params);
+        self.listener.update(&runtime, params)
     }
 
     fn request(&self, id: Value, method: &str, params: Value) {
