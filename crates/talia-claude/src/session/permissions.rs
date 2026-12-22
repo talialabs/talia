@@ -10,6 +10,7 @@ use talia_claude_cli::{
     HandlerError, HookCallback, HookInput, PermissionResult, ToolPermissionRequest,
     UserDialogHandler, UserDialogRequest, UserDialogResult,
 };
+use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_provider::{AdapterError, AdapterEvent, RequestResponse};
 use tokio::sync::oneshot;
@@ -653,8 +654,9 @@ impl ElicitationHandler for Handler {
 }
 
 /// The `Stop` hook. It lists the jobs Claude has scheduled, which no other line
-/// does. Upstream also ends the turn there when a goal is active and work of its
-/// own will wake the thread; talia has no such work yet.
+/// does. It also ends the turn when a goal is active and a delegated task will
+/// wake the thread: Claude Code holds back its goal's hook for its own
+/// background tasks only, so the goal would ask again and again meanwhile.
 #[async_trait]
 impl HookCallback for Handler {
     async fn call(
@@ -663,12 +665,40 @@ impl HookCallback for Handler {
         _tool_use_id: Option<String>,
         _cancel: CancellationToken,
     ) -> Result<Option<Value>, HandlerError> {
-        if input.event() == "Stop"
-            && let Some(crons) = input.session_crons()
-            && let Some(shared) = self.0.upgrade()
+        if input.event() != "Stop" {
+            return Ok(Some(json!({})));
+        }
+        let Some(shared) = self.0.upgrade() else {
+            return Ok(Some(json!({})));
+        };
+        let goal = {
+            let mut state = shared.lock();
+            if let Some(crons) = input.session_crons() {
+                state.events.session_crons(crons);
+            }
+            state.events.goal_thread()
+        };
+        if let Some(thread_id) = goal
+            && shared.will_be_woken(&thread_id).await
         {
-            shared.lock().events.session_crons(crons);
+            return Ok(Some(json!({"continue": false})));
         }
         Ok(Some(json!({})))
+    }
+}
+
+impl Shared {
+    /// Whether the result of a delegated task will still wake the thread
+    /// (`hasPendingWake`). What cannot be read wakes nothing.
+    async fn will_be_woken(&self, thread_id: &ThreadId) -> bool {
+        let Some(reads) = &self.adapter.host.reads else {
+            return false;
+        };
+        let fields = [RecordField::Runs, RecordField::Subagents];
+        let records = reads.thread_records(thread_id, &fields, RecordFilter::default());
+        records.await.is_ok_and(|records| {
+            let runs = &records.runs;
+            talia_rules::delegated_task_will_wake(&records.thread, runs, &records.subagents)
+        })
     }
 }

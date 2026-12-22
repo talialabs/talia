@@ -12,7 +12,7 @@ use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork, SettingsReader};
+use talia_kernel::{DriverFactory, ImportedWork, Reads, SettingsReader};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -95,6 +95,8 @@ pub struct Setup {
     pub suggestions: bool,
     /// The server's models; `None` for those of the build.
     pub models: Option<Arc<ClaudeModels>>,
+    /// What the server stores, for what the session looks up there.
+    pub reads: Option<Arc<dyn Reads>>,
 }
 
 struct Settings(Arc<ServerSettings>);
@@ -122,6 +124,7 @@ impl Default for Setup {
             imported: None,
             suggestions: false,
             models: None,
+            reads: None,
         }
     }
 }
@@ -268,6 +271,7 @@ impl Session {
             imported: setup.imported.clone(),
             rate_limits: None,
             settings: Some(settings(setup.suggestions)),
+            reads: setup.reads.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
