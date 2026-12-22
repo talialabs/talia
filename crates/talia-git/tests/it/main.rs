@@ -3,6 +3,7 @@
 mod creation;
 mod panel_ops;
 mod runner;
+mod status_scan;
 mod support;
 mod upstream;
 mod worktree_ops;

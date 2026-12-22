@@ -7,7 +7,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest, Unary, Want};
-use talia_claude::settings::{Variable, agent_env, strip_app_image};
+use talia_claude::settings::{Variable, agent_env};
 use talia_contracts::ProviderInstanceId;
 use talia_kernel::{AgentDownloads, RunningProgram, Sessions};
 use talia_maintenance::{Downloads, Instances, Maintenance, Program, Runner};
@@ -90,7 +90,7 @@ pub(crate) fn program(
     let binary = running.map_or(binary, |running| running.path.display().to_string());
     // An agent's own updater is run in the server's environment.
     let mut server = host.env.clone();
-    strip_app_image(&mut server);
+    talia_prims::app_image::strip(&mut server);
     Some(Program {
         driver: instance.driver().to_owned(),
         binary,

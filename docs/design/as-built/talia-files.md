@@ -5,6 +5,7 @@ and `project/ProjectFaviconResolver.ts` answer for them.
 
 ## What exists
 
+- `FileIndex` for `talia-checkpoints`: after a run, an index searched in the last minutes is built again.
 - `projects.readFile`, `projects.writeFile` (known workspaces only: projects and
   their tracked folders, thread worktrees, managed worktree folders),
   `filesystem.browse`, `filesystem.getMetadata`.
@@ -34,15 +35,13 @@ the folders of `trees/` under a running upstream and records into `expected/`.
 The icon scanner of pages and route files is compared case by case with
 upstream's functions (`gen-icon-hrefs.mjs`, `gen-entities.mjs`).
 
+A project's icon, or that it has none, is kept (`favicon/kept.rs`): 10 minutes
+for a hit while the file is there, 1 for a miss.
+
 ## What is missing
 
 - `shell.openInEditor`. talia lists no `availableEditors`, so the web app
   offers nothing that sends it.
-- Nothing refreshes a search index after an agent's run, as upstream does;
-  `Files::refresh` is there to call. The engine's own watcher still sees new
-  files.
-- Icons are looked for on every request; upstream keeps a hit 10 minutes and a
-  miss one.
 
 ## Where talia differs
 
