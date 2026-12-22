@@ -210,6 +210,31 @@ impl Gateway {
         })
     }
 
+    /// `signInTarget`: a server this server may sign in to for the thread's
+    /// sessions on this provider, as configured.
+    pub(crate) fn sign_in_target(
+        &self,
+        thread_id: &ThreadId,
+        instance: &ProviderInstanceId,
+        name: &str,
+    ) -> Option<McpServer> {
+        let state = lock(&self.state);
+        let binding = state.bindings.get(thread_id)?;
+        if binding.instance != *instance {
+            return None;
+        }
+        binding.candidates.get(name).cloned()
+    }
+
+    /// Threads whose current route offers this server, routed or not yet.
+    pub(crate) fn threads_offering(&self, name: &str) -> Vec<ThreadId> {
+        let state = lock(&self.state);
+        (state.bindings.iter())
+            .filter(|(_, binding)| binding.candidates.contains_key(name))
+            .map(|(thread_id, _)| thread_id.clone())
+            .collect()
+    }
+
     pub(crate) fn forget(&self, thread_id: &ThreadId) {
         if let Some(binding) = lock(&self.state).bindings.remove(thread_id) {
             binding.revoked.cancel();
