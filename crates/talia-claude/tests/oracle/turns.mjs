@@ -88,7 +88,10 @@ const timeless = (value) =>
 const reason = (error) => {
   let at = error;
   while (at.cause instanceof Error) at = at.cause;
-  return typeof at.cause === "string" ? at.cause : at.message;
+  const text = typeof at.cause === "string" ? at.cause : at.message;
+  // The history worker dies of the SDK's error, and of its output only the
+  // SDK's own code is kept.
+  return text.startsWith("file:///") ? "the SDK failed" : text;
 };
 
 const transcript = (dir, session, entries) => {
@@ -146,6 +149,8 @@ const play = (scenario, dir, steps, outcome, state) =>
     let history;
     let steered;
     let forked;
+    // Only a rollback makes the harness go on with another provider thread.
+    let copying;
     let live;
     const patched = {
       ...adapter,
@@ -179,16 +184,26 @@ const play = (scenario, dir, steps, outcome, state) =>
                   : { ...steer, message: { ...steer.message, attachments: steered } },
               ),
             rollbackThread: ({ providerThread, ...input }) =>
-              session.rollbackThread({
-                ...input,
-                providerThread:
-                  forked === undefined
-                    ? providerThread
-                    : {
-                        ...providerThread,
-                        nativeMetadata: { ...providerThread.nativeMetadata, forkHeadMessageId: forked },
-                      },
-              }),
+              copying !== undefined
+                ? Effect.map(session.forkThread(copying(providerThread)), (copy) => ({
+                    providerThread: copy,
+                    copy,
+                    messages: [],
+                    runtimeRequests: [],
+                  }))
+                : session.rollbackThread({
+                    ...input,
+                    providerThread:
+                      forked === undefined
+                        ? providerThread
+                        : {
+                            ...providerThread,
+                            nativeMetadata: {
+                              ...providerThread.nativeMetadata,
+                              forkHeadMessageId: forked,
+                            },
+                          },
+                  }),
             ensureThread: (thread) =>
               state.thread === undefined
                 ? session.ensureThread(thread)
@@ -238,11 +253,19 @@ const play = (scenario, dir, steps, outcome, state) =>
           ...(budgets.length > 0 && { budgets }),
           ...(offer && { offer }),
           ...(result?.success?.providerThread && rolledBack(result.success.providerThread)),
+          ...(result?.success?.copy && { copied: messagesOf(result.success.copy) }),
         });
         state.seen = seen;
         state.thread = thread.currentProviderThread();
         state.before.push(...events);
       });
+    /** How many messages the transcript of a copy has. */
+    const messagesOf = ({ nativeThreadRef }) => {
+      const project = path.join(dir, "work").replace(/[^a-zA-Z0-9]/g, "-");
+      const file = path.join(dir, "home/.claude/projects", project, `${nativeThreadRef.nativeId}.jsonl`);
+      const rows = fs.readFileSync(file, "utf8").trim().split("\n").map((row) => JSON.parse(row));
+      return rows.filter(({ type }) => type === "user" || type === "assistant").length;
+    };
     /** The thread as it is now, and the files that the case brought. */
     const rolledBack = (providerThread) => ({
       thread: timeless(providerThread),
@@ -273,7 +296,42 @@ const play = (scenario, dir, steps, outcome, state) =>
         turns,
       );
     };
+    // The steps after it go on with the copy.
+    const fork = ({ of, transcript: entries, message, head, unnamed, budget }) => {
+      const current = thread.currentProviderThread();
+      if (entries) transcript(dir, current.nativeThreadRef.nativeId, entries);
+      const latest = new Map();
+      for (const { providerTurn } of [...state.before, ...harness.events()])
+        if (providerTurn) latest.set(providerTurn.id, providerTurn);
+      const turns = [...latest.values()].map((turn) =>
+        unnamed?.includes(turn.ordinal) ? { ...turn, nativeTurnRef: null } : turn,
+      );
+      copying = (source) => ({
+        sourceProviderThread: {
+          ...source,
+          ...(head && {
+            nativeConversationHeadRef: { driver: "claudeAgent", nativeId: head, strength: "weak" },
+          }),
+          ...(budget && {
+            nativeMetadata: { ...source.nativeMetadata, claudeAttachmentBudget: budget },
+          }),
+        },
+        targetThreadId: "thread-2",
+        ...(of !== undefined && {
+          sourceProviderTurns: turns,
+          providerTurnId: turns.find((turn) => turn.ordinal === of)?.id ?? "provider-turn:none",
+        }),
+        ...(message && { message }),
+      });
+      const copied = thread.rollback({
+        type: "thread_start",
+        checkpointId: "checkpoint-0",
+        appRunOrdinal: 0,
+      });
+      return Effect.ensuring(copied, Effect.sync(() => void (copying = undefined)));
+    };
     const act = (step) => {
+      if (step.fork) return fork(step.fork);
       if (step.rollback) return rollback(step.rollback);
       if (step.interrupt) {
         return turn.interrupt(step.interrupt.restart ? { requestRuntimeRestart: true } : {});
