@@ -821,7 +821,8 @@ pub trait ReplacedFolder: Send {
     /// Moves into the new checkout what that does not have, such as ignored
     /// files. What is left are other contents of files that it has.
     async fn merge(&mut self);
-    /// Removes what is left, once the undo has put the files back.
+    /// Removes what is left, once the undo has put the files back. Not another
+    /// version of a file that git ignores: no checkpoint has it.
     async fn discard(self: Box<Self>);
 }
 
