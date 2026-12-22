@@ -1,4 +1,5 @@
 mod agent_folders;
+mod branch_sync;
 mod cleanup;
 mod fixture;
 mod guard;
