@@ -131,9 +131,10 @@ impl Worker {
                 };
                 if let Some(cursor) = thread.load_older() {
                     let (session, pages) = (self.session.clone(), link.pages.clone());
+                    let trust = self.trust.clone();
                     let thread = thread.id().to_owned();
                     tokio::spawn(async move {
-                        let page = http::history(&session, &thread, &cursor).await;
+                        let page = http::history(&session, &trust, &thread, &cursor).await;
                         // The socket ended meanwhile.
                         let _ = pages.send(Page {
                             thread,
@@ -146,6 +147,23 @@ impl Worker {
                 Ok(())
             }
             Action::RetryNow => Ok(()),
+            Action::Fetch {
+                number,
+                source,
+                decode,
+            } => {
+                self.get(number, source, decode);
+                Ok(())
+            }
+            Action::Upload {
+                number,
+                path,
+                mime,
+                bytes,
+            } => {
+                self.put(number, path, mime, bytes);
+                Ok(())
+            }
             Action::Call { number, call } => {
                 let call = call.ready();
                 let mut command = Command {

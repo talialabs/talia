@@ -14,5 +14,6 @@ home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
 for script in "$here"/*.record.ts; do
   env HOME="$home" TALIA_UPSTREAM="$TALIA_UPSTREAM" \
+    PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" \
     node "$script" "$here/../fixtures"
 done

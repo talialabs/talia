@@ -365,6 +365,11 @@ impl Session {
         std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
     }
 
+    /// Every event since the thread was first opened.
+    pub fn all_events(&self) -> Vec<&Value> {
+        self.before.iter().chain(&self.events).collect()
+    }
+
     fn turns(&self) -> Vec<ProviderTurn> {
         let mut latest: indexmap::IndexMap<String, ProviderTurn> = indexmap::IndexMap::new();
         for event in self.before.iter().chain(&self.events) {

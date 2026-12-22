@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AcpError, INVALID_PARAMS};
-use talia_acp::flavor::{Consent, Flavor, Form, Start};
+use talia_acp::flavor::{Consent, Flavor, Form, Rewrite, Start, SubagentReport};
 use talia_acp::js::Object;
+use talia_acp::model::ToolCall;
 use talia_acp::runtime::{Runtime, model_option, offers};
 use talia_app::Want;
 use talia_kernel::ProviderSnapshots;
@@ -18,6 +19,7 @@ use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::agents::Shared;
 use crate::configuration;
+use crate::copilot;
 use crate::failures;
 use crate::forms;
 use crate::launch::{self, client_capabilities, client_info};
@@ -104,6 +106,21 @@ impl Flavor for Registry {
         all
     }
 
+    fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        self.instance
+            .is_copilot()
+            .then(|| copilot::subagent(call))?
+    }
+
+    fn rewrite(&self) -> Option<Box<dyn Rewrite>> {
+        let copilot = self.instance.is_copilot();
+        copilot.then(|| Box::new(copilot::Routing::default()) as Box<dyn Rewrite>)
+    }
+
+    fn subagents_outlive_turns(&self) -> bool {
+        true
+    }
+
     fn follows_work_state(&self) -> bool {
         true
     }
@@ -147,7 +164,13 @@ impl Flavor for Registry {
             auth_method: (!method.is_empty()).then(|| method.clone()),
             authenticate_eagerly: false,
             client_info: client_info(),
-            client_capabilities: client_capabilities(),
+            client_capabilities: {
+                let mut capabilities = client_capabilities();
+                if self.instance.is_copilot() {
+                    capabilities["_meta"] = copilot::client_meta();
+                }
+                capabilities
+            },
         })
     }
 

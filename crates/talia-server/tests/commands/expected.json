@@ -407,5 +407,24 @@
   "code": 0,
   "stdout": "",
   "stderr": "Opened in this host's default browser. If no page opens, use this URL: not a page\n"
+ },
+ {
+  "args": [
+   "mcp",
+   "url"
+  ],
+  "code": 0,
+  "stdout": "http://<address>/mcp\n",
+  "stderr": "Only agents on this machine can reach this URL.\n"
+ },
+ {
+  "args": [
+   "mcp",
+   "url",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"url\":\"http://<address>/mcp\",\"connect\":false}\n",
+  "stderr": "Only agents on this machine can reach this URL.\n"
  }
 ]

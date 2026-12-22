@@ -13,6 +13,41 @@ use crate::error::Failure;
 use crate::query::{Payload, Sql};
 use crate::records;
 
+/// `KeepAwake.hasProviderWork`: a run that is not over, or a background task
+/// that a thread waits for.
+const PROVIDER_WORK: &str = "
+SELECT
+  EXISTS (
+    SELECT 1 FROM orchestration_v2_projection_runs
+    WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+  )
+  OR EXISTS (
+    SELECT 1 FROM orchestration_v2_projection_provider_threads AS provider_thread
+      INDEXED BY orchestration_v2_projection_provider_threads_pending_tasks_idx
+    WHERE
+      (CASE WHEN json_valid(provider_thread.payload_json)
+        THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
+        ELSE 0 END)
+      AND NOT EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_threads AS owner
+        WHERE owner.thread_id = provider_thread.thread_id AND owner.deleted_at IS NOT NULL
+      )
+      AND EXISTS (
+        SELECT 1
+        FROM json_each(
+          CASE WHEN json_valid(provider_thread.payload_json)
+            THEN provider_thread.payload_json ELSE '{}' END,
+          '$.pendingBackgroundTasks'
+        ) AS task
+        WHERE json_extract(task.value, '$.awaited') = 1
+          OR json_extract(task.value, '$.kind') IN ('subagent', 'background_task')
+      )
+  ) AS active";
+
+pub(crate) fn has_provider_work(db: &Connection) -> Result<bool, Failure> {
+    Ok(db.query_row(PROVIDER_WORK, [], |row| row.get(0))?)
+}
+
 /// Anything a server process left open: a run that is not over, a pending
 /// request or effect, a session or provider thread that was live, or work of a
 /// provider-native subagent. Deleted threads are left alone.

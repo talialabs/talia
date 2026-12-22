@@ -33,5 +33,7 @@
   { "args": ["thread", "start", ".", "hello", "--title", "  "] },
   { "args": ["thread", "start", ".", "hello", "--provider", "nobody", "--model", "m"] },
   { "args": ["browser", "open", "https://example.test/page"] },
-  { "args": ["browser", "open", "not a page"] }
+  { "args": ["browser", "open", "not a page"] },
+  { "args": ["mcp", "url"] },
+  { "args": ["mcp", "url", "--json"] }
 ]

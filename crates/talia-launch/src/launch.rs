@@ -434,6 +434,7 @@ impl Launcher {
                 for (field, value) in [
                     ("linkOrigin", &link.origin),
                     ("delegatedFrom", &link.delegated_from),
+                    ("workflowRun", &link.workflow_run),
                 ] {
                     if let Some(value) = value {
                         command[field] = value.clone();
