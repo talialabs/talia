@@ -15,7 +15,7 @@ use talia_install::{Installs, Parts};
 use talia_kernel::SettingsReader;
 use talia_prims::{SystemRandom, clock::SystemClock, uuid::Uuids};
 
-use crate::install::{Base, installer};
+use crate::install::{Base, installer, private_codex};
 use crate::releases::{Release, Releases};
 
 struct Machine {
@@ -244,6 +244,7 @@ fn service(machine: &Machine, base: &Base, releases: &Releases) -> Arc<Installs>
     let (antigravity, _) = installer(base, releases);
     Arc::new(Installs::new(Parts {
         antigravity,
+        codex: private_codex(&machine.home(), releases),
         vendors: machine.vendors(),
         host: machine.env(),
         home: machine.home(),
@@ -341,9 +342,8 @@ async fn what_the_server_did_not_install_it_does_not_remove() {
             "T3 Code did not install this CLI, so it cannot remove it. Use the vendor's uninstall steps."
         );
     }
-    // Upstream's private Codex is not built.
-    assert_eq!(
-        detail(installs.start("private").await),
-        "Installation is not available for this provider instance."
-    );
+    // A private Codex is the server's own to install and to remove.
+    let started = installs.start("private").await.unwrap();
+    assert_eq!(started["driver"], "codex");
+    assert_eq!(started["phase"], "downloading");
 }

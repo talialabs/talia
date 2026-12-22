@@ -47,9 +47,17 @@ the list again, as upstream's `refreshCompatibility`.
 Every `compatibilityAdvisory` is written here (`applyProviderCompatibility`);
 the drivers write none. A session of an instance rated broken is not opened
 (`BrokenRuntimes`, asked by `talia-sessions`): the instance is checked again
-first. Upstream rates Codex at its handshake; here the last check does. The
-versions that `talia-pi` and `talia-opencode` refuse themselves are the bundled
-manifest's and do not follow a download.
+first.
+
+Open of the model manifest:
+
+- Upstream rates Codex at its handshake; here the last check does.
+- The versions that `talia-pi` and `talia-opencode` refuse themselves are the
+  bundled manifest's and do not follow a download.
+- `talia-install` asks the bundled manifest whether it may keep or install a
+  Codex (`talia_codex::managed::is_supported_version`), so a download that
+  withdraws one is not heeded there.
+- The warnings and the "new" badge were not seen in a browser.
 
 ## What surprised us
 

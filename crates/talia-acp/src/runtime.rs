@@ -1,6 +1,7 @@
 //! One agent process and the native session it works on: the parts of
 //! `AcpSessionRuntime.ts` that an agent speaking the first version needs.
 
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -69,8 +70,13 @@ struct Settings {
     revision: u64,
 }
 
+/// How long a session that was just opened has to list its commands.
+const LOADED_COMMANDS_WAIT: Duration = Duration::from_secs(2);
+
 pub struct Runtime {
     wire: Wire,
+    /// The commands each session listed, by name in small letters.
+    commands: watch::Sender<HashMap<String, BTreeSet<String>>>,
     launch: Launch,
     settings: Mutex<Settings>,
     clock: Arc<dyn Clock>,
@@ -227,6 +233,7 @@ impl Runtime {
         let wire = wire::start(spawner, &launch.command, heard_by, move |_| peer)?;
         let runtime = Arc::new(Self {
             wire,
+            commands: watch::Sender::default(),
             launch,
             settings: Mutex::default(),
             clock,
@@ -483,8 +490,22 @@ impl Runtime {
         let Some(update) = object(params.get("update")) else {
             return;
         };
-        let mut settings = self.settings();
         let session = text(params, "sessionId");
+        if let (Some("available_commands_update"), Some(session)) =
+            (text(update, "sessionUpdate"), session)
+        {
+            let listed = update.get("availableCommands").and_then(Value::as_array);
+            let names = listed
+                .into_iter()
+                .flatten()
+                .filter_map(|command| command["name"].as_str())
+                .map(|name| trim(name).to_lowercase())
+                .collect();
+            self.commands.send_modify(|all| {
+                all.insert(session.to_owned(), names);
+            });
+        }
+        let mut settings = self.settings();
         if settings.session.is_some() && settings.session.as_deref() != session {
             return;
         }
@@ -507,6 +528,20 @@ impl Runtime {
     #[must_use]
     pub fn initialized(&self) -> Value {
         self.settings().initialized.clone()
+    }
+
+    /// Whether the open session lists the command `name`. One that was just
+    /// reopened is waited for.
+    pub async fn offers_command(&self, name: &str) -> bool {
+        let Some(session) = self.session() else {
+            return false;
+        };
+        let mut heard = self.commands.subscribe();
+        let listed = heard.wait_for(|all| all.contains_key(&session));
+        match talia_prims::clock::timeout(&*self.clock, LOADED_COMMANDS_WAIT, listed).await {
+            Some(Ok(all)) => all.get(&session).is_some_and(|names| names.contains(name)),
+            _ => false,
+        }
     }
 
     #[must_use]

@@ -362,7 +362,7 @@ impl Start {
         covered: &HashSet<TurnItemId>,
         prompt: &Prompt,
     ) -> Result<i64, ReadError> {
-        let known = records::known_usage(self.records(), self.run(), &self.provider_thread, loaded);
+        let known = self.known_usage(loaded);
         let usage = known.usage.as_ref();
         let estimate = if usage.is_none() && known.same_native {
             self.estimate(loaded, told, covered).await?

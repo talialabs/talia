@@ -22,7 +22,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
-import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
+import { openAi } from "./openai.mjs";
+import { antigravityReleases, codexReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -1904,24 +1905,65 @@ async function codexLogin(walk) {
   await settle();
 }
 
-/** An account whose login the server would keep cannot run yet, and the form for it says so. */
-async function accountThatCannotRun(walk) {
-  const { page, origin, settle, shoot } = walk;
-  await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Add provider" }).first().click();
-  await settle();
-  await shoot("account-form");
-  await page.getByRole("button", { name: "Connect a ChatGPT account instead" }).click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await settle();
-  await shoot("account-that-cannot-run");
-  await page.getByText(/^This ChatGPT account cannot be used yet/).first().waitFor();
-  await page.getByRole("button", { name: "Finish later" }).click();
-  await page.goto(origin);
-  await newThread(walk);
-  await modelMenu(page);
-  await settle();
-  await shoot("account-that-cannot-run-picker");
+/**
+ * A ChatGPT account whose login the server keeps, on a machine that has no
+ * `codex`: it is added, the server downloads a Codex of its own, the person
+ * signs in, and a thread is answered. The release and OpenAI are servers on
+ * this machine.
+ */
+async function keptChatGptAccount(walk) {
+  const releases = await codexReleases();
+  const openai = await openAi({
+    email: "chatgpt@localhost",
+    model: { slug: "gpt-parity", display_name: "GPT Parity" },
+  });
+  try {
+    const its = await walk.another("chatgpt", {
+      env: {
+        TALIA_CODEX_RELEASES: releases.base,
+        TALIA_CODEX_PIN: releases.pin,
+        TALIA_CHATGPT_SIGN_IN: openai.base,
+      },
+    });
+    const page = await walk.open(undefined, its.origin);
+    const mine = { ...walk, page, origin: its.origin, token: its.token, sandbox: its.sandbox };
+    mine.shoot = (name) => walk.shoot(name, page);
+    const { settle, shoot } = mine;
+    await signIn(mine);
+    await addProject(mine);
+    // The sign-in page and the address it sends the browser back to are not the app's.
+    await page.context().route(`${openai.base}**`, (route) => route.continue());
+    await page.context().route(/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback/, (route) => route.continue());
+
+    await page.goto(`${its.origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add provider" }).first().click();
+    await settle();
+    await shoot("kept-account-form");
+    await page.getByRole("button", { name: "Connect a ChatGPT account instead" }).click();
+    // The app sets the account up by itself: it has Codex downloaded, opens
+    // OpenAI's page, and says when the sign-in there is done.
+    const popup = page.waitForEvent("popup", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const opened = await popup;
+    await page.getByText("Your ChatGPT plan is connected").waitFor({ timeout: 60_000 });
+    await opened.close();
+    await settle();
+    await shoot("kept-account-signed-in");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const own = join(its.sandbox.base, "tools", "codex", releases.version, "bin", "codex");
+    assert.ok(existsSync(own), "the server downloaded its own Codex");
+
+    await page.goto(its.origin);
+    await newThread(mine);
+    await pickAccount(mine, "ChatGPT - Personal", /^GPT Parity/);
+    await send(page, "PARITY hello");
+    await said(page, "Parity says hello.").waitFor({ timeout: 60_000 });
+    await settle();
+    await shoot("kept-account-answer");
+  } finally {
+    releases.close();
+    openai.close();
+  }
 }
 
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
@@ -1946,8 +1988,8 @@ async function antigravity(walk) {
 }
 
 /**
- * Antigravity installed from its settings, on a machine that has no `agy`, and
- * removed again. The release comes from a server on this machine.
+ * Antigravity installed from its settings, on a machine that has no `agy`,
+ * updated when a newer release is out, and removed again. The release comes from a server on this machine.
  */
 async function installAntigravity(walk) {
   const { open, settle, shoot, another, look } = walk;
@@ -1956,7 +1998,11 @@ async function installAntigravity(walk) {
     const its = await another("installer", {
       env: { TALIA_ANTIGRAVITY_RELEASES: releases.base },
       // Added and not turned on: the list shows no Antigravity before that.
-      settings: { providerInstances: { antigravity: { driver: "antigravity" } } },
+      // Update checks, which a walk's server has off, ask only that server.
+      settings: {
+        providerInstances: { antigravity: { driver: "antigravity" } },
+        enableProviderUpdateChecks: true,
+      },
     });
     const page = await open(undefined, its.origin);
     await page.goto(`${its.origin}/pair#token=${its.token}`);
@@ -1974,6 +2020,19 @@ async function installAntigravity(walk) {
     await page.getByText(/v?1\.6\.1/).first().waitFor({ timeout: 30_000 });
     await settle();
     await shoot("antigravity-on", page);
+    // A newer release is out: the provider says so, and its button installs it.
+    releases.publish("1.6.2");
+    await its.restart();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[look].chooseProvider(page, "Antigravity");
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor({ timeout: 60_000 });
+    await shoot("antigravity-update-offered", page);
+    await offered.click();
+    await page.getByText(/v?1\.6\.2/).first().waitFor({ timeout: 90_000 });
+    await offered.waitFor({ state: "detached", timeout: 60_000 });
+    await settle();
+    await shoot("antigravity-updated", page);
     await page.getByRole("button", { name: "Remove downloaded runtime", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button").last().click();
     await install.waitFor({ timeout: 30_000 });
@@ -5391,7 +5450,7 @@ const STEPS = [
   { name: "a provider's update", run: providerUpdate, needs: ["add a project"], ours: true },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
-  { name: "an account that cannot run yet", run: accountThatCannotRun, needs: ["add a project"], ours: true },
+  { name: "a ChatGPT account that the server keeps", run: keptChatGptAccount, ours: true },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */

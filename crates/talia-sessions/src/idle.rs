@@ -36,7 +36,7 @@ pub(crate) struct IdleThread {
     pub thread_id: ThreadId,
     provider_thread: ProviderThread,
     /// Another one for every use and every timer.
-    generation: u64,
+    pub(crate) generation: u64,
     /// Runs while no turn uses it.
     timer: Option<Timer>,
 }
@@ -49,7 +49,7 @@ enum Watched {
     Thread(ProviderThreadId, u64),
 }
 
-enum Checked {
+pub(crate) enum Checked {
     /// Nothing to end, or it is ended.
     Done,
     /// It still works. Look again after the same time.
@@ -251,7 +251,7 @@ impl Inner {
 
     /// Unloads a native thread. With `only_to_archive` only one that is to be
     /// archived, because the process ends anyway.
-    async fn unload_idle(
+    pub(crate) async fn unload_idle(
         self: &Arc<Self>,
         live: &Arc<Live>,
         native: &ProviderThreadId,
@@ -455,6 +455,25 @@ impl Inner {
             Some(servers) if !threads.is_empty() => servers.listening(threads).await,
             _ => false,
         }
+    }
+
+    /// Whether closing this process now would cut off something that no turn
+    /// shows (`releaseIfStillIdle`), so that an update leaves it.
+    pub(crate) async fn works_on(
+        &self,
+        live: &Live,
+        attached: &[ThreadId],
+        threads: &[ThreadId],
+    ) -> bool {
+        if live.runtime.has_background_work(None).await || self.serves(attached).await {
+            return true;
+        }
+        for thread_id in threads {
+            if self.awaits_delivery(thread_id).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn awaits_delivery(&self, thread_id: &ThreadId) -> bool {

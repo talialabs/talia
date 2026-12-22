@@ -16,7 +16,12 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   unload) keeps its MCP credential while the process lives; the routes that credential holds through the
   gateway end (`McpLease::end_routes`), unless another lease holds it too.
 - `holds.rs`: while a provider's update holds an instance (`Sessions::hold_instances`) no session of it
-  opens; one that was already opening counts as work. `release_idle` ends those no turn runs on.
+  opens; one that was already opening counts as work, and so does a title or a commit message that is
+  being written (`Sessions::enter_instance`, which waits for the hold too). `release_idle` ends only
+  Codex's idle processes (upstream's `requiresInstallationWhileRunning`), and none with work in the
+  background, a server its agent started or a task's result still to be delivered: those count as
+  work, so the update waits and then gives up. Delivered tasks are archived before their process ends.
+  Sessions of the other drivers are left alone.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks

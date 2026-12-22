@@ -397,6 +397,7 @@ pub struct Plain {
     pub outliving: Vec<Outliving>,
     /// Native sessions that may not be reopened.
     pub refused: Vec<String>,
+    pub compacts_by_command: bool,
     /// Called just before each prompt is sent.
     pub before_prompt: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -425,6 +426,10 @@ impl Flavor for Plain {
 
     fn follows_work_state(&self) -> bool {
         self.follows_work_state
+    }
+
+    fn compacts_by_command(&self) -> bool {
+        self.compacts_by_command
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

@@ -104,6 +104,7 @@ impl Instance {
             args: &args,
             env: &env,
             cwd: Some(cwd),
+            marker: self.host.env.uuids.v4(),
         };
         Connection::spawn(&command, Arc::clone(&self.host.env.clock))
     }
@@ -252,6 +253,7 @@ impl Instance {
             args: &args,
             env: &env,
             cwd: None,
+            marker: self.host.env.uuids.v4(),
         };
         let output = timeout(&*self.host.env.clock, AUTH_TIMEOUT, rpc::run(&command)).await;
         let missing = output.and_then(Result::ok).is_some_and(|output| {
@@ -275,6 +277,7 @@ impl Instance {
             args: &args,
             env: &env,
             cwd: None,
+            marker: self.host.env.uuids.v4(),
         };
         let output = match timeout(&*self.host.env.clock, VERSION_TIMEOUT, rpc::run(&command)).await
         {

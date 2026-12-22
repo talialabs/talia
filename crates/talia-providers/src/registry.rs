@@ -37,6 +37,10 @@ const DRIVER_ORDER: [&str; 7] = [
     "kiro",
 ];
 
+/// The drivers whose agent looks into the checkout by itself. The app takes an
+/// entry without `investigatesCheckout` for one of them, so every entry says.
+const INVESTIGATES_CHECKOUT: [&str; 2] = ["codex", CLAUDE];
+
 /// Who answers for an instance.
 enum Answers {
     Status(Arc<dyn ProviderStatus>),
@@ -206,6 +210,15 @@ impl Providers {
         let _ = self.maintenance.set(maintenance);
     }
 
+    /// The instance's program as `talia-maintenance` takes it.
+    fn updatable(&self, slot: &Slot, version: Option<String>) -> Option<Program> {
+        let running = match &slot.answers {
+            Answers::Status(status) => status.program(),
+            _ => None,
+        };
+        crate::maintain::program(&self.host, &slot.instance, version, running)
+    }
+
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {
         self.maintenance.get().cloned()
     }
@@ -220,10 +233,16 @@ impl Providers {
             .find(|slot| slot.instance.id.as_str() == instance)
     }
 
+    /// The server's temporary folder, where the servers of a machine tell each
+    /// other about updates.
+    pub(crate) fn temporary(&self) -> std::path::PathBuf {
+        talia_maintenance::temporary(&self.host.env)
+    }
+
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
         let version = installed_version(&lock(&slot.snapshot)).map(str::to_owned);
-        crate::maintain::program(&self.host, &slot.instance, version)
+        self.updatable(&slot, version)
     }
 
     pub(crate) fn configured(&self) -> Vec<String> {
@@ -254,6 +273,11 @@ impl Providers {
         self.changed();
     }
 
+    /// How the model manifest rates `version`.
+    pub(crate) fn compatibility(&self, driver: &str, version: Option<&str>) -> Option<Value> {
+        self.host.models.compatibility(driver, version)
+    }
+
     /// Writes the advisory of the instance's snapshot, without keeping a check
     /// waiting for a registry.
     fn advise(&self, slot: &Arc<Slot>) {
@@ -267,7 +291,7 @@ impl Providers {
                 return;
             }
             let version = installed_version(&snapshot).map(str::to_owned);
-            let program = crate::maintain::program(&self.host, &slot.instance, version);
+            let program = self.updatable(slot, version);
             let installed = snapshot["installed"] == true;
             (
                 program,
@@ -346,6 +370,9 @@ impl Providers {
         snapshot["instanceId"] = instance.id.as_str().into();
         snapshot["driver"] = instance.driver().into();
         snapshot["checkedAt"] = crate::iso(now).into();
+        // Here for all, whatever a driver's status says (`withLivePresentation`).
+        let investigates = INVESTIGATES_CHECKOUT.contains(&instance.driver());
+        snapshot["investigatesCheckout"] = investigates.into();
         if let Some(name) = instance.display_name() {
             snapshot["displayName"] = name.into();
         }
