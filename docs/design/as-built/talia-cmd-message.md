@@ -63,7 +63,7 @@ the named one, through `QueueControl`. `queued-run.start` refuses a disabled age
 ## Refused, "… is not available on this server yet"
 
 - Notifications the server makes itself (taken are: those of an agent that goes on by itself, delegated
-  results, continuation after a restart, "Resumed thread" after a move), plans,
+  results, a delegated task's question, continuation after a restart, "Resumed thread" after a move), plans,
   `outputSchema`, guest messages, compaction before the cache expires.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 - Resuming a run while the thread waits for a rewind or a worktree.

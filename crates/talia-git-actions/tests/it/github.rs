@@ -2,6 +2,7 @@
 //! `upstream/github.mjs`, which says what the state and the log are.
 
 use std::collections::BTreeMap;
+use std::fs::Permissions;
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -48,6 +49,17 @@ impl GitHub {
             graphql: format!("{base}/graphql"),
         })
     }
+}
+
+/// An `ssh` that goes nowhere: see `writeNoSsh` in `upstream/github.mjs`.
+pub fn write_no_ssh(bin: &Path) -> Result<()> {
+    let ssh = bin.join("ssh");
+    std::fs::write(
+        &ssh,
+        "#!/bin/sh\necho 'no ssh in this sandbox' >&2\nexit 255\n",
+    )?;
+    std::fs::set_permissions(&ssh, Permissions::from_mode(0o755))?;
+    Ok(())
 }
 
 /// `gh` in `bin`, signed in unless `$ROOT/signed-out` exists.

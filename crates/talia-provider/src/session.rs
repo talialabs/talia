@@ -179,6 +179,11 @@ pub trait SessionRuntime: Send + Sync {
     /// Ends the process and waits for it. Upstream does this by closing the
     /// session's scope.
     async fn close(&self);
+    /// [`Self::close`] for an agent that no longer answers: its processes are
+    /// killed at once.
+    async fn force_close(&self) {
+        self.close().await;
+    }
 
     /// The error of a default body: a caller ignored [`SessionFeatures`].
     fn unsupported(&self, what: &str) -> AdapterError {

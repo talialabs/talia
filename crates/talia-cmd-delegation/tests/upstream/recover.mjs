@@ -100,6 +100,13 @@ export default cases([
   { name: "recover-wake-unsent", prepare: [...waiting("a"), ...missed("a"), ...unsent, ...restart], watch: recover },
   // It was sent, and its turn had not started.
   { ...stays, name: "recover-wake-sent", prepare: [...waiting("a"), ...done("a").slice(0, 2), ...restart], watch: recover },
+  // It waits in the queue behind a run that has ended, and the server stopped before
+  // it began. The start holds the queue, and only a later turn that completes frees it.
+  {
+    name: "recover-wake-queued",
+    prepare: [...waiting("a"), { dispatch: message(2) }, ...done("a"), works, answered(), ...restart],
+    watch: recover,
+  },
   // The turn that answers it was cut off.
   { ...stays, name: "recover-wake-cut", prepare: [...woken(), ...restart], watch: recover },
   { ...stays, name: "recover-wake-cut-next", prepare: [...woken("b"), ...done("b"), ...restart], watch: recover },

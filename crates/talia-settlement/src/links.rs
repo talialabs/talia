@@ -85,11 +85,26 @@ pub(crate) fn given(value: &Option<Option<String>>) -> Option<&String> {
     value.as_ref()?.as_ref()
 }
 
-/// The visible links grouped into stacks and branch chains, base first
-/// (`resolveThreadPullRequestChains`, without the depths).
+/// One stack or branch chain of a thread's pull requests, base first.
+#[derive(Debug)]
+pub struct Chain<'a> {
+    /// The host says it is a stack; a derived chain follows the branches.
+    pub native: bool,
+    pub layers: Vec<&'a PullRequestLink>,
+    /// How far above the base each layer is.
+    pub depths: Vec<usize>,
+}
+
 pub(crate) fn chains(links: &[PullRequestLink]) -> Vec<Vec<&PullRequestLink>> {
+    let resolved = resolve_chains(links).into_iter();
+    resolved.map(|chain| chain.layers).collect()
+}
+
+/// The visible links grouped into stacks and branch chains
+/// (`resolveThreadPullRequestChains`).
+pub fn resolve_chains(links: &[PullRequestLink]) -> Vec<Chain<'_>> {
     let visible = visible(links);
-    let mut chains: Vec<Vec<&PullRequestLink>> = Vec::new();
+    let mut chains: Vec<Chain<'_>> = Vec::new();
     let mut placed: HashSet<String> = HashSet::new();
 
     // Native stacks first, in the order their first member appears.
@@ -135,7 +150,11 @@ pub(crate) fn chains(links: &[PullRequestLink]) -> Vec<Vec<&PullRequestLink>> {
         for member in &members {
             placed.insert(link_key(member));
         }
-        chains.push(members);
+        chains.push(Chain {
+            native: true,
+            depths: (0..members.len()).collect(),
+            layers: members,
+        });
     }
 
     let remaining: Vec<&PullRequestLink> = visible
@@ -194,25 +213,35 @@ pub(crate) fn chains(links: &[PullRequestLink]) -> Vec<Vec<&PullRequestLink>> {
             continue;
         }
         let mut layers = Vec::new();
-        let mut pending = vec![*base];
-        while let Some(next) = pending.pop() {
+        let mut depths = Vec::new();
+        let mut pending = vec![(*base, 0)];
+        while let Some((next, depth)) = pending.pop() {
             let key = link_key(next);
             // Two links with one identity would otherwise expand forever.
             if !placed.insert(key.clone()) {
                 continue;
             }
             layers.push(next);
+            depths.push(depth);
             if let Some(below) = children.get(&key) {
-                pending.extend(below.iter().rev());
+                pending.extend(below.iter().rev().map(|child| (*child, depth + 1)));
             }
         }
         if !layers.is_empty() {
-            chains.push(layers);
+            chains.push(Chain {
+                native: false,
+                layers,
+                depths,
+            });
         }
     }
     for link in &remaining {
         if !placed.contains(&link_key(link)) {
-            chains.push(vec![link]);
+            chains.push(Chain {
+                native: false,
+                layers: vec![link],
+                depths: vec![0],
+            });
         }
     }
     chains

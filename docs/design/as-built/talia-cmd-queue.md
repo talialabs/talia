@@ -28,6 +28,8 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   A capture that succeeds repeats `run.updated`; for one that fails the queue waits with
   `Outbox::wait_settled`. The feature's stop hook ends these waits before the log closes; what is
   still queued is then for `talia-recovery` at the next start.
+- A message that tells of a delegated task's question is cancelled when the question has closed before
+  its turn could start.
 - A start that would leave a conversation a rewind works on waits for the rewind.
 - A message sent into a turn that the agent did not confirm before the turn ended is sent again, as a
   `message.dispatch` of its own (`command:unread-steer:<run>:<message>`), in the queue place it would
@@ -45,7 +47,7 @@ The commands on queued messages are in `talia-cmd-message`.
 - An unread launch notice or delegated result: `message.dispatch` still refuses those, so it stays
   pending and each try logs a warning. Telling an agent that its message was dropped
   (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`.
-- Messages with a delegated task's result fail with "… is not available on this server yet". Stale question wakes are not cancelled.
+- Messages with a delegated task's result fail with "… is not available on this server yet".
 - The mode ceiling of a managed policy does not hold the queue.
 - After a run: naming voice threads.
 
