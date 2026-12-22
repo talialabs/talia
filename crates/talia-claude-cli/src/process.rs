@@ -259,8 +259,9 @@ async fn read_stderr(
     let _ = done.send(true);
 }
 
-/// Kills every process whose environment carries the marker.
-fn kill_marked(marker: &str) {
+/// Kills every process whose environment carries the marker. It reads `/proc`,
+/// so it blocks.
+pub fn kill_marked(marker: &str) {
     let wanted = format!("{PROCESS_MARKER}={marker}").into_bytes();
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return;

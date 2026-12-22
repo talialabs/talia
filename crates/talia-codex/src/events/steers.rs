@@ -50,9 +50,10 @@ pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step
 impl Events {
     /// The native turn a provider turn is, while it runs.
     pub fn steerable(&self, turn: &ProviderTurnId) -> Option<(String, String)> {
+        let latest = self.latest(turn);
         self.turns
             .values()
-            .find(|it| it.id == *turn && it.phase == super::Phase::Active)
+            .find(|it| it.id == latest && it.phase == super::Phase::Active)
             .map(|it| (it.native_thread.clone(), it.native.clone()))
     }
 

@@ -138,14 +138,33 @@ if (args[0] === "auth") {
 
 const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 
-// One-shot structured output, which upstream uses to write titles and names.
+/** A review guide of the change that the prompt names, in the checkout it runs in. */
+function guideStops(asked) {
+  const base = /at commit ([0-9a-f]{40,64})/.exec(asked)?.[1];
+  const diff = spawnSync("git", ["diff", "--name-only", `${base}...HEAD`], { encoding: "utf8" });
+  const [first, ...rest] = diff.stdout.split("\n").filter(Boolean);
+  return [{
+    title: "Parity: where to start",
+    summary: "Parity: before and after.",
+    attention: { kind: "tradeoff", note: "Parity: the call to make" },
+    excerpts: [{ path: first, side: "new", start: 1, end: 3, caption: "Parity: the lines that matter" }],
+    files: rest.map((path) => ({ path, note: "Parity: what changed here" })),
+    notes: [{ path: first, line: 1, title: "Parity note", body: "Parity: why it is so." }],
+    questions: ["Parity: why this way?"],
+  }];
+}
+
+// One-shot structured output, which upstream uses to write titles, names and
+// review guides.
 if (flag("--output-format") === "json" && flag("--json-schema")) {
   const schema = JSON.parse(flag("--json-schema"));
   const output = {};
   for (const [name, property] of Object.entries(schema.properties ?? {})) {
     output[name] = property.type === "array" ? [] : property.type === "boolean" ? false : `Parity ${name}`;
   }
-  for await (const chunk of process.stdin) void chunk;
+  let asked = "";
+  for await (const chunk of process.stdin) asked += chunk;
+  if (schema.properties?.stops) output.stops = guideStops(asked);
   send({ type: "result", subtype: "success", is_error: false, structured_output: output });
   process.exit(0);
 }

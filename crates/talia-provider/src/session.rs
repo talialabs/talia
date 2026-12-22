@@ -89,6 +89,16 @@ pub trait SessionRuntime: Send + Sync {
     fn is_usage_login_current(&self, _retry: Option<(&str, &str)>) -> Option<bool> {
         None
     }
+    /// The context window of a selection, when the adapter knows it before the
+    /// agent has answered with it (`getModelContextWindow`).
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        None
+    }
+    /// Whether the window reported under `previous` holds under `next`
+    /// (`canReuseContextUsage`).
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        false
+    }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         None

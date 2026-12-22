@@ -5,6 +5,7 @@
 //! [`Shared::update`], which sends the events in the order they arose and then
 //! does what they ask for.
 
+mod again;
 mod fork;
 mod requests;
 mod rollback;
@@ -379,6 +380,13 @@ impl Shared {
                 current: Arc::new(|| true),
                 retire: Arc::new(|| {}),
             }),
+            Action::TryAgain {
+                native_thread,
+                input,
+                permit,
+            } => {
+                tokio::spawn(Arc::clone(self).try_again(native_thread, input, permit));
+            }
             Action::SettleCommands {
                 native_thread,
                 turn,
