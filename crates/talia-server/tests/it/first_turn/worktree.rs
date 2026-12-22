@@ -109,3 +109,82 @@ async fn a_thread_launched_into_a_new_worktree() {
     assert_eq!(recorded["worktreePath"], worktree, "{recorded}");
     assert_eq!(recorded["branch"], branch, "{recorded}");
 }
+
+/// A project whose worktrees cannot be made: a file is where they belong.
+async fn launch_without_room<'a>(home: &'a Home, server: &'a Server, input: Value) -> Steps<'a> {
+    let worktrees = home.base_dir().join("worktrees");
+    std::fs::remove_dir(&worktrees).expect("an empty folder");
+    std::fs::write(&worktrees, "").expect("a file");
+    let mut path = Steps {
+        client: Client::connect(server).await,
+        home,
+        server,
+    };
+    path.create_project().await;
+    let launched = path.client.call::<OrchestrationLaunchThreadRpc>(input);
+    let launched = launched.await.is_some();
+    assert!(launched, "{}\n{}", path.client.report, path.trouble());
+    path
+}
+
+fn message(name: &str) -> Value {
+    json!({
+        "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+        "commandId": format!("command-{name}"), "threadId": THREAD,
+        "messageId": format!("message-{name}"), "text": "write next.txt", "attachments": [],
+        "dispatchMode": {"type": "start_immediately"},
+    })
+}
+
+/// No run carries the failure, so the message itself is refused.
+#[tokio::test]
+async fn after_an_empty_launch_failed_no_message_runs_in_the_project() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    make_repository(&home);
+    let server = Server::start(&home).await;
+    let new = json!({"type": "worktree", "baseRef": "main"});
+    let mut input = launch_input("empty", "Nothing yet", new);
+    input.as_object_mut().unwrap().remove("initialMessage");
+    let mut path = launch_without_room(&home, &server, input).await;
+
+    let id = path
+        .client
+        .request("orchestration.dispatchCommand", message("next"))
+        .await;
+    let refused = talia_json::stringify(&path.client.next(&id).await);
+    let why = "This thread's worktree could not be created, so it will not run in the project's own checkout.";
+    assert!(refused.contains(why), "{refused}\n{}", path.trouble());
+    let stored = Stored::read(&home).events;
+    assert!(stored.iter().all(|(kind, _)| kind != "run.created"));
+    assert!(!home.project().join("next.txt").exists());
+    drop(path);
+    server.stop().await;
+}
+
+/// The run carries the failure, and the next message waits behind it.
+#[tokio::test]
+async fn after_a_launch_failed_the_next_message_waits() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    make_repository(&home);
+    let server = Server::start(&home).await;
+    let new = json!({"type": "worktree", "baseRef": "main"});
+    let input = launch_input("first", "write first.txt", new);
+    let mut path = launch_without_room(&home, &server, input).await;
+    let first = path.run_of("first");
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let end = watch.ended(&mut path.client, &first).await;
+    assert_eq!(end, "failed", "{}", path.trouble());
+    let failed = setup(&mut path.client).await;
+    assert_eq!(failed["phase"], "failed", "{failed}");
+
+    path.dispatch(message("next")).await;
+    let next = path.run_of("next");
+    assert_eq!(Stored::read(&home).run(&next), ["queued"]);
+    for file in ["first.txt", "next.txt"] {
+        assert!(!home.project().join(file).exists(), "{file}");
+    }
+    drop(path);
+    server.stop().await;
+}

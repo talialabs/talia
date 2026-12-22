@@ -1723,6 +1723,7 @@ name = "talia-cmd-message"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "talia-app",

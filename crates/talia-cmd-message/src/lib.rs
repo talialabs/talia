@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use talia_app::{Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DispatchError, OrchestrationRegistry, PolicyResolver, QueueControl,
-    Sessions, WorkspaceHolds,
+    Reads, Sessions, WorkspaceHolds,
 };
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
@@ -27,6 +27,7 @@ mod records;
 mod refuse;
 mod start;
 mod steer;
+mod worktree;
 
 pub use queued::QueuedMessages;
 
@@ -65,6 +66,20 @@ impl CommandHandler for MessageDispatch {
             return dispatch::run(&self.services, cx, command, message).await;
         }
         Err(refuse::unbuilt(cx, command, command.kind()))
+    }
+
+    async fn before_locks(
+        &self,
+        reads: &dyn Reads,
+        command: &Command,
+    ) -> Result<(), DispatchError> {
+        if let Some(holds) = self.services.holds.get()
+            && let Command::Client(client) = command
+            && let ClientCommand::MessageDispatch(message) = client.as_ref()
+        {
+            return worktree::ensure(holds.as_ref(), reads, command, message).await;
+        }
+        Ok(())
     }
 }
 

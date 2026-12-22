@@ -2,11 +2,13 @@
 
 ## What exists
 
-- `orchestration.launchThread` for a thread in the project's own folder: new thread, repeated command id, reuse of an empty thread, with or without a first message.
+- `orchestration.launchThread` for a thread in the project's own folder, in a new worktree or in an existing one: new thread, repeated command id, reuse of an empty thread, with or without a first message.
 - The first message's uploads are copied to the thread's ids and released again when the launch certainly stored no message.
 - The preparation after the answer: record the folder's branch, then `prepared-run.release`. A failure sends `prepared-run.fail`, retried (1 s, doubling to 30 s) while the run is still preparing.
 - A stop ends no run here. A preparation cut off by a kill or a stop leaves its run "preparing", and `talia-recovery` cancels it (at the stop, or at the next start), as upstream's `ProviderRuntimeRecoveryService` does; `ThreadLaunchService` has no recovery of its own. `talia-server/tests/it/first_turn.rs` shows both.
-- The handlers of `prepared-run.release` and `prepared-run.fail`. `CheckpointScopes` and `PolicyResolver` are used when provided.
+- A new worktree: base and branch are checked before the thread exists (`strategy.rs`). Then, in the background, `:progress:worktree`, the worktree through the kernel's `WorktreeLaunches` (`talia-vcs`), `:workspace`, `:progress:setup`, `:release`. A user's cancel or a stop of the run cancels git and takes the worktree back; so does a server stop, which leaves the run to `talia-recovery`.
+- When a launch without a message cannot make its worktree, `WorkspaceHolds::failure` keeps the reason and `talia-cmd-message` refuses the thread's next message.
+- The handlers of `prepared-run.release`, `prepared-run.fail` and `prepared-run.progress`. `CheckpointScopes` and `PolicyResolver` are used when provided.
 - The handler of `thread-title.generate` (`src/title/`), upstream's `ThreadTitleRegenerationService` with `TextGeneration` for Claude: the first title of a new thread and a regeneration, the prompt, the title-writing model (with project overrides, else `claude-haiku-5-5`), images, two retries and the 45 s limit. A title that cannot be written leaves the seed title; only a regeneration records the failure.
 
 ## Proof
@@ -36,7 +38,8 @@ For an existing worktree only `current_branch(path)` is needed.
 
 ## Missing
 
-- Both worktree strategies are refused (T29), with setup scripts, `prepared-run.progress` and `prepared-run.retry`.
+- Setup scripts are shown as skipped; the branch keeps its temporary name; projects of several repositories are refused; `prepared-run.retry`.
+- The recorded scenarios have no worktree in them. One goes through the whole server (`talia-server/tests/it/first_turn/worktree.rs`), with two failures; cancel, retry and existing worktrees are untested.
 - `CommandIntake` (the kernel names this crate): uploads on later messages, queued edits and question answers, the disabled-provider refusal on later messages. The engine dispatches commands as they are and refuses the ones with files.
 - Scratch and managed folders; refusing a launch into a project that is still cloning.
 - Text extraction from uploaded documents; redaction of secrets in a preparation's failure message.
