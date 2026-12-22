@@ -369,7 +369,10 @@ async fn an_instance_with_other_settings_starts_anew() {
     let cancel = json!({"instanceId": "claudeAgent", "flowId": waiting["flowId"]});
     let inactive = "This sign-in is no longer active in this client.";
     assert_eq!(detail(world.call("cancel", cancel).await), inactive);
-    assert!(world.admits("claudeAgent").is_ok());
+    // Once the `claude` of the one before has ended.
+    while world.admits("claudeAgent").is_err() {
+        tokio::task::yield_now().await;
+    }
 
     instances.as_object_mut().unwrap().remove("twin");
     let mut twin = world.follow("twin");
