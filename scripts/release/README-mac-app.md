@@ -3,9 +3,13 @@
 The native app: a window onto a talia server, which is a download of its own. Early pre-release,
 built from @COMMIT@; the web app in a browser does more.
 
-- **Open it the first time:** the notes of the release say whether it is signed. If it is not, or
-  macOS will not open it: in this folder run `xattr -dr com.apple.quarantine talia.app`, then open
-  it. (Or open it once, then choose "Open Anyway" under System Settings → Privacy & Security.)
+- **Open it the first time:** the notes of the release say whether it is signed. If it is not, then in
+  a terminal, in the folder with the downloaded zip:
+
+      ditto -x -k talia-mac-app-arm64.zip .
+      xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app
+      open talia-mac-app-arm64/talia.app
+
 - **Start:** run `talia serve` (on this Mac, or on another machine with
   `ssh -L 4773:127.0.0.1:4773 <machine>`), and paste the link after `Pairing URL:` into the app.
 - **Data:** the app keeps its sign-in in `~/Library/Application Support/talia desktop`. Threads and

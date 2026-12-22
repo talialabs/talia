@@ -15,7 +15,7 @@ talia is a server written in Rust for the web app of T3 Code (pingdotgg/t3code, 
 - Some parts were tried only against stand-ins, not the real service.
 
 **Downloads** (each has a README; checksums are in SHA256SUMS)
-- Linux x64 and arm64: the server. glibc 2.35 or newer.
+- Linux x64 and arm64: the server. glibc 2.34 or newer.
 - macOS, Apple silicon: the server. Less tried than on Linux, and unsigned.
 - Mac app (Apple silicon, macOS 13 or newer) and Linux desktop app (x64): a window onto a talia server. Early.
 - @MAC_APP@

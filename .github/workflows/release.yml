@@ -197,8 +197,8 @@ jobs:
           set -euo pipefail
           need=$(readelf -V out/staging/*/talia | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
           echo "needs $need"
-          [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35 ] ||
-            { echo "::error::needs $need, newer than the 2.35 the README promises"; exit 1; }
+          [ "$(printf '%s\nGLIBC_2.34\n' "$need" | sort -V | tail -1)" = GLIBC_2.34 ] ||
+            { echo "::error::needs $need, newer than the 2.34 the README promises"; exit 1; }
       - name: Unpack it, start it, give it a message
         run: node tools/scripts/release/smoke.mjs "out/talia-${{ matrix.platform }}.tar.gz"
         timeout-minutes: 10
@@ -489,6 +489,12 @@ jobs:
           (cd dist && shasum -a 256 -c SHA256SUMS)
           sed -e "s/@VERSION@/$VERSION/g" -e "s/@MAC_APP@/$MAC/" scripts/release/notes.md > notes.md
           [ "$APP" = true ] || sed -e '/^- The Mac app is/d' -i.old notes.md
+          if [ "$APP" = true ] && [ "$DRAFT" = none ]; then
+            printf '\n%s\n\n' "**Open the unsigned Mac app**, in the folder with the zip:" >> notes.md
+            printf '    %s\n' "ditto -x -k talia-mac-app-arm64.zip ." \
+              "xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app" \
+              "open talia-mac-app-arm64/talia.app" >> notes.md
+          fi
           [ "$(wc -l < notes.md)" -le 30 ]
           # It refuses a version that has a release; a tag without one would be taken over.
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>&1; then

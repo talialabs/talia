@@ -195,6 +195,15 @@ is enough to report a problem**; the times in the log are UTC.
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
 
+## The Mac app
+
+The download `talia-mac-app-arm64.zip` is a window onto a talia server. It is not signed, unless the
+notes of its release say so. To open it the first time, in the folder with the zip:
+
+    ditto -x -k talia-mac-app-arm64.zip .
+    xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app
+    open talia-mac-app-arm64/talia.app
+
 ## After an import
 
 The copy is of one moment. What either app does afterwards the other does not see, except
