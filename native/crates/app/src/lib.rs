@@ -20,6 +20,7 @@ pub mod ask;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+pub mod failed;
 pub mod field;
 pub mod icons;
 pub mod keys;

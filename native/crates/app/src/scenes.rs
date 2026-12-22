@@ -55,6 +55,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
+    ("run-failed", |app| run_failed(app, false)),
+    ("run-failed-dark", |app| run_failed(app, true)),
     ("output", |app| output(app, false)),
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
@@ -505,6 +507,23 @@ fn output(app: &mut App, dark: bool) {
         ],
     );
     open(app, &["group:failed", "failed", "long", "call"]);
+}
+
+/// A run that could not go on, with what says so over the message field.
+fn run_failed(app: &mut App, dark: bool) {
+    let error = "API Error: 529 Overloaded. The service is busy; try again in a moment.";
+    let items = vec![
+        user("ask", "r1", "Import last year's tide log."),
+        answer("first-words", "r1", "I'll read the log first."),
+        item("error", "r1", Status::Failed, Kind::Error(error.into())),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
+    if let Some(main) = app.main_mut() {
+        let shell = Arc::make_mut(&mut main.view.shell);
+        if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+            Arc::make_mut(row).error = Some(error.into());
+        }
+    }
 }
 
 fn waiting(reply: Reply) -> Waiting {

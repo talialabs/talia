@@ -52,6 +52,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .children(crate::failed::strip(look, main))
         .children(queue(look, main))
         .children(pictures(look, main))
         .children(ask::panel(look, main))
