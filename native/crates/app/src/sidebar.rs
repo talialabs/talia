@@ -11,8 +11,10 @@ use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
+use crate::composer;
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::settings_page;
 
 pub const WIDTH: f32 = 256.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
@@ -105,11 +107,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
-        .child(
-            col()
-                .min_h(56.0)
-                .child(connection(look, &main.view.connection)),
-        )
+        .child(connection(look, &main.view.connection))
+        .child(settings_page::footer(look))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -137,9 +136,10 @@ fn header(look: &Look, main: &Main) -> El {
         ))
         .child(text("talia").font(TITLE).color(look.text).px(4.0))
         .child(el().grow(1.0))
-        .child(tool(look, "back", &icons::BACK, "Back", back, |app, _| {
+        .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.go(true);
+                composer::focus(tx);
             }
         }))
         .child(tool(
@@ -148,9 +148,10 @@ fn header(look: &Look, main: &Main) -> El {
             &icons::FORWARD,
             "Forward",
             forward,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.go(false);
+                    composer::focus(tx);
                 }
             },
         ))
@@ -230,9 +231,10 @@ fn search(look: &Look, main: &Main) -> El {
         &icons::SQUARE_PEN,
         "New thread",
         true,
-        |app, _| {
+        |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.new_thread();
+                composer::focus(tx);
             }
         },
     );
@@ -400,9 +402,10 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
         .radius(8.0)
         .fill(fill)
         .hover_fill(hover)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_thread(&id);
+                composer::focus(tx);
             }
         });
     if chosen {
@@ -609,14 +612,22 @@ fn connection(look: &Look, state: &Connection) -> El {
         Connection::Connected { .. } => el(),
         Connection::Connecting { failures: 0 } => line("Connecting…", "", None),
         Connection::Connecting { .. } => line("Reconnecting…", "", None),
+        // Waiting may never end: a server that moved, or a certificate that stays wrong.
         Connection::Waiting { reason, .. } => line(
             "Not connected",
             reason,
-            Some(button(look, "retry", "Try now", |app, _| {
-                if let Some(main) = app.main_mut() {
-                    main.act(talia_native_client::Action::RetryNow);
-                }
-            })),
+            Some(
+                row()
+                    .gap(6.0)
+                    .child(button(look, "retry", "Try now", |app, _| {
+                        if let Some(main) = app.main_mut() {
+                            main.act(talia_native_client::Action::RetryNow);
+                        }
+                    }))
+                    .child(button(look, "pair-again", "Pair again", |app, _| {
+                        app.pair_again();
+                    })),
+            ),
         ),
         Connection::Blocked { reason, pair_again } => line(
             "Not connected",

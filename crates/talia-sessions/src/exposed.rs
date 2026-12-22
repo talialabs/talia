@@ -295,6 +295,12 @@ impl SessionRuntime for Exposed {
     ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
         self.runtime().await_background_tasks(input).await
     }
+    async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
+        self.runtime().end_restart_load(thread, run).await;
+    }
+    fn retry_restart_load(&self, thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        self.runtime().retry_restart_load(thread, run, retry);
+    }
     async fn upload_feedback(
         &self,
         thread: &ProviderThread,

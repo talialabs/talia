@@ -8,6 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +18,7 @@ if (!talia || !fakeClaude || !upstream) throw new Error("usage: see the top of t
 
 // Records one list of commands. With `serve`, a talia serves the data they are
 // run on; without, upstream's command works on the data itself.
-async function record(steps, into, serve) {
+async function record(steps, into, serve, usage = false) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "talia-commands-")));
   const home = path.join(top, "home");
   const base = path.join(top, "base");
@@ -29,6 +30,7 @@ async function record(steps, into, serve) {
   for (const dir of [home, bin, path.join(base, "userdata")]) {
     fs.mkdirSync(dir, { recursive: true });
   }
+  if (usage) madeUpUsage(home, path.join(base, "userdata"));
   // This machine's browser: nothing opens.
   for (const name of ["xdg-open", "open"]) {
     fs.writeFileSync(path.join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
@@ -37,7 +39,12 @@ async function record(steps, into, serve) {
     path.join(base, "userdata", "settings.json"),
     JSON.stringify({
       providerInstances: {
-        claudeAgent: { driver: "claudeAgent", enabled: true, config: { binaryPath: fakeClaude } },
+        claudeAgent: {
+          driver: "claudeAgent",
+          enabled: true,
+          config: { binaryPath: fakeClaude },
+          ...(usage ? { usageAccess: "allowed" } : {}),
+        },
       },
       textGenerationModelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" },
     }),
@@ -56,6 +63,11 @@ async function record(steps, into, serve) {
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>")
       .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>")
       .replace(/trace [0-9a-f]{32}/g, "trace <id>")
+      // What the machine and the moment of a run give a usage report or `doctor`.
+      .replace(/"(hostId|volumeId|revision)":"[^"]*"/g, '"$1":"<$1>"')
+      .replace(/"scanDurationMs":\d+/g, '"scanDurationMs":0')
+      .replace(/\d+(\.\d+)? (KiB|MiB|GiB)/g, "<size>")
+      .replace(/^.+ \(the machine name\)$/gm, "<machine> (the machine name)")
       // Only the address of the run differs.
       .replace(/127\.0\.0\.1:\d+/g, "<address>");
 
@@ -66,8 +78,28 @@ async function record(steps, into, serve) {
     const fill = (arg) => (arg.startsWith("$") ? saved[arg.slice(1)] : arg);
     for (const step of steps) {
       // A change no command makes. Without a server, nothing can make it.
+      if (step.prepare) {
+        prepare(step.prepare, path.join(base, "userdata"));
+        continue;
+      }
       if (step.mutate) {
         if (server) await server.mutate({ ...step.mutate, projectId: fill(step.mutate.projectId) });
+        continue;
+      }
+      if (step.write ?? step.read ?? step.list) {
+        const named = step.write ?? step.read ?? step.list;
+        const file = named.startsWith("base:")
+          ? path.join(base, named.slice(5))
+          : path.join(project, named);
+        if (step.write) {
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, step.text);
+        } else {
+          const found = step.read
+            ? fs.readFileSync(file, "utf8")
+            : fs.readdirSync(file).sort().join("\n");
+          results.push({ found: named, is: normalize(found) });
+        }
         continue;
       }
       const args = step.args.map(fill);
@@ -90,11 +122,25 @@ async function record(steps, into, serve) {
       results.push({
         args: step.args,
         code: ran.status,
-        stdout: normalize(said(ran.stdout)),
+        // talia installs no service to pause, and does not call itself by upstream's name.
+        stdout: normalize(said(ran.stdout))
+          .replace(
+            "Pauses the background service, if installed, while it runs",
+            "Needs the server to be stopped",
+          )
+          .replace("T3 Code is using default settings", "talia is using default settings")
+          // talia also says what only the old database has.
+          .replace(
+            "so you can no longer roll back.",
+            "so you can no longer roll back. Old tool activity, plans and diffs exist only in " +
+              "this file and are lost.",
+          ),
         // talia does not call itself by upstream's name.
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
-          .replaceAll("t3 ", "talia "),
+          .replaceAll("t3 ", "talia ")
+          // talia has no T3 Connect to turn on.
+          .replace(" Turn on T3 Connect for hosted agents.", ""),
       });
       process.stderr.write(`${ran.status} ${args.join(" ")}\n`);
     }
@@ -111,8 +157,15 @@ function said(stdout) {
   // The help above an error names upstream's program and its global flags.
   if (stdout.startsWith("DESCRIPTION\n")) return "<help>\n";
   if (!/^\[[\d:.]+\] (INFO|WARN|DEBUG) /m.test(stdout)) return stdout;
-  const lines = stdout.split("\n").filter((line) => /^(Added|Removed|Renamed|Unarchived|Project) /.test(line));
-  return lines.map((line) => `${line}\n`).join("");
+  // Without them: a header line, and the object it may open.
+  const kept = [];
+  let open = false;
+  for (const line of stdout.split("\n")) {
+    if (open) open = line !== "}";
+    else if (/^\[[\d:.]+\] (INFO|WARN|DEBUG) /.test(line)) open = line.endsWith("{");
+    else kept.push(line);
+  }
+  return kept.join("\n");
 }
 
 function failure(stderr) {
@@ -124,6 +177,74 @@ function traces(logs) {
   fs.mkdirSync(logs, { recursive: true });
   fs.copyFileSync(path.join(here, "trace.ndjson"), path.join(logs, "server.trace.ndjson"));
   fs.copyFileSync(path.join(here, "trace.ndjson.1"), path.join(logs, "server.trace.ndjson.1"));
+}
+
+// One answer of Claude's in a transcript, and a price list saved just now, so
+// that no list is fetched.
+function madeUpUsage(home, state) {
+  const folder = path.join(home, ".claude", "projects", "-work");
+  fs.mkdirSync(folder, { recursive: true });
+  const answer = (id, input, output, cacheRead, cacheWrite) =>
+    JSON.stringify({
+      type: "assistant",
+      timestamp: "2026-02-02T10:00:00.000Z",
+      requestId: `request-${id}`,
+      sessionId: "session",
+      cwd: "/work",
+      message: {
+        id: `message-${id}`,
+        model: "claude-haiku-4-5",
+        usage: {
+          input_tokens: input,
+          output_tokens: output,
+          cache_read_input_tokens: cacheRead,
+          cache_creation_input_tokens: cacheWrite,
+        },
+      },
+    });
+  fs.writeFileSync(
+    path.join(folder, "session.jsonl"),
+    `${answer(1, 100, 50, 1000, 10)}\n${answer(2, 7, 3, 333, 0)}\n`,
+  );
+  fs.writeFileSync(
+    path.join(state, "usage-model-rates.json"),
+    JSON.stringify({
+      fetchedAtMs: Date.now(),
+      document: {
+        "claude-haiku-4-5": {
+          litellm_provider: "anthropic",
+          input_cost_per_token: 1e-6,
+          output_cost_per_token: 5e-6,
+          cache_read_input_token_cost: 1e-7,
+          cache_creation_input_token_cost: 1.25e-6,
+        },
+      },
+    }),
+  );
+}
+
+// What `doctor` finds: a database from before 0.1.0 beside one that does not
+// shrink, and settings no server takes.
+function prepare(what, state) {
+  if (what === "bad-settings") {
+    fs.writeFileSync(path.join(state, "settings.json"), '{"providers":5}');
+    return;
+  }
+  const current = new DatabaseSync(path.join(state, "statev2.sqlite"));
+  current.exec("PRAGMA auto_vacuum = NONE; VACUUM");
+  current.close();
+  const old = path.join(state, "state.sqlite");
+  fs.rmSync(old, { force: true });
+  const legacy = new DatabaseSync(old);
+  legacy.exec(
+    "CREATE TABLE projection_projects (project_id TEXT, deleted_at TEXT);" +
+      "CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT);" +
+      "CREATE TABLE projection_thread_messages (message_id TEXT, thread_id TEXT, updated_at TEXT)",
+  );
+  if (what === "legacy-behind") {
+    legacy.exec("INSERT INTO projection_projects VALUES ('only-old', NULL)");
+  }
+  legacy.close();
 }
 
 // What the commands are run on.
@@ -218,3 +339,13 @@ if (!only || only === "project") {
   await record(read("project.json"), "project-offline.expected.json", false);
 }
 if (!only || only === "trace") await record(read("trace.json"), "trace.expected.json", false);
+if (!only || only === "usage") {
+  await record(read("usage.json"), "usage.expected.json", true, true);
+}
+if (!only || only === "doctor") {
+  await record(read("doctor.json"), "doctor.expected.json", false);
+}
+if (!only || only === "theme") await record(read("theme.json"), "theme.expected.json", false);
+if (!only || only === "environment") {
+  await record(read("environment.json"), "environment.expected.json", false);
+}

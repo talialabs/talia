@@ -30,6 +30,8 @@ pub(crate) struct Own {
     tools: BTreeMap<String, (ToolCall, Timestamp)>,
     /// Whether it has said anything itself since it was last started.
     pub spoke: bool,
+    /// The message it said last (`assistantText`).
+    last: Option<String>,
 }
 
 impl Own {
@@ -40,6 +42,19 @@ impl Own {
 
     pub fn due(&self) -> Option<Timestamp> {
         self.due
+    }
+
+    /// What it said last since it was last started: its result, where the
+    /// agent gives none.
+    pub fn last_words(&self) -> Option<String> {
+        let text = self.messages.get(self.last.as_ref()?)?;
+        (!text.is_empty()).then(|| text.clone())
+    }
+
+    /// A new start: what was said before is not its result.
+    pub fn restart(&mut self) {
+        self.spoke = false;
+        self.last = None;
     }
 }
 
@@ -77,6 +92,7 @@ impl Own {
             message.clear();
         }
         message.push_str(text);
+        self.last = Some(native.clone());
         // The first piece and a whole message go out at once, the rest of a
         // stream now and then.
         if known && !whole {

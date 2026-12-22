@@ -49,7 +49,7 @@ pub(super) fn deadline(retry: &Retry) -> i64 {
     retry.started_at.epoch_millis().saturating_add(budget)
 }
 
-fn terminal(turn: &Turn, status: TerminalStatus, prompt_dropped: bool) -> AdapterEvent {
+pub(super) fn terminal(turn: &Turn, status: TerminalStatus, prompt_dropped: bool) -> AdapterEvent {
     AdapterEvent::TurnTerminal {
         provider_thread: turn.provider_thread.id.clone(),
         turn: turn.id.clone(),
@@ -264,7 +264,17 @@ impl Events {
         if let Some(model) = model {
             record["model"] = json!(model);
         }
-        step.turn(&turn.thread, record);
+        // A run whose goal goes on is not over, and nobody hears of this end
+        // until it is clear what comes next.
+        let is_held =
+            completed && turn.subagent.is_none() && self.goals.holds_ends(&turn.native_thread);
+        let record = match is_held {
+            true => Some(record),
+            false => {
+                step.turn(&turn.thread, record);
+                None
+            }
+        };
         self.child_ended(id, status, ended, now, step);
         let Some(turn) = self.turns.get_mut(id) else {
             return;
@@ -300,7 +310,13 @@ impl Events {
         // `emitOrDeferRootTerminal`: a failure leaves the subagents at work. A
         // Stop ends them too, and the run has to hear of that before its end.
         let told = turn.outline();
+        if let Some(record) = record {
+            self.hold_goal(told, record, now, step);
+            self.leave(id, completed, step);
+            return;
+        }
         let run = self.run_over(id);
+        self.startup.rests(&told.native_thread);
         let has_children = self.has_active_children(&run);
         match failed {
             Some(mut failure) => {
@@ -308,7 +324,12 @@ impl Events {
                 self.fail(told, failure, now, step);
             }
             None if !completed && has_children => self.deferred.push((run, end)),
-            None => step.events.push(end),
+            None => {
+                step.events.push(end);
+                if completed {
+                    step.actions.push(Action::suggest(&told));
+                }
+            }
         }
         self.leave(id, completed, step);
     }
@@ -461,27 +482,24 @@ impl Events {
         turn: &ProviderTurnId,
         thread: &ProviderThreadId,
         restart: bool,
-    ) -> Vec<StopTarget> {
+        of_goal: &[String],
+    ) -> (Vec<String>, Vec<StopTarget>) {
         let mut targets = Vec::new();
         let turn = &self.latest(turn);
         for it in self.turns.values_mut() {
             let active = it.phase == Phase::Active;
-            let left = restart && it.phase == Phase::Settled && it.provider_thread.id == *thread;
+            let left = it.phase == Phase::Settled
+                && (restart && it.provider_thread.id == *thread || of_goal.contains(&it.native));
             if (active && it.id == *turn) || left {
                 targets.push(StopTarget::of(it));
             }
         }
         let roots = targets.iter().flat_map(|it| self.run_of(&it.turn));
-        let roots: Vec<String> = roots.collect();
+        let mut roots: Vec<String> = roots.collect();
+        roots.extend(of_goal.iter().cloned());
         // Also those an earlier Stop marked, which may not have come to them.
         targets.extend(self.stop_where(|events, turn| events.descends(turn, &roots)));
-        targets
-    }
-
-    /// The runs these turns are of.
-    pub fn runs_of(&self, targets: &[StopTarget]) -> Vec<String> {
-        let own = targets.iter().filter(|target| !target.child);
-        own.flat_map(|target| self.run_of(&target.turn)).collect()
+        (roots, targets)
     }
 
     /// The turns that run among these and below them, without those `told`.
@@ -519,7 +537,6 @@ impl Events {
         for id in found {
             if let Some(turn) = self.turns.get_mut(&id) {
                 targets.push(StopTarget {
-                    child: true,
                     ..StopTarget::of(turn)
                 });
             }
@@ -605,9 +622,12 @@ impl Events {
         if thread.is_none() && (self.has_running_subagent() || !self.continuing.is_empty()) {
             return true;
         }
-        self.turns
-            .values()
-            .any(|turn| thread.is_none_or(|thread| turn.provider_thread.id == *thread))
+        self.turns.values().any(|turn| {
+            // A turn kept only to route a late end of a command whose outcome
+            // nobody told is not pending work.
+            let works = turn.phase == Phase::Active || turn.has_background_work();
+            works && thread.is_none_or(|thread| turn.provider_thread.id == *thread)
+        })
     }
 
     /// Whether a turn left something running on the thread, or has a subagent
@@ -633,8 +653,6 @@ pub(crate) struct StopTarget {
     pub active: bool,
     /// Codex has not begun it.
     pub queued: bool,
-    /// It is a subagent's.
-    pub child: bool,
     /// Another Stop has not ended it yet.
     pub joined: bool,
 }
@@ -647,7 +665,6 @@ impl StopTarget {
             native_thread: turn.native_thread.clone(),
             active: turn.phase == Phase::Active,
             queued: turn.queued,
-            child: false,
             joined,
         }
     }

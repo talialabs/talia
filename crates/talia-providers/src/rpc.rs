@@ -54,16 +54,27 @@ impl Unary for Refresh {
             if flag("refreshModels") {
                 providers_now.reload_models().await;
             }
-            match folder {
+            let providers = match folder {
                 Some((instance, cwd)) => {
                     let fresh = flag("fresh");
                     providers_now.refresh_folder(instance, cwd, fresh).await
                 }
                 None => providers_now.refresh(instance).await,
+            };
+            if flag("refreshModels") && providers_now.refresh_models(instance).await? {
+                return Ok::<_, (String, String)>(providers_now.current());
             }
+            Ok(providers)
         };
         let mut providers = tokio::select! {
-            providers = refresh => providers,
+            providers = refresh => providers.map_err(|(instance, why)| {
+                RpcError::Fail(json!({
+                    "_tag": "ProviderSetupError",
+                    "instanceId": instance,
+                    "operation": "refresh-models",
+                    "detail": why,
+                }))
+            })?,
             () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
         };
         if flag("omitProviders") && folder.is_none() {

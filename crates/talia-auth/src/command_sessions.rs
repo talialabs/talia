@@ -56,7 +56,7 @@ pub struct CommandSession {
 }
 
 /// Makes and ends them, on a connection of its own.
-pub struct CommandSessions(Auth);
+pub struct CommandSessions(pub(crate) Auth);
 
 impl CommandSessions {
     /// Nothing is made or repaired: the database and the key are a server's,
