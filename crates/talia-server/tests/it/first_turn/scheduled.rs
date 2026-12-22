@@ -1,13 +1,16 @@
 //! A scheduled task through the whole server: its time comes, the thread
 //! answers, and after a restart the run that was missed happens once.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-use talia_contracts_rpc::ScheduledTasksUpsertRpc;
+use talia_contracts_rpc::{ScheduledTasksRunNowRpc, ScheduledTasksUpsertRpc};
 use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::Connection;
 
+use super::delegated::records;
+use super::worktree::{make_repository, nested_repositories};
 use super::{PROJECT, Steps, Stored, THREAD, Watch, use_fake_claude};
 use crate::client::Client;
 use crate::server::{Home, Server};
@@ -187,4 +190,58 @@ async fn a_task_runs_when_due_and_once_after_a_restart() {
     problems
         .retain(|line| !line.contains("preview.cleanup") && !line.contains("thread-content.purge"));
     assert_eq!(problems, Vec::<String>::new(), "{log}");
+}
+
+/// Nobody is there to choose repositories for a scheduled run, so it takes all
+/// of them, also more than a worktree takes by default.
+#[tokio::test]
+async fn a_scheduled_run_in_a_new_worktree_takes_every_repository() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    make_repository(&home);
+    nested_repositories(&home, 9);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let saved = path
+        .client
+        .call::<ScheduledTasksUpsertRpc>(json!({
+            "commandId": "nightly", "title": "nightly", "prompt": "Report",
+            "enabled": true, "schedule": {"type": "interval", "everyMs": 3_600_000},
+            "projectId": PROJECT,
+            "workspaceStrategy": {"type": "worktree", "baseRef": "main"},
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+        }))
+        .await;
+    assert!(saved.is_some(), "{}", path.trouble());
+    let started = path
+        .client
+        .call::<ScheduledTasksRunNowRpc>(json!({"id": "scheduled-task:nightly"}))
+        .await;
+    assert!(started.is_some(), "{}", path.trouble());
+
+    // The thread it launched, once its run has ended.
+    let begun = Instant::now();
+    let folder = loop {
+        let stored = Stored::read(&home);
+        let runs = records(&stored, &["run.created", "run.updated"]);
+        if let Some(run) = runs.iter().find(|run| run["status"] == "completed") {
+            let mut threads = stored.events.iter().rev().map(|(_, payload)| payload);
+            let thread =
+                threads.find(|it| it["id"] == run["threadId"] && !it["worktreePath"].is_null());
+            let thread = thread.expect("a thread in a worktree");
+            break thread["worktreePath"].as_str().expect("a path").to_owned();
+        }
+        assert!(begun.elapsed() < super::LONGEST_WAIT, "{}", path.trouble());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(Path::new(&folder).join("r9/.git").is_file(), "{folder}");
+
+    drop(path);
+    server.stop().await;
 }

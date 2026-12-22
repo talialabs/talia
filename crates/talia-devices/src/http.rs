@@ -7,10 +7,11 @@ use axum::body::Body;
 use http_body_util::{BodyExt as _, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::{Method, Request, Response};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
+use hyper_rustls::{ConfigBuilderExt as _, HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
+use rustls::ClientConfig;
 
 type Plain = Client<HttpConnector, Body>;
 type Tls = Client<HttpsConnector<HttpConnector>, Body>;
@@ -25,6 +26,7 @@ pub struct Http(Arc<Pools>);
 #[derive(Default)]
 struct Pools {
     plain: OnceLock<Plain>,
+    trusted: OnceLock<Option<Arc<ClientConfig>>>,
     tls: OnceLock<Option<Tls>>,
 }
 
@@ -45,26 +47,47 @@ impl Reply {
 #[error("{0}")]
 pub struct HttpError(pub String);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
-fn secure() -> Option<Tls> {
+/// What a device host's certificate is checked against, for requests and for
+/// the sockets of the panel alike. ring: aws-lc-rs is a C library that takes
+/// minutes to build.
+#[allow(deprecated, reason = "ring has no post-quantum algorithms")]
+fn trusted() -> Option<Arc<ClientConfig>> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| error.to_string())
+        .and_then(|builder| {
+            builder
+                .with_native_roots()
+                .map_err(|error| error.to_string())
+        })
         .map_err(|error| tracing::warn!(%error, "no TLS for device hosts"))
-        .ok()?
+        .ok()?;
+    Some(Arc::new(config.with_no_client_auth()))
+}
+
+fn secure(config: &ClientConfig) -> Tls {
+    let connector = HttpsConnectorBuilder::new()
+        .with_tls_config(config.clone())
         .https_only()
         .enable_http1()
         .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    Client::builder(TokioExecutor::new()).build(connector)
 }
 
 impl Http {
+    /// `None` on a machine without root certificates.
+    pub(crate) fn tls(&self) -> Option<Arc<ClientConfig>> {
+        self.0.trusted.get_or_init(trusted).clone()
+    }
+
     async fn request(&self, request: Request<Body>) -> Result<Response<Incoming>, HttpError> {
         let answer = if request.uri().scheme_str() == Some("https") {
-            let tls = self.0.tls.get_or_init(secure).as_ref();
+            let tls = self
+                .0
+                .tls
+                .get_or_init(|| self.tls().map(|config| secure(&config)));
+            let tls = tls.as_ref();
             let tls = tls.ok_or_else(|| HttpError("no TLS for device hosts".to_owned()))?;
             tls.request(request)
         } else {

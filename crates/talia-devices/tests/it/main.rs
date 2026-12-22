@@ -6,5 +6,6 @@ mod agents;
 mod fakes;
 mod panel;
 mod proxy;
+mod simlock;
 mod ssh;
 mod tools;

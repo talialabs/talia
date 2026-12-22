@@ -1,6 +1,6 @@
 //! The card at the right of an open thread, as the web app's "Thread details": where it runs, which
-//! checkout and branch, the lines changed there, and how full the agent's context is. The web app's
-//! other rows (project actions, usage limits) come with the things they show.
+//! checkout and branch, the lines changed there, the project's actions, and how full the agent's
+//! context is. The web app's other row, usage limits, comes with what it shows.
 
 use rune::{Color, El, Icon, Shadow, col, el, icon, row, text};
 use talia_native_client::vcs::Changes;
@@ -9,7 +9,7 @@ use talia_native_client::wire::ContextUsage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{choose, icons};
+use crate::{actions, choose, icons};
 
 /// The window has to be this wide for the conversation and the card side by side.
 pub const FITS: f32 = 1280.0;
@@ -87,7 +87,8 @@ fn card(look: &Look, main: &Main) -> El {
                         .changes
                         .as_ref()
                         .map(|changes| changed(look, changes)),
-                ),
+                )
+                .children(actions::rows(look, main)),
         )
         .children(context.map(|context| filled(look, context)))
         .on_key(choose::key)
