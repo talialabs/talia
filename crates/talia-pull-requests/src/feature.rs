@@ -5,27 +5,31 @@ use std::ffi::OsString;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
+use futures_util::stream::BoxStream;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
 use talia_contracts_rpc::{PullRequestInvalidateInput, PullRequestRef};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, Env, EventSink, OrchestrationRegistry,
-    ProjectFolders, SettingsReader,
+    BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
+    CheckoutPullRequest, Env, EventSink, OrchestrationRegistry, ProjectFolders,
+    PullRequestReference, PullRequestSummary, SettingsReader, SettlementPullRequests,
 };
 
 use crate::branch::BranchLookup;
 use crate::discovery::Discovery;
 use crate::github::{GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
 use crate::links::{self, PullRequestCommands};
+use crate::settlement::Settlement;
 use crate::summary::Summaries;
 
 /// What the parts work with, once per server.
 struct Services {
-    branches: BranchLookup,
-    summaries: Summaries,
+    branches: Arc<BranchLookup>,
+    summaries: Arc<Summaries>,
     discovery: Discovery,
+    settlement: Settlement,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -89,10 +93,14 @@ impl Needs {
         git.ceiling = Some(base);
         let git = GitDriver::new(git, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock));
         let clock = Arc::clone(&env.clock);
+        let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
+        let summaries = Arc::new(Summaries::new(git.clone(), github, self.projects, clock));
+        let settlement = Settlement::new(Arc::clone(&summaries), Arc::clone(&branches), git);
         Services {
-            branches: BranchLookup::new(git.clone(), github.clone(), variables),
-            summaries: Summaries::new(git, github, self.projects, clock),
+            branches,
+            summaries,
             discovery,
+            settlement,
         }
     }
 }
@@ -112,6 +120,38 @@ impl BranchPullRequests for Shared {
 
     fn forget(&self, cwd: &str) {
         self.0.branches.forget(cwd);
+    }
+}
+
+#[async_trait]
+impl SettlementPullRequests for Shared {
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause> {
+        self.0.settlement.summary(reference, bypass_cache).await
+    }
+
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: Lookup,
+    ) -> Result<Option<CheckoutPullRequest>, Cause> {
+        SettlementPullRequests::branch_pull_request(&self.0.settlement, cwd, branch, lookup).await
+    }
+
+    async fn invalidate_status(&self, cwd: &str) {
+        self.0.branches.forget(cwd);
+    }
+
+    async fn repository_key(&self, workspace_root: &str) -> Option<String> {
+        self.0.settlement.repository_key(workspace_root).await
+    }
+
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        self.0.settlement.refreshes()
     }
 }
 
@@ -162,6 +202,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             let input: PullRequestInvalidateInput = decode(request.payload)?;
             let reference = input.reference.flatten();
             shared.0.summaries.invalidate(reference.as_ref());
+            shared.0.settlement.refreshed();
             Ok(Value::Null)
         }
     });
@@ -182,6 +223,7 @@ impl Feature for PullRequestsFeature {
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
+        app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         register_methods(app, &services);
 
         let commands = Arc::new(PullRequestCommands::new(
