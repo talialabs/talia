@@ -66,8 +66,8 @@ and, without a submodule, may use the repository's monitor and untracked cache
   private temporary one, so a killed fetch leaves nothing), and repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
-- Speed only: upstream's kept capture index and prepared checkpoints
-  (`copyCheckpointRefIfUnchanged` goes with them) and its checkout cache.
+- Speed only: upstream's kept capture index
+  (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
 - Repository hook limits, and macOS and Windows special cases (fsync retry,
   `xcrun` shim, long paths).
 - Setup scripts and `worktreeLayout` are not git's; they belong to the server,
@@ -94,3 +94,15 @@ and, without a submodule, may use the repository's monitor and untracked cache
   it, so they hold on both.
 - Effect's `HostProcess` references are read once per process, so a recorder
   must provide them per case.
+
+## Prepared checkpoints
+
+`prepare_checkpoint` (`checkpoints/prepared.rs`) keeps one folder's index read to
+HEAD, made in the git directory with an empty work tree, and the next capture of
+that folder takes it while the user's index, HEAD and the deciding config are what
+they were. Not for a folder inside a repository, a sparse checkout, a repository
+with configured hooks or flagged entries. Proof: the `prepared_draft` case
+against upstream's driver, and `tests/it/prepared.rs` for when it is used. It
+holds no file's content, so a capture that takes it still reads the work tree.
+Upstream's later captures start from its kept index instead, which under
+`core.trustctime=false` misses an edit of the same size and time; talia reads it.

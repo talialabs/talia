@@ -46,9 +46,11 @@ pub(crate) async fn refresh(
 ) -> Result<Vec<Value>, RpcError> {
     let providers = Arc::clone(providers);
     let source: Source = Arc::new(move || Arc::clone(&providers));
-    let answer = Refresh(source)
-        .call(RpcRequest::local(REFRESH, payload))
-        .await?;
+    let refresh = Refresh {
+        providers: source,
+        checkpoints: Want::absent(),
+    };
+    let answer = refresh.call(RpcRequest::local(REFRESH, payload)).await?;
     Ok(answer["providers"]
         .as_array()
         .expect("the answer lists providers")

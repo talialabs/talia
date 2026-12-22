@@ -271,6 +271,7 @@ pub(crate) fn sent_message(sent: &MessageCommand, now: Timestamp) -> Message {
         linked_sender: optional(&sent.linked_sender),
         idle_compaction: optional(&sent.idle_compaction),
         workflow_script: None,
+        retry_of_run_id: optional(&sent.retry_of_run_id),
         id: sent.message_id.clone(),
         thread_id: sent.thread_id.clone(),
         run_id: None,
