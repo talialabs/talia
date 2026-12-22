@@ -1585,41 +1585,65 @@ async fn a_steer_keeps_the_models_its_turn_began_with() {
 }
 
 /// What a workflow with one agent says, with its transcripts in `transcripts`.
-fn workflow_run(transcripts: &Path) -> Script {
+fn workflow_run(transcripts: &Path, resumed: bool) -> Script {
     let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
-    let call = json!({"type": "tool_use", "id": "toolu_w", "name": "Workflow", "input": {}});
-    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
-        "message": {"id": "m", "role": "assistant", "content": [call]}});
-    let started = json!({"type": "system", "subtype": "task_started", "uuid": "s",
-        "task_id": "w1", "tool_use_id": "toolu_w", "description": "Review",
-        "task_type": "local_workflow", "workflow_name": "review", "prompt": "review"});
-    let launched = json!({"type": "tool_result", "tool_use_id": "toolu_w", "content": "Launched."});
-    let launched = json!({"type": "user", "uuid": "b", "parent_tool_use_id": null,
-        "message": {"role": "user", "content": [launched]},
-        "tool_use_result": {"status": "async_launched", "taskType": "local_workflow",
-            "taskId": "w1", "runId": "wf_1", "transcriptDir": transcripts,
-            "scriptPath": "/nonexistent/review.js", "workflowName": "review"}});
-    let member = json!({"type": "workflow_agent", "index": 0, "label": "reader", "state": "done",
-        "phaseIndex": 0, "phaseTitle": "Read", "agentId": "a1", "promptPreview": "Read a.ts"});
-    let progress = json!({"type": "system", "subtype": "task_progress", "uuid": "p",
-        "task_id": "w1", "tool_use_id": "toolu_w", "description": "Read",
-        "usage": {"total_tokens": 1, "tool_uses": 0, "duration_ms": 1},
-        "workflow_progress": [{"type": "workflow_phase", "index": 0, "title": "Read"}, member]});
+    // The frames of one run: its call, its start, its launch and its agent.
+    let run = |tool: &str, task: &str, cached: bool| {
+        let call = json!({"type": "tool_use", "id": tool, "name": "Workflow", "input": {}});
+        let call = json!({"type": "assistant", "uuid": format!("call-{task}"),
+            "parent_tool_use_id": null,
+            "message": {"id": format!("m-{task}"), "role": "assistant", "content": [call]}});
+        let started = json!({"type": "system", "subtype": "task_started",
+            "uuid": format!("start-{task}"), "task_id": task, "tool_use_id": tool,
+            "description": "Review", "task_type": "local_workflow",
+            "workflow_name": "review", "prompt": "review"});
+        let launched = json!({"type": "tool_result", "tool_use_id": tool, "content": "Launched."});
+        let launched = json!({"type": "user", "uuid": format!("launch-{task}"),
+            "parent_tool_use_id": null,
+            "message": {"role": "user", "content": [launched]},
+            "tool_use_result": {"status": "async_launched", "taskType": "local_workflow",
+                "taskId": task, "runId": "wf_1", "transcriptDir": transcripts,
+                "scriptPath": "/nonexistent/review.js", "workflowName": "review"}});
+        let mut member = json!({"type": "workflow_agent", "index": 0, "label": "reader",
+            "state": "done", "phaseIndex": 0, "phaseTitle": "Read", "agentId": "a1",
+            "promptPreview": "Read a.ts"});
+        if cached {
+            member["cached"] = json!(true);
+        }
+        let progress = json!({"type": "system", "subtype": "task_progress",
+            "uuid": format!("progress-{task}"), "task_id": task, "tool_use_id": tool,
+            "description": "Read",
+            "usage": {"total_tokens": 1, "tool_uses": 0, "duration_ms": 1},
+            "workflow_progress": [{"type": "workflow_phase", "index": 0, "title": "Read"},
+                member]});
+        [call, started, launched, progress]
+    };
     let ended = json!({"type": "system", "subtype": "task_notification", "uuid": "n",
         "task_id": "w1", "tool_use_id": "toolu_w", "status": "completed",
         "output_file": "", "summary": "Read."});
     let result = json!({"type": "result", "subtype": "success", "is_error": false,
         "uuid": "r", "result": "done"});
-    let script = Script::new().initialize().expect_user().send(init);
-    let script = script.send(call).send(started).send(launched);
-    script.send(progress).send(ended).send(result)
+    let mut script = Script::new().initialize().expect_user().send(init);
+    for frame in run("toolu_w", "w1", false) {
+        script = script.send(frame);
+    }
+    if !resumed {
+        return script.send(ended).send(result);
+    }
+    let again = run("toolu_w2", "w2", true);
+    let repeated = again[3].clone();
+    for frame in again {
+        script = script.send(frame);
+    }
+    let script = script.step(Step::Wait("grown".to_owned()));
+    script.send(repeated).send(ended).send(result)
 }
 
 /// The messages of the workflow's agent, by id, after one turn of a new session
 /// in `dir`.
 async fn agent_replies(dir: &Path, transcripts: &Path) -> IndexMap<String, String> {
     let scripts = Scripts::default();
-    scripts.push(workflow_run(transcripts));
+    scripts.push(workflow_run(transcripts, false));
     let mut session = Session::open(dir, Setup::default(), scripts).await;
     session.start(&json!({"text": "Run it"})).await;
     session.terminal().await;
@@ -1687,4 +1711,81 @@ async fn a_long_workflow_transcript_is_read_whole_and_the_same_again() {
         before.keys().collect::<Vec<_>>(),
         after.keys().collect::<Vec<_>>()
     );
+}
+
+/// `gives a resumed run's reused answer its own message, without the earlier
+/// work`.
+#[tokio::test]
+async fn a_resumed_workflow_reuses_an_answer_as_a_message_of_its_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let transcripts = temp
+        .path()
+        .join("home/.claude/projects/p/s/subagents/workflows/wf_1");
+    std::fs::create_dir_all(&transcripts).unwrap();
+    let line = |uuid: &str, role: &str, id: Option<&str>, content: Value| {
+        let mut message = json!({"role": role, "content": content});
+        if let Some(id) = id {
+            message["id"] = json!(id);
+        }
+        let time = "2026-01-02T03:04:06.000Z";
+        let line = json!({"type": role, "uuid": uuid, "message": message, "timestamp": time});
+        format!("{line}\n")
+    };
+    let said = |text: &str| json!([{"type": "text", "text": text}]);
+    let thinking = json!([{"type": "thinking", "thinking": "List the files first."}]);
+    let call = json!([{"type": "tool_use", "id": "toolu_ls", "name": "Bash",
+        "input": {"command": "ls"}}]);
+    let listed = json!([{"type": "tool_result", "tool_use_id": "toolu_ls",
+        "content": "README.md"}]);
+    let transcript = line("u", "user", None, json!("Reply with exactly: A1"))
+        + &line("t", "assistant", Some("msg_a1"), thinking)
+        + &line("c", "assistant", Some("msg_a1"), call)
+        + &line("r", "user", None, listed)
+        + &line(
+            "a",
+            "assistant",
+            Some("msg_reply"),
+            said("A1 found README.md"),
+        );
+    let file = transcripts.join("agent-a1.jsonl");
+    std::fs::write(&file, &transcript).unwrap();
+
+    let scripts = Scripts::default();
+    scripts.push(workflow_run(&transcripts, true));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session
+        .start(&json!({"text": "Run it, then resume it"}))
+        .await;
+    // The second run's agent has its answer.
+    let mut answered = Vec::new();
+    while answered.len() < 2 {
+        let event = session
+            .until(|event| event["message"]["text"] == "A1 found README.md")
+            .await;
+        let thread = event["message"]["threadId"].clone();
+        if !answered.iter().any(|(known, _)| *known == thread) {
+            answered.push((thread, event["message"]["id"].clone()));
+        }
+    }
+    assert_ne!(answered[0].1, answered[1].1);
+    let more = line("m", "assistant", Some("msg_reply"), said("and LICENSE"));
+    std::fs::write(&file, transcript + &more).unwrap();
+    session.scripts.played.gates.open("grown");
+    session.terminal().await;
+    let second = &answered[1].0;
+    let longer = session.events.iter().any(|event| {
+        event["message"]["threadId"] == *second
+            && event["message"]["text"] == "A1 found README.md\nand LICENSE"
+    });
+    assert!(longer, "a block read later extends the reply");
+    let mut items = IndexMap::new();
+    for event in &session.events {
+        let item = &event["turnItem"];
+        if item["threadId"] == *second {
+            let id = item["id"].as_str().unwrap().to_owned();
+            items.insert(id, item["type"].as_str().unwrap().to_owned());
+        }
+    }
+    let kinds: Vec<&str> = items.values().map(String::as_str).collect();
+    assert_eq!(kinds, ["user_message", "assistant_message"]);
 }

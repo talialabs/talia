@@ -90,8 +90,8 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 137 | live workflow stopped after the root result | same (workflow_after_root_api_error, …_aborted_streaming; the stop sent to Claude too) |
 | 138 | settled members from transcript or excerpt | same (workflow_transcripts) |
 | 139 | running member's transcript streams | same (workflow_transcripts) |
-| 140 | resumed run's reused answer | read |
-| 141 | transcript past 512 KB, across a restart | read |
+| 140 | resumed run's reused answer | same (`a_resumed_workflow_reuses_an_answer_as_a_message_of_its_own`) |
+| 141 | transcript past 512 KB, across a restart | same (`a_long_workflow_transcript_is_read_whole_and_the_same_again`) |
 | 142 | answers a Stop hook continued past | same (goals) |
 | 143 | `/goal` through unmet checks and clear | same (goals) |
 | 144 | `/goal` stays at the block cap | same (goal_at_the_stop_hook_block_cap) |
