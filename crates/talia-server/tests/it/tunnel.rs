@@ -339,6 +339,15 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
             "POST /mcp/up/any",
             r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
         ),
+        ("GET /api/voice/synthesis/audio?token=wrong", ""),
+        (
+            "GET /api/preview-stream/download?threadId=a&tabId=b&id=c",
+            "",
+        ),
+        (
+            "GET /api/preview-stream/download?threadId=a&tabId=b&id=c&wsTicket=wrong",
+            "",
+        ),
         ("GET /api/device-hub", ""),
         ("GET /api/device-hub/api/devices", ""),
         (
