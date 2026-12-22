@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
-use talia_app::{App, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble};
+use talia_app::{App, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, assemble};
 use talia_contracts::ServerSettings;
 use talia_git_actions::GitActionsFeature;
 use talia_kernel::testing::CountingUuids;
@@ -60,6 +60,11 @@ pub struct Server {
 
 impl Server {
     pub async fn new() -> Result<Self> {
+        Self::with(&[]).await
+    }
+
+    /// With `others` beside this crate's feature.
+    pub async fn with(others: &[&dyn Feature]) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, project, scratch] =
@@ -87,9 +92,8 @@ impl Server {
         environment.insert("HOME".into(), home.into());
         environment.insert("GIT_CONFIG_GLOBAL".into(), config.into());
         environment.insert("TMPDIR".into(), scratch.into());
-        if let Some(path) = std::env::var_os("PATH") {
-            environment.insert("PATH".into(), path);
-        }
+        // As `record.sh`'s sandbox has it: no `gh` of the person running this.
+        environment.insert("PATH".into(), "/usr/bin:/bin".into());
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
         let around = Around {
             store: store.clone(),
@@ -105,7 +109,10 @@ impl Server {
             },
             settings: Arc::new(serde_json::from_value(json!({}))?),
         };
-        let app = assemble(&[&around, &GitActionsFeature::new(environment.clone())])?;
+        let actions = GitActionsFeature::new(environment.clone());
+        let mut features: Vec<&dyn Feature> = vec![&around, &actions];
+        features.extend(others);
+        let app = assemble(&features)?;
         let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
@@ -168,12 +175,28 @@ impl Server {
 
     /// The exit of a call as it goes over the wire.
     pub async fn call(&self, method: &str, payload: Value) -> Value {
-        match self.app.rpc.call(RpcRequest::local(method, payload)).await {
-            Ok(value) => json!({ "_tag": "Success", "value": value }),
-            Err(RpcError::Fail(error)) => {
-                json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
-            }
-            Err(error) => json!({ "_tag": "Failure", "cause": format!("{error:?}") }),
+        exit(self.app.rpc.call(RpcRequest::local(method, payload)).await)
+    }
+
+    /// What `git.runStackedAction` streams, and how it ends.
+    pub async fn run(&self, payload: Value) -> Value {
+        let mut items: Vec<Value> = Vec::new();
+        let ended = self.stream(payload, &mut items).await;
+        json!({ "items": items, "exit": exit(ended.map(|()| Value::Null)) })
+    }
+
+    pub async fn stream(&self, payload: Value, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let request = RpcRequest::local("git.runStackedAction", payload);
+        self.app.rpc.stream(request, sink).await
+    }
+}
+
+fn exit(result: Result<Value, RpcError>) -> Value {
+    match result {
+        Ok(value) => json!({ "_tag": "Success", "value": value }),
+        Err(RpcError::Fail(error)) => {
+            json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
         }
+        Err(error) => json!({ "_tag": "Failure", "cause": format!("{error:?}") }),
     }
 }

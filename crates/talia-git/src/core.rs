@@ -153,6 +153,32 @@ impl<'a> Exec<'a> {
         self.writes_shared_config = true;
         self
     }
+
+    /// The same command with these hearing its output, which may live shorter
+    /// than what the command borrows.
+    pub fn hearing<'b>(self, stdout: ChunkSink<'b>, stderr: ChunkSink<'b>) -> Exec<'b>
+    where
+        'a: 'b,
+    {
+        Exec {
+            operation: self.operation,
+            cwd: self.cwd,
+            args: self.args,
+            stdin: self.stdin,
+            env: self.env,
+            unset: self.unset,
+            allow_non_zero_exit: self.allow_non_zero_exit,
+            timeout: self.timeout,
+            max_output_bytes: self.max_output_bytes,
+            truncate: self.truncate,
+            stop_at_limit: self.stop_at_limit,
+            marker: self.marker,
+            fallback_detail: self.fallback_detail,
+            on_stdout: Some(stdout),
+            on_stderr: Some(stderr),
+            writes_shared_config: self.writes_shared_config,
+        }
+    }
 }
 
 #[derive(Debug)]

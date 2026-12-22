@@ -1,0 +1,193 @@
+{
+ "setup": [
+  "git init -q repo && cd repo && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && printf 'del\\n' > gone.txt && printf 'keep this name\\nsecond\\nthird\\n' > old.txt && printf '*.log\\n' > .gitignore && git add -A && git commit -qm 'More'",
+  "git init -q picked && cd picked && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && printf 'del\\n' > gone.txt && printf 'keep this name\\nsecond\\nthird\\n' > old.txt && printf '*.log\\n' > .gitignore && mkdir sub && printf 's\\n' > sub/s.txt && git add -A && git commit -qm 'More'",
+  "git init -q fresh && printf 'x\\n' > fresh/x.txt",
+  "mkdir plain",
+  "git init -q moved && cd moved && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git switch -qc other && git switch -q main && printf 'w\\n' > w.txt"
+ ],
+ "steps": [
+  {
+   "project": "repo",
+   "folder": "repo"
+  },
+  {
+   "sh": "cd repo && printf 'b\\n' >> a.txt && printf 'new\\n' > new.txt && rm gone.txt && printf 'staged\\n' > s.txt && git add s.txt && printf 'ignored\\n' > x.log"
+  },
+  {
+   "run": {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "commitMessage": "  Add notes.  \r\n\r\n\n    indented code\nand text\n\n"
+   }
+  },
+  {
+   "show": "cd repo && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a2",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "commitMessage": "Nothing to see"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a3",
+    "cwd": "$ROOT/repo",
+    "action": "commit"
+   }
+  },
+  {
+   "sh": "cd repo && printf 'c\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a4",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "commitMessage": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx. "
+   }
+  },
+  {
+   "show": "cd repo && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd picked && printf 'b\\n' >> a.txt && printf 'n\\n' > new.txt && rm gone.txt && git mv old.txt renamed.txt && printf 'other\\n' > other.txt && git add other.txt && printf 'forced\\n' > forced.log && git add -f forced.log && printf 'loose\\n' > loose.txt && printf 'sub\\n' >> sub/s.txt"
+  },
+  {
+   "run": {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "commitMessage": "Pick a few",
+    "filePaths": [
+     "a.txt",
+     "gone.txt",
+     "old.txt",
+     "renamed.txt",
+     "forced.log"
+    ]
+   }
+  },
+  {
+   "show": "cd picked && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "cd picked && git ls-files --stage && git --no-optional-locks status --porcelain=v1 -uall"
+  },
+  {
+   "run": {
+    "actionId": "a6",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "commitMessage": "Unchanged file",
+    "filePaths": [
+     ".gitignore"
+    ]
+   }
+  },
+  {
+   "run": {
+    "actionId": "a7",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "commitMessage": "No such file",
+    "filePaths": [
+     "nowhere.txt"
+    ]
+   }
+  },
+  {
+   "show": "cd picked && git ls-files --stage && git --no-optional-locks status --porcelain=v1 -uall"
+  },
+  {
+   "run": {
+    "actionId": "a8",
+    "cwd": "$ROOT/picked/sub",
+    "action": "commit",
+    "commitMessage": "From a folder below",
+    "filePaths": [
+     "sub/s.txt",
+     "new.txt"
+    ]
+   }
+  },
+  {
+   "show": "cd picked && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd picked && printf 'star\\n' > 'a*.txt' && printf 'colon\\n' > ':(top)x' && printf 'e\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "commitMessage": "Odd names",
+    "filePaths": [
+     "a*.txt",
+     ":(top)x"
+    ]
+   }
+  },
+  {
+   "show": "cd picked && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a10",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "commitMessage": "First",
+    "filePaths": [
+     "x.txt"
+    ]
+   }
+  },
+  {
+   "show": "cd fresh && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a11",
+    "cwd": "$ROOT/plain",
+    "action": "commit",
+    "commitMessage": "Nothing"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a12",
+    "cwd": "$ROOT/nowhere",
+    "action": "commit",
+    "commitMessage": "Nothing"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a13",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "commitMessage": "On other",
+    "expectedBranch": "other"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a14",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "commitMessage": "On main",
+    "expectedBranch": "main",
+    "threadId": "thread-unknown",
+    "projectId": "project-unknown"
+   }
+  },
+  {
+   "show": "cd moved && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  }
+ ]
+}

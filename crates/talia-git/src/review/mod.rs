@@ -14,6 +14,8 @@ mod fingerprint;
 mod preview;
 mod untracked;
 
+pub(crate) use untracked::copy_index;
+
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
 

@@ -1,7 +1,7 @@
 [package]
 name = "talia-git-actions"
 version = "0.0.0"
-description = "What a user does with git in the web app: reading the changes"
+description = "What a user does with git in the web app: reading changes, committing, pushing"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
@@ -19,17 +20,19 @@ talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-git = { path = "../talia-git" }
 talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
 talia-store = { path = "../talia-store" }
+talia-vcs = { path = "../talia-vcs" }
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
+unicode-segmentation.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
 sha2.workspace = true
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-talia-prims = { path = "../talia-prims" }
 tempfile.workspace = true
 
 [[test]]

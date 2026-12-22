@@ -1,0 +1,69 @@
+//! Committing and pushing as the git panel's actions do it
+//! (`prepareCommitContext`, `commit` and `pushCurrentBranch` of
+//! `GitVcsDriverCore.ts`).
+
+mod branch;
+mod commit;
+mod context;
+mod index;
+mod push;
+mod stage;
+mod watch;
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::driver::GitDriver;
+use crate::error::GitCommandError;
+
+pub use commit::{CommitOptions, Committed, Stage};
+pub use context::CommitContext;
+pub use push::{PushTarget, Pushed, PushedStatus};
+pub use watch::{GitProgress, ProgressSink};
+
+/// A folder of our own that goes when it is dropped.
+#[derive(Debug)]
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.0) {
+            tracing::debug!(%error, "could not remove a scratch folder");
+        }
+    }
+}
+
+impl GitDriver {
+    fn scratch_in(&self, parent: &Path, name: &str) -> io::Result<Scratch> {
+        let folder = parent.join(format!(
+            "talia-{name}-{}-{}",
+            std::process::id(),
+            self.ids.v4()
+        ));
+        fs::DirBuilder::new().create(&folder)?;
+        Ok(Scratch(folder))
+    }
+
+    fn temp_folder(&self) -> PathBuf {
+        let base = self.vcs.settings.env.get(std::ffi::OsStr::new("TMPDIR"));
+        base.map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
+    }
+}
+
+/// An error raised here, about a `git <command>` that did not run or whose
+/// surroundings failed.
+fn refusal(
+    operation: &'static str,
+    command: &'static str,
+    cwd: &Path,
+    detail: impl Into<String>,
+) -> GitCommandError {
+    GitCommandError::new(operation, command, cwd, detail)
+}
