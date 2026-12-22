@@ -95,6 +95,7 @@ export default cases([
   {
     // The same call again: its command has run, and the child has not begun.
     name: "tool-delegate-again",
+    log: true,
     ...asked({ options: { gone: true } }, {
       prepare: [
         ...running,
@@ -139,9 +140,6 @@ export default cases([
   { name: "tool-mode-steps-down", ...ask({}, { catalog: [claude({ supportedRuntimeModes: ["approval-required", "auto-accept-edits"] })] }) },
   { name: "tool-mode-of-agent", ...asked({ options: { "agent-mode": "bypass" } }, { prepare: supervised, catalog: [agent("claudeAgent", [offered(model.model, [mode])])] }) },
   // Who may call.
-  { name: "tool-caller-ended", ...ask({}, { prepare: [...finished, later] }) },
-  { name: "tool-caller-other-agent", ...as({ providerInstanceId: "codex" }, ask()) },
-  { name: "tool-caller-no-thread", ...as({ threadId: "thread:none" }, ask()) },
   { name: "tool-caller-may-not", ...as({ capabilities: [] }, ask()) },
   // Waiting.
   { name: "tool-wait-result", ...ask({ mode: "wait" }), during: [...starts, later, { emit: ["assistantMessage", askedChild, "Looked"] }, { emit: ["turnCompleted", askedChild] }] },

@@ -10,11 +10,12 @@ use talia_contracts::{
     ServerProviderAvailability as Availability, ServerProviderModel as Model,
     ServerProviderState as State, TrimmedNonEmptyString,
 };
+use talia_kernel::AgentToolFailure;
 use talia_kernel::ProviderSnapshot as Provider;
 use talia_model::*;
 use talia_prims::js;
 
-use super::Failure;
+use super::refusal;
 use crate::support::value;
 
 /// How many models an answer names.
@@ -170,7 +171,7 @@ fn hint(models: &[Model], requested: &str) -> String {
 }
 
 /// A provider that lists no models takes any (`requireAdvertisedModel`).
-pub(super) fn require_advertised(provider: &Provider, model: &str) -> Result<(), Failure> {
+pub(super) fn require_advertised(provider: &Provider, model: &str) -> Result<(), AgentToolFailure> {
     if provider.models.is_empty() || advertised(provider, model).is_some() {
         return Ok(());
     }
@@ -195,7 +196,7 @@ pub(super) fn require_advertised(provider: &Provider, model: &str) -> Result<(),
             )
         }
     };
-    Err(Failure::new("model_unavailable", why))
+    Err(refusal("model_unavailable", why))
 }
 
 /// `ultracode` used to be an effort and is a switch now
@@ -237,7 +238,7 @@ pub(super) fn validate(
     model: &str,
     picked: Vec<Selection>,
     descriptors: Option<&[Descriptor]>,
-) -> Result<Vec<Selection>, Failure> {
+) -> Result<Vec<Selection>, AgentToolFailure> {
     let picked = with_legacy_ultracode(descriptors, picked);
     let mut problems = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
@@ -284,7 +285,7 @@ pub(super) fn validate(
         provider.instance_id,
         problems.join(" ")
     );
-    Err(Failure::new("invalid_request", why))
+    Err(refusal("invalid_request", why))
 }
 
 /// The user's first starred model of the instance, or else the first that is

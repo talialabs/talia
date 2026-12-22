@@ -6,8 +6,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
-    CommandHandler, Decide, DelegationHooks, DispatchError, Dispatcher, Env, EventSink,
-    OrchestrationRegistry, ProviderSnapshots, Reads, Sessions, SettingsReader, ThreadShells,
+    CommandHandler, Decide, DelegatedTasks, DelegationHooks, DispatchError, Dispatcher, Env,
+    EventSink, OrchestrationRegistry, ProviderSnapshots, Reads, Sessions, SettingsReader,
+    ThreadShells,
 };
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
@@ -26,8 +27,6 @@ mod stop;
 mod support;
 mod tools;
 mod wake;
-
-pub use tools::{Failure, TOOLS, ToolCaller};
 
 /// What delegated tasks ask other crates for.
 #[derive(Clone)]
@@ -149,6 +148,7 @@ impl Feature for CmdDelegation {
         app.effect("delegated-tasks.stop", Arc::new(delegation.clone()));
         app.reactor(Arc::new(delegation.clone()));
         app.provides::<dyn DelegationHooks>(Arc::new(delegation.clone()));
+        app.provides::<dyn DelegatedTasks>(Arc::new(delegation.clone()));
         app.on_start(Phase::StartWorkers, move |stop| {
             let sender = delegation.clone().send_offers();
             tokio::spawn(async move { stop.run_until_cancelled(sender).await });

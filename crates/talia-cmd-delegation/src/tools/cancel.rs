@@ -8,13 +8,13 @@ use talia_contracts::{
     OrchestrationV2CommandQueuedRunCancel as CancelQueued,
     OrchestrationV2CommandSubagentStop as StopSubagent,
 };
-use talia_kernel::{DispatchError, DispatchOptions, RecordFilter};
+use talia_kernel::{AgentCaller, AgentToolFailure, DispatchError, DispatchOptions, RecordFilter};
 use talia_model::*;
 use talia_rules::WorkStatus;
 
 use super::arguments::CancelTask;
 use super::status::{Status, TaskRead};
-use super::{Failure, ToolCaller, latest_active_run, modes, told};
+use super::{command_id, internal, latest_active_run, modes, refusal, told};
 use crate::Delegation;
 use crate::plan::delivery_state;
 use crate::stop::Stop;
@@ -24,7 +24,7 @@ type Delivery = talia_contracts::OrchestrationV2DelegatedCompletionTaskDeliveryS
 
 /// One cancel of one task.
 struct Cancel<'a> {
-    caller: &'a ToolCaller,
+    caller: &'a AgentCaller,
     task: Subagent,
     read: TaskRead,
     key: String,
@@ -42,7 +42,7 @@ fn stop_reason(reason: Option<&str>) -> String {
 }
 
 /// The user raised a thread above the caller's modes after it was checked.
-fn raised(error: &DispatchError) -> Option<Failure> {
+fn raised(error: &DispatchError) -> Option<AgentToolFailure> {
     let DispatchError::AboveModeLimit {
         thread_id,
         mode,
@@ -61,15 +61,15 @@ fn raised(error: &DispatchError) -> Option<Failure> {
     let why = format!(
         "Thread {thread_id} now runs in {runtime}/{interaction} mode, above this thread's; its user changed it while the task was being cancelled."
     );
-    Some(Failure::new(code, why))
+    Some(refusal(code, why))
 }
 
 impl Delegation {
     pub(super) async fn cancel_tool(
         &self,
-        caller: &ToolCaller,
+        caller: &AgentCaller,
         arguments: Map<String, Value>,
-    ) -> Result<Value, Failure> {
+    ) -> Result<Value, AgentToolFailure> {
         let input = CancelTask::read(arguments)?;
         let read = self.read_task(caller, &input.task_id, false, false).await?;
         let key = self.request_key(input.client_request_id.as_ref().map(ToString::to_string));
@@ -96,7 +96,7 @@ impl Delegation {
         &'a self,
         thread_id: &'a ThreadId,
         limit: (RuntimeMode, ProviderInteractionMode),
-    ) -> BoxFuture<'a, Result<(), Failure>> {
+    ) -> BoxFuture<'a, Result<(), AgentToolFailure>> {
         Box::pin(async move {
             if let Some(shell) = self.shell(thread_id).await? {
                 let instance = &shell.provider_instance_id;
@@ -105,14 +105,14 @@ impl Delegation {
             }
             let children = self.services().reads.get();
             let children = children.app_owned_children(thread_id).await;
-            for child in children.map_err(Failure::internal)? {
+            for child in children.map_err(internal)? {
                 self.may_stop(&child, limit).await?;
             }
             Ok(())
         })
     }
 
-    async fn cancel(&self, cancel: &Cancel<'_>) -> Result<&'static str, Failure> {
+    async fn cancel(&self, cancel: &Cancel<'_>) -> Result<&'static str, AgentToolFailure> {
         let status = cancel.read.status;
         let task_id = &cancel.task.id;
         if status.is_terminal() {
@@ -136,7 +136,7 @@ impl Delegation {
                 return Ok("cancelled");
             }
             let why = format!("Delegated task {task_id} has no interruptible child run.");
-            return Err(Failure::new("task_not_cancellable", why));
+            return Err(refusal("task_not_cancellable", why));
         }
         self.stop_task(cancel).await?;
         if let Err(error) = self.dispose(cancel).await {
@@ -145,11 +145,11 @@ impl Delegation {
         Ok("cancel_requested")
     }
 
-    async fn stop_task(&self, cancel: &Cancel<'_>) -> Result<(), Failure> {
+    async fn stop_task(&self, cancel: &Cancel<'_>) -> Result<(), AgentToolFailure> {
         let (caller, task_id) = (cancel.caller, &cancel.task.id);
         let child_id = &cancel.read.child_thread_id;
         let stop = Stop {
-            command_id: caller.command_id("cancel-task", &cancel.key)?,
+            command_id: command_id(caller, "cancel-task", &cancel.key)?,
             reason: Some(cancel.reason.clone()),
             mode_limit: Some(cancel.limit),
         };
@@ -160,7 +160,7 @@ impl Delegation {
             raised(&error).unwrap_or_else(|| {
                 let why = told(&error);
                 let why = format!("Unable to stop delegated task {task_id}: {why}");
-                Failure::new("task_not_cancellable", why)
+                refusal("task_not_cancellable", why)
             })
         })?;
 
@@ -186,7 +186,7 @@ impl Delegation {
             let operation = format!("cancel-task-queued-run:{}", run.id);
             let command = ClientCommand::QueuedRunCancel(CancelQueued {
                 r#type: Default::default(),
-                command_id: caller.command_id(&operation, &cancel.key)?,
+                command_id: command_id(caller, &operation, &cancel.key)?,
                 thread_id: child_id.clone(),
                 run_id: run.id.clone(),
             });
@@ -195,31 +195,31 @@ impl Delegation {
                 also: None,
             };
             let sent = self.send_with(command, options).await;
-            sent.map_err(|error| raised(&error).unwrap_or_else(|| Failure::internal(error)))?;
+            sent.map_err(|error| raised(&error).unwrap_or_else(|| internal(error)))?;
         }
         Ok(())
     }
 
     /// A follow-up that lost its child's run goes on running in the parent, while
     /// its status comes from the child's last run. Stop on the parent ends it.
-    async fn cancel_orphan(&self, cancel: &Cancel<'_>) -> Result<bool, Failure> {
+    async fn cancel_orphan(&self, cancel: &Cancel<'_>) -> Result<bool, AgentToolFailure> {
         let (caller, task) = (cancel.caller, &cancel.task);
         let Some(run_id) = task.run_id.clone().filter(|_| task.status.is_work_active()) else {
             return Ok(false);
         };
         let command = ClientCommand::SubagentStop(StopSubagent {
             r#type: Default::default(),
-            command_id: caller.command_id("cancel-task-orphan", &cancel.key)?,
+            command_id: command_id(caller, "cancel-task-orphan", &cancel.key)?,
             thread_id: caller.thread_id.clone(),
             run_id,
             subagent_id: task.id.clone(),
         });
-        self.send_whole(command).await.map_err(Failure::internal)?;
+        self.send_whole(command).await.map_err(internal)?;
         let task = self.task(caller, &task.id).await?;
         Ok(task.status == talia_contracts::OrchestrationV2SubagentStatus::Cancelled)
     }
 
-    async fn dispose(&self, cancel: &Cancel<'_>) -> Result<(), Failure> {
+    async fn dispose(&self, cancel: &Cancel<'_>) -> Result<(), AgentToolFailure> {
         let (caller, task) = (cancel.caller, &cancel.task);
         if delivery_state(task) == Some(Delivery::Disposed) {
             return Ok(());
@@ -227,14 +227,14 @@ impl Delegation {
         let operation = "cancel-task-completion-delivery";
         let command = ClientCommand::DelegatedTaskCompletionDeliveryDispose(Dispose {
             r#type: Default::default(),
-            command_id: caller.command_id(operation, &cancel.key)?,
+            command_id: command_id(caller, operation, &cancel.key)?,
             parent_thread_id: caller.thread_id.clone(),
             task_id: task.id.clone(),
         });
         let sent = self.send_whole(command).await;
         sent.map(drop).map_err(|error| {
             let (task_id, why) = (&task.id, told(&error));
-            Failure::internal(format!(
+            internal(format!(
                 "Unable to dispose delegated task {task_id} completion delivery: {why}"
             ))
         })
