@@ -49,6 +49,16 @@ pub trait Dispatcher: Send + Sync {
         Err(DispatchError::failed(&command, cause(why)))
     }
 
+    /// [`dispatch_held`](Self::dispatch_held) with options.
+    async fn dispatch_held_with(
+        &self,
+        lock: &ThreadGuard,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        self.dispatch_held(lock, command).await
+    }
+
     /// The lock every decision about a thread holds. For work that must not
     /// overlap a decision and is not a command itself.
     async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard;
@@ -60,6 +70,9 @@ pub struct DispatchOptions {
     /// (`DispatchModeLimit.ts`): an agent may not act on a thread that may do
     /// more than itself.
     pub mode_limit: Option<(RuntimeMode, ProviderInteractionMode)>,
+    /// Stored behind the command's own events, in the same commit. For whoever
+    /// also holds the lock of the thread it is about.
+    pub also: Option<Box<EventDraft>>,
 }
 
 #[derive(Clone, Debug)]
@@ -92,7 +105,7 @@ pub struct CommandPass(pub Option<OwnedMutexGuard<()>>);
 /// call is carried out (`ThreadMessageIntake.dispatchCommand`,
 /// `ThreadManagementService.dispatch`, `prepared-run.retry` in `ws.ts:3219`).
 /// Without it the engine dispatches the command as it is and refuses the ones
-/// with files. Always `wants`. `talia-launch`.
+/// with files. Always `wants`. `talia-web` (`IntakeFeature`).
 #[async_trait]
 pub trait CommandIntake: Send + Sync {
     async fn dispatch(
@@ -653,6 +666,15 @@ pub trait SessionEventStore: Send + Sync {
     ) -> Result<(), Cause>;
 }
 
+/// Where the live output of a session's commands goes (`CommandOutputHub`).
+/// Nothing of it is stored. `talia-thread-stream`; without it the output is
+/// dropped.
+pub trait CommandOutput: Send + Sync {
+    fn append(&self, thread_id: &ThreadId, item_id: &TurnItemId, chunk: &str, replace: bool);
+    /// The command is over.
+    fn finish(&self, thread_id: &ThreadId, item_id: &TurnItemId);
+}
+
 /// Signs agents in to the server's own MCP endpoint. `talia-mcp`. Without it
 /// agents get no tools of this server.
 #[async_trait]
@@ -689,6 +711,10 @@ pub struct AgentCaller {
     /// `requestNamespace`: ids made from a key of the agent start with it, so
     /// that a repeated call finds what the first one did.
     pub request_namespace: String,
+    /// Its credential allows orchestration.
+    pub may_orchestrate: bool,
+    /// The environment this server is.
+    pub environment_id: String,
 }
 
 /// `OrchestratorMcpFailure`: why a tool refused, in words for the agent.

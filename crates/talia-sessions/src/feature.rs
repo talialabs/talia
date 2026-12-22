@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use talia_app::{Feature, HookError, Phase, Registry};
 use talia_kernel::{
-    Dispatcher, Env, EventSink, McpCredentials, Reads, SessionEventStore, Sessions, SettingsReader,
+    CommandOutput, Dispatcher, Env, EventSink, McpCredentials, Reads, SessionEventStore, Sessions,
+    SettingsReader,
 };
 use talia_provider::AdapterCatalog;
 use tokio::signal::unix::{SignalKind, signal};
@@ -28,6 +29,7 @@ impl Feature for SessionsFeature {
             settings: app.wants::<dyn SettingsReader>(),
             session_events: app.wants::<dyn SessionEventStore>(),
             mcp: app.wants::<dyn McpCredentials>(),
+            command_output: app.wants::<dyn CommandOutput>(),
         });
         app.provides::<dyn Sessions>(Arc::new(manager.clone()));
 

@@ -23,6 +23,7 @@ mod commit;
 mod common;
 mod ended;
 mod fail;
+mod parked;
 mod start;
 mod switch;
 mod unread;
@@ -161,6 +162,7 @@ impl Feature for CmdQueue {
             delegation: app.wants::<dyn DelegationHooks>(),
         });
         app.reactor(Arc::new(queue.clone()));
+        app.reactor(Arc::new(parked::ParkedSteers(queue.clone())));
         let waits = queue.clone();
         app.on_stop(move || {
             let waits = waits.clone();

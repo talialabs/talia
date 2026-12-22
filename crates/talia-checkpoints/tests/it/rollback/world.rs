@@ -265,7 +265,8 @@ impl PolicyResolver for Policy {
     }
 }
 
-type OnOpen = Box<dyn Fn() -> Result<(), SessionError> + Send + Sync>;
+/// Why the session does not open, if it does not.
+type OnOpen = Box<dyn Fn() -> Option<SessionError> + Send + Sync>;
 
 /// One agent, whose conversation can go back.
 pub struct Agent {
@@ -286,7 +287,7 @@ impl Agent {
             thread,
             session: Arc::new(session),
             opened: Mutex::default(),
-            on_open: Box::new(|| Ok(())),
+            on_open: Box::new(|| None),
         }
     }
 
@@ -337,8 +338,10 @@ impl Agent {
 impl Sessions for Agent {
     async fn open(&self, input: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         self.opened.lock().unwrap().push(input);
-        (self.on_open)()?;
-        Ok(self.session.clone())
+        match (self.on_open)() {
+            Some(error) => Err(error),
+            None => Ok(self.session.clone()),
+        }
     }
     async fn get(&self, _id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
         panic!("a rollback opens its session")

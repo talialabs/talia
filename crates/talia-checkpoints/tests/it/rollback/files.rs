@@ -54,8 +54,8 @@ impl Accepted {
     }
 }
 
-fn no_agent() -> Result<(), SessionError> {
-    Err(SessionError::Failed {
+fn no_agent() -> Option<SessionError> {
+    Some(SessionError::Failed {
         action: "open",
         id: id("provider-session:internal"),
         cause: None,
@@ -106,7 +106,7 @@ async fn a_cancelled_rollback_changes_nothing_and_says_nothing() {
             |agent| {
                 agent.on_open = Box::new(move || {
                     while_opening.cancel();
-                    Ok(())
+                    None
                 })
             },
             None,

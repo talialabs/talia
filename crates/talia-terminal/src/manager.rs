@@ -1,0 +1,217 @@
+//! The terminals of a server (`TerminalManager` in upstream's `Manager.ts`).
+//!
+//! One lock holds all state and every event is made and handed out under it,
+//! so a subscriber that takes a snapshot and subscribes in one hold misses
+//! nothing and gets nothing twice. Opening, resizing and closing a thread's
+//! terminals also wait for each other, on a lock per thread.
+
+mod attach;
+mod lifecycle;
+mod metadata;
+mod poll;
+mod session;
+mod store;
+mod write;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use talia_contracts_rpc::{TerminalAttachStreamEvent, TerminalSessionStatus};
+use talia_kernel::{Env, KeyedLocks};
+use talia_prims::DateTimeUtc;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::shell::Environment;
+
+pub use attach::{AttachRequest, ObserveRequest, OutputStream};
+pub use lifecycle::{CloseRequest, OpenRequest};
+pub use metadata::MetadataStream;
+pub use session::{Cursor, Key};
+pub use write::{Authorize, SplitWrite, WritePhase, WriteRequest};
+
+use session::Session;
+
+pub(crate) const DEFAULT_COLS: u16 = 120;
+pub(crate) const DEFAULT_ROWS: u16 = 30;
+
+/// What a server's terminals are made with.
+#[derive(Clone, Debug)]
+pub struct Config {
+    /// Where histories are kept, `<state>/logs/terminals`.
+    pub logs_dir: PathBuf,
+    /// The server's environment.
+    pub base_env: Environment,
+    pub home: PathBuf,
+    pub server_version: String,
+    pub history_line_limit: usize,
+    pub history_byte_limit: usize,
+    /// How long a process has after a polite signal.
+    pub kill_grace: Duration,
+    /// How often the shells are looked at for running commands.
+    pub subprocess_poll: Duration,
+}
+
+impl Config {
+    /// Upstream's limits.
+    #[must_use]
+    pub fn new(logs_dir: PathBuf, base_env: Environment) -> Self {
+        let home = base_env.get(std::ffi::OsStr::new("HOME"));
+        Self {
+            logs_dir,
+            home: home.map(PathBuf::from).unwrap_or_default(),
+            base_env,
+            server_version: "0.0.0".into(),
+            history_line_limit: 5000,
+            history_byte_limit: 8 * 1024 * 1024,
+            kill_grace: Duration::from_secs(1),
+            subprocess_poll: Duration::from_secs(1),
+        }
+    }
+}
+
+/// What a subscriber did with an event.
+pub(crate) enum Delivery {
+    Keep,
+    /// It could not take more and is no longer subscribed.
+    Overflowed,
+}
+
+type Listen = Box<dyn FnMut(&TerminalAttachStreamEvent) -> Delivery + Send>;
+
+struct Listener {
+    key: Key,
+    /// A viewer that is behind once this listener overflows.
+    viewer: Option<(String, Arc<std::sync::atomic::AtomicBool>)>,
+    listen: Listen,
+}
+
+#[derive(Debug, Default)]
+struct Viewer {
+    streams: usize,
+    grid: Option<(u16, u16)>,
+    /// Its replies to terminal queries are the ones written.
+    answers_queries: bool,
+    behind_streams: usize,
+    /// How far its output got, for the queries it was sent.
+    delivered: Option<attach::Delivered>,
+}
+
+#[derive(Default)]
+struct State {
+    sessions: BTreeMap<Key, Session>,
+    /// Ids that were closed, so a resuming client does not open them anew.
+    closed: HashSet<Key>,
+    viewers: HashMap<Key, BTreeMap<String, Viewer>>,
+    listeners: BTreeMap<u64, Listener>,
+    /// Readers of the metadata feed.
+    watchers: BTreeMap<u64, metadata::Watcher>,
+    /// A task is looking at what the shells run.
+    polling: bool,
+    /// Input held back or being written in parts, by session.
+    inputs: HashMap<Key, write::Inputs>,
+    /// The server is shutting down: nothing new runs.
+    stopping: bool,
+    ids: u64,
+}
+
+impl State {
+    fn next_id(&mut self) -> u64 {
+        self.ids += 1;
+        self.ids
+    }
+
+    fn publish(&mut self, key: &Key, event: &TerminalAttachStreamEvent) {
+        let mut behind = Vec::new();
+        self.listeners.retain(|_, listener| {
+            if listener.key != *key {
+                return true;
+            }
+            match (listener.listen)(event) {
+                Delivery::Keep => true,
+                Delivery::Overflowed => {
+                    behind.extend(listener.viewer.take());
+                    false
+                }
+            }
+        });
+        for (viewer, flag) in behind {
+            if let Some(viewer) = self.viewers.get_mut(key).and_then(|v| v.get_mut(&viewer)) {
+                viewer.behind_streams += 1;
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    }
+}
+
+struct Inner {
+    env: Env,
+    config: Config,
+    /// Names this server's run, so clients see that generations started over.
+    id: String,
+    state: Mutex<State>,
+    locks: KeyedLocks<String>,
+    /// Processes being ended and other work that must finish on shutdown.
+    tasks: TaskTracker,
+    /// Ends the waiting of tasks that would otherwise run on.
+    stop: CancellationToken,
+}
+
+/// Every terminal of the server. Cheap to clone.
+#[derive(Clone)]
+pub struct Terminals(Arc<Inner>);
+
+impl std::fmt::Debug for Terminals {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Terminals").finish_non_exhaustive()
+    }
+}
+
+impl Inner {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn now(&self) -> String {
+        DateTimeUtc::now(&*self.env.clock).format_iso()
+    }
+
+    fn generation(&self, state: &mut State) -> String {
+        format!("{}:{}", self.id, state.next_id())
+    }
+}
+
+/// Runs to its end even if the caller is dropped: a terminal half started
+/// would stay that way.
+async fn detached<T: Send + 'static>(
+    tasks: &TaskTracker,
+    work: impl Future<Output = T> + Send + 'static,
+) -> T {
+    match tasks.spawn(work).await {
+        Ok(done) => done,
+        // Nothing cancels the task, so this is its panic.
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
+    }
+}
+
+fn is_running(session: &Session) -> bool {
+    session.status == TerminalSessionStatus::Running && session.process.is_some()
+}
+
+impl Terminals {
+    #[must_use]
+    pub fn new(env: Env, config: Config) -> Self {
+        let id = env.uuids.v4().to_string();
+        Self(Arc::new(Inner {
+            env,
+            config,
+            id,
+            state: Mutex::default(),
+            locks: KeyedLocks::default(),
+            tasks: TaskTracker::new(),
+            stop: CancellationToken::new(),
+        }))
+    }
+}

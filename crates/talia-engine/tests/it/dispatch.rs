@@ -567,6 +567,7 @@ async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     let dispatch = |id: &str, runtime, interaction| {
         let options = DispatchOptions {
             mode_limit: Some((runtime, interaction)),
+            also: None,
         };
         let (dispatcher, command) = (server.dispatcher(), archive(id, "t"));
         async move { dispatcher.dispatch(command, options).await }
@@ -628,7 +629,10 @@ async fn a_limit_above_the_managed_ceiling_is_lowered_to_it() {
     let dispatch = |id: &str, thread: &str, mode_limit| {
         let (dispatcher, command) = (server.dispatcher(), archive(id, thread));
         async move {
-            let options = DispatchOptions { mode_limit };
+            let options = DispatchOptions {
+                mode_limit,
+                ..DispatchOptions::default()
+            };
             dispatcher.dispatch(command, options).await
         }
     };

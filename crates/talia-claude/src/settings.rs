@@ -194,6 +194,14 @@ impl Instance {
         }
     }
 
+    /// Instances that reach one Claude home, through a symlink or not, can
+    /// resume each other's sessions (`makeClaudeContinuationGroupKey`).
+    pub fn continuation_key(&self) -> String {
+        let directory = &self.config_dir;
+        let real = std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone());
+        format!("claude:home:{}", real.display())
+    }
+
     /// The config directory the CLI itself uses when it runs in `cwd`.
     pub fn config_dir_in(&self, cwd: Option<&str>) -> PathBuf {
         match var(&self.env, "CLAUDE_CONFIG_DIR").map(js::trim) {

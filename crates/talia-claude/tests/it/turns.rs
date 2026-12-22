@@ -506,7 +506,8 @@ async fn turns_as_upstream() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// The default host, with real processes: a shell script answers as the CLI.
+/// The default host, with real processes: a shell script answers as the CLI. A
+/// closed session has waited for its last words and leaves nothing running.
 #[tokio::test]
 async fn a_turn_with_a_real_process() {
     use std::os::unix::fs::PermissionsExt;
@@ -523,11 +524,13 @@ while read -r line; do
       id=${line#*'"request_id":"'}
       printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\n' "${id%%'"'*}" ;;
     *'"type":"user"'*)
+      setsid sh -c 'echo $$ > ../left; exec sleep 600' < /dev/null > /dev/null 2>&1 &
       printf '{"type":"system","subtype":"init","session_id":"%s","uuid":"u1","permissionMode":"bypassPermissions"}\n' "$session"
       printf '{"type":"assistant","session_id":"%s","uuid":"u2","parent_tool_use_id":null,"message":{"id":"m","role":"assistant","content":[{"type":"text","text":"In %s"}]}}\n' "$session" "$(pwd)"
       printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","uuid":"u3","result":""}\n' "$session" ;;
   esac
 done
+echo bye > ../bye
 "#;
     std::fs::write(&binary, text).unwrap();
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -551,7 +554,21 @@ done
         .rfind(|event| event["type"] == "message.updated");
     let expected = format!("In {}", dir.join("work").display());
     assert_eq!(said.unwrap()["message"]["text"], expected);
+    let mut left = String::new();
+    while !left.ends_with('\n') {
+        left = std::fs::read_to_string(dir.join("left")).unwrap_or_default();
+        tokio::task::yield_now().await;
+    }
+    let environ = std::path::PathBuf::from(format!("/proc/{}/environ", left.trim()));
+    let runs = || std::fs::read(&environ).is_ok_and(|it| !it.is_empty());
+    assert!(runs());
     session.runtime.close().await;
+    assert!(dir.join("bye").exists());
+    let asked = std::time::Instant::now();
+    while runs() {
+        assert!(asked.elapsed().as_secs() < 5, "still running: {left}");
+        tokio::task::yield_now().await;
+    }
     session.rest().await;
 }
 

@@ -1,0 +1,111 @@
+//! The feed of terminals and what is said about running commands.
+
+use serde_json::{Value, json};
+use talia_terminal::{AttachRequest, CloseRequest, MetadataStream};
+
+use crate::support::{Follow, PATIENCE, Server, server};
+
+/// Reads the feed until an event matches, and gives it.
+async fn until(
+    feed: &mut MetadataStream,
+    matches: impl Fn(&Value) -> bool,
+) -> anyhow::Result<Value> {
+    let mut seen = Vec::new();
+    loop {
+        let event = tokio::time::timeout(PATIENCE, feed.next())
+            .await
+            .map_err(|_| anyhow::anyhow!("nothing came; got {seen:#?}"))?;
+        let event = serde_json::to_value(event)?;
+        if matches(&event) {
+            return Ok(event);
+        }
+        seen.push(event);
+    }
+}
+
+fn upsert(running: bool, label: &'static str) -> impl Fn(&Value) -> bool {
+    move |event| {
+        event["terminal"]["hasRunningSubprocess"] == running && event["terminal"]["label"] == label
+    }
+}
+
+fn activity(running: bool) -> impl Fn(&Value) -> bool {
+    move |event| event["type"] == "activity" && event["hasRunningSubprocess"] == running
+}
+
+fn attach(server: &Server, thread: &str) -> AttachRequest {
+    AttachRequest {
+        thread_id: thread.into(),
+        terminal_id: "term-1".into(),
+        cwd: Some(server.cwd()),
+        ..AttachRequest::default()
+    }
+}
+
+#[tokio::test]
+async fn the_feed_follows_a_terminal_and_the_command_it_runs() -> anyhow::Result<()> {
+    let server = server()?;
+    let mut feed = server.terminals.watch_metadata();
+    let first = until(&mut feed, |_| true).await?;
+    assert_eq!(first["type"], "snapshot");
+    assert_eq!(first["terminals"], json!([]));
+    assert!(first["managerId"].is_string(), "{first}");
+
+    server.terminals.open(server.open("t1", "term-1")).await?;
+    let started = until(&mut feed, |event| event["type"] == "upsert").await?;
+    assert_eq!(started["terminal"]["status"], "running");
+    assert_eq!(started["terminal"]["label"], "Terminal 1");
+
+    let mut follow = Follow::new(server.terminals.attach(attach(&server, "t1"), "v1").await?);
+    server.type_line("t1", "sleep 30\n").await?;
+    until(&mut feed, upsert(true, "sleep")).await?;
+    let event = follow.until(activity(true)).await?;
+    assert_eq!(event["label"], "sleep");
+
+    server.type_line("t1", "\u{3}").await?;
+    until(&mut feed, upsert(false, "Terminal 1")).await?;
+    follow.until(activity(false)).await?;
+
+    // Another reader starts with what there is now.
+    let mut later = server.terminals.watch_metadata();
+    let list = until(&mut later, |_| true).await?;
+    assert_eq!(list["terminals"][0]["threadId"], "t1");
+
+    let close = CloseRequest {
+        thread_id: "t1".into(),
+        ..CloseRequest::default()
+    };
+    server.terminals.close(close).await?;
+    let removed = until(&mut feed, |event| event["type"] == "remove").await?;
+    assert_eq!(removed["terminalId"], "term-1");
+    server.terminals.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_command_that_replaces_the_shell_is_reported() -> anyhow::Result<()> {
+    let server = server()?;
+    let mut feed = server.terminals.watch_metadata();
+    let request = server.open_script("t1", "exec sleep 30")?;
+    server.terminals.open(request).await?;
+    until(&mut feed, upsert(true, "sleep")).await?;
+    server.terminals.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_reader_that_falls_behind_gets_the_whole_list_again() -> anyhow::Result<()> {
+    let server = server()?;
+    let mut feed = server.terminals.watch_metadata();
+    until(&mut feed, |_| true).await?;
+    server.terminals.open(server.open("t1", "term-1")).await?;
+    for cols in 0..300 {
+        let grid = (80 + cols % 2, 24);
+        server.terminals.resize("t1", "term-1", grid, None).await?;
+    }
+    let event = until(&mut feed, |_| true).await?;
+    assert_eq!(event["type"], "snapshot");
+    assert_eq!(event["terminals"].as_array().map(Vec::len), Some(1));
+    server.terminals.shutdown().await;
+    Ok(())
+}

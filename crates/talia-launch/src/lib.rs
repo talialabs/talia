@@ -1,10 +1,8 @@
 //! What the web app calls when the user sends the first message of a new
 //! thread: upstream's `ThreadLaunchService`. The git work of a new worktree is
-//! behind the kernel's `WorktreeLaunches`.
-//! It also writes the thread's title ([`title`]), which upstream does beside
-//! it.
+//! behind the kernel's `WorktreeLaunches`. It also writes the thread's title
+//! ([`title`]), which upstream does beside it.
 
-mod attachments;
 mod error;
 mod intake;
 mod launch;

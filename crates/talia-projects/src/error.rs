@@ -108,6 +108,23 @@ impl ProjectError {
         }
     }
 
+    /// The projects could not be read, or one of them could not be written out.
+    pub(crate) fn unlisted(error: impl std::error::Error) -> Self {
+        Self::Operation {
+            operation: Operation::ListProjects,
+            project_id: None,
+            cause: Defect::of(&error),
+        }
+    }
+
+    pub(crate) fn unreadable(error: crate::rows::RowError) -> Self {
+        Self::Operation {
+            operation: Operation::ReadProject,
+            project_id: None,
+            cause: Defect::of(&error),
+        }
+    }
+
     fn name(&self) -> &'static str {
         match self {
             Self::NotFound { .. } => "ProjectNotFoundError",
