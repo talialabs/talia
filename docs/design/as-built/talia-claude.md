@@ -43,8 +43,7 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   next turn, and a turn left behind and resumed by a new session. `--steer` sends
   a message and a title into a turn whose command runs, `--ask` allows one
   command and denies another, `--back` takes turns back. All of it works with
-  2.1.353, except that `--steer` has not been run yet; it costs money, so it is not
-  a test.
+  2.1.353; it costs money, so it is not a test.
   It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
   every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
   one is sent `/cost` (no request to the API) to check that `init` lists no MCP

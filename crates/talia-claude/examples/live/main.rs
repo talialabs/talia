@@ -89,7 +89,7 @@ impl Live {
             process_env: bare.env(),
             spawners: {
                 let bare = bare.clone();
-                Arc::new(move |_| Arc::new(bare.clone()))
+                Arc::new(move |marker| Arc::new(bare.marked(marker)))
             },
             ..Host::new(ids, Arc::new(SystemRandom), places, attachments)
         };
