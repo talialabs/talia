@@ -312,6 +312,23 @@ impl Reads for Stored {
         Ok(self.unsettled("effect_id", effect_id).is_some())
     }
 
+    async fn stored_effect(&self, effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
+        let effects = self.effects.lock().unwrap();
+        let row = effects.iter().find(|row| row["effect_id"] == effect_id);
+        Ok(row.map(|row| {
+            let request: Value =
+                serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap();
+            StoredEffect {
+                id: parse(&row["effect_id"]),
+                thread_id: parse(&row["thread_id"]),
+                request: parse(&request),
+                status: EffectStatus::Succeeded,
+                attempts: 1,
+                created_at: parse(&row["created_at"]),
+            }
+        }))
+    }
+
     async fn command_has_unsettled_effects(
         &self,
         command_id: &CommandId,

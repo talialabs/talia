@@ -248,12 +248,16 @@ impl Log {
             self.stored.apply(THREAD, kind, &event["payload"]);
         }
         let effects = effects.iter().map(|effect| {
-            json!({
+            let mut written = json!({
                 "id": effect.id,
                 "commandId": effect.command_id,
                 "threadId": effect.thread_id,
                 "request": effect.request,
-            })
+            });
+            if let Some(at) = effect.available_at {
+                written["availableAt"] = json!(at);
+            }
+            written
         });
         let effects: Vec<Value> = effects.collect();
         let mut written = json!({ "events": events, "effects": effects });
@@ -330,7 +334,8 @@ impl EventSink for Log {
         self.sink.commit_rejected(command).await
     }
     async fn write(&self, write: Write) -> Result<Written, SinkError> {
-        assert!(!write.events.is_empty(), "an empty write");
+        let empty = write.events.is_empty() && write.effects.is_empty();
+        assert!(!empty, "an empty write");
         assert_eq!(write.command_id, None);
         self.record(None, &write.events, &write.effects);
         self.sink.write(write).await
