@@ -595,7 +595,7 @@ mod tests {
 
     #[test]
     fn the_web_app_is_found_beside_the_program() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         let read = |arguments: &[&str]| {
             let around = Surroundings {
                 env: &|_| None,

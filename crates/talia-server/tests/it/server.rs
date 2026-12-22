@@ -26,7 +26,11 @@ pub struct Home {
 
 impl Home {
     pub fn new() -> Self {
-        let dir = tempfile::tempdir().expect("a temporary folder");
+        // By its own name: macOS reaches the temporary folder through a link.
+        let top = std::env::temp_dir()
+            .canonicalize()
+            .expect("a temporary folder");
+        let dir = tempfile::tempdir_in(top).expect("a temporary folder");
         for name in ["home", "project"] {
             std::fs::create_dir(dir.path().join(name)).expect("a folder");
         }
