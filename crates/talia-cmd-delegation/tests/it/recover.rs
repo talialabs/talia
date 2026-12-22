@@ -26,6 +26,7 @@ recovered! {
     parent_continues: "recover-parent-continues",
     wake_unsent: "recover-wake-unsent",
     wake_sent: "recover-wake-sent",
+    wake_queued: "recover-wake-queued",
     wake_cut: "recover-wake-cut",
     wake_cut_next: "recover-wake-cut-next",
     wake_continues: "recover-wake-continues",

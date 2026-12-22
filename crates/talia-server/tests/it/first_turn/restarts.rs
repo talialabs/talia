@@ -18,7 +18,7 @@ async fn end(server: Server, how: End) {
     }
 }
 
-async fn steps<'a>(home: &'a Home, server: &'a Server) -> Steps<'a> {
+pub(super) async fn steps<'a>(home: &'a Home, server: &'a Server) -> Steps<'a> {
     Steps {
         client: Client::connect(server).await,
         home,
@@ -26,22 +26,33 @@ async fn steps<'a>(home: &'a Home, server: &'a Server) -> Steps<'a> {
     }
 }
 
-/// Waits until what is stored satisfies `done`. Something must still be shown on
-/// the watched thread when it does not.
-async fn stored_until(
+/// Waits until what is stored satisfies `done`. Not every step is shown on the
+/// watched thread: that an effect succeeded is marked after its last event, and
+/// nobody is told. So this looks again also while the thread shows nothing.
+pub(super) async fn stored_until(
     path: &mut Steps<'_>,
     watch: &mut Watch<'_>,
     what: &str,
     done: impl Fn(&Stored) -> bool,
 ) -> Stored {
+    let mut quiet_since = tokio::time::Instant::now();
     loop {
         let seen = watch.items.len();
         let stored = Stored::read(path.home);
         if done(&stored) {
             return stored;
         }
+        assert!(
+            quiet_since.elapsed() < LONGEST_WAIT,
+            "no {what}:\n{}",
+            path.trouble()
+        );
         let more = |items: &[Value]| items.len() > seen;
-        watch.until(&mut path.client, what, more).await;
+        let shown = watch.until(&mut path.client, what, more);
+        let look_again = Duration::from_millis(50);
+        if tokio::time::timeout(look_again, shown).await.is_ok() {
+            quiet_since = tokio::time::Instant::now();
+        }
     }
 }
 
@@ -56,7 +67,7 @@ fn runs_a_command(thread: &str) -> impl Fn(&Stored) -> bool {
     }
 }
 
-fn is_over(run: &Value) -> bool {
+pub(super) fn is_over(run: &Value) -> bool {
     let status = run["status"].as_str().unwrap_or_default();
     ["completed", "failed", "interrupted", "cancelled"].contains(&status)
 }
@@ -68,12 +79,12 @@ fn continuations(stored: &Stored, thread: &str) -> Vec<Value> {
     runs
 }
 
-fn tasks(stored: &Stored) -> Vec<Value> {
+pub(super) fn tasks(stored: &Stored) -> Vec<Value> {
     records(stored, &["subagent.updated"])
 }
 
 /// The messages that brought results to the parent.
-fn wakes(stored: &Stored) -> Vec<Value> {
+pub(super) fn wakes(stored: &Stored) -> Vec<Value> {
     let mut messages = records(stored, &["message.updated"]);
     messages.retain(|message| {
         let text = message["text"].as_str().unwrap_or_default();
@@ -85,7 +96,7 @@ fn wakes(stored: &Stored) -> Vec<Value> {
 }
 
 /// Every run is over, every result was read, and nothing is left to do.
-fn all_done(stored: &Stored) -> bool {
+pub(super) fn all_done(stored: &Stored) -> bool {
     let runs = records(stored, &["run.created", "run.updated"]);
     let read = |task: &Value| {
         let state = &task["completionDelivery"]["state"];
@@ -97,8 +108,33 @@ fn all_done(stored: &Stored) -> bool {
         && effects.all(|(_, status, _)| status != "pending" && status != "running")
 }
 
+/// Nothing is left to do but what waits in a queue that is held.
+fn only_held_runs_wait(stored: &Stored) -> bool {
+    let runs = records(stored, &["run.created", "run.updated"]);
+    let (over, waiting): (Vec<Value>, Vec<Value>) = runs.into_iter().partition(is_over);
+    let mut effects = stored.effects.iter();
+    !over.is_empty()
+        && !waiting.is_empty()
+        && { waiting.iter() }.all(|run| run["status"] == "queued" && run["queueHeld"] == true)
+        && effects.all(|(_, status, _)| status != "pending" && status != "running")
+}
+
+/// Waits until every result was read. A wake whose turn had not begun when the server
+/// ended is held like all that is queued, as upstream does it, and nothing but the
+/// next turn that completes frees it. So the user writes then.
+async fn all_read(path: &mut Steps<'_>, watch: &mut Watch<'_>) -> Stored {
+    let done = |stored: &Stored| all_done(stored) || only_held_runs_wait(stored);
+    let stored = stored_until(path, watch, "read result", done).await;
+    if all_done(&stored) {
+        return stored;
+    }
+    eprintln!("the wake is held");
+    path.send("go-on", "Go on").await;
+    stored_until(path, watch, "result that was held", all_done).await
+}
+
 /// Another start of the server finds nothing left to do.
-async fn nothing_comes_twice(home: &Home, before: &Stored) {
+pub(super) async fn nothing_comes_twice(home: &Home, before: &Stored) {
     let server = Server::start(home).await;
     let mut path = steps(home, &server).await;
     let mut watch = Watch::open(home, &mut path.client).await;
@@ -178,7 +214,9 @@ enum At {
     BothWork,
     /// The child has just ended.
     ChildEnded,
-    /// The same, and the parent works.
+    /// The message with the result is stored, and its turn has hardly begun.
+    WakeSent,
+    /// The child has ended, and the parent works.
     ChildEndedParentWorks,
 }
 
@@ -192,7 +230,7 @@ async fn a_result_arrives_once(at: At, how: End) {
     let text = match at {
         At::ChildWorks => "delegate Now wait",
         At::BothWork => "hand over Now wait",
-        At::ChildEnded => "delegate Count the files",
+        At::ChildEnded | At::WakeSent => "delegate Count the files",
         At::ChildEndedParentWorks => "hand over Count the files",
     };
     path.send("first", text).await;
@@ -213,13 +251,23 @@ async fn a_result_arrives_once(at: At, how: End) {
             let running = runs_a_command(THREAD);
             stored_until(&mut path, &mut watch, "parent's command", running).await;
         }
-        At::ChildEnded | At::ChildEndedParentWorks => {}
+        At::ChildEnded | At::WakeSent | At::ChildEndedParentWorks => {}
     }
     let mut of_child = Watch::open_thread(&home, &mut path.client, child).await;
     match at {
         At::ChildWorks | At::BothWork => {
             let running = runs_a_command(child);
             stored_until(&mut path, &mut of_child, "child's command", running).await;
+        }
+        At::WakeSent => {
+            // The capture after the parent's turn is what the wake waits for.
+            let sent = |stored: &Stored| {
+                let captured = records(stored, &["checkpoint.captured"]);
+                let of_turn =
+                    |point: &Value| point["threadId"] == THREAD && point["runId"].is_string();
+                !wakes(stored).is_empty() && captured.iter().any(of_turn)
+            };
+            stored_until(&mut path, &mut watch, "message with the result", sent).await;
         }
         At::ChildEnded | At::ChildEndedParentWorks => {
             let ended = |stored: &Stored| runs_of(stored, child).iter().all(is_over);
@@ -232,7 +280,7 @@ async fn a_result_arrives_once(at: At, how: End) {
     let server = Server::start(&home).await;
     let mut path = steps(&home, &server).await;
     let mut watch = Watch::open(&home, &mut path.client).await;
-    let stored = stored_until(&mut path, &mut watch, "read result", all_done).await;
+    let stored = all_read(&mut path, &mut watch).await;
     let trouble = path.trouble();
     // A turn that was cut off before its end counts as not read, and the result is
     // sent again.
@@ -281,6 +329,8 @@ results! {
     parent_and_child_go_on_after_a_stop: BothWork, Stopped;
     a_result_survives_a_kill: ChildEnded, Killed;
     a_result_survives_a_stop: ChildEnded, Stopped;
+    a_wake_survives_a_kill: WakeSent, Killed;
+    a_wake_survives_a_stop: WakeSent, Stopped;
     a_busy_parent_gets_the_result_after_a_kill: ChildEndedParentWorks, Killed;
     a_busy_parent_gets_the_result_after_a_stop: ChildEndedParentWorks, Stopped;
 }
