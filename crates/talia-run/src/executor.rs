@@ -409,6 +409,11 @@ async fn prompt(job: &Job, input: &StartTurn) -> Result<(), Cause> {
         refused_before_prompt: false,
         cause: Some(cause(reason)),
     };
+    let mut input = input.clone();
+    if let Some(notes) = job.services.app_notes.get() {
+        input.app_context = notes.for_provider(&origin.thread).await;
+    }
+    let input = &input;
     if input.resume {
         if !features.resume_turn {
             return Err(cause(refuse(AdapterError::ResumeUnsupported {

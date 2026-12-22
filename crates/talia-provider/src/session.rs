@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use talia_model::*;
 use tokio::sync::mpsc;
 
+use crate::apps::McpApps;
 use crate::error::AdapterError;
 use crate::event::AdapterEvent;
 use crate::input::*;
@@ -78,6 +79,10 @@ pub trait SessionRuntime: Send + Sync {
         SessionFeatures::default()
     }
     fn idle_timeout_ms(&self) -> Option<u64> {
+        None
+    }
+    /// None when the agent cannot serve MCP apps.
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
         None
     }
 

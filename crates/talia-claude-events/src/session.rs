@@ -102,6 +102,8 @@ pub struct ClaudeEvents {
     pub(crate) text: Coalescer,
     pub(crate) subagents: Subagents,
     pub(crate) subagent_calls: IndexMap<String, ToolCall>,
+    /// The apps captured for calls whose results are not settled yet.
+    pub(crate) apps: HashMap<String, Value>,
     pub(crate) latest_plans: HashMap<(ThreadId, bool), Plan>,
     pub(crate) task_lists: HashMap<String, Option<Vec<ListedTask>>>,
     pub(crate) held_plans: HashMap<String, String>,
@@ -154,6 +156,7 @@ impl ClaudeEvents {
             text: Coalescer::default(),
             subagents: Subagents::default(),
             subagent_calls: IndexMap::new(),
+            apps: HashMap::new(),
             latest_plans: HashMap::new(),
             task_lists: HashMap::new(),
             held_plans: HashMap::new(),

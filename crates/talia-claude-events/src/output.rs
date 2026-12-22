@@ -21,6 +21,31 @@ pub(crate) enum Output {
     },
 }
 
+/// `claudeMcpCallToolResult`: what Claude Code gives for a call, as MCP's
+/// `CallToolResult`.
+pub fn call_tool_result(value: &Value) -> Value {
+    let content = match value {
+        Value::Object(record) => record.get("content"),
+        value => Some(value),
+    };
+    let content = match content {
+        Some(Value::String(text)) => serde_json::json!([{ "type": "text", "text": text }]),
+        Some(Value::Array(blocks)) => Value::Array(blocks.clone()),
+        _ => serde_json::json!([]),
+    };
+    let mut result = serde_json::json!({ "content": content });
+    if let Some(structured) = value.get("structuredContent") {
+        result["structuredContent"] = structured.clone();
+    }
+    if value.get("isError") == Some(&Value::Bool(true)) {
+        result["isError"] = Value::Bool(true);
+    }
+    if let Some(meta) = value.get("_meta") {
+        result["_meta"] = meta.clone();
+    }
+    result
+}
+
 /// `jsonStringifyForTool`.
 pub(crate) fn json_text(value: &Value) -> String {
     match value {
@@ -225,6 +250,16 @@ impl Output {
         match self {
             Self::Structured { value, .. } => file_patch(value).unwrap_or_else(|| self.text()),
             _ => self.text(),
+        }
+    }
+
+    /// The result of a call whose app was captured: the reference and the
+    /// server's `CallToolResult`.
+    pub fn with_app(self, reference: Value) -> Self {
+        let result = call_tool_result(&self.value().unwrap_or(Value::Null));
+        Self::Structured {
+            value: serde_json::json!({ "t3McpApp": reference, "result": result }),
+            fallback: None,
         }
     }
 

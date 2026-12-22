@@ -22,6 +22,7 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
 use crate::agent_tools;
+use crate::apps;
 use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
 use crate::gateway::{Gateway, McpGatewayRoutes};
@@ -103,6 +104,7 @@ impl Feature for McpFeature {
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
         register_secrets(app, &self.random);
+        apps::register(app);
 
         let stop = CancellationToken::new();
         let endpoint = Arc::new(Endpoint {

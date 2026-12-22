@@ -48,6 +48,8 @@ pub use suggestion::can_suggest_prompt;
 
 /// What every agent's events are written with: names of tools, paths in a patch
 /// and the words of a message about finished background work.
+pub use output::call_tool_result;
+
 pub mod shared {
     pub use crate::notification::{Kind, Report, notification};
     pub use crate::present::{

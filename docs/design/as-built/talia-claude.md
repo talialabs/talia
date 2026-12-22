@@ -104,6 +104,7 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
+- **MCP apps** (`apps.rs`, `session/apps.rs`). With a CLI that names the three app capabilities, the result of a successful call of a user's MCP tool in the main conversation is held until the tool's `ui://` document is read and stored as an `-html` attachment, 20 s at most; `talia-claude-events` puts the reference in the result (`app_captured`). The session serves `McpApps`: listing, calling (never past a deny rule) and reading, on the live CLI only. `tests/oracle/apps.mjs` compares the rules, the stored file and the reference with upstream.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
@@ -126,16 +127,15 @@ comes from reading the code; none of it was run.
 5. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-6. **MCP apps** are not captured: a tool's widget shows as its text.
-7. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
-   (`talia-mcp.md`).
-8. **Agent feedback:** the setting does nothing for Claude.
-9. **Questions of the server's own tools** (`findApprovalRequest`,
+6. **Signing an MCP server in through Claude itself, the Stop hook for
+   delegated tasks** (`talia-mcp.md`).
+7. **Agent feedback:** the setting does nothing for Claude.
+8. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
-10. A CLI program that was updated is not noticed.
-11. After a refusal moved the thread to another model, the next one is compared
+9. A CLI program that was updated is not noticed.
+10. After a refusal moved the thread to another model, the next one is compared
     with the thread's selection, not with the model that runs.
 
 ## A CLI that is slow to start

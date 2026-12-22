@@ -10,6 +10,7 @@
 
 mod adapter;
 pub mod approvals;
+mod apps;
 pub mod catalog;
 pub mod elicitation;
 mod exit;
