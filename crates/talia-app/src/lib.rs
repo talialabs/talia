@@ -56,8 +56,8 @@ mod server;
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
 pub use registry::{App, Feature, HttpRoute, Need, Problem, Problems, Registry, Want, assemble};
 pub use rpc::{
-    BoxFuture, ClientSession, MethodKind, Placeholder, RpcError, RpcRequest, RpcSink, RpcTable,
-    SinkClosed, Streaming, Unary,
+    BoxFuture, ClientSession, Items, MethodKind, Placeholder, RpcError, RpcRequest, RpcSink,
+    RpcTable, SinkClosed, Streaming, Unary,
 };
 pub use server::{
     ConfigCompactor, ConfigPart, ConfigParts, Environment, EnvironmentCapabilities, FixedConfig,

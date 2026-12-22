@@ -10,8 +10,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use talia_app::{Feature, Placeholder, Registry};
-use talia_kernel::{EffectError, EffectHandler, OrchestrationRegistry as _, PendingEffect};
+use talia_app::{Feature, Items, Placeholder, Registry, Want};
+use talia_kernel::{
+    EffectError, EffectHandler, OrchestrationRegistry as _, PendingEffect, SettingsReader,
+};
 use tokio_util::sync::CancellationToken;
 
 /// Stands where upstream has the id of a running manager.
@@ -109,64 +111,47 @@ fn streams() -> [(&'static str, Value); 5] {
     ]
 }
 
-/// No installation running, for the agents upstream can install. Upstream
-/// refuses the others.
-fn installations() -> Vec<(&'static str, Vec<Value>)> {
-    ["claudeAgent", "codex", "antigravity"]
-        .map(|driver| {
-            let idle = json!({
-                "driver": driver, "operationId": null, "phase": "idle",
-                "downloadedBytes": 0, "totalBytes": null, "version": null,
-                "installedVersion": null, "canRemove": false, "message": null,
-            });
-            (driver, vec![idle])
+/// The driver of an instance, and for one the settings do not name, the name
+/// itself: that is what the built-in instances are called.
+fn driver_of(settings: &Want<dyn SettingsReader>, instance: &str) -> String {
+    settings
+        .get()
+        .and_then(|settings| {
+            let settings = settings.current();
+            let mut instances = settings.provider_instances.iter();
+            let (_, entry) = instances.find(|(id, _)| id.as_str() == instance)?;
+            Some(entry.driver.as_str().to_owned())
         })
-        .to_vec()
+        .unwrap_or_else(|| instance.to_owned())
 }
 
-/// No sign-in running, with the ways to sign in that upstream names.
-fn sign_ins() -> Vec<(&'static str, Vec<Value>)> {
-    let method = |id: &str, name: &str, description: Option<&str>, kind: &str| json!({ "id": id, "name": name, "description": description, "type": kind });
-    let claude = [
-        method(
-            "claudeai",
-            "Claude subscription",
-            Some("Use a Claude Pro, Max, Team, or Enterprise plan."),
-            "agent",
-        ),
-        method(
-            "console",
-            "Anthropic Console",
-            Some("Use API usage billing from an Anthropic Console account."),
-            "agent",
-        ),
-        method(
-            "sso",
-            "Single sign-on",
-            Some("Use your organization's SSO."),
-            "agent",
-        ),
-    ];
-    let codex = [
-        method("chatgpt", "ChatGPT account", None, "agent"),
-        method("apiKey", "API key", None, "credentials"),
-    ];
-    let idle = |instance: &'static str, methods: Option<&[Value]>| {
-        let mut state = json!({
-            "instanceId": instance, "phase": "idle", "flowId": null,
-            "authorizationUrl": null, "expiresAt": null, "message": null,
-            "interaction": null, "credentialOwner": "provider",
-        });
-        if let Some(methods) = methods {
-            state["methods"] = methods.into();
-        }
-        (instance, vec![state])
-    };
-    vec![
-        idle("claudeAgent", Some(&claude)),
-        idle("codex", Some(&codex)),
-        idle("antigravity", None),
-    ]
+/// No installation running, whichever instance is asked about. Upstream refuses
+/// those it cannot install.
+fn installation(settings: &Want<dyn SettingsReader>, instance: &str) -> Value {
+    json!({
+        "driver": driver_of(settings, instance), "operationId": null, "phase": "idle",
+        "downloadedBytes": 0, "totalBytes": null, "version": null,
+        "installedVersion": null, "canRemove": false, "message": null,
+    })
+}
+
+/// No sign-in running, and no way to start one: talia cannot sign in yet, so the
+/// app says to do it on the machine. The empty list is what tells it that the
+/// question was answered.
+fn sign_in(instance: &str) -> Value {
+    json!({
+        "instanceId": instance, "phase": "idle", "flowId": null,
+        "authorizationUrl": null, "expiresAt": null, "message": null,
+        "methods": [], "interaction": null, "credentialOwner": "provider",
+    })
+}
+
+/// Items for the instance a payload names.
+fn per_instance(item: impl Fn(&str) -> Value + Send + Sync + 'static) -> Placeholder {
+    Placeholder::ThenOpenWith(Items::new(move |payload| {
+        let instance = payload["instanceId"].as_str();
+        instance.map(&item).into_iter().collect()
+    }))
 }
 
 /// The web app posts its traces whether or not anything collects them.
@@ -215,13 +200,12 @@ impl Feature for PlaceholdersFeature {
             let items = items.as_array().cloned().unwrap_or_default();
             app.placeholder(method, Placeholder::ThenOpen(items));
         }
-        for (method, items) in [
-            ("provider.install.subscribe", installations()),
-            ("provider.auth.subscribe", sign_ins()),
-        ] {
-            let field = "instanceId";
-            app.placeholder(method, Placeholder::ThenOpenBy { field, items });
-        }
+        let settings = app.wants::<dyn SettingsReader>();
+        app.placeholder(
+            "provider.install.subscribe",
+            per_instance(move |instance| installation(&settings, instance)),
+        );
+        app.placeholder("provider.auth.subscribe", per_instance(sign_in));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }
 }

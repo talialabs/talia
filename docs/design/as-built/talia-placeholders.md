@@ -24,9 +24,8 @@ previews takes it over.
   project. A project whose `t3.json` has a `worktreeLayout` gets the same answer, which
   is wrong: its commands are neither shown for approval nor run.
 - `provider.install.subscribe` and `provider.auth.subscribe`: "nothing running" for
-  the three agents the app asks about on its first page, by instance id. Another
-  instance gets a silent stream where upstream answers from its settings or fails.
-  The sign-in methods are upstream's, but starting one fails.
+  every instance, with no way to sign in (`methods: []`). The install state names the
+  instance's driver from the settings; upstream fails for an instance it cannot install.
 
 ## Missing
 

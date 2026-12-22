@@ -373,12 +373,6 @@ fn slash_commands(commands: &[Value]) -> Vec<Value> {
 
 fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found, now: i64) -> Value {
     let enabled = instance.enabled();
-    let binary = js::trim(
-        instance
-            .config("binaryPath")
-            .and_then(Value::as_str)
-            .unwrap_or(""),
-    );
     let mut out = json!({
         "instanceId": instance.id.as_str(),
         "driver": instance.driver(),
@@ -387,8 +381,8 @@ fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found, now:
         "showInteractionModeToggle": true,
         "reportsContextWindow": true,
         "investigatesCheckout": true,
-        // Claude's install script puts `claude` where the default finds it.
-        "setup": {"canAuthenticate": true, "canInstall": matches!(binary, "" | "claude")},
+        // Neither sign-in nor install is built, so the app must offer neither.
+        "setup": {"canAuthenticate": false, "canInstall": false},
         "enabled": enabled,
         "installed": found.installed,
         "version": found.version,
