@@ -166,7 +166,8 @@ impl Feature for PreviewFeature {
         let services = Shared(Arc::new(LazyLock::new(build)));
         rpc::register(app, &services);
         tools::register(app, &services);
-        app.provides::<dyn PageRenderer>(Arc::new(Renderer::new(services.clone())));
+        let renderer = Arc::new(Renderer::new(services.clone()));
+        app.provides::<dyn PageRenderer>(renderer.clone());
         let watched = services.clone();
         app.http(
             Method::GET,
@@ -200,9 +201,11 @@ impl Feature for PreviewFeature {
         let stopped = services.clone();
         app.on_stop(move || {
             let services = stopped.clone();
+            let renderer = Arc::clone(&renderer);
             async move {
                 let services = services.get();
                 services.stopping.cancel();
+                renderer.ended().await;
                 services.browser.shutdown().await;
                 Ok(())
             }

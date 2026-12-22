@@ -226,3 +226,87 @@ async fn a_page_that_never_ends_is_given_up_and_its_browser_killed() -> anyhow::
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn a_page_cannot_make_the_server_hold_much() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+
+    let flood =
+        page("<script>for (let i = 0; i < 500; i++) console.log('x'.repeat(100000))</script>");
+    let picture = server.renderer.picture(flood, 728, false).await?;
+    let said = said(&picture);
+    assert_eq!(said.len(), 21);
+    assert_eq!(said[0], format!("{}…", "x".repeat(500)));
+    assert_eq!(said[20], "480 more console messages were omitted.");
+
+    // One message longer than a browser is listened to.
+    let one = page("<script>console.log('\\u0001'.repeat(2e7))</script>");
+    let refused = server.renderer.picture(one, 728, false).await;
+    assert_eq!(
+        refused.map(drop).map_err(|error| error.to_string()),
+        Err(
+            "Headless Chrome could not render the page: the browser exited unexpectedly."
+                .to_owned()
+        )
+    );
+
+    // The page asks for itself: the first answer was the navigation's.
+    let again = page(
+        "<div id='got'></div><script>
+           let got = 0;
+           for (let i = 0; i < 200; i++) {
+             const request = new XMLHttpRequest();
+             try { request.open('GET', '/page.html', false); request.send(); got++; }
+             catch (error) {}
+           }
+           document.getElementById('got').style.height = got * 10 + 'px';
+         </script>",
+    );
+    let picture = server.renderer.picture(again, 728, false).await?;
+    assert_eq!(picture.content_height, 310);
+    assert_eq!(drawing(), []);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_render_that_is_given_up_leaves_nothing() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    let endless = page("<script>for (;;) {}</script>");
+
+    // By the call that asked for it, then by a server that stops.
+    for stops in [false, true] {
+        let renderer = Arc::clone(&server.renderer);
+        let drawn = endless.clone();
+        let render = tokio::spawn(async move { renderer.picture(drawn, 728, false).await });
+        until("a browser", || !drawing().is_empty()).await?;
+        let (_, profile) = drawing().remove(0);
+        if stops {
+            for (_, hook) in &server.app.stop {
+                hook().await.map_err(|error| anyhow::anyhow!("{error}"))?;
+            }
+            let refused = render.await?.map(drop).map_err(|error| error.to_string());
+            let why = "Headless Chrome could not render the page: the server is stopping.";
+            assert_eq!(refused, Err(why.to_owned()));
+        } else {
+            render.abort();
+        }
+        until("the browser to go", || drawing().is_empty()).await?;
+        let folder = profile.parent().map(PathBuf::from).unwrap_or(profile);
+        until("its folder to go", || !folder.exists()).await?;
+    }
+    assert!(
+        server
+            .renderer
+            .picture(page("late"), 728, false)
+            .await
+            .is_err()
+    );
+    assert_eq!(server.renderer.heights(page("late"), &[728]).await, None);
+    Ok(())
+}

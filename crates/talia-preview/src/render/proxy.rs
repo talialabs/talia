@@ -57,6 +57,7 @@ const FAKE_IP_HOSTS: usize = 3;
 
 /// How long one address of several may take before the next is tried.
 const ATTEMPT: Duration = Duration::from_millis(250);
+const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(50);
 
 fn in_v4(address: Ipv4Addr, (network, prefix): (Ipv4Addr, u32)) -> bool {
     let mask = u32::MAX.checked_shl(32 - prefix).unwrap_or(0);
@@ -114,7 +115,7 @@ fn own_addresses() -> io::Result<Vec<IpAddr>> {
 
 /// The check as it is made: nothing passes while the machine's own addresses
 /// cannot be read.
-fn refused(address: IpAddr) -> bool {
+pub(super) fn refused(address: IpAddr) -> bool {
     own_addresses().map_or(true, |own| is_local(address, &own))
 }
 
@@ -183,7 +184,7 @@ fn read_request(data: &[u8]) -> Request {
     })
 }
 
-type Refuses = Arc<dyn Fn(IpAddr) -> bool + Send + Sync>;
+pub(super) type Refuses = Arc<dyn Fn(IpAddr) -> bool + Send + Sync>;
 type FakeIps = Arc<Mutex<Vec<(String, IpAddr)>>>;
 
 /// Success, refused by rule, command unsupported (RFC 1928).
@@ -209,6 +210,16 @@ async fn public_addresses(
             .map(|found| found.map(|at| at.ip()).collect())
             .unwrap_or_default(),
     };
+    judged(host, addresses, refuses, fake_ips)
+}
+
+/// `addresses`, which `host` resolved to, unless one of them is refused.
+fn judged(
+    host: &str,
+    addresses: Vec<IpAddr>,
+    refuses: &Refuses,
+    fake_ips: &FakeIps,
+) -> Option<Vec<IpAddr>> {
     let first = *addresses.first()?;
     if !addresses.iter().any(|&address| refuses(address)) {
         return Some(addresses);
@@ -308,7 +319,7 @@ impl Proxy {
         Self::checking(Arc::new(refused)).await
     }
 
-    async fn checking(refuses: Refuses) -> io::Result<Self> {
+    pub(super) async fn checking(refuses: Refuses) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
         let fake_ips = FakeIps::default();
@@ -317,12 +328,14 @@ impl Proxy {
             let mut connections = JoinSet::new();
             loop {
                 tokio::select! {
-                    accepted = listener.accept() => {
-                        if let Ok((client, _)) = accepted {
+                    accepted = listener.accept() => match accepted {
+                        Ok((client, _)) => {
                             let (refuses, seen) = (Arc::clone(&refuses), Arc::clone(&seen));
                             connections.spawn(serve(client, refuses, seen));
                         }
-                    }
+                        // Out of file descriptors, say: not at once again.
+                        Err(_) => tokio::time::sleep(AFTER_A_FAILED_ACCEPT).await,
+                    },
                     Some(_) = connections.join_next() => {}
                 }
             }
@@ -502,5 +515,20 @@ mod tests {
         drop(proxy);
         tokio::task::yield_now().await;
         assert!(TcpStream::connect(at).await.is_err());
+    }
+
+    #[test]
+    fn one_refused_address_refuses_the_name() {
+        let refuses: Refuses = Arc::new(refused);
+        let fake_ips = FakeIps::default();
+        let public: IpAddr = Ipv4Addr::new(93, 184, 215, 14).into();
+        let private: IpAddr = Ipv4Addr::new(192, 168, 0, 7).into();
+        let judge =
+            |addresses: &[IpAddr]| judged("two.example", addresses.to_vec(), &refuses, &fake_ips);
+        assert_eq!(judge(&[public]), Some(vec![public]));
+        for addresses in [[public, private], [private, public]] {
+            assert_eq!(judge(&addresses), None);
+        }
+        assert!(fake_ips.lock().unwrap().is_empty());
     }
 }

@@ -91,8 +91,14 @@ and an empty profile in a temporary folder of its own, hands it the page from me
 network goes to a SOCKS5 proxy on loopback that refuses loopback, private, link-local and
 multicast addresses and every address this machine holds, resolving names itself. A picture is
 given up after 20 s, measuring after 6 s, and the browser's process group is killed. Two browsers
-draw at once at most. `tests/upstream/proxy.record.ts` records upstream's verdicts on addresses
-and SOCKS requests; `it::render` runs a real browser against a listener on this machine.
+draw at once at most. The browser is closed after the limit, in 2 s of its own, so a finished
+result is not lost to a slow close. Renders end when the server stops. `tests/upstream/proxy.record.ts`
+records upstream's verdicts on addresses and SOCKS requests; `it::render` runs a real browser
+against a listener on this machine, `render/tests.rs` a redirect to it.
+
+What a page can make the server hold is bounded more tightly than upstream does: a browser whose
+message is over 64 MiB is given up ("exited unexpectedly"), of a console argument 8 KiB are
+looked at, a tab is given the page 32 times, and the page's bytes are shared by those answers.
 
 Unlike upstream, a browser that dies is reported without its exit code.
 
@@ -109,6 +115,11 @@ Not built:
 - Downloads and uploads by the person, with their two HTTP routes; an address that is a download
   is a failed load (-3, `ERR_ABORTED`), with no file offered.
 - HTTP sign-in, PDF pages.
+- Drawing an agent's page, as upstream: WebRTC is taken away only in frames of the page's own
+  process. A frame of another site still has `RTCPeerConnection`; its UDP is shut off, but the
+  names of ICE servers can be looked up outside the proxy.
+- Drawing, as upstream: the proxy does not refuse a public address that NAT leads back to this
+  machine, `168.63.129.16` or `fec0::/10`.
 - Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
   reach the person's clipboard from the other frames (upstream gives each such frame a session).
 

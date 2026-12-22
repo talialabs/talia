@@ -2,13 +2,13 @@
 //! (`headlessChrome.ts`). Security-relevant: the request interception here
 //! keeps the picture on the agent's page.
 
-use std::sync::Arc;
+use std::borrow::Cow;
 
 use serde_json::{Value, json};
 use talia_kernel::PageMessage;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::cdp::{BROWSER, CdpError, Connection, Event};
+use crate::cdp::{BROWSER, CdpError, Connection, Encoded, Event};
 
 /// An origin that is nowhere: `.localhost` is a secure context, and only this
 /// browser is ever asked for it.
@@ -19,6 +19,13 @@ const VIEWPORT_HEIGHT: u32 = 800;
 const CONSOLE_MESSAGES: usize = 20;
 /// In UTF-16 units.
 const MESSAGE_LENGTH: usize = 500;
+/// How much of what a page logs is looked at. A page can log hundreds of
+/// megabytes; this is more than [`MESSAGE_LENGTH`] needs, even where the
+/// page's address is in it and gets shorter.
+const LOOKED_AT: usize = 8 * 1024;
+/// How often a tab is given the page. A script can ask for it without end, and
+/// each answer waits in this process until the browser has read it.
+const ANSWERS: usize = 32;
 /// Fonts, then two painted frames, for layout that comes late.
 const SETTLE: &str = "document.fonts.ready.then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))";
 /// `scrollHeight` is never less than the viewport, so a shorter page is
@@ -88,22 +95,62 @@ pub(super) fn warning(text: String) -> PageMessage {
     }
 }
 
-/// How a value a page logged reads.
-fn logged(value: &Value) -> String {
-    if let Some(text) = value["value"].as_str() {
-        return text.to_owned();
+/// The first [`LOOKED_AT`] bytes, without halving a character.
+fn start_of(text: &str) -> &str {
+    let mut end = LOOKED_AT.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
     }
-    if let Some(description) = value["description"].as_str() {
-        return description.to_owned();
+    &text[..end]
+}
+
+/// How a value a page logged reads.
+fn logged(value: &Value) -> Cow<'_, str> {
+    let text = value["value"].as_str();
+    if let Some(text) = text.or_else(|| value["description"].as_str()) {
+        return Cow::Borrowed(start_of(text));
     }
     match value.get("value") {
-        Some(other) => other.to_string(),
-        None => value["type"].as_str().unwrap_or_default().to_owned(),
+        Some(other) => Cow::Owned(other.to_string()),
+        None => Cow::Borrowed(start_of(value["type"].as_str().unwrap_or_default())),
+    }
+}
+
+/// What a page said, not yet put together.
+enum Words<'a> {
+    /// The arguments of one call of the console.
+    Logged(&'a [Value]),
+    Thrown(&'a str),
+    /// An entry of the browser's log, and the address it is about.
+    Entry(&'a str, &'a str),
+}
+
+impl Words<'_> {
+    /// Put together as far as [`LOOKED_AT`] reaches, or a little further.
+    fn put_together(&self) -> String {
+        match *self {
+            Self::Logged(values) => {
+                let mut text = String::new();
+                for (at, value) in values.iter().enumerate() {
+                    if text.len() >= LOOKED_AT {
+                        break;
+                    }
+                    if at > 0 {
+                        text.push(' ');
+                    }
+                    text.push_str(&logged(value));
+                }
+                text
+            }
+            Self::Thrown(text) => start_of(text).to_owned(),
+            Self::Entry(text, "") => start_of(text).to_owned(),
+            Self::Entry(text, url) => format!("{} {}", start_of(text), start_of(url)),
+        }
     }
 }
 
 /// What an event of the console, the runtime or the browser's log says.
-fn said(method: &str, params: &Value) -> Option<(&'static str, String)> {
+fn said<'a>(method: &str, params: &'a Value) -> Option<(&'static str, Words<'a>)> {
     match method {
         "Runtime.consoleAPICalled" => {
             let level = match params["type"].as_str()? {
@@ -113,14 +160,13 @@ fn said(method: &str, params: &Value) -> Option<(&'static str, String)> {
                 "error" | "assert" => "error",
                 _ => return None,
             };
-            let parts: Vec<String> = params["args"].as_array()?.iter().map(logged).collect();
-            Some((level, parts.join(" ")))
+            Some((level, Words::Logged(params["args"].as_array()?)))
         }
         "Runtime.exceptionThrown" => {
             let details = &params["exceptionDetails"];
             let thrown = details["exception"]["description"].as_str();
             let text = thrown.or(details["text"].as_str())?;
-            Some(("error", text.to_owned()))
+            Some(("error", Words::Thrown(text)))
         }
         "Log.entryAdded" => {
             let entry = &params["entry"];
@@ -130,10 +176,8 @@ fn said(method: &str, params: &Value) -> Option<(&'static str, String)> {
                 _ => return None,
             };
             let text = entry["text"].as_str()?;
-            match entry["url"].as_str() {
-                Some(url) if !url.is_empty() => Some((level, format!("{text} {url}"))),
-                _ => Some((level, text.to_owned())),
-            }
+            let url = entry["url"].as_str().unwrap_or_default();
+            Some((level, Words::Entry(text, url)))
         }
         _ => None,
     }
@@ -147,14 +191,14 @@ struct Console {
 
 impl Console {
     fn hear(&mut self, method: &str, params: &Value) {
-        let Some((level, text)) = said(method, params) else {
+        let Some((level, words)) = said(method, params) else {
             return;
         };
         if self.messages.len() >= CONSOLE_MESSAGES {
             self.omitted += 1;
             return;
         }
-        let text = clip(text.replace(URL, NAME));
+        let text = clip(words.put_together().replace(URL, NAME));
         self.messages.push(PageMessage { level, text });
     }
 
@@ -174,8 +218,9 @@ pub(super) struct Page {
     target: String,
     session: String,
     events: UnboundedReceiver<Event>,
-    /// The page in base64.
-    body: Arc<str>,
+    body: Encoded,
+    /// How often the page was given to this tab.
+    answered: usize,
     loaded: bool,
     console: Console,
 }
@@ -184,7 +229,7 @@ impl Page {
     pub async fn open(
         connection: &Connection,
         context: &str,
-        body: Arc<str>,
+        body: Encoded,
         width: u32,
         appearance: &str,
     ) -> Result<Self, PageError> {
@@ -202,6 +247,7 @@ impl Page {
             target,
             session,
             body,
+            answered: 0,
             loaded: false,
             console: Console::default(),
         };
@@ -214,7 +260,8 @@ impl Page {
             json!({ "features": [scheme] }),
         )
         .await?;
-        // Before the page's own scripts, in every frame.
+        // Before the page's own scripts, in every frame of the page's own
+        // process.
         page.call(
             "Page.addScriptToEvaluateOnNewDocument",
             json!({ "source": NO_WEBRTC, "runImmediately": true }),
@@ -238,26 +285,33 @@ impl Page {
         Ok(page)
     }
 
-    /// The page itself is served; other sites may fill frames, which the proxy
-    /// and Chrome's own checks confine; the main frame goes nowhere else.
-    fn paused(&self, params: &Value) {
+    /// The page itself is served, [`ANSWERS`] times at most; other sites may
+    /// fill frames, which the proxy and Chrome's own checks confine; the main
+    /// frame goes nowhere else.
+    fn paused(&mut self, params: &Value) {
         let Some(request) = params["requestId"].as_str() else {
             return;
         };
         let url = params["request"]["url"].as_str().unwrap_or_default();
         let url = url.split('#').next().unwrap_or_default();
-        let (method, asked) = if url == URL {
+        if url == URL && self.answered < ANSWERS {
+            self.answered += 1;
             let header = json!({ "name": "Content-Type", "value": "text/html; charset=utf-8" });
-            (
-                "Fetch.fulfillRequest",
-                json!({
-                    "requestId": request, "responseCode": 200,
-                    "responseHeaders": [header], "body": &*self.body,
-                }),
-            )
-        } else {
+            let asked = json!({
+                "requestId": request, "responseCode": 200, "responseHeaders": [header],
+            });
+            let (session, method) = (&self.session, "Fetch.fulfillRequest");
+            // Sent at once; nothing to learn from the answer.
+            drop(
+                self.connection
+                    .send_sharing(session, method, asked, "body", &self.body),
+            );
+            return;
+        }
+        let (method, asked) = {
             let frame = params["frameId"].as_str();
-            let other_site_in_a_frame = params["resourceType"] == "Document"
+            let other_site_in_a_frame = url != URL
+                && params["resourceType"] == "Document"
                 && frame.is_some_and(|frame| frame != self.target)
                 && url
                     .strip_prefix(ORIGIN)
@@ -412,5 +466,27 @@ mod tests {
             read[20],
             ("warning", "3 more console messages were omitted.")
         );
+    }
+
+    #[test]
+    fn little_of_a_huge_argument_is_looked_at() {
+        let huge = "é".repeat(1 << 20);
+        let many = vec![json!({ "type": "string", "value": "" }); 100_000];
+        for args in [
+            json!([{ "type": "string", "value": huge }]),
+            Value::from(many),
+        ] {
+            let params = json!({ "type": "log", "args": args });
+            let (_, words) = said("Runtime.consoleAPICalled", &params).unwrap();
+            assert!(words.put_together().len() <= 2 * LOOKED_AT);
+        }
+        // What shows is as if all of it had been looked at.
+        let addresses = URL.repeat(1000);
+        let mut console = Console::default();
+        console.hear(
+            "Runtime.consoleAPICalled",
+            &json!({ "type": "log", "args": [{ "type": "string", "value": addresses }] }),
+        );
+        assert_eq!(console.into_messages()[0].text, clip(NAME.repeat(1000)));
     }
 }

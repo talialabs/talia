@@ -116,11 +116,16 @@ pub struct Running {
 impl Running {
     /// Asks the browser to close, so it can save the profile, then kills it.
     pub async fn close(&self) {
+        self.close_within(CLOSE_TIMEOUT).await;
+    }
+
+    /// [`Running::close`] for a browser with less to save.
+    pub(crate) async fn close_within(&self, limit: Duration) {
         let ask = self
             .connection
             .send(BROWSER, "Browser.close", serde_json::json!({}));
         let mut child = self.child.lock().await;
-        let gone = tokio::time::timeout(CLOSE_TIMEOUT, async {
+        let gone = tokio::time::timeout(limit, async {
             let _ = ask.await;
             let _ = child.wait().await;
         })
@@ -164,13 +169,15 @@ fn keep_tail(tail: &Mutex<String>, chunk: &[u8]) {
 }
 
 pub async fn launch(launch: &Launch) -> Result<Running, LaunchError> {
-    launch_with(launch, ARGUMENTS).await
+    launch_with(launch, ARGUMENTS, u64::MAX).await
 }
 
 /// [`launch`] with other arguments, for a browser that is no one's profile.
+/// `longest` bounds what one message of the browser may hold.
 pub(crate) async fn launch_with(
     launch: &Launch,
     arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    longest: u64,
 ) -> Result<Running, LaunchError> {
     let (their_input, our_output) = pipe_pair()?;
     let (our_input, their_output) = pipe_pair()?;
@@ -222,9 +229,10 @@ pub(crate) async fn launch_with(
             }
         })
     });
-    let connection = Connection::start(
+    let connection = Connection::start_limited(
         pipe::Receiver::from_owned_fd(our_input)?,
         pipe::Sender::from_owned_fd(our_output)?,
+        longest,
     );
     let version = connection.send(BROWSER, "Browser.getVersion", serde_json::json!({}));
     // Held from here on, so that a caller that gives up takes the group along.

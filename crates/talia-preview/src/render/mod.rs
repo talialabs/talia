@@ -10,28 +10,31 @@
 //!   it gets no file of this machine;
 //! - all it asks of the network goes to [`proxy`], which refuses this machine
 //!   and its networks;
-//! - it ends by itself: [`CAPTURE_LIMIT`] or [`MEASURE_LIMIT`], after which
-//!   the browser's process group is killed.
+//! - it ends by itself: [`CAPTURE_LIMIT`] or [`MEASURE_LIMIT`], and with the
+//!   server, after which the browser's process group is killed;
+//! - what it can make this process hold is bounded: one message of the browser
+//!   ([`LONGEST_MESSAGE`]) and the answers with the page ([`page`]).
 
 mod page;
 mod proxy;
+#[cfg(all(test, target_os = "linux"))]
+mod tests;
 
 use std::io;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use talia_kernel::{PageNotDrawn, PagePicture, PageRenderer, PageToDraw};
 use talia_prims::UuidSource;
 use tokio::sync::Semaphore;
+use tokio::time::Instant;
 
 use self::page::{Page, PageError};
 use self::proxy::Proxy;
+use crate::cdp::Encoded;
 use crate::chrome::install::WAIT;
 use crate::chrome::launch::{Launch, LaunchError, Running, launch_with, sandbox_wanted};
 use crate::chrome::{self, BrowserError};
@@ -43,6 +46,10 @@ const MEASURE_LIMIT: Duration = Duration::from_secs(6);
 const BROWSERS: usize = 2;
 const PAGES: usize = 3;
 const MAX_CAPTURE_HEIGHT: u32 = 4000;
+/// A picture of 1600 by 4000 is at most about 34 MB in base64.
+const LONGEST_MESSAGE: u64 = 64 * 1024 * 1024;
+/// How long the browser may take to close, after the limit of the render.
+const CLOSE_LIMIT: Duration = Duration::from_secs(2);
 
 /// What upstream starts its drawing browser with.
 fn arguments(proxy_port: u16) -> [String; 12] {
@@ -128,7 +135,24 @@ impl Drop for Scratch {
 struct Drawing {
     browser: Running,
     proxy: Proxy,
-    _scratch: Scratch,
+    scratch: Scratch,
+}
+
+impl Drawing {
+    /// Ends the browser, then removes its folder away from the async threads.
+    /// A render that is dropped instead does both in [`Drop`].
+    async fn finish(self) {
+        self.browser.close_within(CLOSE_LIMIT).await;
+        let Self {
+            browser,
+            proxy,
+            scratch,
+        } = self;
+        drop(browser);
+        drop(proxy);
+        // A thread that could not do it has dropped the folder all the same.
+        let _ = tokio::task::spawn_blocking(move || drop(scratch)).await;
+    }
 }
 
 pub(crate) struct Renderer {
@@ -142,6 +166,14 @@ impl Renderer {
             shared,
             browsers: Semaphore::new(BROWSERS),
         }
+    }
+
+    /// Waits, but not for long, until the renders under way have ended, which
+    /// they do once the server is stopping.
+    pub async fn ended(&self) {
+        let places = u32::try_from(BROWSERS).unwrap_or(u32::MAX);
+        let all = self.browsers.acquire_many(places);
+        let _ = tokio::time::timeout(CLOSE_LIMIT, all).await;
     }
 
     async fn start(&self, executable: &Path) -> Result<Drawing, Failure> {
@@ -159,7 +191,8 @@ impl Renderer {
             environment: environment.to_vec(),
             user_agent: None,
         };
-        let browser = match launch_with(&asked, arguments(proxy.port)).await {
+        let browser = launch_with(&asked, arguments(proxy.port), LONGEST_MESSAGE).await;
+        let browser = match browser {
             Ok(browser) => browser,
             Err(LaunchError::Died { output }) => {
                 return Err(match chrome::diagnose(executable, &output).await {
@@ -172,21 +205,19 @@ impl Renderer {
         Ok(Drawing {
             browser,
             proxy,
-            _scratch: scratch,
+            scratch,
         })
     }
 
     async fn draw(
-        &self,
-        executable: &Path,
+        drawing: &Drawing,
         page: &PageToDraw,
         width: u32,
         light: bool,
     ) -> Result<PagePicture, Failure> {
-        let drawing = self.start(executable).await?;
         let connection = &drawing.browser.connection;
         let context = page::context(connection).await?;
-        let body: Arc<str> = STANDARD.encode(&page.html).into();
+        let body = Encoded::of(page.html.as_bytes());
         let appearance = if light { "light" } else { "dark" };
         let mut shown = Page::open(connection, &context, body, width, appearance).await?;
         let content_height = shown.load(&page.fragment).await?;
@@ -198,7 +229,6 @@ impl Renderer {
                 "DNS returned blocked 198.18.0.0/15 addresses, which may come from Clash or Mihomo fake-IP DNS. Inline the resource, add its host to fake-ip-filter, or switch DNS to redir-host. Affected host: {host} ({address})"
             )));
         }
-        drawing.browser.close().await;
         Ok(PagePicture {
             png,
             content_height,
@@ -209,18 +239,16 @@ impl Renderer {
 
     /// A fresh load for each width, since a page may lay itself out only then.
     async fn measure(
-        &self,
-        executable: &Path,
+        drawing: &Drawing,
         page: &PageToDraw,
         widths: &[u32],
     ) -> Result<Vec<(u32, u32)>, Failure> {
-        let drawing = self.start(executable).await?;
         let connection = &drawing.browser.connection;
         let context = page::context(connection).await?;
-        let body: Arc<str> = STANDARD.encode(&page.html).into();
+        let body = Encoded::of(page.html.as_bytes());
         let mut pages = Vec::with_capacity(widths.len());
         for &width in widths {
-            let (body, context) = (Arc::clone(&body), context.as_str());
+            let (body, context) = (body.clone(), context.as_str());
             pages.push(async move {
                 let mut shown = Page::open(connection, context, body, width, "dark").await?;
                 let height = shown.load(&page.fragment).await;
@@ -233,8 +261,53 @@ impl Renderer {
             .try_collect()
             .await?;
         heights.sort_unstable();
-        drawing.browser.close().await;
         Ok(heights)
+    }
+
+    async fn pictured(
+        &self,
+        page: PageToDraw,
+        width: u32,
+        light: bool,
+    ) -> Result<PagePicture, Failure> {
+        let installer = self.shared.get().browser.installer();
+        let executable = installer.executable(WAIT).await.map_err(Failure::Host)?;
+        let _turn = self.browsers.acquire().await;
+        // Kept outside the limit, so that a picture that is there is not lost
+        // to a browser that is slow to close.
+        let mut started = None;
+        let drawn = tokio::time::timeout(CAPTURE_LIMIT, async {
+            let drawing = started.insert(self.start(&executable).await?);
+            Self::draw(drawing, &page, width, light).await
+        });
+        let drawn = drawn.await;
+        if let Some(drawing) = started {
+            drawing.finish().await;
+        }
+        drawn.unwrap_or_else(|_| Err(because("the page did not finish loading within 20 seconds")))
+    }
+
+    async fn measured(
+        &self,
+        executable: &Path,
+        page: PageToDraw,
+        widths: &[u32],
+    ) -> Result<Vec<(u32, u32)>, Failure> {
+        // Waiting for a place counts here: publishing does not wait long.
+        let late = || because("measuring took longer than 6 seconds");
+        let deadline = Instant::now() + MEASURE_LIMIT;
+        let turn = tokio::time::timeout_at(deadline, self.browsers.acquire());
+        let _turn = turn.await.map_err(|_| late())?;
+        let mut started = None;
+        let measured = tokio::time::timeout_at(deadline, async {
+            let drawing = started.insert(self.start(executable).await?);
+            Self::measure(drawing, &page, widths).await
+        });
+        let measured = measured.await;
+        if let Some(drawing) = started {
+            drawing.finish().await;
+        }
+        measured.unwrap_or_else(|_| Err(late()))
     }
 }
 
@@ -246,28 +319,23 @@ impl PageRenderer for Renderer {
         width: u32,
         light: bool,
     ) -> Result<PagePicture, PageNotDrawn> {
-        let not_drawn = |failure: Failure| PageNotDrawn(failure.to_string());
-        let installer = self.shared.get().browser.installer();
-        let executable = installer
-            .executable(WAIT)
-            .await
-            .map_err(|error| not_drawn(Failure::Host(error)))?;
-        let _turn = self.browsers.acquire().await;
-        let drawn = self.draw(&executable, &page, width, light);
-        let drawn = tokio::time::timeout(CAPTURE_LIMIT, drawn).await;
-        let late = || because("the page did not finish loading within 20 seconds");
-        drawn.unwrap_or_else(|_| Err(late())).map_err(not_drawn)
+        let stopping = self.shared.get().stopping.clone();
+        let drawn = stopping.run_until_cancelled(self.pictured(page, width, light));
+        let drawn = drawn.await;
+        drawn
+            .unwrap_or_else(|| Err(because("the server is stopping")))
+            .map_err(|failure| PageNotDrawn(failure.to_string()))
     }
 
     async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>> {
+        let services = self.shared.get();
         // Nothing is downloaded to publish a page.
-        let executable = self.shared.get().browser.installer().installed()?;
-        let measured = tokio::time::timeout(MEASURE_LIMIT, async {
-            let _turn = self.browsers.acquire().await;
-            self.measure(&executable, &page, widths).await
-        });
-        let late = |_| Err(because("measuring took longer than 6 seconds"));
-        match measured.await.unwrap_or_else(late) {
+        let executable = services.browser.installer().installed()?;
+        let measured =
+            services
+                .stopping
+                .run_until_cancelled(self.measured(&executable, page, widths));
+        match measured.await? {
             Ok(heights) => Some(heights),
             Err(error) => {
                 tracing::warn!(%error, "could not measure an HTML render; publishing it without heights");
