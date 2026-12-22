@@ -438,12 +438,12 @@ async fn an_undo_where_the_project_lays_its_folder_out() -> Result<()> {
 /// command. Without it the checkouts come back plain.
 #[tokio::test]
 async fn a_restore_runs_the_projects_command_only_for_whom_it_may() -> Result<()> {
-    let link = |access: &str| json!({ "environmentId": "e", "access": access });
+    let link = |access: &str| json!({ "sessionId": "s", "label": "l", "access": access });
     let ways = [
         (Value::Null, true),
         (link("full-access"), true),
         (link("approval-required"), false),
-        (json!({ "environmentId": "e" }), false),
+        (json!({ "sessionId": "s", "label": "l" }), false),
     ];
     for (origin, runs) in ways {
         for is_undo in [false, true] {
