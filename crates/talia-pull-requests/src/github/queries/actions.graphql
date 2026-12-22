@@ -17,3 +17,14 @@ query PullRequestSourceBranch($repositoryId:ID!$ref:String!){rateLimit{cost} nod
 mutation DeletePullRequestBranch($input:UpdateRefsInput!){updateRefs(input:$input){clientMutationId}}
 mutation AddComment($subjectId:ID!$body:String!){addComment(input:{subjectId:$subjectId body:$body}){clientMutationId}}
 mutation UpdatePullRequest($pullRequestId:ID!$title:String$body:String$maintainerCanModify:Boolean){updatePullRequest(input:{pullRequestId:$pullRequestId title:$title body:$body maintainerCanModify:$maintainerCanModify}){pullRequest{id}}}
+query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}
+mutation AddReviewThreadReply($threadId:ID!$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId body:$body}){comment{id}}}
+mutation ResolveReviewThread($threadId:ID!){resolveReviewThread(input:{threadId:$threadId}){thread{isResolved}}}
+mutation UnresolveReviewThread($threadId:ID!){unresolveReviewThread(input:{threadId:$threadId}){thread{isResolved}}}
+mutation AddReaction($subjectId:ID!$content:ReactionContent!){addReaction(input:{subjectId:$subjectId content:$content}){reaction{content}}}
+mutation RemoveReaction($subjectId:ID!$content:ReactionContent!){removeReaction(input:{subjectId:$subjectId content:$content}){reaction{content}}}
+mutation UpdateIssueComment($commentId:ID!$body:String!){updateIssueComment(input:{id:$commentId body:$body}){issueComment{id}}}
+mutation UpdateReviewComment($commentId:ID!$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$commentId body:$body}){pullRequestReviewComment{id}}}
+query LabelCandidates($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color description}}pullRequest(number:$number){labels(first:100){nodes{name}}}}}
+query ReviewerCandidates($owner:String!$name:String!$number:Int!$query:String){rateLimit{cost} repository(owner:$owner name:$name){assignableUsers(first:100 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}pullRequest(number:$number){author{__typename login}reviewRequests(first:100){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}...on Bot{login avatarUrl}}}}}}}
+query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}

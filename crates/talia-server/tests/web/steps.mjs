@@ -1,10 +1,12 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+
+import { serveGitHub, writeGh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -38,6 +40,11 @@ const LOOKS = {
     commitAndPush: (page) => page.getByRole("button", { name: "Commit & push", exact: true }).click(),
     committed: (page) => page.getByText(/^Committed [0-9a-f]{7}$/).waitFor(),
     pushed: (page) => page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor(),
+    /** Commits what is changed, pushes it and opens a pull request for it. */
+    propose: async (page) => {
+      await page.getByRole("button", { name: "Commit, push & PR", exact: true }).click();
+      await page.getByText("Created PR", { exact: true }).waitFor();
+    },
   },
   redesign: {
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
@@ -70,6 +77,13 @@ const LOOKS = {
     },
     committed: async () => {},
     pushed: async () => {},
+    /** It has no one control for all three: the menu has two. */
+    propose: async (page) => {
+      await LOOKS.redesign.commitAndPush(page);
+      await page.getByRole("button", { name: "Git action options" }).click();
+      // Enabled once the push is through.
+      await page.getByRole("menuitem", { name: /^Create PR/ }).click();
+    },
   },
 };
 
@@ -1150,6 +1164,72 @@ async function undoOld(walk) {
   await remember(walk, "old");
 }
 
+/** A change is committed, pushed and proposed from the git menu, and the thread shows the pull request. */
+async function pullRequest(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  // The thread's row in the sidebar and its card both lead to the pull request.
+  const linked = async () => {
+    const row = page.getByRole("link", { name: /^PR #10,/ });
+    await row.waitFor();
+    assert.equal(await row.getAttribute("href"), "https://github.com/acme/walk/pull/10", "the link of the row");
+    await page.getByRole("button", { name: "Pull request #10" }).waitFor();
+  };
+  // A GitHub of our own: a bare repository behind a stand-in for `ssh`, and
+  // `gh`, which leads the server to an API on a socket.
+  const github = join(sandbox.dir, "github");
+  mkdirSync(github);
+  const bare = join(github, "walk.git");
+  git("init", "-q", "--bare", bare);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  // On the PATH rather than in `core.sshCommand`: the server's background fetch
+  // does not take the repository's own, and must not leave the machine either.
+  const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
+  // A step before may have given the project a remote of its own.
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:acme/walk.git");
+  git("push", "-q", "origin", "HEAD:main");
+  git("remote", "set-head", "origin", "main");
+  git("switch", "-q", "-c", "walk-pull-request");
+  const close = await serveGitHub(socket, github);
+  try {
+    writeFileSync(join(sandbox.project, "proposed.txt"), "proposed\n");
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A change to propose");
+    await said(page, HELLO).waitFor();
+    await settle();
+    // The card shows the git actions only once asked to.
+    const actions = page.getByRole("button", { name: "Git action options" });
+    if (!(await actions.isVisible())) {
+      await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
+      await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
+      await page.keyboard.press("Escape");
+    }
+    await LOOKS[walk.look].propose(page);
+    await linked();
+    await shoot("pull-request-linked");
+    const { pulls } = JSON.parse(readFileSync(join(github, "github.json"), "utf8"));
+    assert.deepEqual(
+      pulls.map(({ repo, head, base, title }) => ({ repo, head, base, title })),
+      [{ repo: "acme/walk", head: "walk-pull-request", base: "main", title: "Parity title" }],
+      "the pull request at GitHub",
+    );
+    assert.equal(git("rev-parse", "origin/walk-pull-request"), git("rev-parse", "HEAD"), "pushed");
+    await page.reload();
+    await composer(page).waitFor();
+    await linked();
+    await shoot("pull-request-after-reload");
+  } finally {
+    close();
+  }
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -1191,6 +1271,7 @@ const STEPS = [
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
+  { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
