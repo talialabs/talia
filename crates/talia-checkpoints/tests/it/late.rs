@@ -2,6 +2,7 @@
 //! Upstream says nothing of one that a run checked out and left without
 //! uncommitted work (`undo_with_a_repository_nobody_had_seen` has the other).
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
