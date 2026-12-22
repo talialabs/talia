@@ -1034,6 +1034,24 @@ async function fork(walk) {
 }
 
 /** A side chat knows the conversation beside it, which goes on without it. */
+/** The message Claude predicts, offered in the empty composer and taken with Tab. */
+async function suggestion(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY SUGGEST Run the tests");
+  await said(page, HELLO).waitFor({ timeout: 30_000 });
+  const offered = page.getByRole("button", { name: "Use suggested prompt" });
+  await offered.waitFor();
+  await settle();
+  await shoot("suggested");
+  await composer(page).click();
+  await page.keyboard.press("Tab");
+  await waitUntil(async () => (await composer(page).innerText()).includes("Run the tests"), "the suggestion in the composer");
+  await shoot("suggestion-taken");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+}
+
 async function sideChat(walk) {
   const { page, settle, shoot } = walk;
   await newThread(walk);
@@ -1883,6 +1901,7 @@ const STEPS = [
   { name: "another account", run: otherAccount, needs: ["add a project"] },
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
+  { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
