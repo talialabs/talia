@@ -75,6 +75,7 @@ async fn a_failed_preparation_fails_the_run_once_storage_allows() {
         settings: Want::absent(),
         policy: Want::absent(),
         scopes: Want::absent(),
+        worktrees: Want::absent(),
     });
 
     let started = Instant::now();

@@ -5,6 +5,7 @@
 //! Cancel with the driver's token, not by dropping the future: a dropped
 //! future stops git but cannot remove what was half made.
 
+mod base;
 mod branches;
 mod list;
 mod remote;
@@ -28,6 +29,7 @@ use crate::project_file::{SubmoduleMode, parse_project_file};
 use crate::text::ascii_trim;
 use talia_prims::js::trim as js_trim;
 
+pub use base::WorktreeStart;
 pub use remote::{BaseCommit, RemoteBranch};
 pub use remove::RemoveWorktree;
 

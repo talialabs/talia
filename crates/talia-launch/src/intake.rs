@@ -8,11 +8,16 @@ use talia_web::claims;
 
 use crate::error::{LaunchError, Underlying};
 use crate::launch::Launcher;
+use crate::strategy::Checked;
 
 impl Launcher {
-    pub(crate) async fn intake(&self, mut input: LaunchInput) -> Result<Value, LaunchError> {
+    pub(crate) async fn intake(
+        &self,
+        mut input: LaunchInput,
+        strategy: Checked,
+    ) -> Result<Value, LaunchError> {
         let Some(message) = input.initial_message.as_mut().and_then(Option::as_mut) else {
-            return self.run(input).await;
+            return self.run(input, strategy).await;
         };
         let sent: Vec<Value> = message
             .attachments
@@ -21,7 +26,7 @@ impl Launcher {
             .collect();
         claims::check_limits(&sent).map_err(LaunchError::Attachment)?;
         if !sent.iter().any(claims::is_pending) {
-            return self.run(input).await;
+            return self.run(input, strategy).await;
         }
         let Some(thread_id) = input.thread_id.clone().flatten() else {
             return Err(LaunchError::Attachment(
@@ -38,7 +43,7 @@ impl Launcher {
         // The claimed records keep the shape of the ones sent.
         let rewritten = rewrite(message, &sent, &claimed.attachments);
         let outcome = match rewritten {
-            Ok(()) => self.run(input).await,
+            Ok(()) => self.run(input, strategy).await,
             Err(error) => Err(error),
         };
         match &outcome {
@@ -79,9 +84,11 @@ fn rewrite(
 /// Whether the launch certainly stored no message.
 fn not_accepted(error: &LaunchError) -> bool {
     match error {
-        LaunchError::ProviderDisabled { .. } | LaunchError::Unbuilt(_) => true,
-        LaunchError::Attachment(_) => true,
-        LaunchError::Stopped => false,
+        LaunchError::ProviderDisabled { .. }
+        | LaunchError::Unbuilt(_)
+        | LaunchError::Refused(_)
+        | LaunchError::Attachment(_) => true,
+        LaunchError::Stopped | LaunchError::Cancelled => false,
         LaunchError::Operation {
             operation, cause, ..
         } => match *operation {

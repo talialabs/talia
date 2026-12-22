@@ -47,5 +47,5 @@ pub use status::{
 pub use vcs::{GIT_INDEX_LOCKED_DETAIL, GitSettings};
 pub use worktrees::{
     BaseCommit, NewWorktree, RemoteBranch, RemoveWorktree, Worktree, WorktreeEvent,
-    WorktreeProgress, WorktreeSettings,
+    WorktreeProgress, WorktreeSettings, WorktreeStart,
 };
