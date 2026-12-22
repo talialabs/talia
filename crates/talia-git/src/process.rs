@@ -3,9 +3,12 @@
 //! dropped future signals the whole group (SIGTERM, a second of grace, then
 //! SIGKILL) so hooks and filters die with git.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -227,12 +230,41 @@ impl Stop {
     }
 }
 
+/// `program` as a path, found in the child's own `PATH`.
+///
+/// A program named without a path, started under an environment of its own,
+/// is started by Rust with `fork`, which copies the page tables of this whole
+/// server each time: a fifth of its processor time under load, and more the
+/// more it holds. A named path is started with `posix_spawn`, which copies
+/// nothing. A `PATH` entry that depends on the working directory leaves the
+/// search to the start itself.
+fn located<'a>(program: &'a Path, env: &Env) -> Cow<'a, Path> {
+    let bare = program.components().count() == 1 && !program.has_root();
+    let Some(path) = env.get(OsStr::new("PATH")).filter(|_| bare) else {
+        return Cow::Borrowed(program);
+    };
+    for folder in std::env::split_paths(path) {
+        if !folder.is_absolute() {
+            break;
+        }
+        let found = folder.join(program);
+        let runs = std::fs::metadata(&found)
+            .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0);
+        if runs {
+            return Cow::Owned(found);
+        }
+    }
+    Cow::Borrowed(program)
+}
+
 pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
     if spec.cancel.is_cancelled() {
         return Err(RunError::Cancelled);
     }
-    let mut command = Command::new(spec.program);
+    let mut command = Command::new(located(spec.program, spec.env).as_os_str());
+    // The name it was asked for stays what it sees as its own.
     command
+        .arg0(spec.program)
         .args(spec.args)
         .env_clear()
         .envs(spec.env)
@@ -344,4 +376,31 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
         (Err(_), None) => {}
     }
     finished
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without a path, `run` would copy this whole process to start `git`.
+    #[test]
+    fn a_program_is_started_by_its_path() {
+        let env = Env::from([(
+            OsString::from("PATH"),
+            OsString::from("/nowhere:/usr/bin:/bin"),
+        )]);
+        let found = located(Path::new("sh"), &env);
+        assert!(found.is_absolute(), "{found:?}");
+        assert!(found.ends_with("sh"));
+        // What is not there, what has a path already and a `PATH` that depends
+        // on the folder are left as they are.
+        let as_named = |program: &str, env: &Env| {
+            assert_eq!(located(Path::new(program), env), Path::new(program));
+        };
+        as_named("no-such-program", &env);
+        as_named("./sh", &env);
+        let relative = Env::from([(OsString::from("PATH"), OsString::from("bin:/usr/bin"))]);
+        as_named("sh", &relative);
+        as_named("sh", &Env::new());
+    }
 }
