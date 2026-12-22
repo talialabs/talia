@@ -38,6 +38,8 @@ Usage: talia [start|serve] [options] [cwd]
                              [--static-dir <dir>] [--base-dir <dir>]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
+       talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
+       talia status [--json] [--base-dir <dir>]
 
   start  (default) opens a browser; `serve` does not, and creates no project
 
@@ -72,6 +74,11 @@ Usage: talia [start|serve] [options] [cwd]
   starts with the machine and comes back after a crash. The options are those
   of `serve`; install again to change them. restart takes a newer version
   that `scripts/install` has put there.
+
+  up lets the devices of the local network and the tailnet reach the service, or
+  no longer; it installs the service if there is none and asks what is not said.
+    --yes            ask nothing, and keep what is not named
+  status shows the service and who can reach it; --json is for scripts.
 
   methods lists the calls of the web app as built, placeholder (a fixed, empty
   or refusing answer) or missing.
@@ -505,6 +512,17 @@ fn service(
     if let Some(command) = command {
         return Ok(Command::Service(command));
     }
+    Ok(Command::Service(talia_service::Command::Install(
+        install_options(arguments, &flags, around)?,
+    )))
+}
+
+/// What a service is installed with, by `arguments`, which `flags` has read.
+fn install_options(
+    arguments: Vec<OsString>,
+    flags: &Flags,
+    around: &Surroundings<'_>,
+) -> Result<talia_service::Install, UsageError> {
     // Read as the server will read them, which sees none of these variables.
     let alone = Surroundings {
         env: &|_| None,
@@ -514,7 +532,7 @@ fn service(
     };
     let serve = std::iter::once(OsString::from("serve")).chain(arguments);
     let Command::Run(options) = parse(serve, &alone)? else {
-        return Ok(Command::Help);
+        return Err(UsageError("these are not options of a server".to_owned()));
     };
     let port = match options.port {
         Port::Automatic => DEFAULT_PORT,
@@ -526,19 +544,59 @@ fn service(
         Port::Fixed(port) => port,
     };
     let static_dir = flags.get("static-dir").map(|named| around.path(named));
-    Ok(Command::Service(talia_service::Command::Install(
-        talia_service::Install {
-            base_dir: options.server.base_dir,
-            host: options
-                .server
-                .host
-                .unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string()),
-            lan: options.private_network_only,
-            port,
-            static_dir: static_dir.transpose()?,
-            log_level: flags.get("log-level").map(str::to_owned),
+    Ok(talia_service::Install {
+        base_dir: options.server.base_dir,
+        host: options
+            .server
+            .host
+            .unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string()),
+        lan: options.private_network_only,
+        port,
+        static_dir: static_dir.transpose()?,
+        log_level: flags.get("log-level").map(str::to_owned),
+    })
+}
+
+/// The arguments after `up` or `status`.
+fn access(
+    up: bool,
+    arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    let (what, own, taken): (_, _, &[&str]) = match up {
+        true => ("up", "--yes", &["base-dir", "lan"]),
+        false => ("status", "--json", &["base-dir"]),
+    };
+    let (own, arguments): (Vec<_>, Vec<_>) = arguments.partition(|argument| argument == own);
+    let flags = Flags::read(arguments)?;
+    if flags.help {
+        return Ok(Command::Help);
+    }
+    if let Some((name, _)) = flags.values.iter().find(|(name, _)| !taken.contains(name)) {
+        return Err(UsageError(format!("{what} does not take --{name}")));
+    }
+    if let Some(argument) = flags.command.iter().chain(&flags.cwd).next() {
+        return Err(UsageError(format!("unexpected argument {argument}")));
+    }
+    // Not the choice, which `lan` below says.
+    let folder = flags.get("base-dir").into_iter();
+    let folder = folder.flat_map(|folder| ["--base-dir".into(), folder.into()]);
+    let fresh = install_options(folder.collect(), &flags, around)?;
+    let said = !own.is_empty();
+    Ok(Command::Service(match up {
+        true => talia_service::Command::Up(talia_service::Up {
+            fresh,
+            lan: flags
+                .get("lan")
+                .map(|value| boolean("--lan", value))
+                .transpose()?,
+            yes: said,
+        }),
+        false => talia_service::Command::Overview {
+            base_dir: fresh.base_dir,
+            json: said,
         },
-    )))
+    }))
 }
 
 pub fn parse(
@@ -551,6 +609,9 @@ pub fn parse(
     }
     if arguments.next_if(|first| first == "service").is_some() {
         return service(arguments, around);
+    }
+    if let Some(what) = arguments.next_if(|first| first == "up" || first == "status") {
+        return access(what == "up", arguments, around);
     }
     if arguments.next_if(|first| first == "methods").is_some() {
         let show = crate::listing::flags(arguments).map_err(UsageError)?;
@@ -1033,12 +1094,32 @@ mod tests {
             Ok(install(talia_service::Install {
                 host: "0.0.0.0".to_owned(),
                 lan: true,
-                ..plain
+                ..plain.clone()
             }))
         );
         assert_eq!(read("service status"), Ok(talia_service::Command::Status));
+        let up = |lan, yes| {
+            Ok(talia_service::Command::Up(talia_service::Up {
+                fresh: plain.clone(),
+                lan,
+                yes,
+            }))
+        };
+        assert_eq!(read("up"), up(None, false));
+        assert_eq!(read("up --yes --lan"), up(Some(true), true));
+        assert_eq!(read("up --no-lan"), up(Some(false), false));
+        assert_eq!(
+            read("status --json --base-dir ~/other"),
+            Ok(talia_service::Command::Overview {
+                base_dir: "/home/u/other".into(),
+                json: true
+            })
+        );
         for (wrong, why) in [
             ("service begin", "no `talia service begin`"),
+            ("up --port 5", "up does not take --port"),
+            ("status --yes", "unknown option --yes"),
+            ("status here", "unexpected argument here"),
             ("service install --port 0", "needs one port"),
             ("service install --port x", "is not a port"),
             ("service install --base-dir ~/.t3", "is the data of T3 Code"),
