@@ -646,9 +646,9 @@ fn fallback_call(command: &str) -> Option<McpIdentity> {
         heredoc = HEREDOC_START
             .captures_iter(line)
             .find(|found| {
-                found.get(0).is_some_and(|all| {
-                    !line[..all.start()].ends_with(['<', '\'', '"'])
-                })
+                found
+                    .get(0)
+                    .is_some_and(|all| !line[..all.start()].ends_with(['<', '\'', '"']))
             })
             .and_then(|found| found.get(1))
             .map(|end| end.as_str());

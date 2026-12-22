@@ -34,7 +34,6 @@ fn set(name: &str) -> Option<String> {
 }
 
 /// Runs `command` with the process's own environment and standard streams.
-#[must_use]
 pub fn run(command: &OsStr, args: impl Iterator<Item = OsString>) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

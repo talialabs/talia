@@ -2,6 +2,8 @@
 //! (`tests/fixtures/bridge.json`, `tests/oracle/regenerate.sh`), against a
 //! local endpoint.
 
+#![allow(clippy::unwrap_used)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
