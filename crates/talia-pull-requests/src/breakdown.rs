@@ -151,10 +151,13 @@ fn summarized(files: &[Value]) -> Value {
             buckets[at][1] += file["deletions"].as_u64().unwrap_or_default();
         }
     }
-    let written = KINDS.iter().zip(buckets).map(|(kind, [additions, deletions])| {
-        let lines = json!({ "additions": additions, "deletions": deletions });
-        ((*kind).to_owned(), lines)
-    });
+    let written = KINDS
+        .iter()
+        .zip(buckets)
+        .map(|(kind, [additions, deletions])| {
+            let lines = json!({ "additions": additions, "deletions": deletions });
+            ((*kind).to_owned(), lines)
+        });
     Value::Object(written.collect::<Map<_, _>>())
 }
 
@@ -164,7 +167,11 @@ impl Listing {
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let merged = self
-            .held(&ref_key("detail", &repository, number), MERGED_TTL_MS, MERGED_TTL_MS)
+            .held(
+                &ref_key("detail", &repository, number),
+                MERGED_TTL_MS,
+                MERGED_TTL_MS,
+            )
             .is_some_and(|detail| detail["state"] == "merged");
         let ttl = if merged { MERGED_TTL_MS } else { TTL_MS };
         let key = ref_key("breakdown", &repository, number);
@@ -198,7 +205,13 @@ impl Listing {
             }
             let operation = "getPullRequestFileStats";
             let data = self
-                .graphql(&repository.host, operation, "PullRequestFileStats", QUERY, variables)
+                .graphql(
+                    &repository.host,
+                    operation,
+                    "PullRequestFileStats",
+                    QUERY,
+                    variables,
+                )
                 .await?;
             let listed = &data["repository"]["pullRequest"]["files"];
             let nodes = listed["nodes"].as_array().into_iter().flatten();

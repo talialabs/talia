@@ -33,11 +33,11 @@ use talia_store::Store;
 use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
-    BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause, EventFilter,
-    CheckoutPullRequest, CloneUrls, Env, EventSink, ForgeFailure, NamedPullRequest,
+    BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
+    CheckoutPullRequest, CloneUrls, Env, EventFilter, EventSink, ForgeFailure, NamedPullRequest,
     OpenPullRequest, OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestCheckout,
-    PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary,
-    Reactor, Reads, SettingsReader, SettlementPullRequests, cause,
+    PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor,
+    Reads, SettingsReader, SettlementPullRequests, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -179,7 +179,9 @@ impl Reactor for Follow {
         // In the order of the log, as what changed depends on it.
         let body = &event.event.body;
         let kind = body.kind();
-        let payload = kind.starts_with("thread.").then(|| body.payload_json().ok());
+        let payload = kind
+            .starts_with("thread.")
+            .then(|| body.payload_json().ok());
         let live = &self.services.0.live;
         live.follow(
             kind,
@@ -530,12 +532,10 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     });
     for method in ["runAction", "comment", "submitReview", "update"] {
         let shared = services.clone();
-        guarded(app, services, method,
-            move |request: RpcRequest| {
-                let shared = shared.clone();
-                async move { shared.act(method, request.payload).await }
-            },
-        );
+        guarded(app, services, method, move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move { shared.act(method, request.payload).await }
+        });
     }
     register_talk(app, services);
     register_viewed(app, services);
@@ -618,12 +618,10 @@ where
     T: DeserializeOwned + Serialize + 'static,
 {
     let shared = services.clone();
-    guarded(app, services, method,
-        move |request: RpcRequest| {
-            let shared = shared.clone();
-            async move { shared.act(method, read_as::<T>(request.payload)?).await }
-        },
-    );
+    guarded(app, services, method, move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move { shared.act(method, read_as::<T>(request.payload)?).await }
+    });
 }
 
 fn register_choices<T>(app: &mut Registry, services: &Shared, method: &'static str)
@@ -631,22 +629,23 @@ where
     T: DeserializeOwned + Serialize + 'static,
 {
     let shared = services.clone();
-    guarded(app, services, method,
-        move |request: RpcRequest| {
-            let shared = shared.clone();
-            async move {
-                let input = read_as::<T>(request.payload)?;
-                let found = shared.0.listing.choices(method, &input).await;
-                found.map_err(RpcError::Fail)
-            }
-        },
-    );
+    guarded(app, services, method, move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<T>(request.payload)?;
+            let found = shared.0.listing.choices(method, &input).await;
+            found.map_err(RpcError::Fail)
+        }
+    });
 }
 
 /// The reads of one part of a page, asked when a reader opens it.
 fn register_parts(app: &mut Registry, services: &Shared) {
     let shared = services.clone();
-    guarded(app, services, "diffFileContents",
+    guarded(
+        app,
+        services,
+        "diffFileContents",
         move |request: RpcRequest| {
             let shared = shared.clone();
             async move {
@@ -657,14 +656,19 @@ fn register_parts(app: &mut Registry, services: &Shared) {
         },
     );
     let shared = services.clone();
-    guarded(app, services, "threadComments", move |request: RpcRequest| {
-        let shared = shared.clone();
-        async move {
-            let input = read_as::<PullRequestThreadCommentsInput>(request.payload)?;
-            let page = shared.0.listing.thread_comments(&input).await;
-            page.map_err(RpcError::Fail)
-        }
-    });
+    guarded(
+        app,
+        services,
+        "threadComments",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestThreadCommentsInput>(request.payload)?;
+                let page = shared.0.listing.thread_comments(&input).await;
+                page.map_err(RpcError::Fail)
+            }
+        },
+    );
     let shared = services.clone();
     guarded(app, services, "checks", move |request: RpcRequest| {
         let shared = shared.clone();
@@ -706,14 +710,17 @@ fn register_routing(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
-    app.unary("pullRequests.routingIdentity", move |request: RpcRequest| {
-        let shared = shared.clone();
-        async move {
-            let input = read_as::<PullRequestRoutingIdentityInput>(request.payload)?;
-            let identity = shared.0.listing.routing_identity(&input).await;
-            identity.map_err(RpcError::Fail)
-        }
-    });
+    app.unary(
+        "pullRequests.routingIdentity",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestRoutingIdentityInput>(request.payload)?;
+                let identity = shared.0.listing.routing_identity(&input).await;
+                identity.map_err(RpcError::Fail)
+            }
+        },
+    );
 }
 
 fn register_around(app: &mut Registry, services: &Shared) {
@@ -777,14 +784,19 @@ fn register_page(app: &mut Registry, services: &Shared) {
         })))
     });
     let shared = services.clone();
-    guarded(app, services, "changeBreakdown", move |request: RpcRequest| {
-        let shared = shared.clone();
-        async move {
-            let input = read_as::<PullRequestRef>(request.payload)?;
-            let counted = shared.0.listing.change_breakdown(&input).await;
-            counted.map_err(RpcError::Fail)
-        }
-    });
+    guarded(
+        app,
+        services,
+        "changeBreakdown",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestRef>(request.payload)?;
+                let counted = shared.0.listing.change_breakdown(&input).await;
+                counted.map_err(RpcError::Fail)
+            }
+        },
+    );
     app.stream(
         "pullRequests.subscribeRefreshes",
         Refreshes(services.clone()),
@@ -826,14 +838,19 @@ fn register_viewed(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
-    guarded(app, services, "setFilesViewed", move |request: RpcRequest| {
-        let shared = shared.clone();
-        async move {
-            let input = read_as::<PullRequestSetFilesViewedInput>(request.payload)?;
-            let done = shared.0.listing.set_files_viewed(&input).await;
-            done.map(|()| Value::Null).map_err(RpcError::Fail)
-        }
-    });
+    guarded(
+        app,
+        services,
+        "setFilesViewed",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestSetFilesViewedInput>(request.payload)?;
+                let done = shared.0.listing.set_files_viewed(&input).await;
+                done.map(|()| Value::Null).map_err(RpcError::Fail)
+            }
+        },
+    );
 }
 
 fn register_talk(app: &mut Registry, services: &Shared) {
@@ -870,12 +887,11 @@ impl Feature for PullRequestsFeature {
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.
-        app.slot::<EnvironmentCapabilities>()
-            .announce(&[
-                "pullRequests",
-                "pullRequestChecks",
-                "linkedThreadRefreshes",
-            ]);
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "pullRequests",
+            "pullRequestChecks",
+            "linkedThreadRefreshes",
+        ]);
         let reads = app.wants::<dyn Reads>();
         app.reactor(Arc::new(Follow {
             services: services.clone(),

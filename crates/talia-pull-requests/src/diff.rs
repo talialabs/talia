@@ -450,7 +450,10 @@ fn paths_key(input: &Value) -> String {
         "paths {} {} {} {} {} {}",
         input["projectId"],
         input["host"],
-        input["repository"].as_str().unwrap_or_default().to_lowercase(),
+        input["repository"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase(),
         input["number"],
         input["cursor"],
         input["commit"],
@@ -476,7 +479,10 @@ fn changed_paths(slice: &Value) -> Value {
         let section = &patch[at..start.unwrap_or(patch.len())];
         let [old, new] = section_sides(section.strip_suffix('\n').unwrap_or(section));
         if old.is_some() || new.is_some() {
-            files.push(json!([old.as_ref().or(new.as_ref()), new.as_ref().or(old.as_ref())]));
+            files.push(json!([
+                old.as_ref().or(new.as_ref()),
+                new.as_ref().or(old.as_ref())
+            ]));
         }
     }
     json!({ "files": files, "nextCursor": slice["nextCursor"] })

@@ -103,9 +103,8 @@ fn linked_view(thread: &Value) -> Option<String> {
     if !thread["deletedAt"].is_null() || thread["lineage"]["sideChat"] == true {
         return None;
     }
-    let folded = |value: &Value| {
-        talia_prims::js::trim(value.as_str().unwrap_or_default()).to_lowercase()
-    };
+    let folded =
+        |value: &Value| talia_prims::js::trim(value.as_str().unwrap_or_default()).to_lowercase();
     let pull_requests = thread["pullRequests"].as_array().into_iter().flatten();
     let mut keys: Vec<String> = pull_requests
         .filter(|link| link["source"] != "stack-dismissed")
@@ -114,22 +113,37 @@ fn linked_view(thread: &Value) -> Option<String> {
             format!("{host}/{repository}#{}", link["number"])
         })
         .collect();
-    keys.extend(thread["issues"].as_array().into_iter().flatten().map(|issue| {
-        format!(
-            "{}\0{}\0{}\0{}",
-            issue["tracker"].as_str().unwrap_or_default(),
-            folded(&issue["host"]),
-            folded(&issue["scope"]),
-            folded(&issue["key"]),
-        )
-    }));
+    keys.extend(
+        thread["issues"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|issue| {
+                format!(
+                    "{}\0{}\0{}\0{}",
+                    issue["tracker"].as_str().unwrap_or_default(),
+                    folded(&issue["host"]),
+                    folded(&issue["scope"]),
+                    folded(&issue["key"]),
+                )
+            }),
+    );
     if keys.is_empty() {
         return None;
     }
     keys.sort();
     let settled = !thread["settledAt"].is_null() || thread["settledOverride"] == "settled";
     let archived = !thread["archivedAt"].is_null();
-    Some(json!([keys, thread["title"], thread["projectId"], archived, settled]).to_string())
+    Some(
+        json!([
+            keys,
+            thread["title"],
+            thread["projectId"],
+            archived,
+            settled
+        ])
+        .to_string(),
+    )
 }
 
 /// Reorders are told at once and then at most once a window.
@@ -380,7 +394,11 @@ mod tests {
         clock.advance(REORDER_WINDOW).await;
         assert_eq!(*told.borrow(), 2);
         reorder(&live);
-        assert_eq!(*told.borrow(), 3, "a quiet window over, the next is at once");
+        assert_eq!(
+            *told.borrow(),
+            3,
+            "a quiet window over, the next is at once"
+        );
     }
 
     #[test]

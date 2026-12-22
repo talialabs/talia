@@ -90,11 +90,7 @@ impl Listing {
         Ok(json!({ "oldContents": old, "newContents": new }))
     }
 
-    async fn revisions(
-        &self,
-        repository: &Repository,
-        input: &Value,
-    ) -> Result<Revisions, Failed> {
+    async fn revisions(&self, repository: &Repository, input: &Value) -> Result<Revisions, Failed> {
         // A commit here is one the pull request lists, by its whole sha.
         let commit = input["commit"].as_str();
         let name = &repository.name;
@@ -123,7 +119,9 @@ impl Listing {
         };
         let (Some(base), Some(head)) = (base, usable(head)) else {
             let detail = match commit {
-                None => format!("Pull request #{number} reported no usable base and head revisions."),
+                None => {
+                    format!("Pull request #{number} reported no usable base and head revisions.")
+                }
                 Some(sha) => format!("Commit {sha} reported no usable revisions for this file."),
             };
             return Err(Failed::Told(detail));

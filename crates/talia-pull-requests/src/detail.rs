@@ -414,10 +414,7 @@ impl Listing {
         .await;
         let (core, viewer) = read;
         let detail = match core {
-            Ok(core) => {
-                self.shape(&repository, number, &core, viewer.ok())
-                    .await
-            }
+            Ok(core) => self.shape(&repository, number, &core, viewer.ok()).await,
             Err(failure) => Err(failure),
         };
         let detail = match detail {
@@ -535,8 +532,8 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context = Context::new(&repository.host, "getPullRequestDetail")
-                .interactive(interactive);
+            let context =
+                Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
             self.github.graphql(&context, request).await
         };
         let scope = self
@@ -753,7 +750,6 @@ impl Listing {
             Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
         Ok(self.github.graphql(&context, request).await?.strict()?)
     }
-
 
     /// The runs waiting for approval. An answer is refused when the head is
     /// not this pull request's alone, since approving would start runs of

@@ -18,7 +18,9 @@ async fn parts_of_a_page_are_read_as_upstream_reads_them() -> anyhow::Result<()>
         projects,
         |listing, mut input| {
             Box::pin(async move {
-                let method = input.as_object_mut().and_then(|input| input.remove("method"));
+                let method = input
+                    .as_object_mut()
+                    .and_then(|input| input.remove("method"));
                 match method.as_ref().and_then(Value::as_str) {
                     Some("diffFileContents") => listing.diff_file_contents(&input).await,
                     Some("threadComments") => listing.thread_comments(&input).await,
@@ -40,7 +42,9 @@ async fn an_account_is_named_and_verified_as_upstream_does_it() -> anyhow::Resul
         projects,
         |listing, mut input| {
             Box::pin(async move {
-                let method = input.as_object_mut().and_then(|input| input.remove("method"));
+                let method = input
+                    .as_object_mut()
+                    .and_then(|input| input.remove("method"));
                 match method.as_ref().and_then(Value::as_str) {
                     Some("routing") => listing.routing(&input).await,
                     Some("routingIdentity") => listing.routing_identity(&input).await,

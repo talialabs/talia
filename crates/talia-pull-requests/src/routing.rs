@@ -103,7 +103,9 @@ impl Listing {
     /// project is.
     pub async fn routing(&self, input: &Value) -> Result<Value, Value> {
         let repository = self.addressed(input).await?;
-        let identity = self.identity(&repository.host, Some(&repository.name)).await;
+        let identity = self
+            .identity(&repository.host, Some(&repository.name))
+            .await;
         let identity = identity.map_err(failed)?;
         Ok(json!({
             "host": repository.host,
@@ -148,7 +150,9 @@ impl Listing {
         if host.as_deref() != Some(repository.host.to_lowercase().as_str()) {
             return Err(rejected());
         }
-        let identity = self.identity(&repository.host, Some(&repository.name)).await;
+        let identity = self
+            .identity(&repository.host, Some(&repository.name))
+            .await;
         match identity {
             Ok(identity) if identity.account_id == talia_prims::js::trim(expected) => Ok(()),
             _ => Err(rejected()),

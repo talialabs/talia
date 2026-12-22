@@ -21,7 +21,9 @@ async fn a_pull_request_is_read_as_upstream_reads_it() -> anyhow::Result<()> {
         vec![project("app", "Acme/App")?],
         |listing, mut input| {
             Box::pin(async move {
-                let method = input.as_object_mut().and_then(|input| input.remove("method"));
+                let method = input
+                    .as_object_mut()
+                    .and_then(|input| input.remove("method"));
                 match method.as_ref().and_then(Value::as_str) {
                     Some("checks") => listing.checks(&input).await,
                     Some("preview") => listing.preview(&input).await,
@@ -93,10 +95,19 @@ async fn checks_stand_for_a_while_and_runs_are_asked_conditionally() -> anyhow::
     );
     let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
 
-    let detail = listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let detail = listing
+        .detail(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     asked(&fake);
-    let checks = listing.checks(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
-    let preview = listing.preview(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let checks = listing
+        .checks(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let preview = listing
+        .preview(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     assert_eq!(asked(&fake), Vec::<String>::new());
     assert_eq!(checks["checks"], detail["checks"]);
     assert_eq!(checks["observedAt"], detail["observedAt"]);
@@ -104,12 +115,13 @@ async fn checks_stand_for_a_while_and_runs_are_asked_conditionally() -> anyhow::
     assert_eq!(preview.as_object().map(serde_json::Map::len), Some(9));
 
     fake.clock.advance(Duration::from_secs(16)).await;
-    let again = listing.checks(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let again = listing
+        .checks(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     assert_eq!(again["checks"], detail["checks"]);
     let seen = fake.server.seen();
-    let unfinished = seen
-        .iter()
-        .find(|seen| seen.path.ends_with("per_page=100"));
+    let unfinished = seen.iter().find(|seen| seen.path.ends_with("per_page=100"));
     assert_eq!(
         unfinished.and_then(|seen| seen.header("if-none-match")),
         Some("\"one\"")
@@ -148,19 +160,31 @@ async fn what_a_login_is_refused_is_not_asked_for_again() -> anyhow::Result<()> 
             .filter(|seen| seen.body["operationName"] == "PullRequestCore")
             .map(|seen| {
                 let asked = &seen.body["variables"];
-                (asked["detailedChecks"] == true, asked["requestedReviewers"] == 100)
+                (
+                    asked["detailedChecks"] == true,
+                    asked["requestedReviewers"] == 100,
+                )
             })
             .collect::<Vec<_>>()
     };
 
-    listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    listing
+        .detail(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     assert_eq!(cores(&fake), [(true, true), (false, false)]);
     listing.invalidate();
-    listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    listing
+        .detail(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     assert_eq!(cores(&fake), [(false, false)]);
     fake.clock.advance(Duration::from_secs(601)).await;
     listing.invalidate();
-    listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    listing
+        .detail(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     assert_eq!(cores(&fake), [(true, true), (false, false)]);
     Ok(())
 }
@@ -209,7 +233,10 @@ async fn a_failed_read_gives_what_was_seen_last_unless_told_not_to() -> anyhow::
         Arc::new(fake.clock.clone()),
     );
     let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
-    let first = listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let first = listing
+        .detail(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
 
     fake.server.handle(|_| {
         Some(Answer {
@@ -219,7 +246,10 @@ async fn a_failed_read_gives_what_was_seen_last_unless_told_not_to() -> anyhow::
         })
     });
     fake.clock.advance(Duration::from_secs(61)).await;
-    let again = listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let again = listing
+        .detail(&input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     assert_eq!(again, first);
 
     let mut now = input.clone();

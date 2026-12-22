@@ -80,12 +80,7 @@ impl Listing {
             return;
         }
         let mut checks = Map::new();
-        for field in [
-            "observedAt",
-            "state",
-            "checks",
-            "workflowApprovalsRequired",
-        ] {
+        for field in ["observedAt", "state", "checks", "workflowApprovalsRequired"] {
             if let Some(value) = detail.get(field) {
                 checks.insert(field.to_owned(), value.clone());
             }
