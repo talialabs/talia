@@ -346,6 +346,7 @@ impl Shared {
                 driver: self.adapter.driver.clone(),
                 detail: Some(detail),
                 notification,
+                current: Arc::new(|| true),
                 retire: Arc::new(|| {}),
             }),
             Action::SettleCommands {
