@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_claude::ClaudeModels;
 use talia_claude::models::Place;
@@ -1581,4 +1582,109 @@ async fn a_steer_keeps_the_models_its_turn_began_with() {
         .rfind(|line| line.contains("Keep going"))
         .unwrap();
     assert!(steered.contains(r"Ultrathink:\nKeep going"), "{steered}");
+}
+
+/// What a workflow with one agent says, with its transcripts in `transcripts`.
+fn workflow_run(transcripts: &Path) -> Script {
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let call = json!({"type": "tool_use", "id": "toolu_w", "name": "Workflow", "input": {}});
+    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
+        "message": {"id": "m", "role": "assistant", "content": [call]}});
+    let started = json!({"type": "system", "subtype": "task_started", "uuid": "s",
+        "task_id": "w1", "tool_use_id": "toolu_w", "description": "Review",
+        "task_type": "local_workflow", "workflow_name": "review", "prompt": "review"});
+    let launched = json!({"type": "tool_result", "tool_use_id": "toolu_w", "content": "Launched."});
+    let launched = json!({"type": "user", "uuid": "b", "parent_tool_use_id": null,
+        "message": {"role": "user", "content": [launched]},
+        "tool_use_result": {"status": "async_launched", "taskType": "local_workflow",
+            "taskId": "w1", "runId": "wf_1", "transcriptDir": transcripts,
+            "scriptPath": "/nonexistent/review.js", "workflowName": "review"}});
+    let member = json!({"type": "workflow_agent", "index": 0, "label": "reader", "state": "done",
+        "phaseIndex": 0, "phaseTitle": "Read", "agentId": "a1", "promptPreview": "Read a.ts"});
+    let progress = json!({"type": "system", "subtype": "task_progress", "uuid": "p",
+        "task_id": "w1", "tool_use_id": "toolu_w", "description": "Read",
+        "usage": {"total_tokens": 1, "tool_uses": 0, "duration_ms": 1},
+        "workflow_progress": [{"type": "workflow_phase", "index": 0, "title": "Read"}, member]});
+    let ended = json!({"type": "system", "subtype": "task_notification", "uuid": "n",
+        "task_id": "w1", "tool_use_id": "toolu_w", "status": "completed",
+        "output_file": "", "summary": "Read."});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "done"});
+    let script = Script::new().initialize().expect_user().send(init);
+    let script = script.send(call).send(started).send(launched);
+    script.send(progress).send(ended).send(result)
+}
+
+/// The messages of the workflow's agent, by id, after one turn of a new session
+/// in `dir`.
+async fn agent_replies(dir: &Path, transcripts: &Path) -> IndexMap<String, String> {
+    let scripts = Scripts::default();
+    scripts.push(workflow_run(transcripts));
+    let mut session = Session::open(dir, Setup::default(), scripts).await;
+    session.start(&json!({"text": "Run it"})).await;
+    session.terminal().await;
+    session.runtime.close().await;
+    session.rest().await;
+    let messages = session.events.iter();
+    let messages = messages.filter(|event| event["message"]["role"] == "assistant");
+    let messages: Vec<&Value> = messages.map(|event| &event["message"]).collect();
+    // Those of the agent's own thread.
+    let last = messages
+        .iter()
+        .find(|message| message["text"] == "FINAL ANSWER");
+    let thread = &last.expect("the agent's answer")["threadId"];
+    let messages = messages
+        .iter()
+        .filter(|message| message["threadId"] == *thread);
+    messages
+        .map(|message| {
+            let text = |key: &str| message[key].as_str().unwrap().to_owned();
+            (text("id"), text("text"))
+        })
+        .collect()
+}
+
+/// `reads a settled workflow transcript past the 512KB cap and re-reads across
+/// restart without new item ids`.
+#[tokio::test]
+async fn a_long_workflow_transcript_is_read_whole_and_the_same_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let transcripts = temp
+        .path()
+        .join("home/.claude/projects/p/s/subagents/workflows/wf_1");
+    std::fs::create_dir_all(&transcripts).unwrap();
+    let line = |uuid: String, id: String, text: String| {
+        let message = json!({"id": id, "role": "assistant", "stop_reason": null,
+            "content": [{"type": "text", "text": text}]});
+        format!(
+            "{}\n",
+            json!({"type": "assistant", "uuid": uuid, "message": message,
+                "timestamp": "2026-01-02T03:04:06.000Z"})
+        )
+    };
+    let filler = "x".repeat(16 * 1024);
+    let mut text: String = (0..80)
+        .map(|n| {
+            line(
+                format!("line-{n}"),
+                format!("msg_{n}"),
+                format!("{n} {filler}"),
+            )
+        })
+        .collect();
+    text += &line(
+        "line-final".into(),
+        "msg_final".into(),
+        "FINAL ANSWER".into(),
+    );
+    std::fs::write(transcripts.join("agent-a1.jsonl"), text).unwrap();
+
+    let before = agent_replies(temp.path(), &transcripts).await;
+    assert_eq!(before.len(), 81);
+    assert_eq!(before.values().last().unwrap(), "FINAL ANSWER");
+    let after = agent_replies(temp.path(), &transcripts).await;
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        after.keys().collect::<Vec<_>>()
+    );
 }
