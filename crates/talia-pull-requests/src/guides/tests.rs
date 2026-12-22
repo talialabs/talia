@@ -75,3 +75,31 @@ fn the_answers_upstreams_schema_refuses_are_refused() {
         assert_eq!(read.is_ok(), case["accepted"] == true, "{}", case["answer"]);
     }
 }
+
+/// Two checkouts of one repository: the preferred one, else the first.
+#[test]
+fn a_pull_request_is_read_from_the_preferred_checkout() {
+    let checkout = |of: &str| {
+        json!({
+            "canonicalKey": format!("github.com/{of}"),
+            "locator": {
+                "source": "git-remote", "remoteName": "origin",
+                "remoteUrl": format!("https://github.com/{of}.git"),
+            },
+            "provider": "github",
+            "displayName": of,
+        })
+    };
+    let projects = [
+        ("other".to_owned(), checkout("acme/lib")),
+        ("first".to_owned(), checkout("acme/app")),
+        ("second".to_owned(), checkout("acme/app")),
+    ];
+    let held =
+        |preferred| super::project_for_repository(&projects, "github.com", "Acme/App", preferred);
+    assert_eq!(held(Some("second")).as_deref(), Some("second"));
+    assert_eq!(held(Some("other")).as_deref(), Some("first"));
+    assert_eq!(held(None).as_deref(), Some("first"));
+    let none = super::project_for_repository(&projects, "github.com", "acme/none", None);
+    assert_eq!(none, None);
+}

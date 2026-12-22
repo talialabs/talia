@@ -134,12 +134,14 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - The conversation is read as the web app reads it, so GitHub is asked for more than upstream's lighter read asks; the answer is the same.
 - A read does not first refresh a pull request after a push of the checkout, as `pullRequestRead` of `GitManager` does.
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
-- A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
+- A merge with `stack` is refused: talia cannot merge a stack.
 - `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; a request opened on another branch than the default says so in `note`.
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
 - `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
 - Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
+
+`tools/guides.rs` is `write_pull_request_guides` and `read_pull_request_guide`: both need the `pull-requests` capability, which the guide service does not ask for itself, and writing also a calling turn that runs and no link. The guides are `talia-pull-requests`' (`writeReviewGuide`, `reviewGuide`, and `guideProject` for the checkout a pull request is read from). `it::guides` compares with `TaliaMcpGuides.test.ts`, upstream's handlers over a guide service that is scripted on both sides.
 
 `tools/issues.rs` is `toolkits/issues`: the eight issue tools over `talia_kernel::IssueActions` (`talia-issues`) and the thread's `thread.issue.link` and `.unlink`. `it::issues` holds upstream's handler cases.
 
@@ -224,7 +226,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The rest of preview; the rest of devices (interaction, recording); review guides.
+- The rest of preview; the rest of devices (interaction, recording).
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
 - MCP apps of Codex sessions.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.

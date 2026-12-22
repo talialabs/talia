@@ -186,6 +186,27 @@ fn own_repositories(identity: &Value) -> Vec<Own> {
     found
 }
 
+/// `projectForPullRequest`: the preferred project if it is a checkout of the
+/// repository, else the first that is. `projects` is each id with what its
+/// folder is a checkout of.
+pub fn project_for_repository(
+    projects: &[(String, Value)],
+    host: &str,
+    repository: &str,
+    preferred: Option<&str>,
+) -> Option<String> {
+    let holds = |identity: &Value| {
+        key_of(Some(host), repository, 1, identity).is_some_and(|key| {
+            let own = own_repositories(identity);
+            own.iter()
+                .any(|own| own.host == key.host && own.repository == key.repository)
+        })
+    };
+    let holding = || projects.iter().filter(|(_, identity)| holds(identity));
+    let own = holding().find(|(id, _)| Some(id.as_str()) == preferred);
+    own.or_else(|| holding().next()).map(|(id, _)| id.clone())
+}
+
 impl Guides {
     pub fn new(parts: Parts) -> Arc<Self> {
         Arc::new(Self {
