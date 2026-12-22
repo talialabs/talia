@@ -1,7 +1,8 @@
 # talia-tunnel
 
 A Cloudflare tunnel of the user's own, which leads one public address to this
-talia. The user makes it at Cloudflare; talia only gets its run token.
+talia. The user makes it at Cloudflare and talia gets its run token, or talia
+makes it with an API token.
 
 - `talia tunnel setup --token-file <file> --address https://<host>` copies the
   token to `<state>/secrets/tunnel-run-token.bin` (mode 600, in the folder that
@@ -10,7 +11,18 @@ talia. The user makes it at Cloudflare; talia only gets its run token.
   when it starts, so also under `talia service` after a restart of the machine.
 - `talia tunnel status` shows what the server writes to `tunnel/status.json`.
 - `talia tunnel remove` forgets both files and waits until the program is gone.
-  The tunnel at Cloudflare stays: talia has no right to delete it.
+  A tunnel the user made stays at Cloudflare.
+- `talia tunnel setup --domain example.org [--name talia]` makes one (`made.rs`,
+  `cloudflare.rs`). The API token comes from `--api-token-file` or standard input
+  and is written nowhere. In this order: is the domain an active zone the token
+  can see, has the name no DNS record of any type, the tunnel (its rules are
+  talia's, `config_src: local`), its run token, the DNS record. What was made is
+  in `tunnel/made.json` before the next step, so a setup that breaks off takes it
+  back, or says what is left. No call changes a record.
+- `talia tunnel remove --api-token-file <file>` deletes what `made.json` names:
+  the record only if it still is a CNAME of that name to that tunnel, and the
+  tunnel once no connector holds it. Without the token it only closes the tunnel
+  and says what is still there.
 
 ## The connector (`connector.rs`, after `ManagedEndpointRuntime.ts`)
 
@@ -82,7 +94,7 @@ later: `every_route_is_closed_to_the_internet_unless_it_is_listed`.
 
 ## Missing
 
-- `setup` with an API token, which makes the tunnel and its DNS record.
 - Upstream keeps the change to HTTP/2 over restarts, writes the program's output
   to a file of its own and hands over between two programs on an update.
-- Never tried with Cloudflare: the tests have a script in the program's place.
+- Never tried with Cloudflare: the tests have a script in the program's place
+  and a stand-in for its API, written after the API's reference.
