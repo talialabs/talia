@@ -13,7 +13,7 @@ use talia_kernel::SettingsReader;
 use talia_prims::{SystemRandom, clock::SystemClock, uuid::Uuids};
 use tokio_util::sync::CancellationToken;
 
-use crate::install::{Base, installer};
+use crate::install::{Base, installer, private_codex};
 use crate::releases::{Release, Releases};
 
 struct Settings(Arc<ServerSettings>);
@@ -40,8 +40,10 @@ async fn installs_of(base: &Base, releases: &Releases, instances: Value) -> Arc<
     let clock = Arc::new(SystemClock::new());
     let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
     let home = base.0.path().to_owned();
+    let codex = private_codex(&home, releases);
     Arc::new(Installs::new(Parts {
         antigravity,
+        codex,
         vendors: Vendors::new(home.clone(), clock, uuids),
         host: talia_claude_cli::Env::new(),
         home,

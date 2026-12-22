@@ -16,7 +16,7 @@ use talia_kernel::testing::id;
 use talia_prims::{ManualClock, SystemRandom};
 use talia_sign_ins::chatgpt::secrets::{Folder, Secrets, name_of};
 use talia_sign_ins::chatgpt::{
-    Account, ChatGptSignIn, Credentials, Parts, Transferred, answer_to, return_url,
+    Account, ChatGptSignIn, Credentials, Parts, Place, Transferred, answer_to, return_url,
 };
 use talia_sign_ins::flow::{
     Callback, CallbackMode, Controls, Flow, Owner, Refused, StopSessions, refused,
@@ -656,6 +656,44 @@ async fn signed_in() -> World {
     }
     world.server.asked();
     world
+}
+
+/// While a test's sign-in stands in OpenAI's place, a login that is OpenAI's is
+/// not read, so nothing can send it anywhere.
+#[tokio::test]
+async fn a_stand_in_has_logins_of_its_own() {
+    let world = signed_in().await;
+    let real = world.files.0.lock().unwrap().clone();
+    let credentials = world.account.read().await.unwrap().unwrap();
+    let registration = world.account.export().await.unwrap().registration;
+
+    let parts = Parts {
+        secrets: Arc::clone(&world.files) as _,
+        place: Place {
+            stand_in: true,
+            ..world.server.place()
+        },
+        env: Env {
+            clock: Arc::new(world.clock.clone()),
+            uuids: crate::codex::random_ids(),
+        },
+        random: Arc::new(SystemRandom),
+        environment_id: ENVIRONMENT.to_owned(),
+        default_return_url: None,
+    };
+    let account = Account::new(INSTANCE, parts);
+    assert_ne!(account.binding(), world.account.binding());
+    assert!(account.read().await.unwrap().is_none());
+    assert!(account.access(Some(credentials.key())).await.is_err());
+    assert!(account.export().await.is_err());
+    let method = "chatgpt";
+    assert!(account.reconnect_profile(method).await.unwrap().is_none());
+    account.remember(registration).await.unwrap();
+    let after = world.files.0.lock().unwrap().clone();
+    for (name, content) in &real {
+        assert_eq!(after.get(name), Some(content), "{name}");
+    }
+    assert!(world.server.asked().is_empty());
 }
 
 #[tokio::test]

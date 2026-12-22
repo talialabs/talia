@@ -1,0 +1,148 @@
+[
+  {
+    "name": "opens",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost:1/login/device?code=AB&next=/\"}",
+    "status": 200,
+    "answerType": "application/json",
+    "answer": "{\"target\":\"app\"}"
+  },
+  {
+    "name": "trims",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"  https://github.com/login/device \"}",
+    "status": 200,
+    "answerType": "application/json",
+    "answer": "{\"target\":\"app\"}"
+  },
+  {
+    "name": "a charset",
+    "contentType": "Application/JSON; charset=utf-8",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost:1/login/device?code=AB&next=/\"}",
+    "status": 200,
+    "answerType": "application/json",
+    "answer": "{\"target\":\"app\"}"
+  },
+  {
+    "name": "no content type",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost:1/login/device?code=AB&next=/\"}",
+    "status": 200,
+    "answerType": "application/json",
+    "answer": "{\"target\":\"app\"}"
+  },
+  {
+    "name": "an empty content type",
+    "contentType": "",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost:1/login/device?code=AB&next=/\"}",
+    "status": 415,
+    "answerType": "text/plain",
+    "answer": "Unsupported content-type: "
+  },
+  {
+    "name": "text/plain",
+    "contentType": "text/plain",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost:1/login/device?code=AB&next=/\"}",
+    "status": 415,
+    "answerType": "text/plain",
+    "answer": "Unsupported content-type: text/plain"
+  },
+  {
+    "name": "too large",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost:1/login/device?code=AB&next=/\"}",
+    "padding": 1048576,
+    "status": 413,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "without the scope",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost:1/login/device?code=AB&next=/\"}",
+    "scope": "orchestration:read",
+    "status": 403,
+    "answerType": "application/json",
+    "answer": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"orchestration:operate\",\"requiredPermission\":\"preview:operate\",\"traceId\":\"-\"}"
+  },
+  {
+    "name": "file",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"file:///etc/passwd\"}",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "javascript",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"javascript:alert(1)\"}",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "data",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"data:text/html,x\"}",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "no scheme",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"example.com\"}",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "blank",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"  \"}",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "too long",
+    "contentType": "application/json",
+    "body": "{\"threadId\":\"t1\",\"url\":\"http://localhost/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "an array",
+    "contentType": "application/json",
+    "body": "[\"t1\",\"http://localhost/\"]",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "no thread",
+    "contentType": "application/json",
+    "body": "{\"url\":\"http://localhost/\"}",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "not JSON",
+    "contentType": "application/json",
+    "body": "{",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  },
+  {
+    "name": "refused before the scope",
+    "contentType": "application/json",
+    "body": "{",
+    "scope": "orchestration:read",
+    "status": 400,
+    "answerType": null,
+    "answer": ""
+  }
+]
