@@ -3394,6 +3394,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-preview"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "command-fds",
+ "futures-util",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-prims"
 version = "0.1.0"
 dependencies = [
@@ -3771,6 +3801,7 @@ dependencies = [
  "talia-memory",
  "talia-peers",
  "talia-placeholders",
+ "talia-preview",
  "talia-prims",
  "talia-projects",
  "talia-providers",

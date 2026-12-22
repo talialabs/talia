@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
@@ -52,6 +52,11 @@ const LOOKS = {
     openDevices: async (page) => {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
       await page.getByRole("group", { name: "Open a surface" }).getByRole("button", { name: /^Device/ }).click();
+    },
+    /** The panel beside the conversation offers a browser. */
+    openBrowser: async (page) => {
+      await page.getByRole("button", { name: "Toggle right panel" }).click();
+      await page.getByRole("button", { name: /^Browser/ }).click();
     },
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
@@ -163,6 +168,10 @@ const LOOKS = {
     openDevices: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Device/ }).click();
+    },
+    openBrowser: async (page) => {
+      await page.getByRole("button", { name: "New tab" }).last().click();
+      await page.getByRole("listitem").getByRole("button", { name: /^Browser/ }).click();
     },
     /** A side chat is a tab too; the button beside the tabs would delete it. */
     closeSideChat: (page) => LOOKS.redesign.closePanel(page),
@@ -3430,6 +3439,62 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/** A local page that says to its server what is done to it. */
+const PREVIEWED = `<!doctype html><title>a page to preview</title>
+<body style="margin:0;height:100vh;background:#cde;font:32px sans-serif"
+  onclick="fetch('/clicked'); this.textContent = 'clicked'">press me</body>
+<script>addEventListener("keydown", (event) => fetch("/key?" + event.key))</script>`;
+
+/**
+ * A page of a local server in the panel beside the conversation: the server's
+ * own browser draws it, and what is done in the panel happens on the page.
+ */
+async function preview(walk) {
+  const { page, sandbox, shoot } = walk;
+  // The server looks for its browser in its home, at the version it pins
+  // (`talia-preview/src/chrome`).
+  const system = process.arch === "arm64" ? "linux-arm64" : "linux64";
+  const installed = join(sandbox.base, "tools", "chrome-headless-shell", system, "159.0.8154.112");
+  mkdirSync(installed, { recursive: true });
+  const link = join(installed, "chrome-headless-shell");
+  if (!existsSync(link)) symlinkSync(walk.headlessShell, link);
+
+  const heard = [];
+  const site = createHttpServer((request, response) => {
+    heard.push(request.url);
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(PREVIEWED);
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  try {
+    await newThread(walk);
+    await send(page, "A thread with a page beside it");
+    await said(page, HELLO).waitFor();
+    await LOOKS[walk.look].openBrowser(page);
+    const address = page.getByRole("textbox", { name: "Search or enter URL" });
+    await address.fill(`127.0.0.1:${site.address().port}`);
+    await address.press("Enter");
+    // The keys go to a hidden field; the pictures and the clicks are beside it.
+    const frame = page.getByLabel("Browser page").locator("..").locator("canvas");
+    await frame.waitFor();
+    await waitUntil(() => heard.includes("/"), "the server's browser asks for the page", 30_000);
+    // A click in the panel before the first picture goes nowhere.
+    await waitUntil(async () => {
+      await frame.click({ position: { x: 40, y: 40 } });
+      await delay(400);
+      return heard.includes("/clicked");
+    }, "the page hears the click", 30_000);
+    await page.keyboard.press("k");
+    await waitUntil(() => heard.includes("/key?k"), "the page hears the key");
+    await delay(500);
+    await shoot("preview");
+    await LOOKS[walk.look].closePanel(page);
+  } finally {
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
 /** The server's machine has an editor, a script that writes down how it was started. */
 async function openInEditor(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -3588,6 +3653,7 @@ const STEPS = [
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
+  { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },

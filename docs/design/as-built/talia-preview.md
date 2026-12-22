@@ -1,0 +1,44 @@
+# talia-preview
+
+The preview: the browser tab beside a conversation that the person and the agent share.
+
+## What upstream has (pin e6cb4d2)
+
+Two kinds of browser, chosen per tab by `runtime`:
+
+- **`desktop`**: a webview of the Electron app. The server reaches it through
+  file descriptors the desktop shell gave it (`DesktopBrowserChannel`), and agents' calls go to the
+  app over `previewAutomation.connect`. Only the desktop app can do this.
+- **`server`**: a headless Chromium on the server (`ServerBrowser`, driven by Playwright over the
+  DevTools protocol), whose tab is streamed as JPEG frames over the WebSocket
+  `/api/preview-stream/ws`; the viewer sends back mouse, key and navigation messages. It runs on
+  Linux, macOS and Windows. The browser is a pinned `chrome-headless-shell`, downloaded on first use.
+
+A person using the web app (no desktop app) sees the **server** browser: the environment
+announces `capabilities.serverBrowser`, the app then opens tabs with `runtime: "server"`, and on
+the web there is no other preview. So that is what is built here. With no desktop app connected,
+upstream's server does nothing with desktop tabs (they are a session and no page).
+
+The pieces of upstream and where they are here:
+
+| Upstream | Here |
+| --- | --- |
+| `preview/Manager.ts`: sessions, events, revisions | `sessions.rs` |
+| `shared/preview.ts` `normalizePreviewUrl` | `address.rs` |
+| `preview/PreviewBrowser.ts` install, `ServerBrowserContexts.ts` launch | `chrome/` |
+| Playwright | `cdp.rs`: our own client over `--remote-debugging-pipe` |
+| `preview/ServerBrowser.ts`, `ServerBrowserPage.ts`, `SessionControl.ts` | `browser/` |
+| `preview/ServerBrowserStream.ts` | `stream.rs` |
+| `mcp/toolkits/preview*`, `PreviewAutomationBroker.ts` | `tools/` |
+
+The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_status`,
+`preview_navigate`, `preview_snapshot`, `preview_act`, `preview_wait_for`, `preview_evaluate`,
+`preview_resize`, `preview_set_appearance`, `preview_dialog`, `preview_recording_start`,
+`preview_recording_stop`, `t3_preview_list`, `t3_preview_close`. `preview.stopLocalServer` and
+`subscribeDiscoveredLocalServers` are talia-telemetry's already.
+
+## Who can reach the browser
+
+The browser has **no debugging port**. It is started with `--remote-debugging-pipe`: the protocol
+runs over two pipes that only this process holds (fds 3 and 4 of the child). No web page, other
+user or agent can connect to it.

@@ -67,6 +67,7 @@ talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
 talia-peers = { path = "../talia-peers" }
 talia-placeholders = { path = "../talia-placeholders" }
+talia-preview = { path = "../talia-preview" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-issues = { path = "../talia-issues" }
