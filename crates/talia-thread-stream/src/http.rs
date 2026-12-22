@@ -2,7 +2,8 @@
 //! window with an `ETag`, and the history before the window.
 //!
 //! Refusals come in upstream's order: sign-in, then the protocol header and
-//! the query (400 with no body), then the scope.
+//! the query (400 with no body), then the scope. CORS and compression are the
+//! server's (`talia_web::around_routes`), as for every route.
 //!
 //! `deferWork` and `deferTurns` are not looked at: deferred work is not built,
 //! so finished work goes out in full.
@@ -15,9 +16,8 @@ use axum::body::{Body, Bytes};
 use axum::extract::Path;
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
-use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{MethodRouter, get};
+use axum::routing::get;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::{Need, Registry};
@@ -88,12 +88,8 @@ pub(crate) fn register(app: &mut Registry) {
         (format!("{base}/bounded"), bounded),
         (format!("{base}/history"), history),
     ] {
-        app.http(Method::GET, &path, compressed(route));
+        app.http(Method::GET, &path, route);
     }
-}
-
-fn compressed(route: MethodRouter) -> MethodRouter {
-    route.layer(from_fn(talia_web::compression))
 }
 
 /// The query's `known` keys, or `None` where one is given twice, which is no

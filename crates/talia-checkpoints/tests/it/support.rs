@@ -10,8 +10,10 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Need, Want};
-use talia_checkpoints::{CaptureEffect, Checkpoints, Services, SharedCheckpoints};
+use talia_app::{Need, RpcError, RpcRequest, Want};
+use talia_checkpoints::{
+    CaptureEffect, Checkpoints, Diffs, Refreshes, Services, SharedCheckpoints,
+};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::{CountingUuids, FakeReads, FakeSink, id};
 use talia_kernel::{
@@ -248,6 +250,7 @@ pub struct Server {
     pub stored: Stored,
     pub sink: FakeSink,
     pub delegation: Want<dyn DelegationHooks>,
+    pub refreshes: Refreshes,
     /// Committed by another command while git works.
     pub meanwhile: Option<Change>,
     pub cancel: CancellationToken,
@@ -261,8 +264,22 @@ impl Server {
             stored: Stored(Arc::new(Mutex::new(records))),
             sink: FakeSink::default(),
             delegation: Want::absent(),
+            refreshes: Refreshes::new(Want::absent()),
             meanwhile: None,
             cancel: CancellationToken::new(),
+        }
+    }
+
+    /// `getTurnDiff`, or `getFullThreadDiff` without a `fromTurnCount`.
+    pub async fn diff(&self, input: Value) -> Result<Value, RpcError> {
+        let shared = Arc::new(SharedCheckpoints::from(self.checkpoints.clone()));
+        let diffs = Diffs::new(Need::ready(Arc::new(self.stored.clone()) as _), shared);
+        if input.get("fromTurnCount").is_some() {
+            let method = "orchestration.getTurnDiff";
+            diffs.turns(RpcRequest::local(method, input)).await
+        } else {
+            let method = "orchestration.getFullThreadDiff";
+            diffs.thread(RpcRequest::local(method, input)).await
         }
     }
 
@@ -277,6 +294,7 @@ impl Server {
                 before: Mutex::new(self.meanwhile.take()),
             }) as _),
             delegation: self.delegation.clone(),
+            refreshes: self.refreshes.clone(),
         };
         let shared = Arc::new(SharedCheckpoints::from(self.checkpoints.clone()));
         let thread_id = self.stored.0.lock().unwrap().thread.id.clone();

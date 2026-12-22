@@ -20,10 +20,6 @@
 - Delegated children. `DelegationHooks::parent_stopped` is called where upstream
   disposes completion reports and cancels idle follow-ups; without it nothing is
   disposed. Upstream's extra `run.updated` for that is left out of two cases.
-- An answer that must go into a running turn is refused by `message.dispatch`,
-  which cannot steer yet. The test checks what it is asked to send.
-- `Decide::preserve_queue_hold` is set while an answer is sent, but
-  `message.dispatch` does not read it, so such an answer releases a held queue.
 - `Decide::can_remember_project_approval` is set by nobody (upstream grants it
   to a web session that may write settings). No agent talia has offers a
   project-wide approval yet.

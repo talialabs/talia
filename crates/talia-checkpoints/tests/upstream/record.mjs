@@ -2,6 +2,7 @@
 // CheckpointCaptureService, on real folders and an in-memory database. See
 // record.sh.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCryptoModule from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -13,15 +14,23 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Schema from "effect/Schema";
 import { TestClock } from "effect/testing";
 
+import {
+  OrchestrationGetFullThreadDiffError,
+  OrchestrationGetTurnDiffError,
+} from "@t3tools/contracts";
+import * as CheckpointDiffQuery from "./src/checkpointing/CheckpointDiffQuery.ts";
 import * as CheckpointStore from "./src/checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "./src/config.ts";
 import * as CheckpointCaptureService from "./src/orchestration-v2/CheckpointCaptureService.ts";
 import * as CheckpointService from "./src/orchestration-v2/CheckpointService.ts";
 import * as EventSink from "./src/orchestration-v2/EventSink.ts";
+import { OrchestratorProjectionError } from "./src/orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "./src/orchestration-v2/ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./src/orchestration-v2/ThreadCommandExecutor.ts";
+import * as ThreadManagement from "./src/orchestration-v2/ThreadManagementService.ts";
 import * as VcsDriverRegistry from "./src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "./src/vcs/VcsProcess.ts";
 import {
@@ -74,6 +83,25 @@ const describe = (error) => {
   }
   return chain;
 };
+
+/** The messages from the error down to what is under it. */
+const messages = (error) => {
+  const chain = [];
+  for (let at = error; at !== undefined && at !== null; at = at.cause) {
+    chain.push(typeof at === "string" ? at : at.message);
+  }
+  return chain;
+};
+
+/** The text itself, or for a long one its length, its end and its hash. */
+const short = (text) =>
+  text.length <= 6000
+    ? text
+    : {
+        bytes: Buffer.byteLength(text),
+        end: text.slice(-60),
+        sha256: NodeCryptoModule.createHash("sha256").update(text).digest("hex"),
+      };
 
 function record(test) {
   const root = NodeFS.realpathSync(
@@ -131,7 +159,27 @@ function record(test) {
     Layer.provide(layerNode),
   );
 
+  const layerDiffs = CheckpointDiffQuery.layer.pipe(
+    Layer.provide(
+      Layer.effect(
+        ThreadManagement.ThreadManagementService,
+        Effect.map(ProjectionStore.ProjectionStoreV2, (store) => ({
+          // As the thread service has it.
+          getCheckpointContext: (threadId) =>
+            store
+              .getCheckpointContext(threadId)
+              .pipe(
+                Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+              ),
+        })),
+      ).pipe(Layer.provide(layerPersistence)),
+    ),
+    Layer.provide(layerStore),
+    Layer.provide(layerNode),
+  );
+
   const program = Effect.gen(function* () {
+    const diffs = yield* CheckpointDiffQuery.CheckpointDiffQuery;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const checkpoints = yield* CheckpointService.CheckpointServiceV2;
     const captures = yield* CheckpointCaptureService.CheckpointCaptureServiceV2;
@@ -197,6 +245,38 @@ function record(test) {
       yield* projections.apply(nodeUpdatedEvent(id(), { ...node, providerTurnId: "turn:p" }, at));
     });
 
+    const records = Effect.gen(function* () {
+      const { visibleTurnItems: _items, updatedAt: _at, ...lists } =
+        yield* projections.getThreadProjection(THREAD);
+      return Object.fromEntries(
+        Object.entries(plain(lists)).filter(
+          ([, value]) => !Array.isArray(value) || value.length > 0,
+        ),
+      );
+    });
+    /** One call as the client sees it answered (`ws.ts`). */
+    const diff = Effect.fnUntraced(function* (input) {
+      const full = input.fromTurnCount === undefined;
+      const [call, Failure, what] = full
+        ? [diffs.getFullThreadDiff, OrchestrationGetFullThreadDiffError, "full thread diff"]
+        : [diffs.getTurnDiff, OrchestrationGetTurnDiffError, "turn diff"];
+      return yield* call(input).pipe(
+        Effect.map((success) => ({ input, success: { ...success, diff: short(success.diff) } })),
+        Effect.catch((cause) =>
+          Schema.encodeUnknownEffect(Schema.toCodecJson(Failure))(
+            new Failure({ message: `Failed to load ${what}`, cause }),
+          ).pipe(Effect.map((failure) => ({ input, failure }))),
+        ),
+      );
+    });
+
+    // Git is tried again after a locked file; the test clock has to move for that.
+    const ticking = Effect.forever(
+      Effect.promise(() => new Promise((done) => setTimeout(done, 20))).pipe(
+        Effect.andThen(TestClock.adjust(20)),
+      ),
+    );
+
     const answers = [];
     for (const step of test.steps) {
       if (step.sh !== undefined) {
@@ -256,18 +336,8 @@ function record(test) {
         }
       } else if (step.capture !== undefined) {
         const at = yield* now;
-        const { visibleTurnItems: _items, updatedAt: _at, ...records } =
-          yield* projections.getThreadProjection(THREAD);
-        const lists = Object.entries(plain(records)).filter(
-          ([, value]) => !Array.isArray(value) || value.length > 0,
-        );
+        const stored = yield* records;
         committed = null;
-        // Git is tried again after a locked file; the test clock has to move for that.
-        const ticking = Effect.forever(
-          Effect.promise(() => new Promise((done) => setTimeout(done, 20))).pipe(
-            Effect.andThen(TestClock.adjust(20)),
-          ),
-        );
         const error = yield* captures
           .execute({ threadId: THREAD, runId: `run:${step.capture}`, scopeId: scope.id })
           .pipe(
@@ -279,11 +349,32 @@ function record(test) {
           capture: step.capture,
           now: DateTime.formatIso(at),
           scopeId: scope.id,
-          records: Object.fromEntries(lists),
+          records: stored,
           error,
           committed,
           files: files(),
         });
+      } else if (step.restore !== undefined || step.deleteStale !== undefined) {
+        const stored = yield* records;
+        const ordinals = step.deleteStale ?? [step.restore];
+        const chosen = ordinals.map((ordinal) =>
+          stored.checkpoints.find((checkpoint) => checkpoint.ordinalWithinScope === ordinal),
+        );
+        const work =
+          step.restore === undefined
+            ? checkpoints.deleteStaleRefs({ scope, checkpoints: chosen })
+            : checkpoints.restore({ targets: [{ scope, checkpoint: chosen[0] }], scopes: [scope] });
+        const error = yield* work.pipe(
+          Effect.match({ onFailure: messages, onSuccess: () => null }),
+          test.waits ? Effect.raceFirst(ticking) : (it) => it,
+        );
+        answers.push({ scope: plain(scope), checkpoints: chosen, error, files: files() });
+      } else if (step.diffs !== undefined) {
+        const answered = [];
+        for (const input of step.diffs) {
+          answered.push(yield* diff({ threadId: THREAD, ...input }));
+        }
+        answers.push({ diffs: answered, records: yield* records });
       }
     }
     return answers;
@@ -291,7 +382,7 @@ function record(test) {
 
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(Layer.mergeAll(layerCapture, layerCheckpoints, layerPersistence)),
+      Effect.provide(Layer.mergeAll(layerCapture, layerCheckpoints, layerDiffs, layerPersistence)),
       Effect.provide(
         ServerConfig.layerTest(repo, NodePath.join(root, "state")).pipe(Layer.provide(layerNode)),
       ),

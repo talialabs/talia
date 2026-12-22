@@ -17,6 +17,12 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   `command:effect:checkpoint.capture:<run>`. A Stop that came after the agent's
   end becomes the run's end here. Then it tells the parent of a delegated task,
   if `DelegationHooks` exists.
+- `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
+  `dyn VcsStatusRefresh` (for `talia-vcs` to provide) for the folder's git status. In the
+  background, ended by the feature's stop hook.
+- `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
+  `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
+  between two turns, without the files that only a pull or a rebase brought in.
 
 What goes wrong with git is a checkpoint with the status `error` or `missing`,
 not a failed effect: the effect fails only when its run is missing or not over,
@@ -26,7 +32,8 @@ or when the database does.
 
 `tests/upstream/record.sh` runs upstream's own services on the folders of
 `cases.mjs` and writes `expected/`: per step the stored records it found, the
-command it committed, and the refs, trees, index and files of the folder.
+command it committed, and the refs, trees, index and files of the folder. The
+`diffs_*` cases then ask for patches; long ones are kept as length and hash.
 `tests/it/upstream.rs` does the same steps in Rust and compares all of it.
 `tests/it/races.rs` has what the recorder cannot do: other commands while git
 works, cancellation, a git that hangs.
@@ -35,10 +42,11 @@ works, cancellation, a git that hangs.
 
 - **Further repositories of a thread** (tracked folders and submodules:
   `repositoryScopes`, `nestedScopePaths`, `captureRepository`). Only the thread's
-  own folder is captured. It needs `dyn ThreadFolders`, which nothing provides yet.
-- The diffs the web app asks for, and rollback.
-- The refresh of git status, workspace and pull request after a capture
-  (`RunFinalizationService`): a reactor on `checkpoint.captured` can do it.
+  own folder is captured and compared; a diff's `repositories` is never there. It needs `dyn ThreadFolders`, which nothing provides yet.
+- Rollback.
+- Of what upstream refreshes after a capture (`RunFinalizationService`): the
+  file search's index, the pull request, the repository's identity after a first
+  remote was added, and the status of tracked repositories.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands
