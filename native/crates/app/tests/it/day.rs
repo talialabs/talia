@@ -3,11 +3,12 @@
 
 use std::time::{Duration, Instant};
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
+use talia_native_client::commands::{self, Delivery};
 use talia_native_client::{Session, Store};
-use talia_native_testing::{Home, PATIENCE, Server};
+use talia_native_testing::{Home, PATIENCE, Server, call};
 
 use crate::{FRAME, enter};
 
@@ -55,12 +56,39 @@ impl Day {
         self.until("the thread list", |day| day.shows("navigation", "Threads"));
     }
 
+    /// Takes the server away, without a chance to put anything in order, and starts it again.
+    fn restart(&mut self) {
+        let server = self.server.take().expect("a server");
+        let port = server.port();
+        self.tokio.block_on(server.kill());
+        for _ in 0..10 {
+            self.runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.server = Some(self.tokio.block_on(Server::start(&self.home, port)));
+    }
+
+    /// What stands in the message field.
+    fn written(&self) -> String {
+        let main = self.runtime.state.main().expect("the main screen");
+        main.draft.text.to_string()
+    }
+
     /// Draws as a screen would until `done`. The server needs real time for its part.
     fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        self.until_within(PATIENCE, what, done);
+    }
+
+    /// For what takes a server without optimisations long.
+    fn patiently(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        self.until_within(PATIENCE * 6, what, done);
+    }
+
+    fn until_within(&mut self, patience: Duration, what: &str, done: impl Fn(&Self) -> bool) {
         let start = Instant::now();
         while !done(self) {
             assert!(
-                start.elapsed() < PATIENCE,
+                start.elapsed() < patience,
                 "{what} did not happen. On the screen:\n{}",
                 self.screen()
             );
@@ -157,6 +185,39 @@ impl Day {
         self.runtime.frame(FRAME);
     }
 
+    /// Writes and presses Return with the key that queues.
+    fn queue(&mut self, text: &str) {
+        self.press("textbox", "Message");
+        self.type_in(text);
+        let mut key = KeyEvent::from(Key::Enter);
+        key.mods = Mods {
+            cmd: true,
+            ..Mods::NONE
+        };
+        self.runtime.key(key);
+        self.runtime.frame(FRAME);
+    }
+
+    /// Turns the wheel over this part of the window until the control can be pressed, then presses
+    /// it: up when `by` is negative.
+    fn scroll_and_press(&mut self, (area, label): (&str, &str), role: &str, name: &str, by: f32) {
+        for _ in 0..200 {
+            let found = self.control(role, name).filter(|element| !element.disabled);
+            if let Some(element) = found
+                && self.runtime.try_click(&element.path).is_ok()
+            {
+                self.runtime.frame(FRAME);
+                return;
+            }
+            let area = self.control(area, label).expect("the part to scroll");
+            let [x, y, w, h] = area.rect;
+            self.runtime.wheel(x + w / 2.0, y + h / 2.0, by);
+            self.runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("no {role} {name:?}. On the screen:\n{}", self.screen());
+    }
+
     /// Writes into the message field and presses Return.
     fn say(&mut self, text: &str) {
         self.press("textbox", "Message");
@@ -241,5 +302,131 @@ fn a_retried_message_is_shown_once() {
     day.sees("You said: fail once please");
     day.rests();
     assert_eq!(day.count("article", "You"), 1, "{}", day.screen());
+    day.end();
+}
+
+/// A command is refused, a question is answered, and what is written while a turn runs waits for it
+/// or goes into it.
+#[test]
+fn a_turn_is_answered_and_added_to() {
+    let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
+    day.pair();
+
+    day.say("need a permission");
+    day.press("button", "Decline");
+    day.sees("I was not allowed to.");
+    day.rests();
+
+    day.say("wonder Which colour?");
+    day.press("radio", "Blue");
+    day.press("button", "Answer");
+    day.sees("They said:");
+    day.sees("Blue");
+    day.rests();
+
+    // Queued: it waits, can be taken away, and runs after the turn.
+    day.say("stream The first| answer.");
+    day.sees("The first");
+    day.queue("never mind");
+    day.sees("never mind");
+    day.press("button", "Remove");
+    day.gone("never mind");
+    day.queue("and after that");
+    day.until("the queued message", |day| day.shows("button", "Steer"));
+    day.home.release(1);
+    day.home.release(2);
+    day.sees("The first answer.");
+    day.sees("You said: and after that");
+    day.rests();
+
+    // Steered: it goes into the turn that runs.
+    day.say("wait for me");
+    day.until("a running turn", |day| day.shows("button", "Stop"));
+    day.queue("go on now");
+    day.press("button", "Steer");
+    day.sees("You said: go on now");
+    day.rests();
+    day.end();
+}
+
+/// The server goes away while it writes an answer, and comes back.
+#[test]
+fn the_server_restarts_in_the_middle_of_an_answer() {
+    let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
+    day.pair();
+    day.say("stream Half of it| and the rest.");
+    day.sees("Half of it");
+    day.restart();
+    day.rests();
+    assert!(day.reads("Half of it"), "{}", day.screen());
+    day.say("Are you back?");
+    day.sees("You said: Are you back?");
+    day.rests();
+    day.end();
+}
+
+/// 30 threads, quickly switched between, each with words of its own not yet sent.
+#[test]
+fn thirty_threads_keep_what_was_written_in_each() {
+    let names: Vec<(String, String)> = (1..=30)
+        .map(|n| (format!("thread-{n}"), format!("Number {n:02}")))
+        .collect();
+    let threads: Vec<(&str, &str, &str)> = { names.iter() }
+        .map(|(id, title)| (id.as_str(), title.as_str(), "full-access"))
+        .collect();
+    let mut day = Day::start(Home::new(), &threads);
+    day.pair();
+    // The newest stands first: down the list, without waiting for a thread to load.
+    for (_, title) in names.iter().rev() {
+        day.scroll_and_press(("list", ""), "listitem", title, 80.0);
+        day.press("textbox", "Message");
+        day.type_in(&format!("about {title}"));
+    }
+    for (_, title) in names.iter() {
+        day.scroll_and_press(("list", ""), "listitem", title, -80.0);
+        day.until(&format!("the words of {title}"), |day| {
+            day.written() == format!("about {title}")
+        });
+    }
+    // And one of them is sent, from where it was left.
+    day.press("textbox", "Message");
+    day.runtime.key(KeyEvent::from(Key::Enter));
+    day.sees("You said: about Number 30");
+    day.rests();
+    assert_eq!(day.written(), "");
+    day.end();
+}
+
+/// A thread of 400 turns opens at its end, and the older ones can be loaded.
+#[test]
+fn four_hundred_turns_and_the_older_ones() {
+    let mut day = Day::start(Home::new(), &[("one", "First thread", "full-access")]);
+    day.pair();
+    day.tokio.block_on(async {
+        for turn in 1..=400 {
+            let id = format!("message-{turn}");
+            let text = format!("turn {turn} of the log");
+            let payload = commands::message(&id, "one", &text, Delivery::Queue);
+            call(&day.session, "orchestration.dispatchCommand", &payload).await;
+        }
+    });
+    day.patiently("the last answer", |day| {
+        day.reads("You said: turn 400 of the log")
+    });
+    day.rests();
+    // Away and back, so that the thread is loaded as when it is opened.
+    day.restart();
+    day.sees("You said: turn 400 of the log");
+    day.scroll_and_press(
+        ("log", "Conversation"),
+        "button",
+        "Load earlier messages",
+        -400.0,
+    );
+    day.patiently("the older turns", |day| {
+        !day.reads("Loading earlier messages")
+    });
+    day.scroll_and_press(("log", "Conversation"), "button", "Copy answer", -400.0);
+    assert!(!day.reads("could not be loaded"), "{}", day.screen());
     day.end();
 }

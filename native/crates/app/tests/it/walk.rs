@@ -4,6 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::sync::Mutex;
+
+use std::time::Instant;
 
 use rune::{ElementInfo, Runtime};
 use talia_native::app::{App, Server};
@@ -55,11 +58,7 @@ fn seen(runtime: &Runtime<App>) -> String {
         writeln!(
             seen,
             "{} {:?} {:?} {} {x} {y} {w} {h} {}",
-            element.role,
-            element.accessible_name,
-            element.text,
-            element.disabled,
-            element.opacity
+            element.role, element.accessible_name, element.text, element.disabled, element.opacity
         )
         .expect("a string takes it");
     }
@@ -106,79 +105,136 @@ fn press(runtime: &mut Runtime<App>, element: &ElementInfo) -> Option<bool> {
     Some(asked || moved.is_some() || seen(runtime) != before)
 }
 
+/// Whether nobody has pressed a control of this name yet: most screens share most of theirs, and a
+/// press costs a new window.
+fn first_to_press(taken: &Mutex<BTreeSet<String>>, name: &str) -> bool {
+    taken
+        .lock()
+        .expect("no walk fails while it holds this")
+        .insert(name.to_owned())
+}
+
+/// One screen of the made-up data, as often as it is wanted.
+struct Screens {
+    screen: &'static str,
+}
+
+impl Screens {
+    fn open(&self) -> Runtime<App> {
+        scene(self.screen)
+    }
+
+    /// The screen after a press of `parent`, and the control at `place` in it.
+    fn find(
+        &self,
+        parent: Option<&ElementInfo>,
+        wanted: &ElementInfo,
+    ) -> Option<(Runtime<App>, ElementInfo)> {
+        let mut runtime = self.open();
+        if let Some(parent) = parent {
+            runtime.try_click(&parent.path).ok()?;
+            settle(&mut runtime);
+        }
+        let found = controls(&runtime)
+            .into_iter()
+            .find(|found| place(found) == place(wanted))?;
+        Some((runtime, found))
+    }
+}
+
 /// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
-fn walk(screen: &str, dead: &mut BTreeSet<String>, off: &mut BTreeSet<String>) -> usize {
-    let first = controls(&scene(screen));
+fn walk(
+    screen: &'static str,
+    taken: &Mutex<BTreeSet<String>>,
+    dead: &mut BTreeSet<String>,
+    off: &mut BTreeSet<String>,
+) -> usize {
+    let screens = Screens { screen };
+    let first = controls(&screens.open());
     let known: BTreeSet<_> = first.iter().map(place).collect();
     let mut pressed = 0;
-    let mut tried = BTreeSet::new();
+    let mut one = |parent: Option<&ElementInfo>, control: &ElementInfo| {
+        let start = Instant::now();
+        let (mut runtime, here) = screens.find(parent, control)?;
+        let did = press(&mut runtime, &here)?;
+        pressed += 1;
+        let after = parent.map_or_else(String::new, |parent| format!(" after {}", name(parent)));
+        println!(
+            "{screen}: {}{after}: {} in {}ms",
+            name(control),
+            if did { "did" } else { "DEAD" },
+            start.elapsed().as_millis()
+        );
+        if !did {
+            dead.insert(format!("{}{after}", name(control)));
+        }
+        Some((did, runtime))
+    };
     for control in &first {
         if control.disabled {
             off.insert(name(control));
             continue;
         }
-        let mut runtime = scene(screen);
-        let Some(here) = controls(&runtime)
-            .into_iter()
-            .find(|found| place(found) == place(control))
-        else {
+        if !first_to_press(taken, &name(control)) {
+            continue;
+        }
+        let Some((true, opened)) = one(None, control) else {
             continue;
         };
-        match press(&mut runtime, &here) {
-            Some(true) => pressed += 1,
-            Some(false) => {
-                pressed += 1;
-                dead.insert(name(control));
-                continue;
-            }
-            None => continue,
-        }
         // What the press brought up.
-        for next in controls(&runtime) {
-            if known.contains(&place(&next)) || !tried.insert(name(&next)) {
+        for next in controls(&opened) {
+            if known.contains(&place(&next)) || !first_to_press(taken, &name(&next)) {
                 continue;
             }
             if next.disabled {
                 off.insert(name(&next));
                 continue;
             }
-            let mut again = scene(screen);
-            if again.try_click(&control.path).is_err() {
-                continue;
-            }
-            settle(&mut again);
-            let Some(next) = controls(&again)
-                .into_iter()
-                .find(|found| place(found) == place(&next))
-            else {
-                continue;
-            };
-            if let Some(did) = press(&mut again, &next) {
-                pressed += 1;
-                if !did {
-                    dead.insert(format!("{} after {}", name(&next), name(control)));
-                }
-            }
+            one(Some(control), &next);
         }
     }
     pressed
 }
 
 /// Controls that are right to do nothing here, each with why.
-const EXPECTED: [(&str, &str); 0] = [];
+const EXPECTED: [(&str, &str); 1] = [(
+    "button \"Connect\"",
+    "the screen already says what is wrong with its link, and says it again",
+)];
 
 #[test]
 fn every_control_does_something_or_says_that_it_cannot() {
+    // One thread for each screen: a build without optimisations draws slowly.
+    let screens = { scenes::ALL.iter() }
+        .map(|(screen, _)| *screen)
+        // The dark ones have the same controls, and the longest thread only takes long.
+        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long");
+    let taken = &Mutex::new(BTreeSet::new());
+    let walked: Vec<_> = std::thread::scope(|scope| {
+        let threads: Vec<_> = screens
+            .map(|screen| {
+                scope.spawn(move || {
+                    let start = Instant::now();
+                    let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
+                    let pressed = walk(screen, taken, &mut dead, &mut off);
+                    println!(
+                        "{screen}: {pressed} presses in {}s, dead: {dead:?}",
+                        start.elapsed().as_secs()
+                    );
+                    (screen, pressed, dead, off)
+                })
+            })
+            .collect();
+        { threads.into_iter() }
+            .map(|thread| thread.join().expect("the walk of a screen"))
+            .collect()
+    });
     let mut dead: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     let mut off = BTreeSet::new();
     let mut pressed = 0;
-    for (screen, _) in scenes::ALL {
-        // The dark ones have the same controls, and the longest thread only takes long.
-        if screen.ends_with("dark") || *screen == "very-long" {
-            continue;
-        }
-        let mut here = BTreeSet::new();
-        pressed += walk(screen, &mut here, &mut off);
+    for (screen, presses, here, disabled) in walked {
+        pressed += presses;
+        off.extend(disabled);
         for control in here {
             dead.entry(control).or_default().push(screen);
         }
