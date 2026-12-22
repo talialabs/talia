@@ -7,7 +7,7 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
 - `ShellFeature` serves `orchestration.subscribeShell`, `GET /api/orchestration/shell`,
   and `getArchivedShellSnapshot`, `getThreadFamily`, `getThreadTitles`,
   `getThreadLinkMetadata` and `getOlderSettledThreads`, each in the full and the
-  compact form, and `getWorktreeThreadIds` (`upstream/worktrees.mjs` records it). It needs `Store`, `Env`, `dyn EventSink` and `dyn SessionCheck`,
+  compact form. It needs `Store`, `Env`, `dyn EventSink` and `dyn SessionCheck`,
   and takes `dyn ProjectShells` if somebody provides it.
 - `ShellReader` for other crates: `thread_shell(id)`, `thread_snapshot()`.
 - Rows are read with upstream's own SQL (`src/sql/`), which
@@ -39,6 +39,7 @@ events with and without deltas and compact form.
   stream replays events for a gap of up to 1,000 and otherwise sends a snapshot.
 - Awareness, pull request snapshots, and reading a forge URL out of a legacy
   `linkedPullRequest` (the stored repository is used).
+- `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
 - Upstream's live stream replaces queued items by newer ones for a slow client.
   Here changes are only batched for 50 ms.
 - Not compared with upstream: the error bodies, what a resume from a cursor
