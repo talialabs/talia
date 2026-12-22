@@ -19,12 +19,47 @@ pub const ASKING: &str = "Checking ACP authentication, models, and commands in t
 /// Whether the agent's program is there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Inspection {
+    /// A local command that is there.
     Ready,
+    /// A registry agent that can be started, installed first if need be.
+    Registry {
+        /// None with a command of the user's own.
+        version: Option<String>,
+        /// The agent's website, else its repository.
+        documentation: Option<String>,
+        /// Changes when the agent would be started another way.
+        identity: String,
+    },
     Unconfigured,
     /// The local command is not found.
     Missing,
+    /// What a registry agent is started or installed with is not on the `PATH`.
+    NoRunner {
+        runner: String,
+        version: String,
+    },
+    /// The registry has no agent of this id.
+    NotFound(String),
+    /// The registry has no download of the agent for this computer.
+    Incompatible {
+        agent: String,
+        version: String,
+    },
+    /// A binary agent that was never downloaded here.
+    Unprepared {
+        agent: String,
+        version: String,
+    },
     /// An agent this server cannot run.
     Unsupported(String),
+    Failed(String),
+}
+
+impl Inspection {
+    #[must_use]
+    pub fn is_ready(&self) -> bool {
+        matches!(self, Self::Ready | Self::Registry { .. })
+    }
 }
 
 /// What a test session of the agent said (`AcpRegistryProbeResult`).
@@ -258,14 +293,42 @@ fn sign_in_message(method: &Value) -> String {
 #[must_use]
 pub fn build(state: &State<'_>) -> Value {
     let (installed, mut status, readiness) = match state.inspection {
-        Inspection::Ready => (true, "ready", None),
-        Inspection::Unconfigured => (false, "warning", Some(UNCONFIGURED)),
-        Inspection::Missing => (false, "error", Some(NO_LOCAL)),
-        Inspection::Unsupported(reason) => (false, "error", Some(reason.as_str())),
+        Inspection::Ready | Inspection::Registry { .. } => (true, "ready", None),
+        Inspection::Unconfigured => (false, "warning", Some(UNCONFIGURED.to_owned())),
+        Inspection::Missing => (false, "error", Some(NO_LOCAL.to_owned())),
+        Inspection::NoRunner { runner, .. } => (
+            false,
+            "error",
+            Some(format!(
+                "ACP executable '{runner}' is not available on this environment's PATH."
+            )),
+        ),
+        Inspection::NotFound(agent) => (
+            false,
+            "error",
+            Some(format!("ACP Registry does not contain agent '{agent}'.")),
+        ),
+        Inspection::Incompatible { agent, .. } => (
+            false,
+            "error",
+            Some(format!(
+                "ACP Registry agent '{agent}' has no compatible distribution for this environment."
+            )),
+        ),
+        Inspection::Unprepared { agent, .. } => (
+            false,
+            "warning",
+            Some(format!(
+                "ACP Registry agent '{agent}' has not been prepared on this environment."
+            )),
+        ),
+        Inspection::Unsupported(reason) | Inspection::Failed(reason) => {
+            (false, "error", Some(reason.clone()))
+        }
     };
     let mut probe = state.probe;
     let mut failure = state.failure;
-    let mut message = readiness.or(state.message).map(str::to_owned);
+    let mut message = readiness.or_else(|| state.message.map(str::to_owned));
     if !state.enabled {
         (probe, failure) = (None, None);
         status = "disabled";
@@ -289,8 +352,16 @@ pub fn build(state: &State<'_>) -> Value {
         auth.insert("status".to_owned(), json!("unknown"));
     }
     auth.insert("canLogout".to_owned(), json!(can_logout));
-    let version = probe.and_then(|probe| probe.agent_version.clone());
-    let version = version.filter(|_| state.agent.is_none() && installed);
+    // A registry agent's version is the registry's; a local one says its own.
+    let version = match state.inspection {
+        Inspection::Registry { version, .. } => version.clone(),
+        Inspection::NoRunner { version, .. }
+        | Inspection::Incompatible { version, .. }
+        | Inspection::Unprepared { version, .. } => Some(version.clone()),
+        _ => probe
+            .and_then(|probe| probe.agent_version.clone())
+            .filter(|_| state.agent.is_none() && installed),
+    };
     let found = probe.map(|probe| &probe.configuration);
     let offered = models(found, state.custom_models, &[]);
     let mut out = json!({
@@ -307,6 +378,13 @@ pub fn build(state: &State<'_>) -> Value {
         "slashCommands": probe.map_or_else(Vec::new, |probe| probe.slash_commands.clone()),
         "skills": probe.map_or_else(Vec::new, |probe| probe.skills.clone()),
     });
+    if let Inspection::Registry {
+        documentation: Some(url),
+        ..
+    } = state.inspection
+    {
+        out["setup"]["documentationUrl"] = json!(url);
+    }
     if let Some(probe) = probe {
         out["nativeSessions"] = json!({
             "canList": probe.can_list,

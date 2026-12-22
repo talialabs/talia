@@ -99,6 +99,21 @@ impl Forge {
         self.kind == "github"
     }
 
+    /// The forge's name, as people write it.
+    pub fn label(&self) -> &'static str {
+        match self.kind.as_str() {
+            "github" => "GitHub",
+            "gitlab" => "GitLab",
+            "bitbucket" => "Bitbucket",
+            "azure-devops" => "Azure DevOps",
+            "forgejo" => "Forgejo",
+            "gitcafe" => "GitCafe",
+            "cursor-origin" => "Cursor Origin",
+            "tanstack-source" => "TanStack Source",
+            _ => "This repository's host",
+        }
+    }
+
     pub fn terms(&self) -> Terms {
         let (short, with_article, singular) = match self.kind.as_str() {
             "gitlab" => ("MR", "an MR", "merge request"),

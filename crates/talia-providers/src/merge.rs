@@ -41,8 +41,25 @@ fn keep_chosen(model: &mut Value, previous: &Value) {
     }
 }
 
+/// `shouldRetainMissingProviderModels`, of the drivers here.
+fn retains(next: &Value) -> bool {
+    let is = |status: &str| next["status"] == status;
+    let (enabled, installed) = (next["enabled"] == true, next["installed"] == true);
+    let is_codex = next["driver"] == "codex";
+    if !is_codex && next["driver"] != "antigravity" {
+        return !is("ready") || next["modelsIncomplete"] == true;
+    }
+    // What an account offered is not offered without one.
+    if !enabled || next["auth"]["status"] == "unauthenticated" {
+        return false;
+    }
+    (!is_codex && is("warning") && next["auth"]["status"] == "unknown")
+        || (!installed && is("warning"))
+        || (installed && (is("error") || (is_codex && is("warning"))))
+}
+
 pub fn snapshots(previous: &Value, mut next: Value) -> Value {
-    let retain = next["status"] != "ready" || next["modelsIncomplete"] == true;
+    let retain = retains(&next);
     let needs_update: Vec<&str> = next["updateRequiredModels"]
         .as_array()
         .into_iter()
@@ -124,4 +141,36 @@ pub fn snapshots(previous: &Value, mut next: Value) -> Value {
         next["modelsRetained"] = true.into();
     }
     next
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::snapshots;
+
+    #[test]
+    fn an_account_that_signs_out_takes_its_models_along() {
+        let offered = json!([{"slug": "m", "name": "M", "isCustom": false}]);
+        let ready = json!({
+            "status": "ready", "enabled": true, "installed": true, "models": offered,
+            "auth": {"status": "authenticated"},
+        });
+        for (driver, status, auth, is_kept) in [
+            ("antigravity", "warning", "unauthenticated", false),
+            ("antigravity", "warning", "unknown", true),
+            ("antigravity", "error", "unknown", true),
+            ("codex", "error", "unauthenticated", false),
+            ("codex", "warning", "unknown", true),
+            ("claudeAgent", "error", "unauthenticated", true),
+        ] {
+            let mut next = ready.clone();
+            next["driver"] = json!(driver);
+            next["status"] = json!(status);
+            next["auth"]["status"] = json!(auth);
+            next["models"] = json!([]);
+            let kept = snapshots(&ready, next)["models"] == offered;
+            assert_eq!(kept, is_kept, "{driver} {status} {auth}");
+        }
+    }
 }

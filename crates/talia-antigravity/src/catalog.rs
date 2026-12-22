@@ -3,14 +3,18 @@
 //! Only a session tells. Each one that opens is listened to, and the last
 //! answer is kept beside the profile, so that a restart shows it at once.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use talia_acp::js::{Object, head, put, trimmed};
 use talia_acp::runtime::choices;
+use tokio::sync::watch;
+
+use crate::flavor::catalog_file;
+use crate::launch::Instance;
 
 /// The model id that means whatever the account starts with.
 pub const DEFAULT_MODEL: &str = "antigravity-default";
@@ -27,9 +31,26 @@ pub struct Known {
     pub auth_method: String,
 }
 
+type Heard = Box<dyn Fn() + Send + Sync>;
+
 pub struct Catalog {
     file: PathBuf,
     known: Mutex<Known>,
+    /// Told of each session that opens.
+    heard: Mutex<Option<Heard>>,
+    /// How many sign-ins and sign-outs run.
+    setups: watch::Sender<usize>,
+    /// Held while a check has a session open.
+    looking: tokio::sync::Mutex<()>,
+}
+
+/// See [`Catalog::setting_up`].
+pub struct Setup(Arc<Catalog>);
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        self.0.setups.send_modify(|setups| *setups -= 1);
+    }
 }
 
 fn thinking(options: &[Value]) -> Option<&Value> {
@@ -95,6 +116,9 @@ impl Catalog {
         Self {
             file,
             known: Mutex::new(known),
+            heard: Mutex::default(),
+            setups: watch::Sender::new(0),
+            looking: tokio::sync::Mutex::default(),
         }
     }
 
@@ -119,19 +143,36 @@ impl Catalog {
         }
     }
 
+    /// Has `heard` called whenever a session opens, which shows that somebody
+    /// is signed in. The last one that asks is called.
+    pub fn on_session(&self, heard: impl Fn() + Send + Sync + 'static) {
+        *self.heard.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(heard));
+    }
+
     /// The options and modes of an open session. `fresh`: it has the account's
-    /// defaults, not a thread's choices.
-    pub fn learn(&self, options: &[Value], modes: &[String], fresh: bool) {
+    /// defaults, not a thread's choices. `hears`: it takes recordings.
+    pub fn learn(&self, options: &[Value], modes: &[String], hears: bool, fresh: bool) {
+        self.take(options, modes, hears, fresh);
+        let heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(heard) = &*heard {
+            heard();
+        }
+    }
+
+    fn take(&self, options: &[Value], modes: &[String], hears: bool, fresh: bool) {
         let model = options
             .iter()
             .find(|it| it["id"] == "model" || it["category"] == "model");
-        let Some(model) = model.filter(|model| model["type"] == "select") else {
-            return;
-        };
-        let current = model["currentValue"].as_str();
+        let model = model.filter(|model| model["type"] == "select");
         self.change(|known| {
+            // Whatever it offers, a session shows that somebody is signed in.
             known.signed_in = Some(true);
             known.has_auto = modes.iter().any(|mode| mode == "auto");
+            let Some(model) = model else {
+                known.models = Vec::new();
+                return;
+            };
+            let current = model["currentValue"].as_str();
             let (mut seen, mut names) = (HashSet::new(), HashSet::new());
             let mut models = Vec::new();
             for entry in choices(model) {
@@ -162,6 +203,9 @@ impl Catalog {
                 if is_default {
                     entry["isDefault"] = json!(true);
                     entry["aliases"] = json!([DEFAULT_MODEL]);
+                }
+                if hears {
+                    entry["supportsAudioInput"] = json!(true);
                 }
                 let known_levels = before.map(|before| before["capabilities"].clone());
                 entry["capabilities"] = match known_levels {
@@ -206,7 +250,95 @@ impl Catalog {
         self.change(|known| known.commands = shown);
     }
 
+    /// Another login may be in the profile by now: a check finds out.
+    pub fn login_changed(&self) {
+        self.change(|known| known.signed_in = None);
+    }
+
+    /// To be held while somebody signs in or out: no check opens a session then,
+    /// and one that does is ended first, as its `agy` works on the same profile.
+    pub async fn setting_up(self: &Arc<Self>) -> Setup {
+        self.setups.send_modify(|setups| *setups += 1);
+        let setup = Setup(Arc::clone(self));
+        drop(self.looking.lock().await);
+        setup
+    }
+
+    /// Runs `look`, which opens a session, unless somebody signs in or out. It
+    /// is dropped when somebody begins to: then nothing of it may be left.
+    pub async fn look<T>(&self, look: impl Future<Output = T>) -> Option<T> {
+        let mut setups = self.setups.subscribe();
+        let _looking = self.looking.lock().await;
+        tokio::select! {
+            biased;
+            _ = setups.wait_for(|setups| *setups > 0) => None,
+            looked = look => Some(looked),
+        }
+    }
+
+    /// Nothing is offered any more (`clearAccountMetadata`).
     pub fn signed_out(&self) {
-        self.change(|known| known.signed_in = Some(false));
+        self.change(|known| {
+            *known = Known {
+                signed_in: Some(false),
+                auth_method: std::mem::take(&mut known.auth_method),
+                ..Known::default()
+            };
+        });
+    }
+}
+
+/// The catalogue of every instance: its sessions, its place in the provider
+/// list and its sign-in share one.
+#[derive(Default)]
+pub struct Catalogs(Mutex<HashMap<(String, String), Arc<Catalog>>>);
+
+impl Catalogs {
+    #[must_use]
+    pub fn of(&self, id: &str, instance: &Instance) -> Arc<Catalog> {
+        // By instance and way to sign in.
+        let key = (id.to_owned(), instance.auth_method.clone());
+        let mut catalogs = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let catalog = catalogs.entry(key).or_insert_with(|| {
+            let file = catalog_file(&instance.profile);
+            Arc::new(Catalog::open(file, &instance.auth_method))
+        });
+        Arc::clone(catalog)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_sign_in_ends_a_look_and_none_begins_during_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("catalog.json");
+        let catalog = Arc::new(Catalog::open(file, "oauth-business"));
+        let (looking, looks) = tokio::sync::oneshot::channel();
+        let (ended, setup) = tokio::join!(
+            catalog.look(async {
+                let _ = looking.send(());
+                std::future::pending::<()>().await;
+            }),
+            async {
+                looks.await.unwrap();
+                catalog.setting_up().await
+            }
+        );
+        assert_eq!(ended, None);
+        assert_eq!(catalog.look(async { 1 }).await, None);
+        drop(setup);
+        assert_eq!(catalog.look(async { 1 }).await, Some(1));
+    }
+
+    #[test]
+    fn a_session_without_a_choice_of_models_shows_who_is_signed_in() {
+        let folder = tempfile::tempdir().unwrap();
+        let catalog = Catalog::open(folder.path().join("catalog.json"), "oauth-business");
+        catalog.learn(&[], &["auto".to_owned()], false, true);
+        let known = catalog.known();
+        assert_eq!((known.signed_in, known.has_auto), (Some(true), true));
     }
 }
