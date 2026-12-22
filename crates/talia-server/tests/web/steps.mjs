@@ -79,10 +79,8 @@ const LOOKS = {
     pushed: async () => {},
     /** It has no one control for all three: the menu has two. */
     propose: async (page) => {
-      const options = page.getByRole("button", { name: "Git action options" });
-      await options.click();
-      await page.getByRole("menuitem", { name: /^Commit & push/ }).click();
-      await options.click();
+      await LOOKS.redesign.commitAndPush(page);
+      await page.getByRole("button", { name: "Git action options" }).click();
       // Enabled once the push is through.
       await page.getByRole("menuitem", { name: /^Create PR/ }).click();
     },
