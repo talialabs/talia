@@ -448,6 +448,22 @@ impl Runtime {
     }
 
     fn mcp_servers(&self) -> Vec<Value> {
+        self.sorted_mcp_servers().0
+    }
+
+    /// The servers left out of the sessions because the agent takes none over
+    /// HTTP.
+    #[must_use]
+    pub fn skipped_mcp_servers(&self) -> Vec<String> {
+        let skipped = self.sorted_mcp_servers().1;
+        skipped
+            .iter()
+            .filter_map(|server| server["name"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// The servers a session is given, and those it is not.
+    fn sorted_mcp_servers(&self) -> (Vec<Value>, Vec<Value>) {
         let settings = self.settings();
         let says_http =
             settings.initialized["agentCapabilities"]["mcpCapabilities"]["http"] == true;
@@ -458,11 +474,9 @@ impl Runtime {
             .map(|server| {
                 let mut bridges = settings.bridges.iter();
                 let bridge = bridges.find(|bridge| bridge["name"] == server["name"]);
-                bridge.filter(|_| bridged).unwrap_or(server)
+                bridge.filter(|_| bridged).unwrap_or(server).clone()
             })
-            .filter(|server| takes_http || server["type"] != "http")
-            .cloned()
-            .collect()
+            .partition(|server| takes_http || server["type"] != "http")
     }
 
     /// The models of the session, as `session/new` listed them beside its options.
