@@ -1039,6 +1039,36 @@ pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 #[async_trait]
 pub trait TerminalActivity: Send + Sync {
     async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+
+    /// Closes what a settled thread has no further use for
+    /// (`TerminalManager.closeOnSettle`); returns once they are closed.
+    async fn close_on_settle(&self, _thread_id: &ThreadId) {}
+}
+
+/// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
+/// `settle`). Always `wants`: without it none runs. `talia-vcs`.
+#[async_trait]
+pub trait SettleScripts: Send + Sync {
+    /// Opens a new terminal of the thread in its worktree and types the
+    /// project's settle script into it once the shell reads. `None` if the
+    /// project has none, or nothing may be run for the thread.
+    async fn start(&self, script: SettleScript) -> Result<Option<SettleRun>, Cause>;
+}
+
+pub struct SettleScript {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub worktree: String,
+    /// Asked when the shell is ready.
+    pub may_write: MayWrite,
+}
+
+/// A settle script that was started. It goes on when this is dropped.
+pub struct SettleRun {
+    /// False when the script was not typed into the shell.
+    pub written: BoxFuture<'static, bool>,
+    /// Ends when the script did. The terminal of one that worked is closed.
+    pub ended: BoxFuture<'static, ()>,
 }
 
 /// What automatic settlement asks about pull requests: the parts of
@@ -1423,4 +1453,78 @@ pub trait SourceControlModel: Send + Sync {
     /// The object the model answered with. The error is upstream's
     /// `TextGenerationError.detail`. Dropping the future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Where a branch's commits are published, as a pull request of it names them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublishedHead {
+    pub local_branch: String,
+    /// The branch's name there.
+    pub head_branch: String,
+    /// The names a listing is asked for, the likeliest first.
+    pub selectors: Vec<String>,
+    pub remote_name: Option<String>,
+    /// `owner/name` of the repository it is published in.
+    pub repository: Option<String>,
+    pub owner: Option<String>,
+    /// Published in another repository than the one requests are opened in.
+    pub cross_repository: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenPullRequest {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub base: String,
+    pub head: String,
+    pub draft: bool,
+}
+
+/// Why the forge did not answer, as its error goes over the wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgeFailure {
+    pub operation: &'static str,
+    pub reference: Option<String>,
+    pub detail: String,
+    pub reason: Option<&'static str>,
+    /// The failure underneath: its name and message.
+    pub cause: Option<(&'static str, String)>,
+}
+
+/// What a git action needs of GitHub to open a pull request. Implemented by
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestCreation: Send + Sync {
+    /// Where `branch` is published (`resolveBranchHeadContext`).
+    /// `remote_name` is read in place of the branch's configured remote.
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead;
+
+    /// The open pull request of that head, and into `base` when one is named
+    /// (`findOpenPr`).
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure>;
+
+    /// The default branch of the repository requests are opened in.
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure>;
+
+    /// Opens a pull request of `head` into `base` (`createChangeRequest`).
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure>;
 }

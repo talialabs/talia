@@ -7,6 +7,7 @@ mod credentials;
 mod errors;
 mod limits;
 mod pulls;
+pub(crate) mod rows;
 mod summary;
 mod transport;
 
@@ -17,6 +18,7 @@ pub use hyper::Method;
 pub use hyper::header::HeaderMap;
 use hyper::header::{HeaderName, HeaderValue};
 use serde_json::{Value, json};
+pub(crate) use summary::actor;
 use talia_prims::Clock;
 use tokio::sync::Semaphore;
 
@@ -24,6 +26,7 @@ pub use credentials::{
     Credential, GhProcess, HostSettings, NoSettings, environment_token, host_accounts_for,
     is_github_host, normalize_host,
 };
+pub(crate) use errors::ACCESS_HINT_STAKES;
 pub use errors::{CredentialError, GitHubError, Source, credential_access_hint, retry_hint};
 pub use limits::{GraphQlProblem, LimitKind, rate_limit_kind};
 pub use pulls::{HeadPullRequest, State, Wanted};

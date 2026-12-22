@@ -8,6 +8,7 @@ mod delete;
 mod error;
 mod feed;
 mod folders;
+mod history;
 mod http;
 mod identity;
 mod log;
@@ -32,7 +33,7 @@ use talia_app::{
 };
 use talia_auth::SessionCheck;
 use talia_contracts::OrchestrationProjectShell;
-use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders};
+use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders, SettingsReader};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
@@ -125,7 +126,8 @@ impl Projects {
     }
 }
 
-/// `projects.mutate`, the same over HTTP with the list of projects,
+/// `projects.mutate`, `agentSessions.scan`, the first over HTTP as well with the
+/// list of projects,
 /// `ProjectFolders`, the sidebar's projects and the bootstrap project.
 pub struct ProjectsFeature;
 
@@ -217,6 +219,10 @@ impl Feature for ProjectsFeature {
         let service = Arc::clone(&projects);
         app.unary("projects.mutate", move |request| {
             rpc::mutate(Arc::clone(&service), request)
+        });
+        let (service, settings) = (Arc::clone(&projects), app.wants::<dyn SettingsReader>());
+        app.unary("agentSessions.scan", move |_| {
+            history::answer(Arc::clone(&service), settings.clone())
         });
         app.on_start(Phase::Welcome, move |_stop| {
             let (projects, options) = (Arc::clone(&projects), options.clone());

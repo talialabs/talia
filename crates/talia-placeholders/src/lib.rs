@@ -5,9 +5,14 @@
 //! A feature that registers one of these methods replaces the answer here
 //! without any change to this crate. Streams not listed stay open and silent.
 
+use std::sync::Arc;
+
+use async_trait::async_trait;
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
 use talia_app::{Feature, Placeholder, Registry};
+use talia_kernel::{EffectError, EffectHandler, OrchestrationRegistry as _, PendingEffect};
+use tokio_util::sync::CancellationToken;
 
 /// Stands where upstream has the id of a running manager.
 const NO_EPOCH: &str = "00000000-0000-0000-0000-000000000000";
@@ -58,7 +63,8 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "snapshotSequence": 0, "threads": [], "counts": [] }),
         ),
         ("orchestration.getThreadTitles", json!({})),
-        ("sourceControl.starred", json!(false)),
+        // "Star us" is upstream's own wish, and the button behind it is not built.
+        ("sourceControl.starred", json!(true)),
         // No worktree spans several repositories here, and none is made with the
         // commands of a `t3.json`: this hides the settings to approve those.
         ("workspace.taskFolder", json!({ "taskFolder": null })),
@@ -177,6 +183,22 @@ async fn drop_traces() -> impl axum::response::IntoResponse {
     )
 }
 
+/// `preview.cleanup` closes the browser previews of a deleted thread. There are
+/// none here, so there is nothing to close.
+struct NoPreviews;
+
+#[async_trait]
+impl EffectHandler for NoPreviews {
+    async fn execute(
+        &self,
+        _effect: &PendingEffect,
+        _will_retry: bool,
+        _cancelled: CancellationToken,
+    ) -> Result<(), EffectError> {
+        Ok(())
+    }
+}
+
 pub struct PlaceholdersFeature;
 
 impl Feature for PlaceholdersFeature {
@@ -185,6 +207,7 @@ impl Feature for PlaceholdersFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.effect("preview.cleanup", Arc::new(NoPreviews));
         for (method, value) in values() {
             app.placeholder(method, Placeholder::Value(value));
         }

@@ -105,7 +105,7 @@ impl Tool for BackgroundWait {
     }
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
-        self.services.read_caller(&call.caller).await?;
+        self.services.caller(&call.caller).await?;
         let result = self.mark(&call).await?;
         Ok(output("t3_background_wait", &result))
     }

@@ -3,10 +3,12 @@
 
 mod branch;
 mod clone;
+mod detail;
 mod discovery;
 mod feature;
 pub mod github;
 mod links;
+mod list;
 mod remote;
 mod repository;
 mod settlement;
@@ -17,6 +19,7 @@ pub use clone::Repositories;
 pub use discovery::Discovery;
 pub use feature::PullRequestsFeature;
 pub use links::PullRequestCommands;
+pub use list::Listing;
 pub use repository::Locator;
 pub use settlement::Settlement;
 pub use summary::{ReadFailure, Summaries};

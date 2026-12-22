@@ -1,0 +1,202 @@
+[
+ {
+  "items": [
+   {
+    "actionId": "create",
+    "cwd": "$ROOT/out",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "pr"
+    ]
+   },
+   {
+    "actionId": "create",
+    "cwd": "$ROOT/out",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing PR..."
+   },
+   {
+    "actionId": "create",
+    "cwd": "$ROOT/out",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/out",
+      "reference": "topic",
+      "reason": "unauthenticated",
+      "detail": "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
+      "cause": {
+       "name": "GitHubNotSignedInError",
+       "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ "",
+ "",
+ "HEAD -> topic, origin/topic Say more\norigin/main, origin/HEAD, main Start\n",
+ {
+  "items": [
+   {
+    "actionId": "onmain",
+    "cwd": "$ROOT/outmain",
+    "action": "commit_push_pr",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "onmain",
+    "cwd": "$ROOT/outmain",
+    "action": "commit_push_pr",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/outmain",
+      "reference": "main",
+      "reason": "unauthenticated",
+      "detail": "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
+      "cause": {
+       "name": "GitHubNotSignedInError",
+       "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ "",
+ "",
+ "HEAD -> main, origin/main, origin/HEAD Start\n M a.txt\n",
+ {
+  "items": [
+   {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[topic 1da36f8] Parity subject"
+   },
+   {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "1da36f844d14e7b9580a8bbc5eb1c2a1def99fba",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed 1da36f8 to origin/topic",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create PR",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "",
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nStart\n\nBranch: topic\n\nStaged files:\nM\ta.txt\n\nStaged patch:\ndiff --git a/a.txt b/a.txt\nindex 7898192..422c2b7 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n a\n+b\n\n---\n",
+ "HEAD -> topic, origin/topic Parity subject\norigin/main, origin/HEAD, main Start\n"
+]

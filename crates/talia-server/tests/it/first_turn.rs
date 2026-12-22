@@ -27,6 +27,7 @@ mod delegated;
 mod forks;
 mod installed;
 mod limits;
+mod restarts;
 mod scheduled;
 mod scratch;
 mod search;
@@ -1135,10 +1136,15 @@ async fn what_a_person_does_with_queued_messages() {
 }
 
 /// Ends the server while a command runs and a message waits, and looks at the
-/// thread in the next one.
+/// thread in the next one, which does not go on with the turn (see `restarts`).
 async fn restart_in_the_middle_of_a_turn(killed: bool) {
     let home = Home::new();
     use_fake_claude(&home);
+    let path = home.state_dir().join("settings.json");
+    let settings = std::fs::read_to_string(&path).expect("the settings");
+    let mut settings = talia_json::parse(&settings).expect("JSON");
+    settings["continueThreadsAfterServerUpdate"] = false.into();
+    std::fs::write(&path, talia_json::stringify(&settings)).expect("the settings");
     let server = Server::start(&home).await;
     let mut path = Steps {
         client: Client::connect(&server).await,
