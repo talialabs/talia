@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use rune::PointerPress;
 use serde_json::{Value, json};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::Kind;
@@ -9,6 +10,18 @@ use talia_native_client::{Action, Event, News};
 
 use crate::app::{App, Main, Server};
 use crate::scenes::tools;
+
+/// The menu of a row, and a pinned row.
+pub(crate) fn row_menu(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    if let Some(row) = shell.threads.first_mut() {
+        Arc::make_mut(row).pinned = true;
+    }
+    main.view.shell = Arc::new(shell);
+    main.open_row_menu("t3", PointerPress { x: 120.0, y: 290.0 });
+}
 
 /// A new worktree on its way: the first message, and how far the folder is.
 pub(crate) fn setup(app: &mut App, dark: bool, failed: bool) {

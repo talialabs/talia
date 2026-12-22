@@ -4,9 +4,10 @@
 //! gives the row made up here, so that the message field, its pictures, its draft and its lists
 //! work for it as for every other thread.
 
+pub mod menu;
 mod setup;
 
-use rune::Tx;
+use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -33,6 +34,8 @@ pub struct State {
     /// The window is not the one the user is at.
     away: bool,
     setup: Option<setup::Watch>,
+    row_menu: Option<(String, PointerPress)>,
+    rename: Option<menu::Rename>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

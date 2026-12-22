@@ -113,6 +113,8 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    /// Where the user put it among the pinned ones.
+    pub pin_order_key: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

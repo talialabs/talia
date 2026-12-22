@@ -452,3 +452,136 @@ fn an_opened_thread_can_be_written_to_at_once() {
     });
     assert_eq!(sent, Some(("t3", "And the buoys?")));
 }
+
+/// The row of a thread in the sidebar.
+fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
+    let card = format!("{thread}/card");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&card));
+    found.expect("the thread's row").rect
+}
+
+fn right_click(runtime: &mut Runtime<App>, thread: &str) {
+    let [x, y, w, h] = row_of(runtime, thread);
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+/// Presses the entry of the open menu that says `words`.
+fn choose(runtime: &mut Runtime<App>, words: &str) {
+    let found = runtime.elements().iter().find_map(|one| {
+        let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
+        entry.then(|| one.path.clone())
+    });
+    runtime.click(&found.unwrap_or_else(|| panic!("no entry {words}")));
+    settle(runtime);
+}
+
+/// The commands that were sent, without their ids.
+fn commands(runtime: &Runtime<App>) -> Vec<Value> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] != "thread.visit" => {
+            let mut payload = call.payload.clone();
+            payload.as_object_mut()?.remove("commandId");
+            payload["type"].is_string().then_some(payload)
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+#[test]
+fn the_menu_of_a_row_settles_and_renames_it() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Settle");
+    assert_eq!(
+        commands(&runtime),
+        [json!({"type": "thread.settle", "threadId": "t3"})]
+    );
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is busy.".into(),
+    };
+    answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Failed to settle thread. It is busy.")
+    );
+
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Rename…");
+    // The old title is selected, so typing replaces it.
+    enter(&mut runtime, "Winter lamps");
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.metadata.update", "threadId": "t3", "title": "Winter lamps"}))
+    );
+    assert!(runtime.find("rename").is_none());
+
+    // Escape keeps the old title.
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Rename…");
+    runtime.key(KeyEvent::from(Key::Text("x".into())));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("rename").is_none());
+    assert_eq!(commands(&runtime).len(), 2);
+}
+
+/// The row of the open thread.
+fn row(runtime: &Runtime<App>) -> Option<&ThreadRow> {
+    runtime.state.main().and_then(Main::thread_row)
+}
+
+#[test]
+fn the_menu_of_a_row_works_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
+    runtime.click("new-thread");
+    until(&mut runtime, "what to run it with", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))
+    });
+    enter(&mut runtime, "Is the lamp on?");
+    until(&mut runtime, "a finished turn that was seen", |runtime| {
+        row(runtime).is_some_and(|row| {
+            row.can_mark_unread && row.marks.visited.as_ref() >= row.marks.completed.as_ref()
+        })
+    });
+    let id = row(&runtime).expect("the thread").id.clone();
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Mark unread");
+    until(&mut runtime, "Done again", |runtime| {
+        row(runtime).is_some_and(|row| row.state == ThreadState::Completed)
+    });
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Pin");
+    until(&mut runtime, "a pinned row", |runtime| {
+        row(runtime).is_some_and(|row| row.pinned)
+    });
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Rename…");
+    enter(&mut runtime, "Winter lamps");
+    until(&mut runtime, "the new title", |runtime| {
+        row(runtime).is_some_and(|row| row.title == "Winter lamps")
+    });
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Archive");
+    until(&mut runtime, "the thread gone", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            !main.view.shell.threads.iter().any(|row| row.id == id) && main.new_draft().is_some()
+        })
+    });
+    assert_eq!(main_of(&runtime).notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
