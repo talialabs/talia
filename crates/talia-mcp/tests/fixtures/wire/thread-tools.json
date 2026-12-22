@@ -912,6 +912,10 @@
       }
     }
   ],
+  "projects": [
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:one', 'Project one', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:two', 'Project two', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')"
+  ],
   "calls": [
     {
       "tool": "t3_thread_list",
@@ -5385,6 +5389,352 @@
           {
             "type": "text",
             "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"The thread was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_search",
+      "label": "by title",
+      "arguments": {
+        "query": "flaky"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"currentThreadId\":\"t-running\",\"matches\":[{\"threadId\":\"t-done\",\"projectId\":\"project:one\",\"title\":\"Ärger with the flaky test\",\"link\":\"[Ärger with the flaky test](t3-thread://v2/environment-talia-mcp/t-done)\",\"source\":\"title\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "currentThreadId": "t-running",
+          "matches": [
+            {
+              "threadId": "t-done",
+              "projectId": "project:one",
+              "title": "Ärger with the flaky test",
+              "link": "[Ärger with the flaky test](t3-thread://v2/environment-talia-mcp/t-done)",
+              "source": "title"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_search",
+      "label": "by text",
+      "arguments": {
+        "query": "waited on a timer"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"currentThreadId\":\"t-running\",\"matches\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "currentThreadId": "t-running",
+          "matches": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_search",
+      "label": "nothing",
+      "arguments": {
+        "query": "zzzz"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"currentThreadId\":\"t-running\",\"matches\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "currentThreadId": "t-running",
+          "matches": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_search",
+      "label": "in another project",
+      "arguments": {
+        "query": "elsewhere",
+        "projectId": "project:two",
+        "limit": 5
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"currentThreadId\":\"t-running\",\"matches\":[{\"threadId\":\"t-elsewhere\",\"projectId\":\"project:two\",\"title\":\"Thread t-elsewhere\",\"link\":\"[Thread t-elsewhere](t3-thread://v2/environment-talia-mcp/t-elsewhere)\",\"source\":\"title\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "currentThreadId": "t-running",
+          "matches": [
+            {
+              "threadId": "t-elsewhere",
+              "projectId": "project:two",
+              "title": "Thread t-elsewhere",
+              "link": "[Thread t-elsewhere](t3-thread://v2/environment-talia-mcp/t-elsewhere)",
+              "source": "title"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_search",
+      "label": "by the project's name",
+      "arguments": {
+        "query": "project two",
+        "projectId": "project:two"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"currentThreadId\":\"t-running\",\"matches\":[{\"threadId\":\"t-elsewhere\",\"projectId\":\"project:two\",\"title\":\"Thread t-elsewhere\",\"link\":\"[Thread t-elsewhere](t3-thread://v2/environment-talia-mcp/t-elsewhere)\",\"source\":\"title\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "currentThreadId": "t-running",
+          "matches": [
+            {
+              "threadId": "t-elsewhere",
+              "projectId": "project:two",
+              "title": "Thread t-elsewhere",
+              "link": "[Thread t-elsewhere](t3-thread://v2/environment-talia-mcp/t-elsewhere)",
+              "source": "title"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_update",
+      "label": "a new title",
+      "arguments": {
+        "threadId": "t-idle",
+        "action": "rename",
+        "title": "A better name\nand more",
+        "clientRequestId": "up-one"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-idle\",\"action\":\"rename\",\"commandId\":\"command:mcp:namespace-talia:thread-update:t-idle:rename:up-one\",\"sequence\":27,\"title\":\"A better name\",\"titleRegeneration\":null,\"linkedPullRequest\":null,\"updatedAt\":\"2026-12-22T05:11:27.440Z\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-idle",
+          "action": "rename",
+          "commandId": "command:mcp:namespace-talia:thread-update:t-idle:rename:up-one",
+          "sequence": 27,
+          "title": "A better name",
+          "titleRegeneration": null,
+          "linkedPullRequest": null,
+          "updatedAt": "2026-12-22T05:11:27.440Z"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_update",
+      "label": "a title to be made",
+      "arguments": {
+        "threadId": "t-done",
+        "action": "regenerate_title",
+        "clientRequestId": "up-two"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-done\",\"action\":\"regenerate_title\",\"commandId\":\"command:mcp:namespace-talia:thread-update:t-done:regenerate_title:up-two\",\"sequence\":28,\"title\":\"Ärger with the flaky test\",\"titleRegeneration\":{\"requestId\":\"command:mcp:namespace-talia:thread-update:t-done:regenerate_title:up-two\",\"startedAt\":\"2026-12-22T05:11:27.458Z\"},\"linkedPullRequest\":null,\"updatedAt\":\"2026-12-22T05:11:27.458Z\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-done",
+          "action": "regenerate_title",
+          "commandId": "command:mcp:namespace-talia:thread-update:t-done:regenerate_title:up-two",
+          "sequence": 28,
+          "title": "Ärger with the flaky test",
+          "titleRegeneration": {
+            "requestId": "command:mcp:namespace-talia:thread-update:t-done:regenerate_title:up-two",
+            "startedAt": "2026-12-22T05:11:27.458Z"
+          },
+          "linkedPullRequest": null,
+          "updatedAt": "2026-12-22T05:11:27.458Z"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_update",
+      "label": "a thread that is not there",
+      "arguments": {
+        "threadId": "t-none",
+        "action": "rename",
+        "title": "x"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"Thread t-none was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_interrupt",
+      "label": "a thread that does not run",
+      "arguments": {
+        "threadId": "t-done",
+        "clientRequestId": "int-one"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-done\",\"runId\":null,\"status\":\"no_active_run\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-done",
+          "runId": null,
+          "status": "no_active_run"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_interrupt",
+      "label": "a finished run",
+      "arguments": {
+        "threadId": "t-done",
+        "runId": "run:t-done:1"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-done\",\"runId\":\"run:t-done:1\",\"status\":\"completed\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-done",
+          "runId": "run:t-done:1",
+          "status": "completed"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_interrupt",
+      "label": "a run of another thread",
+      "arguments": {
+        "threadId": "t-done",
+        "runId": "run:t-failed:1"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"run_not_found\",\"message\":\"Run run:t-failed:1 does not belong to thread t-done.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_interrupt",
+      "label": "a stop of a thread that does not run",
+      "arguments": {
+        "threadId": "t-done",
+        "stop": true,
+        "clientRequestId": "int-two"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-done\",\"runId\":null,\"status\":\"no_active_run\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-done",
+          "runId": null,
+          "status": "no_active_run"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_interrupt",
+      "label": "a turn that starts",
+      "arguments": {
+        "threadId": "t-idle",
+        "reason": "enough",
+        "clientRequestId": "int-three"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-idle\",\"runId\":\"run:thread:t-idle:ordinal:1\",\"status\":\"interrupt_requested\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-idle",
+          "runId": "run:thread:t-idle:ordinal:1",
+          "status": "interrupt_requested"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_interrupt",
+      "label": "a thread that is not there",
+      "arguments": {
+        "threadId": "t-none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"Thread t-none was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
           }
         ],
         "isError": true

@@ -122,7 +122,7 @@ impl Configure {
         if current != json!(selection.instance_id) {
             return Err(ToolError::orchestrator(
                 "invalid_request",
-                "Switching a thread's provider is not built on this server yet. Nothing was changed."
+                "Switching a thread's provider is not built on this server yet. Nothing was changed. To use another provider, start a new thread on it with t3_thread_launch."
                     .to_owned(),
             ));
         }
