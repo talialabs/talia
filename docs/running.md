@@ -55,6 +55,9 @@ minutes or more.
 Ctrl+C, a closed terminal and a signal all stop it in order, and turns that ran go on at the
 next start (the setting "Continue threads after restarts", on as in T3 Code).
 
+To have talia start by itself, also after a restart of the machine, go on with
+[As a service](#as-a-service).
+
 **The redesigned web app**, `web-redesign` in the same folder (`scripts/package.sh` does not add it),
 works on the same data. Press Ctrl+C, start talia like this, and reload the page; without
 `--static-dir` it is the usual one again:
@@ -74,6 +77,50 @@ More on the import:
 - Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`
   makes no project by itself.
 
+## As a service
+
+After the first try, this takes the place of tmux (steps 2, 4 and 6 above): systemd starts talia
+with the machine and again after a crash. It needs Linux with systemd; on a Mac stay with tmux.
+
+1. **Stop the talia in tmux**: `tmux -L talia attach`, then Ctrl+C. Turns that ran go on in step 2.
+
+2. **Install the service**, with the options you gave `serve`:
+
+       ~/.local/share/talia-app/talia service install --port 4773
+
+   For the redesigned web app add `--static-dir ~/.local/share/talia-app/web-redesign`. It says what is
+   missing before it changes anything. If it names `sudo loginctl enable-linger`, run that once (it lets
+   your services run while you are not signed in) and then this again.
+
+3. **Reload the page.** The browser stays signed in. For another one, this prints a link:
+
+       ~/.local/share/talia-app/talia pair
+
+The other commands, each after `~/.local/share/talia-app/talia`:
+
+- `service status`: whether it runs, since when, which version, the address, and where the log is.
+  When it does not run, it says why.
+- `service restart`: also starts it when it is stopped, and takes a version that was installed since.
+  Turns that ran go on, as after Ctrl+C.
+- `service stop`: until the machine starts again, or `service restart`.
+- `service install` with other options changes them. It takes all of them from what you write: one that
+  you leave out goes back to its usual value, and it says what it changed.
+- `service uninstall` stops talia and removes the service; your data stays.
+
+**Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
+first start.
+
+If talia ends five times within a quarter of an hour, systemd leaves it down until `service restart`.
+Everything that was started inside talia (terminals in the app, a tmux that an agent started) ends when
+the service stops or restarts.
+
+**A service does not see what your shell exports**, except `PATH`, `JAVA_HOME` and
+`T3CODE_FEATURE_FLAGS`, which talia asks your login shell for. If your agents need another variable,
+such as `CLAUDE_CONFIG_DIR` or `ANTHROPIC_API_KEY`, write it as `NAME=value` into `~/.talia/service.env`,
+run `chmod 600 ~/.talia/service.env`, and `service restart`. `service install` names those that your
+shell has and the file has not. An SSH key that only your laptop's agent holds is not there either:
+`git push` over SSH needs a key on this machine.
+
 ## Updating
 
 **What you install**, in a checkout of talia with everything committed; talia can go on running:
@@ -87,14 +134,16 @@ copies that to `~/.local/share/talia-apps/<commit>`, checks the copy, and points
 nothing. The redesigned web app is not built by either: to keep the one you have, run
 `cp -R ~/.local/share/talia-app/web-redesign target/package/` before installing.
 
-**What you restart:** talia, when it suits you. `tmux -L talia attach`, Ctrl+C, start it again
-as in step 4, and reload the page; turns that ran go on. Until then it runs the version it was
+**What you restart:** talia, when it suits you. As a service:
+`~/.local/share/talia-app/talia service restart`. In tmux: `tmux -L talia attach`, Ctrl+C, start it
+again as in step 4. Then reload the page; turns that ran go on. Until then it runs the version it was
 started from, web app included. `~/.local/share/talia-app/talia --version` says what is
 installed, and the log says at each start what runs. (A talia from before this that was started
 with `--static-dir` through `talia-app` does follow the link: `scripts/install` then asks you to
 stop it first.)
 
-**How to go back:** run the command that `scripts/install` printed, and restart. The version
+**How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
+`talia service` does not run as one: `service uninstall` first.) The version
 before stays; older ones are removed unless something runs from them.
 
 If the newer version changed the database, the older one does not start: "This talia build does
@@ -121,7 +170,7 @@ is enough to report a problem**; the times in the log are UTC.
 ## Opening it from elsewhere
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
-  start talia again: each start prints a new link.
+  start talia again: each start prints a new link (as a service: `talia pair`).
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
 - Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
@@ -197,8 +246,8 @@ own `codex app-server` signs in and out. Antigravity signs in and out there too,
 code that Google's page shows, and so do agents from the ACP Registry, except in ways that need
 a terminal. OpenCode and Kiro sign in only in a terminal.
 
-They also get the environment of the shell that started talia, as with upstream's server.
-What is set there counts, above all these:
+They also get the environment of the shell that started talia, as with upstream's server (as a
+service: [what it sees](#as-a-service)). What is set there counts, above all these:
 
 - `CLAUDE_CONFIG_DIR`: the default Claude account uses the login and settings of that
   folder instead of `~/.claude`, unless the account has a folder in talia's settings.
@@ -211,8 +260,8 @@ them:
     env -i HOME="$HOME" PATH="$PATH" TERM="$TERM" LANG="$LANG" SHELL="$SHELL" \
       ~/.local/share/talia-app/talia serve ~/some/project
 
-Nothing else is installed: no service, nothing that starts by itself. To remove talia,
-delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
+Nothing starts by itself unless you ran `talia service install`. To remove talia, run
+`~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
 
 ## What does not work yet
