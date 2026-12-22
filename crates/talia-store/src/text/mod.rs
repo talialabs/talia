@@ -6,7 +6,7 @@ mod links;
 mod search;
 mod tool_images;
 
-pub use search::{cjk_search_pairs, readable_search_text};
+pub use search::{cjk_search_pairs, plain_search_text, readable_search_text};
 pub(crate) use tool_images::strip_item_image_bytes;
 
 /// What `\s` matches and `String.prototype.trim` removes. Rust's own

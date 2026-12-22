@@ -176,7 +176,7 @@ macro_rules! scenarios {
 
 scenarios! {
     plain_answer: "text", "text-streamed", "text-whole-turns", "stopped-by-a-hook",
-        "terminal-only", "after-the-end";
+        "terminal-only", "after-the-end", "records-as-built";
     tool_calls: "tool", "tool-in-background", "subagent";
     interrupted: "interrupt", "interrupted-by-the-agent", "interrupt-with-children",
         "interrupt-settled-elsewhere", "stopped-before-the-turn", "stopped-before-the-prompt";

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use talia_claude_cli::Message;
 use talia_claude_events::{
     Action, ClaudeEvents, Config, Lookup, Models, OpenedProcess, ProcessExit, ProcessFailure,
-    ProcessId, Steer, Step, Turn,
+    ProcessId, Steer, Step, Turn, Unmatched,
 };
 use talia_model::*;
 use talia_prims::SeededRandom;
@@ -66,6 +66,7 @@ fn text(value: &Value) -> String {
 
 fn turn(recorded: &Value, selection: &ModelSelection) -> Turn {
     let ordinal = recorded["ordinal"].as_i64().unwrap();
+    let wakes = recorded["wake"] == true;
     let app_thread: Thread = read(&recorded["appThread"]);
     Turn {
         input: StartTurn {
@@ -84,8 +85,8 @@ fn turn(recorded: &Value, selection: &ModelSelection) -> Turn {
                 message_id: read(&json!(format!("message-{ordinal}"))),
                 text: text(&recorded["text"]),
                 attachments: Vec::new(),
-                created_by: "user".into(),
-                creation_source: "web".into(),
+                created_by: if wakes { "agent" } else { "user" }.into(),
+                creation_source: if wakes { "provider" } else { "web" }.into(),
                 scheduled_task_id: None,
                 sender_thread_id: None,
                 carried_steers: Vec::new(),
@@ -122,6 +123,10 @@ struct Side {
     claude: ClaudeEvents,
     processes: Vec<Option<ProcessId>>,
     events: Vec<Value>,
+    /// The wakes that asked for a run: how to retire each, and what upstream's
+    /// request says.
+    wakes: Vec<(String, u64)>,
+    offers: Vec<Value>,
 }
 
 impl Side {
@@ -130,6 +135,22 @@ impl Side {
         for action in step.actions {
             if let Action::CloseProcess(process) | Action::StopTurn { process, .. } = action {
                 self.exited(process, ProcessExit::default(), now);
+            } else if let Action::OfferWake {
+                native_thread_id,
+                token,
+                thread,
+                provider_thread,
+                detail,
+                notification,
+            } = action
+            {
+                self.wakes.push((native_thread_id, token));
+                self.offers.push(json!({
+                    "threadId": thread,
+                    "providerThreadId": provider_thread,
+                    "detail": detail,
+                    "notification": notification,
+                }));
             }
         }
     }
@@ -183,6 +204,8 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
         }),
         processes: Vec::new(),
         events: Vec::new(),
+        wakes: Vec::new(),
+        offers: Vec::new(),
     };
     let mut current = None;
     let mut played = Vec::new();
@@ -193,11 +216,13 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
             let phase = if resumed { "resume" } else { "launch" };
             let step = side.claude.startup_phase(Some(phase), now);
             side.take(step, now);
-            let process = side.claude.process_opened(OpenedProcess {
+            let opened = OpenedProcess {
                 native_thread_id: text(&opened["nativeThreadId"]),
                 resumed,
                 permission_mode: text(&opened["permissionMode"]),
-            });
+            };
+            let (process, step) = side.claude.process_opened(opened, now);
+            side.take(step, now);
             side.processes.push(Some(process));
         }
         let last = side.processes.last().copied().flatten();
@@ -208,7 +233,40 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
             let native = native_thread_id(&turn.input.provider_thread);
             let step = side.claude.start_turn(turn, now).unwrap();
             side.take(step, now);
-            side.offered(&native, &prompt, now);
+            if !recorded["promptUuid"].is_null() {
+                side.offered(&native, &prompt, now);
+            }
+        } else if let Some(wake) = step.get("retire").and_then(Value::as_u64) {
+            let (native, token) = side.wakes[usize::try_from(wake).unwrap()].clone();
+            let step = side.claude.retire_wake(&native, token, now);
+            side.take(step, now);
+        } else if let Some(tasks) = step.get("await") {
+            let (_, turn) = side.claude.active_turn().unwrap();
+            let native = native_thread_id(&turn.input.provider_thread);
+            let (played, matched) = side.claude.await_background_tasks(
+                &native,
+                &read::<Vec<String>>(tasks),
+                step.get("awaited").is_none_or(|awaited| awaited == true),
+                step.get("needsUserAction")
+                    .is_some_and(|needs| needs == true),
+                now,
+            );
+            side.take(played, now);
+            let why = |why| match why {
+                Some(Unmatched::Finished) => "finished",
+                Some(Unmatched::NeverListed) => "never_listed",
+                None => "",
+            };
+            let (matched, unmatched) = match matched {
+                Ok(matched) => (matched, ""),
+                Err(reason) => (Vec::new(), why(reason)),
+            };
+            assert_eq!(step["matched"]["matched"], json!(matched), "{step}");
+            let recorded = step["matched"].get("unmatchedKind");
+            assert_eq!(
+                recorded.map_or("", |kind| kind.as_str().unwrap()),
+                unmatched
+            );
         } else if let Some(message) = step.get("message") {
             let process = match step.get("process").and_then(Value::as_u64) {
                 Some(index) => side.processes[usize::try_from(index).unwrap()],
@@ -260,6 +318,11 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                 side.exited(process, ProcessExit { failure }, now);
             }
         }
+        let offers = std::mem::take(&mut side.offers);
+        let recorded = step.get("offers").cloned().unwrap_or_else(|| json!([]));
+        let mut unlike = Vec::new();
+        differences("offers", &json!(offers), &recorded, &mut unlike);
+        assert!(unlike.is_empty(), "{name}: {step}\n{}", unlike.join("\n"));
         played.push((step, std::mem::take(&mut side.events)));
     }
     played
@@ -326,40 +389,6 @@ fn differences(path: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>
     }
 }
 
-/// The list of background tasks is not built yet (docs/design/as-built), so
-/// what upstream says only because of it is left out: updates of the thread
-/// after a line about tasks, or at an exit with tasks left, and the list itself.
-fn without_background_tasks(step: &Value, ours: &mut Vec<Value>, theirs: &mut Vec<Value>) {
-    let subtype = &step["message"]["subtype"];
-    let tells_of_tasks = [
-        "task_started",
-        "task_notification",
-        "background_tasks_changed",
-    ]
-    .iter()
-    .any(|told| subtype == told);
-    let is_thread = |event: &Value| event["type"] == "provider_thread.updated";
-    let lists = |event: &Value| {
-        let tasks = &event["providerThread"]["pendingBackgroundTasks"];
-        tasks.as_array().is_some_and(|tasks| !tasks.is_empty())
-    };
-    if tells_of_tasks {
-        ours.retain(|event| !is_thread(event));
-        theirs.retain(|event| !is_thread(event));
-    } else if step.get("exit").is_some() {
-        theirs.retain(|event| !(is_thread(event) && lists(event)));
-    } else if theirs.iter().any(lists) {
-        for event in ours
-            .iter_mut()
-            .chain(theirs)
-            .filter(|event| is_thread(event))
-        {
-            let thread = event["providerThread"].as_object_mut().unwrap();
-            thread.remove("pendingBackgroundTasks");
-        }
-    }
-}
-
 fn check(name: &str) {
     let mut found = Vec::new();
     let mut plans = Vec::new();
@@ -370,7 +399,6 @@ fn check(name: &str) {
             let fields = event.as_object_mut().unwrap();
             fields.retain(|key, value| !value.is_null() || key == "failure");
         }
-        without_background_tasks(&step, &mut ours, &mut theirs);
         ours.iter_mut()
             .for_each(|event| number_plans(event, &mut plans));
         let kinds = |events: &[Value]| {
@@ -441,19 +469,24 @@ macro_rules! recordings {
 }
 
 recordings! {
+    a_long_command_ends
+    a_wake_with_subagents
     abandoned_attempts
     abandoned_tool
     api_error_result
     background_command
     before_the_echo
-    compaction_failed
     compaction
+    compaction_failed
     execution_errors
+    failed_with_work
     goals
     images_and_long_output
     interrupted_text
+    lifecycle_results
     limits
     notices
+    notified_in_the_turn
     only_a_result
     other_session
     patches
@@ -463,12 +496,15 @@ recordings! {
     prompt_too_long
     proposed_plan
     reasoning_streaming
+    several_tasks_end
     signed_out
     silence
     steer_new_segment
-    steers
     steer_unread
+    steers
+    stopped_with_work
     subagents
+    subagents_that_go_on
     tape_claude_auto_mode
     tape_claude_auto_mode_unavailable
     tape_claude_background_subagent_after_root
@@ -492,13 +528,25 @@ recordings! {
     tape_tool_call_read_only
     tape_tool_call_read_only_on_request
     tape_tool_call_workspace_never
-    tape_turn_interrupt_mid_tool
     tape_turn_interrupt
+    tape_turn_interrupt_mid_tool
     tape_turn_interrupt_restart
     tape_usage_limit
     tape_web_search
     task_list
     text_streaming
+    timers_and_monitors
     tools_kinds
     tools_streaming
+    waiting_for_tasks
+    wake_before_the_prompt
+    wake_command
+    wake_never_opened
+    wake_never_told
+    wake_of_a_dead_process
+    wake_of_a_subagent
+    wake_retired
+    wake_retired_before_it_opened
+    wake_taken_in
+    wake_that_is_over
 }

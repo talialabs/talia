@@ -25,11 +25,12 @@ const IdAllocator = await bare("@t3tools/provider-core/server/IdAllocator");
 const McpSessions = await bare("@t3tools/provider-core/server/McpProviderSessions");
 const Loggers = await bare("@t3tools/provider-core/server/ProviderEventLoggers");
 const Harness = await load("packages/provider-testing/src/adapterHarness.ts");
-const { ClaudeSettings } = await bare("@t3tools/contracts");
+const { ClaudeSettings, OrchestrationV2Notification } = await bare("@t3tools/contracts");
 const PortScanner = await load("apps/server/src/preview/PortScanner.ts");
 const Home = await load("apps/server/src/provider/Drivers/ClaudeHome.ts");
 const Adapter = await load(`${adapters}/ClaudeAdapter.ts`);
 
+const encodeNotification = Schema.encodeSync(OrchestrationV2Notification);
 const fake = fileURLToPath(new URL("./fake-claude.mjs", import.meta.url));
 const runner = Adapter.makeLayerQueryRunner().pipe(
   Layer.provide(PortScanner.layerTest),
@@ -122,6 +123,9 @@ const play = (scenario, dir, steps, outcome, state) =>
       random: yield* SecureRandom.SecureRandom,
       idAllocator: yield* IdAllocator.IdAllocatorV2,
       queryRunner: yield* Adapter.ClaudeAgentSdkQueryRunner,
+      continuationRequests: {
+        offer: (request) => Queue.offer(state.offers, request).pipe(Effect.asVoid),
+      },
     });
     const mcpSessions = yield* McpSessions.McpProviderSessions;
     const setMcp = ({ capabilities, ...config }) =>
@@ -208,7 +212,7 @@ const play = (scenario, dir, steps, outcome, state) =>
     const thread = opened.success;
     let seen = 0;
     let turn;
-    const report = (result) =>
+    const report = (result, offer) =>
       Effect.gen(function* () {
         // What follows the end of a turn, such as the end of the CLI.
         yield* Effect.sleep("300 millis");
@@ -230,6 +234,7 @@ const play = (scenario, dir, steps, outcome, state) =>
           ...(cards.length > 0 && { cards }),
           ...(usage.length > 0 && { usage }),
           ...(budgets.length > 0 && { budgets }),
+          ...(offer && { offer }),
           ...(result?.success?.providerThread && rolledBack(result.success.providerThread)),
         });
         state.seen = seen;
@@ -303,7 +308,15 @@ const play = (scenario, dir, steps, outcome, state) =>
         yield* report(yield* Effect.result(act(step)));
         continue;
       }
-      const { text, during, leave, ...options } = step.turn;
+      const { text, during, leave, wakes, ...options } = step.turn;
+      let offer;
+      if (wakes) {
+        const { detail, notification } = yield* Queue.take(state.offers).pipe(Effect.timeout("20 seconds"));
+        offer = { detail, notification: encodeNotification(notification) };
+        // All that Claude says waits by then.
+        yield* Effect.sleep("300 millis");
+        Object.assign(options, { createdBy: "agent", creationSource: "provider" });
+      }
       let from = harness.events().length;
       resumesTurn = options.resume === true;
       history = options.inlineContextLength;
@@ -320,7 +333,7 @@ const play = (scenario, dir, steps, outcome, state) =>
         }),
       );
       if (Result.isFailure(started)) {
-        yield* report(started);
+        yield* report(started, offer);
         continue;
       }
       turn = started.success;
@@ -344,7 +357,7 @@ const play = (scenario, dir, steps, outcome, state) =>
         return true;
       }
       yield* turn.awaitTerminal().pipe(Effect.timeout("20 seconds"));
-      yield* report(failed);
+      yield* report(failed, offer);
     }
     return true;
   }).pipe(
@@ -357,7 +370,8 @@ const play = (scenario, dir, steps, outcome, state) =>
 
 const run = async (scenario, dir) => {
   const outcome = [];
-  const state = { turns: 0, steers: 0, thread: undefined, before: [] };
+  const offers = await Effect.runPromise(Queue.unbounded());
+  const state = { offers, turns: 0, steers: 0, thread: undefined, before: [] };
   let steps = [];
   for (const step of [...scenario.steps, undefined]) {
     if (step !== undefined && !step.restart) {

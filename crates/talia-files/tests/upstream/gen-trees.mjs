@@ -10,6 +10,7 @@
 //           committed files.
 //   grep    what the content search reads.
 //   write   what a save writes into and is kept out of.
+//   favicon projects with icons in every place one is looked for.
 import { writeFileSync } from "node:fs";
 
 const OLD = 1_600_000_000;
@@ -325,3 +326,53 @@ const writing = () => {
 
 writing();
 write("write");
+
+// Projects whose icons are found, or not, in every way.
+const icons = () => {
+  const at = (project, path, text = `${project}/${path}\n`) =>
+    file(`favicon/${project}/${path}`, text);
+  at("none", "README.md");
+  at("usual", "public/favicon.svg");
+  at("order", "favicon.ico");
+  at("order", "favicon.svg");
+  at("folder", "favicon.svg/inside.txt");
+  at("folder", "app/icon.png");
+  at("declared", "index.html", '<link rel="icon" href="/img/i.png?v=2">\n');
+  at("declared", "public/img/i.png");
+  at("route", "src/routes/__root.tsx", 'export const links = [{ rel: "icon", href: "/mark.svg" }];\n');
+  at("route", "public/mark.svg");
+  at("below", "web/index.html", '<link rel="icon" href="./x.png">\n');
+  at("below", "web/x.png");
+  at("escaped", "index.html", '<link rel="icon" href="my%20icon.png">\n');
+  at("escaped", "my icon.png");
+  at("remote", "index.html", '<link rel="icon" href="https://example.com/a.png">\n');
+  at("remote", "static/favicon.png");
+  at("t3", "t3.json", '{ // comment\n "iconPath": " art/logo.png ", }\n');
+  at("t3", "art/logo.png");
+  at("t3", "favicon.png");
+  at("t3bad", "t3.json", '{"iconPath": "art/logo.png", "defaultThreadEnvMode": "nowhere"}\n');
+  at("t3bad", "art/logo.png");
+  at("t3bad", "favicon.png");
+  at("fallback", "src/lib/assets/favicon.svg");
+  at("named", "brand/own.webp");
+  at("named", "favicon.png");
+  at("gone", "favicon.png");
+  at("outsider", "README.md");
+  at("outsider", "favicon.png");
+  file("favicon/elsewhere/shared.png");
+  at("wrong", "notes.txt");
+  at("wrong", "favicon.png");
+  at("leaving", "README.md");
+  link("favicon/leaving/favicon.png", "../elsewhere/shared.png");
+  at("disguised", "notes.txt");
+  link("favicon/disguised/favicon.png", "notes.txt");
+  bytes("favicon/mac/AppIcon.icns", "aWNucwAAAlRUT0MgAAAADGFiY2RpYzA3AAAAl4lQTkcNChoKAAAADUlIRFIAAACAAAAAgAgGAAAAwz5hywAAAFZJREFUeNrtwTEBAAAAwqD1T20MH6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADgbwCPAAGK+YI+AAAAAElFTkSuQmCCaWNwNAAAAFOJUE5HDQoaCgAAAA1JSERSAAAAEAAAABAIBgAAAB/z/2EAAAASSURBVHjaY2AYBaNgFIwCCAAABBAAAa9FiCwAAAAASUVORK5CYIJpYzA4AAABVolQTkcNChoKAAAADUlIRFIAAAEAAAABAAgGAAAAXHKoZgAAARVJREFUeNrtwTEBAAAAwqD1T+1rCKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHgDATwAAdgpQwQAAAAASUVORK5CYII=");
+  bytes("favicon/tiny/AppIcon.icns", "aWNucwAAAMJUT0MgAAAADGFiY2RpY3A0AAAAU4lQTkcNChoKAAAADUlIRFIAAAAQAAAAEAgGAAAAH/P/YQAAABJJREFUeNpjYBgFo2AUjAIIAAAEEAABr0WILAAAAABJRU5ErkJggmljcDUAAABbiVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAGklEQVR42u3BAQEAAACCIP+vbkhAAQAAAO8GECAAAcm1w7EAAAAASUVORK5CYII=");
+  bytes("favicon/broken/AppIcon.icns", "aWNucwAAAAg=");
+  at("locked", "public/favicon.png");
+  entries.push({ path: "favicon/locked/public", dir: true, mode: 0o000 });
+  at("vanished", "README.md");
+};
+
+icons();
+write("favicon");

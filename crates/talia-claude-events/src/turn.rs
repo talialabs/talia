@@ -26,6 +26,10 @@ pub(crate) struct Frame {
     pub growth: Option<LedgerUsage>,
     /// For a `result`: it named a context window not known before.
     pub new_window: bool,
+    /// When a `result` was kept for a later turn: its failure is told from then.
+    pub buffered_at: Option<Timestamp>,
+    /// A `task_notification` that ended its subagent before it was replayed.
+    pub applied: bool,
 }
 
 /// A text block being streamed, or streamed.
@@ -178,6 +182,10 @@ pub(crate) struct TurnState {
     pub unanswered_since: Option<Timestamp>,
     pub retry: Option<Retry>,
     pub interrupted: bool,
+    /// A line of the main agent came: Claude opened the turn of this wake.
+    pub wake_started: bool,
+    /// When a continuation without such a line ends.
+    pub wake_deadline: Option<Timestamp>,
     pub steered: bool,
     pub goal_checked: bool,
     /// The echo mode of its process, kept for when that is gone.
@@ -251,6 +259,8 @@ impl TurnState {
             unanswered_since: None,
             retry: None,
             interrupted: false,
+            wake_started: false,
+            wake_deadline: None,
             steered: false,
             goal_checked: false,
             last_echo: None,

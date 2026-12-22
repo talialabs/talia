@@ -24,12 +24,13 @@ use serde_json::{Map, Value, json};
 use talia_claude_cli::{Message, Messages, Query, Transcripts};
 use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, Step};
 use talia_model::*;
-use talia_provider::{AdapterError, AdapterEvent, OpenAdapterSession, OpenSession};
+use talia_provider::{
+    AdapterError, AdapterEvent, ContinuationRequest, OpenAdapterSession, OpenSession,
+};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapter::{Adapter, DRIVER, capabilities, protocol};
-use crate::background::Background;
 use crate::catalog::Selection;
 use crate::exit::{Exit, is_conversation_not_found};
 use crate::lookup::Files;
@@ -65,7 +66,6 @@ struct Live {
     opened_mode: String,
     initialized: bool,
     stopping: bool,
-    background: Background,
     /// How many turns it said the result of.
     results: watch::Sender<u64>,
     /// Cancelled when it is gone and its lines are handled.
@@ -133,7 +133,7 @@ pub(crate) fn open(
     }))?;
     let files = Arc::new(Files::new(
         Arc::clone(&adapter.instance),
-        input.thread_id.as_str(),
+        &adapter.host.task_list(&input.thread_id),
     ));
     let events = ClaudeEvents::new(Config {
         instance_id: adapter.id.clone(),
@@ -302,6 +302,30 @@ impl Shared {
                 session_id,
                 task_id,
             } => self.tail(process, node, (thread, item), (&session_id, &task_id)),
+            Action::OfferWake {
+                native_thread_id,
+                token,
+                thread,
+                provider_thread,
+                detail,
+                notification,
+            } => {
+                let shared = Arc::downgrade(self);
+                self.adapter.host.continuations.offer(ContinuationRequest {
+                    thread_id: thread,
+                    provider_thread_id: provider_thread,
+                    driver: self.adapter.driver.clone(),
+                    detail,
+                    notification,
+                    retire: Arc::new(move || {
+                        if let Some(shared) = shared.upgrade() {
+                            shared.update(|state, now| {
+                                state.events.retire_wake(&native_thread_id, token, now)
+                            });
+                        }
+                    }),
+                });
+            }
             Action::SteerWaits { process } => self.move_calls_for_steer(process),
             Action::TurnSettled { process, .. } => {
                 let waits = self.lock().live.as_ref().is_some_and(|live| {
@@ -450,7 +474,6 @@ impl Shared {
 
 impl Live {
     fn observe(&mut self, message: &Message) {
-        self.background.observe(message);
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {

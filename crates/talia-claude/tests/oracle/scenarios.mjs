@@ -108,6 +108,67 @@ const prints = (output, flags) => [
 ];
 const printing = (flags) => [...tool.slice(0, 2), ...prints("hi\nho\n", flags), ...tool.slice(2)];
 
+/** The command of the first call goes on after the turn, which says this. */
+const inBackground = (said) => [
+  init,
+  assistant(20, [
+    {
+      type: "tool_use",
+      id: "toolu_1",
+      name: "Bash",
+      input: { command: "make", description: "Build", run_in_background: true },
+    },
+  ]),
+  { ...prints("", {}).at(-1), description: "Build" },
+  {
+    type: "system",
+    subtype: "background_tasks_changed",
+    uuid: "00000000-0000-4000-8000-000000000502",
+    tasks: [{ task_id: "bk1", task_type: "local_bash", description: "Build" }],
+  },
+  {
+    type: "user",
+    uuid: "00000000-0000-4000-8000-000000000301",
+    parent_tool_use_id: null,
+    message: {
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "toolu_1",
+          content: "Command running in background with ID: bk1",
+          is_error: false,
+        },
+      ],
+    },
+    tool_use_result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "bk1" },
+  },
+  say(21, said),
+  result(20, said),
+];
+/** It ends between two turns, and Claude goes on by itself. */
+const wakes = [
+  { sleep: 600 },
+  {
+    type: "system",
+    subtype: "background_tasks_changed",
+    uuid: "00000000-0000-4000-8000-000000000503",
+    tasks: [],
+  },
+  {
+    type: "system",
+    subtype: "task_notification",
+    uuid: "00000000-0000-4000-8000-000000000504",
+    task_id: "bk1",
+    status: "completed",
+    output_file: "",
+    summary: "Build completed",
+  },
+  init,
+  say(31, "It is built."),
+  { ...result(31, "It is built."), origin: { kind: "task-notification" } },
+];
+
 const sonnet = { model: "claude-sonnet-4-6" };
 const fullAccess = { runtimeMode: "full-access", interactionMode: "default" };
 const base = {
@@ -1184,5 +1245,45 @@ export const scenarios = [
     name: "the turn ends before the command that prints",
     environment: { TMPDIR: "../tmp" },
     play: [[[...tool.slice(0, 2), ...prints("hi\n", { is_backgrounded: false }), result(20, "Done.")]]],
+  },
+  {
+    ...base,
+    name: "an older CLI does not say whether the command is in the background",
+    environment: { TMPDIR: "../tmp" },
+    play: [[printing({})]],
+  },
+  {
+    ...base,
+    name: "a command in the background shows nothing",
+    environment: { TMPDIR: "../tmp" },
+    play: [[printing({ is_backgrounded: true })]],
+  },
+  {
+    ...base,
+    name: "a command that ends after the turn wakes the thread",
+    steps: [hello, { turn: { text: "Build completed", wakes: true } }, again()],
+    play: [[[...inBackground("Started."), ...wakes], answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "the thread has another model when it wakes",
+    steps: [
+      hello,
+      { turn: { text: "Build completed", wakes: true, selection: { model: "claude-opus-4-8" } } },
+      again({ selection: { model: "claude-opus-4-8" } }),
+    ],
+    play: [[[...inBackground("Started."), ...wakes], answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "a change that would end a command in the background",
+    steps: [hello, again({ policy: { runtimeMode: "approval-required" } }), again()],
+    play: [[inBackground("Started."), answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "stop ends a command in the background",
+    steps: [hello, { interrupt: { restart: true } }, again()],
+    play: [[inBackground("Started.")], [answer(11, "Hi again.")]],
   },
 ];

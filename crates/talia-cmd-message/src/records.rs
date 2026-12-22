@@ -47,7 +47,10 @@ impl<'a> NewRun<'a> {
         Self {
             message,
             text: if resumes { String::new() } else { send.text() },
-            notification: if resumes { resumed() } else { None },
+            notification: match resumes {
+                true => resumed(),
+                false => send.notification().cloned(),
+            },
             wake: send.wake.clone(),
             follows_thread_selection: delivery.follows_thread_selection,
             ordinal,

@@ -1,0 +1,69 @@
+{
+ "setup": [
+  "git init -q open && cd open && printf 'one\\ntwo\\n' > a.txt && git add -A && git commit -qm 'Start' && git switch -qc side && printf 'side\\n' > a.txt && git commit -qam 'Side' && git switch -q main && printf 'main\\n' > a.txt && git commit -qam 'Main' && (git merge side >/dev/null 2>&1 || true)",
+  "git init -q same && cd same && printf 'one\\ntwo\\n' > a.txt && git add -A && git commit -qm 'Start' && git switch -qc side && printf 'side\\n' > a.txt && git commit -qam 'Side' && git switch -q main && printf 'main\\n' > a.txt && git commit -qam 'Main' && (git merge side >/dev/null 2>&1 || true)"
+ ],
+ "steps": [
+  {
+   "run": {
+    "actionId": "a59",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "commitMessage": "Merge"
+   }
+  },
+  {
+   "show": "cd open && git ls-files --stage && git --no-optional-locks status --porcelain=v1 -uall"
+  },
+  {
+   "run": {
+    "actionId": "a60",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "commitMessage": "Merge",
+    "filePaths": [
+     "a.txt"
+    ]
+   }
+  },
+  {
+   "sh": "cd open && printf 'resolved\\n' > a.txt && printf 'w\\n' > w.txt"
+  },
+  {
+   "run": {
+    "actionId": "a61",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "commitMessage": "Merge",
+    "filePaths": [
+     "w.txt"
+    ]
+   }
+  },
+  {
+   "run": {
+    "actionId": "a62",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "commitMessage": "Merge side"
+   }
+  },
+  {
+   "show": "cd open && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd same && git checkout -q --ours a.txt && git add a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a63",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "commitMessage": "Merge without changes"
+   }
+  },
+  {
+   "show": "cd same && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  }
+ ]
+}

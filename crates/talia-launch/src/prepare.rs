@@ -2,8 +2,7 @@
 //! make the worktree if one was asked for, record the folder, then release the
 //! run. A failure ends the run with the reason.
 //!
-//! The project's setup script does not run yet: it is shown as skipped, like
-//! that of a project without one. The branch keeps its temporary name.
+//! The branch keeps its temporary name.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,7 +10,7 @@ use std::time::Duration;
 use futures_util::StreamExt as _;
 use serde_json::json;
 use talia_contracts::OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy;
-use talia_kernel::{SetupScriptState, Subscription, WorkspaceHold, WorktreeAttempt, WorktreeEnd};
+use talia_kernel::{Subscription, WorkspaceHold, WorktreeAttempt, WorktreeEnd};
 use talia_model::*;
 
 use crate::error::{LaunchError, Underlying};
@@ -31,6 +30,8 @@ pub(crate) struct Preparation {
     /// Absent for a launch without a message.
     pub run_id: Option<RunId>,
     pub strategy: WorkspaceStrategy,
+    /// The thread whose agent asked for the run; [`Launcher::resume`] finds it.
+    pub asked_by: Option<ThreadId>,
     pub project_check_started_at: Option<Timestamp>,
 }
 
@@ -63,6 +64,7 @@ impl Launcher {
             (WorkspaceStrategy::Worktree(worktree), Some(worktrees)) => {
                 let mut wanted = strategy::wanted(worktree);
                 wanted.project_check_started_at = preparation.project_check_started_at;
+                wanted.asked_by = preparation.asked_by.clone();
                 let hold = worktrees.hold(&preparation.thread_id);
                 Some((worktrees, wanted, hold))
             }
@@ -156,20 +158,21 @@ impl Launcher {
         let mut reached = Reached::default();
         let steps = self.worktree_steps(preparation, attempt, &mut reached, hold);
         let Err(error) = steps.await else {
-            attempt.finish(WorktreeEnd::Done);
+            attempt.finish(WorktreeEnd::Done).await;
             return Ok(());
         };
-        let cancelled = attempt.is_cancelled() && !reached.released;
+        let cancelled = attempt.is_cancelled();
         let error = if cancelled {
             LaunchError::Cancelled
         } else {
             error
         };
         match cancelled {
-            true => attempt.finish(WorktreeEnd::Cancelled),
-            false => attempt.finish(WorktreeEnd::Failed(&detail(&error))),
+            true => attempt.finish(WorktreeEnd::Cancelled).await,
+            false => attempt.finish(WorktreeEnd::Failed(&detail(&error))).await,
         }
-        if (cancelled || reached.recorded.is_none()) && attempt.discard().await {
+        let abandoned = (cancelled && !reached.released) || reached.recorded.is_none();
+        if abandoned && attempt.discard().await {
             let unbound = self.dispatch(json!({
                 "type": "thread.metadata.update",
                 "commandId": format!("{}:cancel-workspace", preparation.command_id),
@@ -207,14 +210,16 @@ impl Launcher {
         reached.recorded = Some(made.path);
         go_on()?;
         self.show_progress(preparation, "setup").await?;
-        attempt.setup_script(SetupScriptState::Running);
-        attempt.setup_script(SetupScriptState::Skipped);
+        let script = attempt.run_setup_script().await;
         go_on()?;
+        script.map_err(|cause| preparation.failed("run-setup-script")(Underlying::Port(cause)))?;
         attempt.starting_agent();
         self.release_run(preparation).await?;
         reached.released = true;
         drop(hold.take());
-        Ok(())
+        attempt.agent_started();
+        attempt.setup_script_ended().await;
+        go_on()
     }
 
     /// The preparation of a thread in a folder that is there already.
@@ -245,8 +250,21 @@ impl Launcher {
         };
         self.record_workspace(preparation, branch.as_deref(), worktree)
             .await?;
-        if worktree.is_some() {
+        if let Some(worktree) = worktree {
             self.show_progress(preparation, "setup").await?;
+            if let Some(worktrees) = self.services().worktrees.get() {
+                let Preparation {
+                    thread_id,
+                    project_id,
+                    asked_by,
+                    ..
+                } = preparation;
+                let asked_by = asked_by.clone();
+                let script = worktrees.run_setup_script(thread_id, project_id, worktree, asked_by);
+                script.await.map_err(|cause| {
+                    preparation.failed("run-setup-script")(Underlying::Port(cause))
+                })?;
+            }
         }
         self.release_run(preparation).await
     }
@@ -303,7 +321,7 @@ impl Launcher {
 
     /// Ends the run with the reason. Nothing else moves it out of "preparing",
     /// where it holds the thread's queue, so a write that fails is tried again.
-    async fn fail_prepared_run(&self, preparation: &Preparation, message: &str) {
+    pub(crate) async fn fail_prepared_run(&self, preparation: &Preparation, message: &str) {
         let Preparation {
             command_id,
             thread_id,
