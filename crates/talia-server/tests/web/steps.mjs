@@ -1378,6 +1378,26 @@ async function codexLogin(walk) {
   await settle();
 }
 
+/** An account whose login the server would keep cannot run yet, and the form for it says so. */
+async function accountThatCannotRun(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Add provider" }).first().click();
+  await settle();
+  await shoot("account-form");
+  await page.getByRole("button", { name: "Connect a ChatGPT account instead" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await settle();
+  await shoot("account-that-cannot-run");
+  await page.getByText(/^This ChatGPT account cannot be used yet/).first().waitFor();
+  await page.getByRole("button", { name: "Finish later" }).click();
+  await page.goto(origin);
+  await newThread(walk);
+  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
+  await settle();
+  await shoot("account-that-cannot-run-picker");
+}
+
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
   const { page, settle, shoot } = walk;
@@ -3710,6 +3730,7 @@ const STEPS = [
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
+  { name: "an account that cannot run yet", run: accountThatCannotRun, needs: ["add a project"], ours: true },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
