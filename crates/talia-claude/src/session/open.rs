@@ -380,8 +380,6 @@ impl Shared {
         .map_err(prompt_error)
     }
 
-    /// `openQuery`: the running CLI where it can take the turn, a new one
-    /// otherwise.
     /// The models a new turn is compiled with: the manifest read anew, with the
     /// ids of the CLI's own list where they hold for `cwd`. A turn right after
     /// the server starts waits for the first check of the instance.
@@ -405,6 +403,8 @@ impl Shared {
         self.models_for(cwd, launch.as_ref())
     }
 
+    /// `openQuery`: the running CLI where it can take the turn, a new one
+    /// otherwise.
     async fn process_for(
         self: &Arc<Self>,
         input: &StartTurn,

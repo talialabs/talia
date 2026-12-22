@@ -156,7 +156,7 @@ comes from reading the code; none of it was run.
 2. **Parts of the manifest.** Its compatibility policies are only read for
    their shape: what is said about a CLI's version still comes from the
    `claude-policy.json` of this build. Upstream also reads the manifest again
-   after it updated a CLI; here an update does not.
+   after it updated a CLI; talia updates none yet.
 3. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
