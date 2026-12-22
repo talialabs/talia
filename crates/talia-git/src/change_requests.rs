@@ -196,6 +196,16 @@ impl GitDriver {
         })
     }
 
+    /// Whether a file git knows of was changed: a branch switch could lose that.
+    pub async fn has_tracked_changes(&self, cwd: &Path) -> Result<bool> {
+        let exec = Exec::new(
+            "GitManager.preparePullRequestThread.trackedChanges",
+            cwd,
+            ["status", "--porcelain", "--untracked-files=no"],
+        );
+        Ok(!js_trim(&self.stdout(exec).await?).is_empty())
+    }
+
     /// Makes a branch, tracking `start` when that is a remote's. An existing
     /// branch is an error.
     pub async fn create_branch(&self, cwd: &Path, branch: &str, start: &str) -> Result<()> {

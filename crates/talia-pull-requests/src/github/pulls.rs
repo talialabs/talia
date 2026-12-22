@@ -210,6 +210,45 @@ fn invalid(locator: &Locator) -> GitHubError {
 }
 
 impl GitHub {
+    /// The pull request of that number. `Ok(None)` when GitHub knows the
+    /// repository or the pull request as `null`.
+    pub async fn pull_request_by_number(
+        &self,
+        repository: &Locator,
+        number: i64,
+    ) -> Result<Option<HeadPullRequest>, GitHubError> {
+        const OPERATION: &str = "getPullRequest";
+        let name = repository.name_with_owner();
+        let context = Context::new(&repository.host, OPERATION)
+            .repository(&name)
+            .interactive(true);
+        let request = GraphQlRequest {
+            query: include_str!("queries/pull_request_by_number.graphql")
+                .trim_end()
+                .to_owned(),
+            operation_name: "PullRequestByNumber".to_owned(),
+            variables: json!({
+                "owner": repository.owner,
+                "name": repository.name,
+                "number": number,
+            }),
+            max_bytes: None,
+            timeout: None,
+        };
+        let data = self.graphql(&context, request).await?.strict()?;
+        let node = match data.pointer("/repository/pullRequest") {
+            None | Some(Value::Null) => return Ok(None),
+            Some(node) => node,
+        };
+        record(node).map(Some).ok_or_else(|| GitHubError::Response {
+            host: repository.host.clone(),
+            operation: OPERATION.to_owned(),
+            status: 200,
+            errors: vec!["GitHub returned an invalid pull request.".to_owned()],
+            types: Vec::new(),
+        })
+    }
+
     /// The pull requests of `repository` whose head is `selector`, a branch or
     /// `owner:branch`, newest first. `interactive` may spend the quota reserve.
     pub async fn pull_requests_by_head(

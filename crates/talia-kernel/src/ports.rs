@@ -1672,6 +1672,65 @@ pub trait PullRequestCreation: Send + Sync {
     ) -> Result<(), ForgeFailure>;
 }
 
+/// A pull request that somebody named by its number, URL or branch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedPullRequest {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub base: String,
+    pub head: String,
+    /// `open`, `closed` or `merged`.
+    pub state: &'static str,
+    pub head_sha: Option<String>,
+    /// Its head is in another repository than the one it was opened in.
+    pub cross_repository: bool,
+    /// `owner/name` of the head's repository; `None` when that is gone.
+    pub head_repository: Option<String>,
+    pub head_owner: Option<String>,
+}
+
+/// Where a repository is cloned from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloneUrls {
+    pub https: String,
+    pub ssh: String,
+}
+
+/// What opening an existing pull request as a thread needs of GitHub.
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestCheckout: Send + Sync {
+    /// The pull request `reference` names, for a checkout at `cwd`
+    /// (`getChangeRequest`).
+    async fn pull_request(
+        &self,
+        cwd: &str,
+        reference: &str,
+    ) -> Result<NamedPullRequest, ForgeFailure>;
+
+    /// Checks its branch out in `cwd` itself (`checkoutChangeRequest`). An
+    /// existing branch is only fast-forwarded.
+    async fn check_out(&self, cwd: &str, reference: &str) -> Result<(), ForgeFailure>;
+
+    /// `repository` is `owner/name` on `host` (`getRepositoryCloneUrls`).
+    async fn clone_urls(
+        &self,
+        cwd: &str,
+        host: &str,
+        repository: &str,
+    ) -> Result<CloneUrls, ForgeFailure>;
+
+    /// The URL git fetches from, as it is configured (`readRemoteUrl`).
+    async fn remote_url(&self, cwd: &str, remote: &str) -> Option<String>;
+
+    /// One name for all the URLs of a repository (`repositoryKeyFromRemote`).
+    fn repository_key(&self, url: &str) -> String;
+
+    /// Whether git would fetch from `url` over SSH (`isSshRemoteUrl`).
+    fn is_ssh(&self, url: &str) -> bool;
+}
+
 /// What the agents' worktree tools ask for (`WorktreeMcpService.ts`).
 /// `talia-vcs`; the tools are `talia-mcp`'s.
 #[async_trait]
