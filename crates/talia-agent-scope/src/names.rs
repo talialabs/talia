@@ -44,6 +44,12 @@ pub fn agent_of(unit: &str) -> Option<&str> {
     (named && is_hex(id, 8)).then_some(agent)
 }
 
+/// What systemd is told about a scope, and writes into the journal. Without it
+/// that is the whole command line, which can hold a key of the user's.
+pub fn description(unit: &str) -> String {
+    format!("{UNIT}{}", agent_of(unit).unwrap_or("agent"))
+}
+
 /// Whether talia may stop, kill or reset this unit: a scope that it named
 /// itself, or the slice of one server's agents. Neither the slice that all
 /// servers share nor anything with a pattern in its name.

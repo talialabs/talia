@@ -11,6 +11,8 @@ use std::time::Duration;
 use talia_prims::{Clock, timeout};
 use tokio::process::Command;
 
+use crate::names;
+
 pub type Env = BTreeMap<OsString, OsString>;
 
 /// What one question may take.
@@ -107,8 +109,10 @@ impl Programs {
     /// Whether systemd makes a scope with these options just now.
     pub async fn makes_scopes(&self, slice: &str, unit: &str, options: &[String]) -> bool {
         let slice = format!("--slice={slice}");
+        let description = format!("--description={}", names::description(unit));
         let unit = format!("--unit={unit}");
-        let mut args = vec!["--user", "--scope", "--quiet", "--collect", &slice, &unit];
+        let mut args = vec!["--user", "--scope", "--quiet", "--collect"];
+        args.extend([&*slice, &unit, &description]);
         args.extend(options.iter().map(String::as_str));
         args.extend(["--", "true"]);
         let made = self.call(&self.systemd_run, &args, LIMIT).await;

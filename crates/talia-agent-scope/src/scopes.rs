@@ -18,6 +18,14 @@ use crate::names;
 use crate::owner::Owners;
 use crate::systemd::{self, ControlGroups, Env, Programs, ScopeState, Status};
 
+/// How long the server's start waits for all that is asked at the start. After
+/// that there are no scopes.
+const CONNECT_LIMIT: Duration = Duration::from_secs(15);
+/// How long the start of an agent waits for systemd. After that it starts
+/// without a scope.
+const WRAP_LIMIT: Duration = Duration::from_secs(5);
+/// For all looks together at a scope whose agent has ended.
+const LOOK_LIMIT: Duration = Duration::from_secs(5);
 const STOPPING_INTERVAL: Duration = Duration::from_millis(100);
 const STOPPING_ATTEMPTS: usize = 20;
 const MAX_THREADS: usize = 500;
@@ -143,7 +151,7 @@ impl AgentScopes {
     }
 
     /// Whether the thread's agent was killed because memory ran out. Looks for
-    /// up to two seconds, because the agent is gone before systemd knows why.
+    /// about two seconds, because the agent is gone before systemd knows why.
     pub async fn oom_killed(&self, thread: &str) -> bool {
         match self.scopes() {
             Some(scopes) => scopes.oom_killed(thread).await,
@@ -265,7 +273,8 @@ impl Scopes {
     }
 
     async fn connect(&self) -> Option<Systemd> {
-        match self.try_connect().await {
+        let connected = timeout(&*self.host.clock, CONNECT_LIMIT, self.try_connect()).await;
+        match connected.unwrap_or_else(|| Err("systemd did not answer in time".to_owned())) {
             Ok(systemd) => Some(systemd),
             Err(why) => {
                 tracing::warn!("Agent scopes are off: {why}");
@@ -372,7 +381,6 @@ impl Scopes {
         let found = systemd::find(launch.command, launch.env)?;
         let command = systemd::anchored(&found)?;
         let systemd = self.systemd().await?;
-        self.limit_memory(&systemd.ender.programs).await;
         let unit = names::scope(launch.name, &self.host.uuids.v4());
         // A shared scope that goes on cannot say whose tool was killed.
         let goes_on = launch.shared && systemd.has_oom_policy;
@@ -387,7 +395,11 @@ impl Scopes {
         // The user's manager can end while the server goes on, with the last
         // session of the user. Agents then still have to start.
         let is_named = names::agent_of(&unit).is_some();
-        if !is_named || !self.makes_scopes(&systemd.ender, slice, &options).await {
+        let makes_scopes = async {
+            self.limit_memory(&systemd.ender.programs).await;
+            self.makes_scopes(&systemd.ender, slice, &options).await
+        };
+        if !is_named || timeout(&*self.host.clock, WRAP_LIMIT, makes_scopes).await != Some(true) {
             tracing::warn!(
                 agent = launch.name,
                 "systemd made no scope: the agent starts without one"
@@ -493,7 +505,12 @@ impl Scopes {
         let Some(systemd) = self.systemd().await else {
             return false;
         };
-        let ender = &systemd.ender;
+        let looks = self.look_for_oom(&systemd.ender, thread, tracked);
+        let found = timeout(&*self.host.clock, LOOK_LIMIT, looks).await;
+        found.unwrap_or(false)
+    }
+
+    async fn look_for_oom(self: &Arc<Self>, ender: &Ender, thread: &str, tracked: Tracked) -> bool {
         for _ in 0..STOPPING_ATTEMPTS {
             let state = ScopeState::read(&ender.programs, &ender.groups, &tracked.unit).await;
             match state.map_or(Status::Running, |state| state.status()) {

@@ -5,7 +5,7 @@ use talia_contracts_rpc::OrchestrationForceStopThreadRpc as ForceStop;
 
 use super::delegated::said;
 use super::*;
-use crate::server::command_with_scopes;
+use crate::server::spawn_with_scopes;
 
 /// The scope of the newest `claude` with a session; titles are written by one
 /// that has none.
@@ -40,8 +40,7 @@ fn unit(active_state: &str, result: &str) -> Unit {
 async fn an_agent_killed_for_its_memory_says_so() {
     let home = Home::new();
     use_fake_claude(&home);
-    let (command, systemd) = command_with_scopes(&home);
-    let server = Server::spawn(command).await;
+    let (server, systemd) = spawn_with_scopes(&home).await;
     let mut path = Steps {
         client: Client::connect(&server).await,
         home: &home,
@@ -86,8 +85,7 @@ async fn an_agent_killed_for_its_memory_says_so() {
 async fn a_force_stop_kills_the_scope() {
     let home = Home::new();
     use_fake_claude(&home);
-    let (command, systemd) = command_with_scopes(&home);
-    let server = Server::spawn(command).await;
+    let (server, systemd) = spawn_with_scopes(&home).await;
     let mut path = Steps {
         client: Client::connect(&server).await,
         home: &home,
@@ -115,6 +113,72 @@ async fn a_force_stop_kills_the_scope() {
     assert_eq!(ends(&systemd), [kill.map(str::to_owned)]);
     let end = watch.ended(&mut path.client, &run).await;
     assert_eq!(end, "interrupted", "{}", path.trouble());
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+}
+
+/// The agent is killed before its turn is ended in the records, as upstream
+/// does it, so its end can be stored first. Then the turn has failed. Here that
+/// is made sure of; usually Force stop is the faster one.
+#[tokio::test]
+async fn a_killed_agent_may_say_that_it_failed_before_it_is_stopped() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let (server, systemd) = spawn_with_scopes(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let run = path.send("first", "Please stop listening").await;
+    let deaf = |items: &[Value]| said(items) == ["Not listening."];
+    watch.until(&mut path.client, "the text", deaf).await;
+    let scope = scope_of_claude(&systemd);
+    let running = unit("active", "success");
+    systemd.unit(&scope, &running).expect("the unit");
+    let is_agent = |line: &&String| line.contains("fake-claude") && line.contains("stream-json");
+    let agents = processes_in(home.path());
+    let agent = agents.iter().find(is_agent).expect("the agent");
+    let agent = agent.split(' ').next().expect("its id");
+    // systemctl answers once the end of the agent is stored.
+    let stored = home.path().join("stored");
+    let gone = systemd.dir().join("units").join(&scope);
+    systemd
+        .on_kill(&format!(
+            "kill -9 {agent}\n: >'{}'\nwhile [ ! -e '{}' ]; do :; done\n",
+            gone.display(),
+            stored.display()
+        ))
+        .expect("the script");
+    let database = home.state_dir().join("statev2.sqlite");
+    let waiting = tokio::spawn(async move {
+        let is_stored = || {
+            let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
+            let database = Connection::open_with_flags(&database, flags).ok()?;
+            let query = "SELECT COUNT(*) FROM orchestration_events \
+                 WHERE event_type = 'turn-item.updated' AND payload_json LIKE '%\"failure\":{%'";
+            let count: i64 = database.query_row(query, [], |row| row.get(0)).ok()?;
+            (count > 0).then_some(())
+        };
+        while is_stored().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        std::fs::write(stored, "").expect("a file");
+    });
+
+    let stopped = json!({"threadId": THREAD, "runId": run});
+    let stopped = path.client.call::<ForceStop>(stopped).await;
+    assert_eq!(json!(stopped.expect("an answer"))["outcome"], "killed");
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "failed", "{}", path.trouble());
+    waiting.abort();
+    // The thread goes on.
+    let after = path.send("after", "Are you there?").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
     drop(path);
     server.stop().await;
     assert_eq!(processes_in(home.path()), Vec::<String>::new());

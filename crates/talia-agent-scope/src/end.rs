@@ -13,7 +13,7 @@ use crate::systemd::{ControlGroups, Output, Programs, ScopeState};
 
 const LIMIT: Duration = Duration::from_secs(5);
 /// Scopes have 10 seconds to stop before they are killed.
-const LEFTOVERS_LIMIT: Duration = Duration::from_secs(30);
+const LEFTOVERS_LIMIT: Duration = Duration::from_secs(12);
 const RESET_INTERVAL: Duration = Duration::from_secs(1);
 const RESET_ATTEMPTS: usize = 120;
 
