@@ -13,8 +13,9 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project, RepositoryIdentity,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2MessageMediaSizes,
+    OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHistoryOrigin, Project,
+    RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -483,6 +484,33 @@ impl SignInPass {
         let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
         futures_util::future::select_all(tokens).await;
     }
+}
+
+/// The sizes of the pictures in an answer, so that a client keeps their place
+/// while they load (`readMessageMediaSizes`). Always `wants`. `talia-files`;
+/// `talia-run` asks when an answer is finished.
+#[async_trait]
+pub trait MediaSizes: Send + Sync {
+    /// Of the files that `markdown` shows, those of this machine that can be
+    /// read. Relative paths start at `folder`. `None` when there is none.
+    async fn read(&self, markdown: &str, folder: &str) -> Option<OrchestrationV2MessageMediaSizes>;
+}
+
+/// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
+/// for an agent that hit a limit there and does not say. Always `wants`.
+/// `talia-usage`; `talia-run` asks when a turn has failed.
+#[async_trait]
+pub trait HubResets: Send + Sync {
+    /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
+    /// `model` to. `None` when no such hub is known, or one of the accounts has
+    /// room left or could not be read. Must answer within seconds: the end of
+    /// the turn waits for it.
+    async fn reset_at(
+        &self,
+        driver: &ProviderDriverKind,
+        endpoint: &str,
+        model: Option<&str>,
+    ) -> Option<String>;
 }
 
 /// Where the turns of an instance report what its account has left
