@@ -2,12 +2,8 @@
 // A thread of the first account goes on with the second, and with the first
 // again.
 //
-// Two orders vary from run to run: whether the end of the resume
-// (`provider-session.updated`) is stored before or after the start of the run
-// (upstream against itself differs there too), and which of the two sessions
-// ends first when the server stops (so far only seen between upstream and
-// talia, within a millisecond). When nothing but the order of events and
-// `stream_version` differs there, run it again.
+// One order still varies from run to run: which of the two sessions ends first
+// when the server stops (seen between upstream and talia, within a millisecond).
 import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createThread, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
@@ -30,6 +26,8 @@ export default {
   title: "a codex account with a home of its own",
   priority: 1,
   codex: true,
+  // Upstream against itself differs in this too.
+  racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
   async run(t) {
     const home = join(dirname(t.project), "home");
     const [shared, own] = [join(home, ".codex"), join(home, ".codex-work")];
