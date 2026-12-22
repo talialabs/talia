@@ -115,6 +115,13 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   it reads only a `.js` file that, with links resolved, lies under `projects` of
   Claude's configuration directory, and at most 256 KiB of it.
   `parity/scenarios/24-workflow-files.mjs` and `25-workflow.mjs`.
+- **Stop on one subagent.** `stop_subagent` tells the CLI and waits 2 s for its
+  word on how the subagent ended, which the thread then shows
+  (`stopSubagent`). Without that word the effect fails and is tried again, as
+  upstream's: a warning in the log, and the subagent stays shown at work.
+  `parity/scenarios/49-stop-subagent.mjs`. Not as upstream: a subagent in the
+  background whose turn has ended takes a late word only if nothing of it is
+  held back.
 - **What agents did, from their transcript files.** The threads of a workflow's
   agents show their calls, thinking and replies, a forked skill its work and
   report, and a subagent the effort nobody named. A subagent of an earlier
