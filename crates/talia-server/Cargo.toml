@@ -65,6 +65,7 @@ talia-peers = { path = "../talia-peers" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
+talia-issues = { path = "../talia-issues" }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }

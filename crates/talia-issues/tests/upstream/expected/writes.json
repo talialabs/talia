@@ -1,0 +1,2227 @@
+[
+ {
+  "name": "a new issue",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "create",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "title": "A title",
+     "body": "A body",
+     "labels": [
+      "bug"
+     ],
+     "assignees": [
+      "octo"
+     ]
+    },
+    "answer": {
+     "ok": {
+      "key": "12",
+      "displayKey": "#12",
+      "url": "https://github.com/Acme/App/issues/12"
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/issues",
+     "body": {
+      "title": "A title",
+      "body": "A body",
+      "labels": [
+       "bug"
+      ],
+      "assignees": [
+       "octo"
+      ]
+     }
+    },
+    "reply": {
+     "body": {
+      "number": 12,
+      "html_url": " https://github.com/Acme/App/issues/12 "
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a new issue GitHub answers strangely",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "create",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "title": "A title",
+     "body": "A body",
+     "labels": [
+      "bug"
+     ],
+     "assignees": [
+      "octo"
+     ]
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "create",
+      "detail": "GitHub returned an unreadable create response."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/issues",
+     "body": {
+      "title": "A title",
+      "body": "A body",
+      "labels": [
+       "bug"
+      ],
+      "assignees": [
+       "octo"
+      ]
+     }
+    },
+    "reply": {
+     "body": {
+      "number": 12,
+      "html_url": "  "
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a new issue GitHub refuses",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "create",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "title": "A title",
+     "body": "A body",
+     "labels": [
+      "bug"
+     ],
+     "assignees": [
+      "octo"
+     ]
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "create",
+      "detail": "The GitHub issue request failed."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/issues",
+     "body": {
+      "title": "A title",
+      "body": "A body",
+      "labels": [
+       "bug"
+      ],
+      "assignees": [
+       "octo"
+      ]
+     }
+    },
+    "reply": {
+     "status": 422,
+     "body": {
+      "message": "Validation Failed"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a comment",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "comment",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "body": "Thanks."
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "comment",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "body": "  \n "
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "comment",
+      "detail": "A comment needs some text."
+     }
+    }
+   },
+   {
+    "method": "comment",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "body": "Hidden.",
+     "audience": "internal"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "comment",
+      "detail": "This tracker does not support internal notes."
+     }
+    }
+   },
+   {
+    "method": "comment",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "body": "For all.",
+     "audience": "public"
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/issues/7/comments",
+     "body": {
+      "body": "Thanks."
+     }
+    },
+    "reply": {
+     "status": 201,
+     "body": {}
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/issues/7/comments",
+     "body": {
+      "body": "For all."
+     }
+    },
+    "reply": {
+     "status": 201,
+     "body": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "a comment on a pull request number",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "comment",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "body": "Thanks."
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "comment",
+      "detail": "GitHub could not find the requested issue.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": null
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a comment on another repository",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "comment",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Other/Repo",
+     "key": "7",
+     "body": "Thanks."
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "comment",
+      "detail": "This issue belongs to a repository outside the selected project and cannot be changed from here.",
+      "reason": "read-only"
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ },
+ {
+  "name": "a new title and labels",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "update",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "title": "New",
+     "body": "Changed",
+     "labels": [
+      "bug",
+      "Triage",
+      "BUG"
+     ],
+     "assignees": [
+      "octo"
+     ]
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "update",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "title": "New"
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "title": "New",
+      "body": "Changed",
+      "labels": [
+       "bug",
+       "Triage",
+       "BUG"
+      ],
+      "assignees": [
+       "octo"
+      ]
+     }
+    },
+    "reply": {
+     "body": {
+      "labels": [
+       {
+        "name": "Bug"
+       },
+       "triage"
+      ],
+      "assignees": [
+       {
+        "login": "Octo"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "title": "New"
+     }
+    },
+    "reply": {
+     "body": {
+      "labels": [
+       {
+        "name": "Bug"
+       },
+       "triage"
+      ],
+      "assignees": [
+       {
+        "login": "Octo"
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "labels GitHub did not apply",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "update",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "labels": [
+      "bug"
+     ]
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "update",
+      "detail": "GitHub did not apply the labels or assignees. Changing them needs triage access to the repository."
+     }
+    }
+   },
+   {
+    "method": "update",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "assignees": [
+      "octo"
+     ]
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "update",
+      "detail": "GitHub did not apply the labels or assignees. Changing them needs triage access to the repository."
+     }
+    }
+   },
+   {
+    "method": "update",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "labels": []
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "labels": [
+       "bug"
+      ]
+     }
+    },
+    "reply": {
+     "body": {
+      "labels": [],
+      "assignees": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "assignees": [
+       "octo"
+      ]
+     }
+    },
+    "reply": {
+     "body": {
+      "labels": [],
+      "assignees": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "labels": []
+     }
+    },
+    "reply": {
+     "body": {
+      "labels": [],
+      "assignees": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "nothing to change",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "update",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "update",
+      "detail": "Nothing to change."
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ },
+ {
+  "name": "a status of the repository",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Doing"
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Same as another"
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Open"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "setState",
+      "detail": "This repository has no \"Open\" issue status."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueStatuses($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){planningStatuses(first:50){nodes{...PlanningStatusFields}}issue(number:$number){viewerCanSetStatus status{...PlanningStatusFields}}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueStatuses",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "planningStatuses": {
+         "nodes": [
+          {
+           "id": "STATUS_planned",
+           "name": "Todo",
+           "category": {
+            "key": "planned",
+            "state": "OPEN",
+            "stateReason": null
+           }
+          },
+          {
+           "id": "STATUS_started",
+           "name": "Doing",
+           "category": {
+            "key": "started",
+            "state": "OPEN",
+            "stateReason": null
+           }
+          },
+          {
+           "id": "STATUS_completed",
+           "name": "Done",
+           "category": {
+            "key": "completed",
+            "state": "CLOSED",
+            "stateReason": "COMPLETED"
+           }
+          },
+          {
+           "id": "STATUS_not_planned",
+           "name": "Won't do",
+           "category": {
+            "key": "not_planned",
+            "state": "CLOSED",
+            "stateReason": "NOT_PLANNED"
+           }
+          },
+          {
+           "id": "STATUS_duplicate",
+           "name": "Same as another",
+           "category": {
+            "key": "duplicate",
+            "state": "CLOSED",
+            "stateReason": "DUPLICATE"
+           }
+          }
+         ]
+        },
+        "issue": {
+         "viewerCanSetStatus": true,
+         "status": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation SetIssueStatus($issueId:ID!$statusId:ID!){setIssueStatus(input:{issueId:$issueId statusId:$statusId}){clientMutationId}}",
+      "operationName": "SetIssueStatus",
+      "variables": {
+       "issueId": "I_7",
+       "statusId": "STATUS_started"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "setIssueStatus": {
+        "clientMutationId": null
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "state": "closed",
+      "state_reason": "duplicate"
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "a status with a reason it was not made for",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Completed"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "setState",
+      "detail": "This repository has no \"Completed\" issue status."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "CLOSED",
+         "stateReason": "COMPLETED"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueStatuses($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){planningStatuses(first:50){nodes{...PlanningStatusFields}}issue(number:$number){viewerCanSetStatus status{...PlanningStatusFields}}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueStatuses",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "planningStatuses": {
+         "nodes": [
+          {
+           "id": "STATUS_not_planned",
+           "name": "Dropped",
+           "category": {
+            "key": "not_planned",
+            "state": "CLOSED",
+            "stateReason": "NOT_PLANNED"
+           }
+          }
+         ]
+        },
+        "issue": {
+         "viewerCanSetStatus": true,
+         "status": null
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a repository with no statuses",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Not planned"
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Duplicate"
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Open"
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Parked"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "setState",
+      "detail": "A GitHub issue has no \"Parked\" state."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueStatuses($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){planningStatuses(first:50){nodes{...PlanningStatusFields}}issue(number:$number){viewerCanSetStatus status{...PlanningStatusFields}}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueStatuses",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "planningStatuses": {
+         "nodes": []
+        },
+        "issue": {
+         "viewerCanSetStatus": true,
+         "status": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "state": "closed",
+      "state_reason": "not_planned"
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "state": "closed",
+      "state_reason": "duplicate"
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "state": "open"
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "statuses refused to the one who sets",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Completed"
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueStatuses($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){planningStatuses(first:50){nodes{...PlanningStatusFields}}issue(number:$number){viewerCanSetStatus status{...PlanningStatusFields}}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueStatuses",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "errors": [
+       {
+        "type": "FORBIDDEN",
+        "path": [
+         "repository",
+         "issue"
+        ],
+        "message": "viewerCanSetStatus is not available"
+       }
+      ],
+      "data": null
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "state": "closed",
+      "state_reason": "completed"
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "why a closed issue was closed",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Not planned"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "setState",
+      "detail": "GitHub cannot change why a closed issue was closed. Reopen it, then close it again."
+     }
+    }
+   },
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "state": "Completed"
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "CLOSED",
+         "stateReason": "COMPLETED"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueStatuses($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){planningStatuses(first:50){nodes{...PlanningStatusFields}}issue(number:$number){viewerCanSetStatus status{...PlanningStatusFields}}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueStatuses",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "planningStatuses": null,
+        "issue": {
+         "viewerCanSetStatus": true,
+         "status": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/repos/Acme/App/issues/7",
+     "body": {
+      "state": "closed",
+      "state_reason": "completed"
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "closing on a GitHub of a company",
+  "projects": [
+   {
+    "id": "other",
+    "title": "other",
+    "workspaceRoot": "/work/other",
+    "repositoryIdentity": {
+     "canonicalKey": "github.example.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.example.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "setState",
+    "input": {
+     "projectId": "other",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "host": "github.example.com",
+     "state": "Completed"
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/api/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "PATCH",
+     "path": "/api/v3/repos/Acme/App/issues/7",
+     "body": {
+      "state": "closed",
+      "state_reason": "completed"
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ]
+ },
+ {
+  "name": "a reaction to the issue",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "react",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "content": "thumbs-up",
+     "reacted": true
+    },
+    "answer": {
+     "ok": null
+    }
+   },
+   {
+    "method": "react",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "content": "rocket",
+     "reacted": false
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7",
+         "state": "OPEN",
+         "stateReason": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation AddReaction($subjectId:ID!$content:ReactionContent!){addReaction(input:{subjectId:$subjectId content:$content}){reaction{content}}}",
+      "operationName": "AddReaction",
+      "variables": {
+       "subjectId": "I_7",
+       "content": "THUMBS_UP"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "addReaction": {
+        "reaction": {
+         "content": "THUMBS_UP"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation RemoveReaction($subjectId:ID!$content:ReactionContent!){removeReaction(input:{subjectId:$subjectId content:$content}){reaction{content}}}",
+      "operationName": "RemoveReaction",
+      "variables": {
+       "subjectId": "I_7",
+       "content": "ROCKET"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "removeReaction": {
+        "reaction": {
+         "content": "ROCKET"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a reaction to a comment",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "react",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "content": "heart",
+     "reacted": true,
+     "subjectId": "IC_1"
+    },
+    "answer": {
+     "ok": null
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueCommentScope($owner:String!$name:String!$number:Int!$commentId:ID!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id}}node(id:$commentId){__typename...on IssueComment{issue{id}}}}",
+      "operationName": "IssueCommentScope",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "commentId": "IC_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7"
+        }
+       },
+       "node": {
+        "__typename": "IssueComment",
+        "issue": {
+         "id": "I_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation AddReaction($subjectId:ID!$content:ReactionContent!){addReaction(input:{subjectId:$subjectId content:$content}){reaction{content}}}",
+      "operationName": "AddReaction",
+      "variables": {
+       "subjectId": "IC_1",
+       "content": "HEART"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "addReaction": {
+        "reaction": {
+         "content": "HEART"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a comment of another issue",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "react",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "content": "heart",
+     "reacted": true,
+     "subjectId": "IC_1"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "react",
+      "detail": "The comment does not belong to the selected issue."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueCommentScope($owner:String!$name:String!$number:Int!$commentId:ID!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id}}node(id:$commentId){__typename...on IssueComment{issue{id}}}}",
+      "operationName": "IssueCommentScope",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "commentId": "IC_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7"
+        }
+       },
+       "node": {
+        "__typename": "IssueComment",
+        "issue": {
+         "id": "I_8"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "what is no comment at all",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "react",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "content": "heart",
+     "reacted": true,
+     "subjectId": "I_8"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "react",
+      "detail": "The comment does not belong to the selected issue."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueCommentScope($owner:String!$name:String!$number:Int!$commentId:ID!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id}}node(id:$commentId){__typename...on IssueComment{issue{id}}}}",
+      "operationName": "IssueCommentScope",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "commentId": "I_8"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "issue": {
+         "id": "I_7"
+        }
+       },
+       "node": {
+        "__typename": "Issue"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a repository that does not let in",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "react",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "content": "eyes",
+     "reacted": true
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "react",
+      "detail": "The GitHub issue request failed."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){issue(number:$number){id state stateReason}}}",
+      "operationName": "IssueNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "errors": [
+       {
+        "type": "FORBIDDEN",
+        "path": [
+         "repository",
+         "issue"
+        ],
+        "message": "Resource not accessible by integration"
+       }
+      ],
+      "data": null
+     }
+    }
+   }
+  ]
+ }
+]

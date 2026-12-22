@@ -11,8 +11,8 @@ use talia_contracts::{
     OrchestrationV2RuntimeRequestKindVariant1 as OtherRequestKind,
     OrchestrationV2RuntimeRequestResponseCapability as ResponseCapability,
     OrchestrationV2RuntimeRequestStatus as RequestStatus,
-    OrchestrationV2TurnItemStatus as ItemStatus, ProviderOptionSelection,
-    ProviderOptionSelectionValue as OptionValue, lit,
+    OrchestrationV2SubagentOrigin as SubagentOrigin, OrchestrationV2TurnItemStatus as ItemStatus,
+    ProviderOptionSelection, ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
     Cause, Dispatcher, Env, EventSink, Guard, ReadError, Reads, RecordFilter, SessionEventStore,
@@ -369,12 +369,20 @@ impl Ingestor {
                 Some(&node.id),
                 EventBody::NodeUpdated(node.clone()),
             )],
-            AdapterEvent::SubagentUpdated { subagent, .. } => vec![draft(
-                &subagent.thread_id,
-                subagent.run_id.as_ref(),
-                Some(&subagent.id),
-                EventBody::SubagentUpdated(subagent.clone()),
-            )],
+            AdapterEvent::SubagentUpdated { subagent, .. } => {
+                let mut events = vec![draft(
+                    &subagent.thread_id,
+                    subagent.run_id.as_ref(),
+                    Some(&subagent.id),
+                    EventBody::SubagentUpdated(subagent.clone()),
+                )];
+                if let Some(child) = self.child_with_reported_model(subagent, at).await? {
+                    let id = child.id.clone();
+                    let body = EventBody::ThreadModelSelectionUpdated(Box::new(child));
+                    events.push(draft(&id, None, None, body));
+                }
+                events
+            }
             AdapterEvent::MessageUpdated(message) => vec![draft(
                 &message.thread_id,
                 message.run_id.as_ref(),
@@ -509,6 +517,42 @@ impl Ingestor {
             .into_iter()
             .flat_map(|records| records.provider_turns);
         Ok(turns.find(|stored| stored.id == *turn))
+    }
+
+    /// The thread of an agent's own subagent, where the agent has since named another
+    /// model for it (upstream `syncSubagentThreadModel`).
+    async fn child_with_reported_model(
+        &self,
+        subagent: &Subagent,
+        at: Timestamp,
+    ) -> Result<Option<Thread>, Cause> {
+        let own = subagent.model_selection.clone().flatten();
+        let (SubagentOrigin::ProviderNative, Some(child)) =
+            (&subagent.origin, &subagent.child_thread_id)
+        else {
+            return Ok(None);
+        };
+        if subagent.model.is_none() && own.is_none() {
+            return Ok(None);
+        }
+        let Some(stored) = self.reads.get().find_thread(child).await.map_err(cause)? else {
+            return Ok(None);
+        };
+        let selection = own.or_else(|| {
+            let model = subagent.model.as_deref()?;
+            (model != &*stored.model_selection.model).then_some(ModelSelection {
+                instance_id: stored.model_selection.instance_id.clone(),
+                model: model.try_into().ok()?,
+                options: None,
+            })
+        });
+        Ok(selection
+            .filter(|selection| !same_selection(&stored.model_selection, selection))
+            .map(|model_selection| Thread {
+                model_selection,
+                updated_at: at,
+                ..stored
+            }))
     }
 
     async fn stored_plan(
