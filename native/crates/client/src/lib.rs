@@ -9,6 +9,7 @@
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod catalog;
+pub mod changes;
 pub mod client;
 pub mod commands;
 pub mod connection;
@@ -16,13 +17,16 @@ pub mod http;
 pub mod model_names;
 pub mod output;
 pub mod pairing;
+pub mod places;
 pub mod requests;
 pub mod rpc;
 pub mod send;
+pub mod settings;
 pub mod shell;
 pub mod store;
 mod term;
 pub mod thread;
+pub mod threads;
 pub mod time;
 pub mod timeline;
 pub mod titles;
@@ -30,6 +34,9 @@ pub mod vcs;
 pub mod wire;
 pub mod work;
 
-pub use client::{Action, Client, Event, RunView, Script, View};
+pub use client::{
+    Action, Call, Client, Event, Follow, NOT_REACHED, News, RunView, Script, View, new_id,
+};
 pub use pairing::Pairing;
+pub use rpc::Refusal;
 pub use store::{Session, Store};
