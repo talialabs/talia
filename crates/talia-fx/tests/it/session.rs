@@ -87,6 +87,40 @@ async fn a_new_session_has_its_mode_written_also_when_it_reports_it() {
         json!({"fx": {"profileMcpServers": true}})
     );
     assert_eq!(modes_written(&agent).await, ["ask"]);
+    // Version 2 of the protocol hears nothing of files and terminals.
+    let greeted = agent.heard("initialize").await;
+    assert_eq!(
+        greeted.params()["capabilities"],
+        json!({"elicitation": {"form": {}}})
+    );
+    assert_eq!(greeted.params()["clientCapabilities"]["terminal"], false);
+}
+
+#[tokio::test]
+async fn what_a_subagent_answered_is_read_in_its_thread() {
+    let agent = agent(MODES, None);
+    let (mut session, prompt) = running(&agent).await;
+    let done = json!({
+        "sessionUpdate": "tool_call", "toolCallId": "sub-1", "name": "subagent",
+        "title": "Subagent", "kind": "other", "status": "completed",
+        "rawInput": {"action": "run", "task": "Read"},
+        "content": [{"type": "content", "content": {"type": "text", "text": "{\"ok\":true,\"result\":\"Read.\"}"}}],
+    });
+    agent.update(0, "native-1", done);
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let ended = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let events = session.until(ended).await;
+    let replies: Vec<Value> = events
+        .iter()
+        .filter_map(|event| match event {
+            AdapterEvent::MessageUpdated(message) => serde_json::to_value(message).ok(),
+            _ => None,
+        })
+        .filter(|message| message["role"] == "assistant")
+        .collect();
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    assert_eq!(replies[0]["text"], "Read.");
+    assert_eq!(replies[0]["createdBy"], "agent");
 }
 
 #[tokio::test]

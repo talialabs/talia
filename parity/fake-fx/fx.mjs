@@ -17,6 +17,7 @@ import { createInterface } from "node:readline";
 const [command] = process.argv.slice(2);
 const kept = process.env.PARITY_SANDBOX;
 const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const LEVELS = ["auto", "low", "medium", "high", "xhigh", "max"];
 const backends = {
@@ -93,6 +94,7 @@ async function agent() {
   let cancel = () => {};
   let steer;
   let turn = 0;
+  let running = Promise.resolve();
 
   async function prompt(session, text) {
     turn += 1;
@@ -139,10 +141,15 @@ async function agent() {
       tell("The subagent read two files.");
     } else if (text.includes("PARITY HOLD")) {
       tell("fx is holding.");
+      // Apart in time, so that both servers keep them in this order.
+      await later(200);
       const toolCall = { toolCallId, title: "sleep 600", kind: "execute", rawInput: { command: "sleep 600" } };
       update({ sessionUpdate: "tool_call", ...toolCall, status: "in_progress" });
       await new Promise((resolve) => (cancel = resolve));
+      // What Stop does of its own is over before fx says how the command ended.
+      await later(300);
       update({ sessionUpdate: "tool_call_update", toolCallId, status: "failed", content: content("Cancelled") });
+      await later(300);
       return "cancelled";
     } else if (text.includes("PARITY STEER")) {
       tell("fx is working.");
@@ -193,11 +200,12 @@ async function agent() {
     } else if (method === "session/prompt") {
       const text = params.prompt.map((block) => block.text ?? "").join("\n");
       if (params._meta?.fx?.steer && steer) {
+        // A message into the turn is answered when the turn is, after it.
         steer(params.prompt.at(-1).text ?? "");
         steer = undefined;
-        reply({ stopReason: "end_turn" });
+        running = running.then(() => reply({ stopReason: "end_turn" }));
       } else {
-        prompt(params.sessionId, text).then((stopReason) => reply({ stopReason }));
+        running = prompt(params.sessionId, text).then((stopReason) => reply({ stopReason }));
       }
     } else if (id !== undefined) {
       reply({});

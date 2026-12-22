@@ -26,19 +26,24 @@ export default {
   priority: 1,
   agent: "fx",
   model: { instanceId: "fx", model: "default" },
-  settings: { providerInstances: { fx: { driver: "fx", enabled: true, config: {} } } },
+  // talia does not show an ACP agent's suggestions, and so does not ask for them.
+  settings: {
+    promptSuggestionsEnabled: false,
+    providerInstances: { fx: { driver: "fx", enabled: true, config: {} } },
+  },
   async run(t) {
     const skill = join(t.project, ".fx", "skills", "parity");
     mkdirSync(skill, { recursive: true });
     writeFileSync(join(skill, "SKILL.md"), "---\nname: parity\ndescription: For the parity run\n---\n");
     await t.connect();
+    // The whole list has every other provider in it, so only fx is compared.
     const refreshed = await t.call(
       "fx in this folder",
       "server.refreshProviders",
       { instanceId: "fx", cwd: t.project },
       { recorded: false },
     );
-    const { checkedAt: _at, versionAdvisory: _version, ...fx } = refreshed.providers.find(
+    const { checkedAt: _at, versionAdvisory: _version, ...fx } = refreshed.value.providers.find(
       (provider) => provider.instanceId === "fx",
     );
     t.record("fx in the list", {
