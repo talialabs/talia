@@ -39,6 +39,7 @@ use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::Session;
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
 use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
 use details::Details;
@@ -197,6 +198,18 @@ impl Client {
         session: Session,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
+        Self::start_trusting(session, Trust::default(), wake)
+    }
+
+    /// [`Client::start`] with a certificate of a test's own.
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    pub fn start_trusting(
+        session: Session,
+        trust: Trust,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -214,6 +227,7 @@ impl Client {
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
             session,
+            trust,
             wake: Box::new(wake),
             inbox,
             publisher,
@@ -270,8 +284,7 @@ impl Drop for Client {
     }
 }
 
-type Socket =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
 /// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
 /// id and does it once.
@@ -335,6 +348,7 @@ enum Origin {
 
 struct Worker {
     session: Session,
+    trust: Trust,
     wake: Box<dyn Fn() + Send + Sync>,
     inbox: mpsc::UnboundedReceiver<Action>,
     publisher: watch::Sender<View>,
@@ -483,7 +497,8 @@ impl Worker {
             pair_again,
         };
         let session = self.session.clone();
-        let opened = connect(&session);
+        let trust = self.trust.clone();
+        let opened = connect(&session, &trust);
         tokio::pin!(opened);
         let opened = loop {
             tokio::select! {
@@ -833,8 +848,8 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
-async fn connect(session: &Session) -> Result<(Socket, Capabilities), Unopened> {
-    let environment = http::environment(&session.origin).await;
+async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabilities), Unopened> {
+    let environment = http::environment_trusting(&session.origin, trust).await;
     let environment = environment.map_err(|error| Unopened::Failed(error.to_string()))?;
     // Before the token is sent anywhere.
     if environment.environment_id != session.environment_id {
@@ -851,7 +866,11 @@ async fn connect(session: &Session) -> Result<(Socket, Capabilities), Unopened> 
         .parse()
         .map_err(|error| failed(&error))?;
     request.headers_mut().insert("authorization", bearer);
-    let opened = tokio_tungstenite::connect_async(request);
+    let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
+    let opened = async {
+        let stream = transport::open(&url, trust).await?;
+        tokio_tungstenite::client_async(request, stream).await
+    };
     let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
     match opened {
         Ok(Ok((socket, _))) => Ok((socket, environment.capabilities)),

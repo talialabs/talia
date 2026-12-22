@@ -14,8 +14,6 @@ pub struct Pairing {
 pub enum PairingError {
     #[error("This is not a link. Paste the whole line after “Pairing URL:”.")]
     NotALink,
-    #[error("Only http:// links work so far. Reach a remote server through ssh -L.")]
-    NotHttp,
     #[error("There is no code in this link. Paste the whole line after “Pairing URL:”.")]
     NoCode,
 }
@@ -26,8 +24,7 @@ impl Pairing {
     pub fn parse(text: &str) -> Result<Self, PairingError> {
         let url = Url::parse(text.trim()).map_err(|_| PairingError::NotALink)?;
         match url.scheme() {
-            "http" => {}
-            "https" => return Err(PairingError::NotHttp),
+            "http" | "https" => {}
             _ => return Err(PairingError::NotALink),
         }
         // The secret is in the fragment, which no browser sends to a server; an older form has it in
@@ -55,6 +52,11 @@ mod tests {
         let pairing = Pairing::parse(" http://127.0.0.1:4773/pair#token=ABCD2345WXYZ\n").unwrap();
         assert_eq!(pairing.origin, "http://127.0.0.1:4773");
         assert_eq!(pairing.code, "ABCD2345WXYZ");
+        // As `tailscale serve` shows a machine.
+        let pairing = Pairing::parse("https://box.tail1234.ts.net:8443/pair#token=A").unwrap();
+        assert_eq!(pairing.origin, "https://box.tail1234.ts.net:8443");
+        let pairing = Pairing::parse("https://box.tail1234.ts.net/pair#token=A").unwrap();
+        assert_eq!(pairing.origin, "https://box.tail1234.ts.net");
     }
 
     #[test]
@@ -63,8 +65,8 @@ mod tests {
         assert_eq!(refused("ABCD2345WXYZ"), PairingError::NotALink);
         assert_eq!(refused("http://127.0.0.1:4773/"), PairingError::NoCode);
         assert_eq!(
-            refused("https://a.example/pair#token=A"),
-            PairingError::NotHttp
+            refused("ftp://a.example/pair#token=A"),
+            PairingError::NotALink
         );
     }
 }

@@ -1,5 +1,5 @@
 //! The few plain requests: the server's description, the exchange of a pairing code, older rows of
-//! a thread. HTTP/1.1 without TLS, one connection each.
+//! a thread. HTTP/1.1, over TLS for `https`, one connection each.
 
 use std::time::Duration;
 
@@ -9,12 +9,12 @@ use hyper::{Method, Request, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use tokio::net::TcpStream;
 use url::Url;
 use url::form_urlencoded::Serializer;
 
 use crate::pairing::Pairing;
 use crate::store::Session;
+use crate::transport::{self, Trust};
 use crate::wire::{Environment, HistoryPage};
 
 /// As upstream's `CONNECTION_ESTABLISHMENT_TIMEOUT`.
@@ -41,6 +41,7 @@ pub enum HttpError {
 
 async fn ask(
     origin: &str,
+    trust: &Trust,
     request: hyper::http::request::Builder,
     body: String,
 ) -> Result<Bytes, HttpError> {
@@ -48,8 +49,6 @@ async fn ask(
         HttpError::Unreachable(origin.to_owned(), error.to_string())
     };
     let url = Url::parse(origin).map_err(|error| failed(&error))?;
-    let host = url.host_str().unwrap_or_default().to_owned();
-    let port = url.port_or_known_default().unwrap_or(80);
     let request = request
         .header(header::HOST, url.authority())
         .header(header::USER_AGENT, crate::rpc::AGENT)
@@ -57,7 +56,7 @@ async fn ask(
         .body(Full::new(Bytes::from(body)))
         .map_err(|error| failed(&error))?;
     let answer = async {
-        let socket = TcpStream::connect((host.trim_matches(['[', ']']), port))
+        let socket = transport::open(&url, trust)
             .await
             .map_err(|error| failed(&error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
@@ -95,8 +94,15 @@ fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, HttpError> {
 /// # Errors
 /// When the server is not there or is no talia server.
 pub async fn environment(origin: &str) -> Result<Environment, HttpError> {
+    environment_trusting(origin, &Trust::default()).await
+}
+
+pub(crate) async fn environment_trusting(
+    origin: &str,
+    trust: &Trust,
+) -> Result<Environment, HttpError> {
     let request = Request::builder().uri("/.well-known/t3/environment");
-    read(&ask(origin, request, String::new()).await?)
+    read(&ask(origin, trust, request, String::new()).await?)
 }
 
 #[derive(Deserialize)]
@@ -109,7 +115,15 @@ struct Token {
 /// # Errors
 /// When the server is not there, or the code was used or is too old.
 pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
-    let environment = environment(&pairing.origin).await?;
+    pair_trusting(pairing, &Trust::default()).await
+}
+
+/// [`pair`] with a certificate of a test's own.
+///
+/// # Errors
+/// As [`pair`].
+pub async fn pair_trusting(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError> {
+    let environment = environment_trusting(&pairing.origin, trust).await?;
     let body = Serializer::new(String::new())
         .append_pair(
             "grant_type",
@@ -131,7 +145,7 @@ pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
         .method(Method::POST)
         .uri("/oauth/token")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
-    let token: Token = read(&ask(&pairing.origin, request, body).await?)?;
+    let token: Token = read(&ask(&pairing.origin, trust, request, body).await?)?;
     Ok(Session {
         origin: pairing.origin.clone(),
         environment_id: environment.environment_id,
@@ -156,6 +170,7 @@ pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
 /// The rows of a thread before a cursor.
 pub(crate) async fn history(
     session: &Session,
+    trust: &Trust,
     thread: &str,
     cursor: &str,
 ) -> Result<HistoryPage, HttpError> {
@@ -171,5 +186,5 @@ pub(crate) async fn history(
     let request = Request::builder()
         .uri(format!("{}?{query}", url.path()))
         .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
-    read(&ask(&session.origin, request, String::new()).await?)
+    read(&ask(&session.origin, trust, request, String::new()).await?)
 }
