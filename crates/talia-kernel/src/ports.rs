@@ -2377,6 +2377,9 @@ pub struct LinkedLaunch {
     /// The thread there that wrote the first message
     /// (`OrchestrationV2LinkedSender`).
     pub sender: Option<serde_json::Value>,
+    /// The workflow run there whose step the thread is
+    /// (`OrchestrationV2WorkflowOrigin`). Only beside `origin`.
+    pub workflow_run: Option<serde_json::Value>,
 }
 
 /// Why an agent's launch made no thread.

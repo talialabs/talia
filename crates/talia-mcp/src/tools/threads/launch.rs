@@ -1,21 +1,28 @@
 //! `t3_thread_launch` (`mcp/toolkits/project/handlers.ts`), over the launch of
 //! `talia-launch`.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::Want;
-use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ThreadEnvMode};
+use talia_contracts::{
+    OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ServerProviderAuthStatus,
+    ServerProviderAvailability, ServerSettings, ThreadEnvMode,
+};
+use talia_git::project_starts_in_worktree;
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ScratchFolders,
-    ServerLaunches, WorktreeRefusal,
+    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ProviderSnapshot,
+    ProviderSnapshots, ScratchFolders, ServerLaunches, WorktreeRefusal,
 };
 use talia_model::{ModelSelection, ProviderInstanceId, RunId, RuntimeMode, ThreadId};
 use talia_prims::js;
 use talia_provider::McpCapability;
+use talia_rules::{exhausted_usage_window, resolve_project_provider_instance_enabled};
 
+use super::configure::current;
 use super::grouping::SpawnGroups;
 use super::links::thread_link;
 use super::notice::Launched;
@@ -41,6 +48,8 @@ pub(super) struct Launch {
     pub modes: Want<dyn InstanceModes>,
     /// Where `scratch` threads work.
     pub scratch: Want<dyn ScratchFolders>,
+    /// Whose accounts are used up.
+    pub providers: Want<dyn ProviderSnapshots>,
 }
 
 #[async_trait]
@@ -276,7 +285,7 @@ impl Launch {
 
     /// What a caller without a thread starts with: the project's defaults over
     /// the server's (`projectSettings`).
-    fn defaults(&self, project: Option<&OrchestrationProjectShell>) -> Defaults {
+    async fn defaults(&self, project: Option<&OrchestrationProjectShell>) -> Defaults {
         let settings = self.services.settings.get();
         let Some(settings) = settings.map(|settings| settings.current()) else {
             return Defaults::default();
@@ -286,11 +295,62 @@ impl Launch {
         let selection = own.and_then(|own| own.default_model_selection.clone());
         let runtime = own.and_then(|own| own.default_runtime_mode);
         let place = own.and_then(|own| own.default_thread_env_mode);
+        let selection = selection.unwrap_or_else(|| settings.default_model_selection.clone());
+        let project_id = project.map(|project| project.id.as_str());
+        let selection =
+            selection.map(|selection| self.or_fallback(selection, &settings, project_id));
+        // Where no setting says, the project's `t3.json` does.
+        let in_worktree = match (place.or(settings.default_thread_env_mode), project) {
+            (Some(mode), _) => mode == ThreadEnvMode::Worktree,
+            (None, Some(project)) => {
+                let file = Path::new(project.workspace_root.as_str()).join("t3.json");
+                let contents = tokio::fs::read_to_string(file).await;
+                contents.is_ok_and(|contents| project_starts_in_worktree(&contents))
+            }
+            (None, None) => false,
+        };
         Defaults {
-            selection: selection.unwrap_or_else(|| settings.default_model_selection.clone()),
+            selection,
             runtime_mode: runtime.or(Some(settings.default_runtime_mode)),
-            in_worktree: place.or(settings.default_thread_env_mode)
-                == Some(ThreadEnvMode::Worktree),
+            in_worktree,
+        }
+    }
+
+    /// The fallback model, when the account of the default one is used up and
+    /// the fallback's is not (`resolveNewThreadModelSelection`).
+    fn or_fallback(
+        &self,
+        selection: ModelSelection,
+        settings: &ServerSettings,
+        project: Option<&str>,
+    ) -> ModelSelection {
+        let Some(fallback) = &settings.fallback_model_selection else {
+            return selection;
+        };
+        let providers = current(&self.providers);
+        let now = self.services.env.get().clock.now_millis();
+        let of = |wanted: &ModelSelection| {
+            let id = wanted.instance_id.as_str();
+            providers.iter().find(|it| it.instance_id.as_str() == id)
+        };
+        let used_up = |provider: &ProviderSnapshot, wanted: &ModelSelection| {
+            exhausted_usage_window(provider, now, wanted.model.as_str()).is_some()
+        };
+        let is_usable = of(fallback).is_some_and(|it| {
+            it.enabled
+                && it.installed
+                && it.auth.status != ServerProviderAuthStatus::Unauthenticated
+                && it.availability.flatten() != Some(ServerProviderAvailability::Unavailable)
+                && !used_up(it, fallback)
+                && resolve_project_provider_instance_enabled(
+                    settings,
+                    project,
+                    fallback.instance_id.as_str(),
+                )
+        });
+        match of(&selection) {
+            Some(provider) if is_usable && used_up(provider, &selection) => fallback.clone(),
+            _ => selection,
         }
     }
 
@@ -399,7 +459,7 @@ impl Launch {
         // An outside caller that names no workspace follows the default for new
         // threads, as the composer does.
         let defaults = match own.is_none() && !replaying {
-            true => self.defaults(project.as_ref()),
+            true => self.defaults(project.as_ref()).await,
             false => Defaults::default(),
         };
         let in_worktree = json!({ "type": "worktree" });
@@ -480,6 +540,11 @@ impl Launch {
                 tool_overrides: { calling.shell.as_ref() }
                     .and_then(|shell| shell.get("toolOverrides").cloned()),
                 link: LinkedLaunch {
+                    // A link's word for it, like `delegatedFrom`: nothing else
+                    // may name a run.
+                    workflow_run: calling
+                        .link_origin()
+                        .and_then(|_| arguments.get("workflowRun").cloned()),
                     origin: calling.link_origin(),
                     delegated_from: arguments.get("delegatedFrom").cloned(),
                     sender: caller.link().and_then(|link| link.sender.clone()),
