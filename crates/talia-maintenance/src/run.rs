@@ -16,6 +16,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
+use crate::install::which;
 use crate::{
     Action, Install, Maintenance, Program, Source, Update, installed_version, latest, machine_lock,
     runs, semver, update_to,
@@ -476,7 +477,7 @@ impl Runner {
             None,
         );
         // By the whole environment's `PATH`, not this process's.
-        let program = talia_claude_cli::executable::find_on_path(&update.executable, &update.env)
+        let program = which(&update.executable, &update.env)
             .unwrap_or_else(|| update.executable.clone().into());
         let mut env = update.env.clone();
         let brew_limits = std::ffi::OsString::from("HOMEBREW_CURLRC");

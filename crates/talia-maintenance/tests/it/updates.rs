@@ -685,6 +685,43 @@ async fn what_mise_keeps_is_not_updated_by_the_server() {
     assert!(!root.join("updated").exists());
 }
 
+/// `folder` named from where the tests run.
+fn from_here(folder: &Path) -> String {
+    let up = std::env::current_dir().unwrap().components().count() - 1;
+    let below = folder.strip_prefix("/").unwrap().display();
+    format!("{}{below}", "../".repeat(up))
+}
+
+/// An update runs in the home folder, where a relative name is another file.
+#[tokio::test]
+async fn a_program_found_by_a_relative_name_is_updated_by_its_absolute_one() {
+    let (_folder, root) = folder();
+    folders(&root);
+    executable(&root.join("home/.local/bin/pi"), "a program\n");
+    let bin = from_here(&root.join("home/.local/bin"));
+    // Named in the settings, and found through a relative entry of `PATH`.
+    for (binary, path) in [(format!("{bin}/pi"), "/usr/bin"), ("pi".to_owned(), &*bin)] {
+        let env: talia_claude_cli::options::Env = [
+            ("PATH".into(), path.into()),
+            ("HOME".into(), root.join("home").into()),
+        ]
+        .into_iter()
+        .collect();
+        let program = Program {
+            driver: "pi".to_owned(),
+            binary,
+            env: env.clone(),
+            server: env,
+            home: root.join("home"),
+            version: Some("1.0.0".to_owned()),
+            downloaded: false,
+        };
+        let install = maintenance().resolve(&program).await.unwrap();
+        let executable = &install.update().unwrap().executable;
+        assert!(Path::new(executable).is_absolute(), "{executable}");
+    }
+}
+
 /// `agy` as Google's installer leaves it: a program, here a shell, so that
 /// `agy update` reads the file `update` in the folder it runs in.
 fn agy(root: &Path) -> Arc<Machine> {

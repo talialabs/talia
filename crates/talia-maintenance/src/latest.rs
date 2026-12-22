@@ -13,12 +13,12 @@ use futures_util::future::BoxFuture;
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::Value;
 use talia_acp_registry::fetch::Fetch;
-use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::options::Env;
 use talia_prims::Clock;
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
 
+use crate::install::which;
 use crate::install::{Install, Source};
 
 const FOUND_FOR: i64 = 60 * 60 * 1000;
@@ -295,7 +295,7 @@ impl Latest {
     /// What the npm registry says, asked through `npm` where there is one: it
     /// owns the registry, its credentials and proxies.
     async fn registry(&self, package: &str, env: &Env) -> Option<String> {
-        if let Some(npm) = find_on_path("npm", env) {
+        if let Some(npm) = which("npm", env) {
             let latest = format!("{package}@latest");
             let args = words(&["view", "--global", "--json", &latest, "version"]);
             let said = probe(npm, args, env.clone(), &[0], REGISTRY_TIMEOUT).await?;

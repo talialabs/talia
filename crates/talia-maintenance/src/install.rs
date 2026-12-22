@@ -243,8 +243,10 @@ fn keg(real: &str) -> Option<(bool, &str, &str)> {
     None
 }
 
-fn which(name: &str, env: &Env) -> Option<PathBuf> {
-    find_on_path(name, env)
+/// The program as an absolute name. It is looked for from the server's folder
+/// and run from the home folder, where a relative name means another file.
+pub(crate) fn which(name: &str, env: &Env) -> Option<PathBuf> {
+    find_on_path(name, env).and_then(|path| std::path::absolute(path).ok())
 }
 
 /// Asks a package manager one thing.
@@ -325,7 +327,7 @@ fn located(program: &Program) -> Option<(String, String)> {
     } else {
         program.binary.trim()
     };
-    let resolved = find_on_path(binary, &program.env)?;
+    let resolved = which(binary, &program.env)?;
     let real = std::fs::canonicalize(&resolved).ok()?;
     Some((resolved.to_str()?.to_owned(), real.to_str()?.to_owned()))
 }
