@@ -5,11 +5,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_acp::error::AcpError;
 use talia_acp::flavor::Outliving;
+use talia_acp::js::Object;
+use talia_acp::runtime::{Launch, Listener, Runtime};
 use talia_acp::testing::{
     Agent, Plain, Reply, Session, open_input, settle, soon, stored_thread, usual,
 };
+use talia_acp::wire::Later;
+use talia_claude_cli::Command;
 use talia_model::*;
+use talia_prims::ManualClock;
 use talia_provider::{
     AdapterEvent, EnsureThread, ResumeThread, SelectionChange, SessionRuntime, SteerTurn,
     TerminalStatus,
@@ -744,4 +750,58 @@ async fn a_permission_request_of_version_2_names_its_command() {
     });
     let answer = agent.ask(0, "session/request_permission", asked).await;
     assert_eq!(answer["result"]["outcome"]["optionId"], "yes");
+}
+
+struct Unheard;
+
+impl Listener for Unheard {
+    fn update(&self, _runtime: &Arc<Runtime>, _params: Object) -> Option<Later> {
+        None
+    }
+    fn request(&self, _runtime: &Arc<Runtime>, _id: Value, _method: &str, _params: Object) {}
+    fn closed(&self, _runtime: &Arc<Runtime>, _error: &AcpError) {}
+}
+
+async fn greeted(agent: &Agent, clock: &ManualClock) -> Arc<Runtime> {
+    let launch = Launch {
+        command: Command {
+            program: "plain".to_owned(),
+            args: Vec::new(),
+            env: Default::default(),
+            cwd: None,
+        },
+        client_info: json!({}),
+        client_capabilities: json!({}),
+        auth_method: None,
+        authenticate_eagerly: false,
+        prefer_resume: false,
+        cwd: "/work".to_owned(),
+        mcp_servers: Vec::new(),
+        additional_directories: Vec::new(),
+    };
+    let clock = Arc::new(clock.clone());
+    Runtime::start(agent, launch, clock, Arc::new(Unheard))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_agent_asked_to_end_is_killed_only_when_it_stays() {
+    let grace = Duration::from_secs(5);
+    let clock = ManualClock::default();
+    let agent = Agent::new(usual());
+    let runtime = greeted(&agent, &clock).await;
+    soon("an agent that ends", runtime.terminate(grace)).await;
+    assert!(agent.is_terminated(0));
+
+    let agent = Agent::new(usual()).ignoring_terminate();
+    let runtime = greeted(&agent, &clock).await;
+    let ending = tokio::spawn(async move { runtime.terminate(grace).await });
+    settle().await;
+    clock.advance(Duration::from_secs(4)).await;
+    assert!(agent.is_terminated(0));
+    assert!(!agent.is_killed(0) && !ending.is_finished());
+    clock.advance(Duration::from_secs(1)).await;
+    soon("the kill", ending).await.unwrap();
+    assert!(agent.is_killed(0));
 }
