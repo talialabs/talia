@@ -3066,6 +3066,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-schedules"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-prims",
+]
+
+[[package]]
 name = "talia-schema"
 version = "0.1.0"
 dependencies = [
