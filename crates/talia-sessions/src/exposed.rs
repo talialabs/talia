@@ -134,6 +134,9 @@ impl SessionRuntime for Exposed {
     fn provider_session(&self) -> &ProviderSession {
         self.runtime().provider_session()
     }
+    fn shown_session(&self) -> ProviderSession {
+        self.runtime().shown_session()
+    }
     fn features(&self) -> SessionFeatures {
         self.runtime().features()
     }

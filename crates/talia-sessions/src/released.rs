@@ -236,7 +236,9 @@ impl Inner {
         } else {
             OrchestrationV2ProviderSessionStatus::Stopped
         };
-        session.extension_statuses.clear();
+        if !session.extension_statuses.is_unset() {
+            session.extension_statuses.clear();
+        }
         session.updated_at = now;
         session.last_error = released.failed().then(|| {
             let detail = released.detail.clone();
