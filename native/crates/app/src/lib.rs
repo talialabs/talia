@@ -19,6 +19,8 @@ pub mod app;
 pub mod approval;
 pub mod ask;
 pub mod attachments;
+pub mod browser_scenes;
+mod browser_view;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;

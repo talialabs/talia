@@ -396,6 +396,7 @@ impl App {
         let tasks = main.scheduled_changes_at(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(main.browser_due())
             .min()
     }
 
@@ -435,6 +436,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         main.advance();
         changed = true;
+    }
+    if let Some(main) = app.main_mut() {
+        main.send_due_size(now);
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
@@ -542,6 +546,9 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        if let Some(copied) = self.take_browser_copy() {
+            tx.copy(copied);
+        }
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
@@ -586,6 +593,7 @@ impl Main {
         self.open_added_project();
         self.open_fork();
         self.follow_checkout();
+        self.sync_browser();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -613,6 +621,7 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } => self.browser_seen(number, seen),
             Event::NotAnswered {
                 thread,
                 request,
