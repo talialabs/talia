@@ -6,15 +6,15 @@
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use axum::body::Body;
-use axum::extract::ws::{Message as ClientMessage, WebSocket, WebSocketUpgrade};
+use axum::body::{Body, to_bytes};
+use axum::extract::ws::{CloseFrame, Message as ClientMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts as _, Request};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse as _, Response};
-use futures_util::{SinkExt as _, StreamExt as _};
+use futures_util::{Sink, SinkExt as _, StreamExt as _};
 use regex::RegexSet;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_app::ClientSession;
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_prims::UuidSource;
@@ -30,6 +30,13 @@ pub const ROUTE_PREFIX: &str = "/api/device-hub";
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// What the `ws` library takes by default.
 const MAX_MESSAGE: usize = 100 * 1024 * 1024;
+/// How long the hub may take to start an answer.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
+/// The socket close code of a hub that went away or would not talk.
+const HUB_GONE: u16 = 1011;
+/// serve-sim answers this with the hub's session token among its settings.
+const SERVE_SIM_API: &str = "/vendor/serve-sim/api";
+const MAX_API_BODY: usize = 4 * 1024 * 1024;
 
 const READ_SCOPE: &str = "orchestration:read";
 const OPERATE_SCOPE: &str = "orchestration:operate";
@@ -115,6 +122,70 @@ fn text(status: StatusCode, body: &'static str) -> Response {
 
 fn failed() -> Response {
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
+}
+
+/// The methods upstream's HTTP client knows.
+fn known(method: &Method) -> bool {
+    [
+        Method::GET,
+        Method::HEAD,
+        Method::POST,
+        Method::PUT,
+        Method::DELETE,
+        Method::PATCH,
+        Method::OPTIONS,
+        Method::TRACE,
+    ]
+    .contains(method)
+}
+
+/// The tokens a request to the hub carries, which no browser may be shown.
+fn secrets(headers: &[(String, String)]) -> Vec<String> {
+    headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+        .map(|(_, value)| value.strip_prefix("Bearer ").unwrap_or(value).to_owned())
+        .filter(|token| !token.is_empty())
+        .collect()
+}
+
+fn holds(bytes: &[u8], secrets: &[String]) -> bool {
+    secrets.iter().any(|secret| {
+        bytes
+            .windows(secret.len())
+            .any(|window| window == secret.as_bytes())
+    })
+}
+
+fn drop_exec_token(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            // Not `remove`, which would move the last key into its place.
+            map.shift_remove("execToken");
+            map.values_mut().for_each(drop_exec_token);
+        }
+        Value::Array(items) => items.iter_mut().for_each(drop_exec_token),
+        _ => {}
+    }
+}
+
+/// serve-sim's settings without the hub's token, which would let whoever reads
+/// it run commands through the hub. `None` if it cannot be shown to be gone.
+async fn without_token(head: &HeaderMap, body: Body, secrets: &[String]) -> Option<Vec<u8>> {
+    // A packed body would hide the token from the look for it.
+    let encoding = head.get(header::CONTENT_ENCODING);
+    if encoding.is_some_and(|encoding| encoding != "identity") {
+        return None;
+    }
+    let body = to_bytes(body, MAX_API_BODY).await.ok()?;
+    let body = match serde_json::from_slice::<Value>(&body) {
+        Ok(mut value) => {
+            drop_exec_token(&mut value);
+            talia_json::stringify(&value).into_bytes()
+        }
+        Err(_) => body.to_vec(),
+    };
+    (!holds(&body, secrets)).then_some(body)
 }
 
 pub struct HubProxy {
@@ -206,7 +277,7 @@ impl HubProxy {
                 .map(|(_, value)| value.into_owned())
         };
         let host_id = query("hostId");
-        let Some(ready) = self.devices.current_readiness(host_id.as_deref()).await else {
+        let Some(ready) = self.devices.live_hub(host_id.as_deref()).await else {
             return text(StatusCode::SERVICE_UNAVAILABLE, "Device hub is not running");
         };
         // The ticket is used here and never reaches the hub.
@@ -241,7 +312,12 @@ impl HubProxy {
         if upgrade {
             return self.socket(parts, session, upstream).await;
         }
-        self.forward(parts, body, &session, upstream).await
+        if !known(&parts.method) {
+            return text(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed");
+        }
+        let settings = hub_path == SERVE_SIM_API;
+        self.forward(parts, body, &session, upstream, settings)
+            .await
     }
 
     async fn screenshot(&self, ready: &ReadyHost, device: &str) -> Response {
@@ -328,6 +404,7 @@ impl HubProxy {
         body: Body,
         session: &ClientSession,
         upstream: Upstream,
+        settings: bool,
     ) -> Response {
         let Ok(url) = url::Url::parse(&upstream.url) else {
             return failed();
@@ -371,17 +448,51 @@ impl HubProxy {
         };
         *request.uri_mut() = uri;
         *request.headers_mut() = headers;
-        let response = match self.http.forward(request).await {
-            Ok(response) => response,
-            Err(error) => {
+        // Held until the body is dropped: a session that ends takes it along.
+        let connection = self.auth.connected(session).await;
+        let answer = tokio::select! {
+            () = connection.ended.cancelled() => return failed(),
+            answer = tokio::time::timeout(ANSWER_TIMEOUT, self.http.forward(request)) => answer,
+        };
+        let response = match answer {
+            Ok(Ok(response)) => response,
+            Ok(Err(error)) => {
                 tracing::warn!(%error, "the device hub did not answer");
                 return failed();
             }
+            Err(_) => {
+                tracing::warn!("the device hub did not answer in time");
+                return failed();
+            }
         };
-        // Held until the body is dropped: a session that ends takes it along.
-        let connection = self.auth.connected(session).await;
         let (mut head, body) = response.into_parts();
+        let secrets = secrets(&upstream.headers);
+        let mut body = Body::new(body);
+        if settings {
+            let read = tokio::select! {
+                () = connection.ended.cancelled() => return failed(),
+                read = tokio::time::timeout(
+                    ANSWER_TIMEOUT,
+                    without_token(&head.headers, body, &secrets),
+                ) => read,
+            };
+            let Ok(Some(rest)) = read else {
+                tracing::warn!("the device hub's settings cannot be passed on");
+                return failed();
+            };
+            head.headers.remove(header::CONTENT_LENGTH);
+            body = Body::from(rest);
+        }
         for name in DROPPED_RESPONSE_HEADERS {
+            head.headers.remove(name);
+        }
+        let telling: Vec<HeaderName> = head
+            .headers
+            .iter()
+            .filter(|(_, value)| holds(value.as_bytes(), &secrets))
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in telling {
             head.headers.remove(name);
         }
         head.headers.insert(
@@ -403,7 +514,7 @@ impl HubProxy {
             .headers
             .get(header::CONTENT_TYPE)
             .is_some_and(|value| value.as_bytes().starts_with(b"multipart/x-mixed-replace"));
-        let data = Body::new(body).into_data_stream();
+        let data = body.into_data_stream();
         let ended = connection.ended.clone();
         let held = move |chunk| {
             let _open: &Connection = &connection;
@@ -423,8 +534,17 @@ impl HubProxy {
     }
 }
 
+/// Tells the browser that it is the hub that is gone.
+async fn hub_gone<S: Sink<ClientMessage> + Unpin>(client: &mut S) {
+    let frame = CloseFrame {
+        code: HUB_GONE,
+        reason: Default::default(),
+    };
+    let _ = client.send(ClientMessage::Close(Some(frame))).await;
+}
+
 /// Passes messages both ways until a side closes or the session ends.
-async fn relay(client: WebSocket, upstream: Upstream, connection: Connection) {
+async fn relay(mut client: WebSocket, upstream: Upstream, connection: Connection) {
     let Ok(mut request) = upstream.url.replacen("http", "ws", 1).into_client_request() else {
         return;
     };
@@ -453,9 +573,9 @@ async fn relay(client: WebSocket, upstream: Upstream, connection: Connection) {
             Ok(Ok((hub, _))) => hub,
             Ok(Err(error)) => {
                 tracing::warn!(%error, "the device hub refused a socket");
-                return;
+                return hub_gone(&mut client).await;
             }
-            Err(_) => return,
+            Err(_) => return hub_gone(&mut client).await,
         },
     };
     let (mut to_hub, mut from_hub) = hub.split();
@@ -472,6 +592,7 @@ async fn relay(client: WebSocket, upstream: Upstream, connection: Connection) {
                 break;
             }
         }
+        hub_gone(&mut to_client).await;
         let _ = to_client.close().await;
     };
     let upwards = async {

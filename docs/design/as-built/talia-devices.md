@@ -29,6 +29,13 @@ tool versions), `local.rs` (stops a hub or daemon a previous server left), `agen
 
 - A hub that does not leave within 30 s of `SIGTERM` is killed, so that the server can always
   stop. Upstream waits without end.
+- serve-sim's settings (`/vendor/serve-sim/api`) name the hub's token, which runs commands
+  through the hub for whoever has it. Upstream passes it to any reader; here `execToken` is cut
+  out, and settings that cannot be shown to lack the token are not passed on.
+- A hub that exited is 503, and one that takes more than 300 s to start an answer is 500.
+- Not changed from upstream: a WebRTC view goes straight from the browser to the hub once its
+  offer is answered, so revoking the session does not end a view already set up; and a `dpop`
+  query parameter reaches the hub (the `dpop` header does not).
 
 `tests/it/tools.rs` and the unit tests of `toolchain.rs` and `maintenance.rs` are upstream's
 startup, install and pruning tests, on a `node` and an `npm` that are scripts (pruning needs a

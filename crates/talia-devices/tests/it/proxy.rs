@@ -2,6 +2,7 @@
 //! upstream's on the requests of `proxy-cases.json`. Then what only a real
 //! connection shows: sockets and pictures that end with the session.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -88,6 +89,8 @@ impl HostRun for Phone {
 /// The one host, whose hub is where `origin` says; nowhere when it is stopped.
 struct Host {
     origin: Mutex<Option<String>>,
+    /// The hub's process has exited, its record not yet replaced.
+    exited: AtomicBool,
 }
 
 impl Host {
@@ -151,6 +154,10 @@ impl DeviceHost for Host {
         self.ready()
     }
 
+    fn hub_running(&self) -> bool {
+        !self.exited.load(Ordering::SeqCst)
+    }
+
     async fn stop_agent(&self) {}
 
     async fn stop(&self) {}
@@ -210,6 +217,7 @@ const PART: &str = "--f\r\nContent-Type: image/jpeg\r\nContent-Length: 4\r\n\r\n
 async fn hub_socket(hub: Arc<Hub>, mut socket: WebSocket) {
     while let Some(Ok(message)) = socket.next().await {
         let answer = match message {
+            HubSide::Text(text) if text.as_str() == "bye" => break,
             HubSide::Text(text) => {
                 lock(&hub.socket).push(text.to_string());
                 HubSide::Text(format!("hub saw {text}").into())
@@ -318,6 +326,7 @@ async fn fixture() -> anyhow::Result<Fixture> {
     let origin = format!("http://127.0.0.1:{port}");
     let host = Arc::new(Host {
         origin: Mutex::new(Some(origin.clone())),
+        exited: AtomicBool::new(false),
     });
     let clock = Arc::new(SystemClock::new());
     let random = Arc::new(SeededRandom::from_text("proxy"));
@@ -531,5 +540,85 @@ async fn a_still_picture_is_repeated_and_ends_with_the_session() -> anyhow::Resu
     fixture.sessions.ended.cancel();
     let end = timeout(PATIENCE, stream.next()).await?;
     assert!(end.is_none(), "{end:?}");
+    Ok(())
+}
+
+/// What the proxy answers a reader's `method` on `path`.
+async fn asked(fixture: &Fixture, method: &str, path: &str) -> anyhow::Result<Response> {
+    let request = Request::builder()
+        .method(method)
+        .uri(format!("/api/device-hub{path}"))
+        .header(header::AUTHORIZATION, "Bearer read")
+        .body(Body::empty())?;
+    Ok(timeout(PATIENCE, fixture.proxy.handle(request)).await?)
+}
+
+/// serve-sim's settings name the hub's token, which runs commands through the
+/// hub for whoever has it. Upstream passes it on.
+#[tokio::test]
+async fn the_hubs_token_reaches_no_browser() -> anyhow::Result<()> {
+    let fixture = fixture().await?;
+    let settings = json!({
+        "device": "udid-1",
+        "execToken": "hub-token",
+        "streams": [{ "execToken": "hub-token", "port": 1 }],
+        "last": true,
+    });
+    *lock(&fixture.hub.answer) = json!({
+        "headers": { "content-type": "application/json", "x-echo": "Bearer hub-token" },
+        "body": settings.to_string(),
+    });
+    let answer = asked(&fixture, "GET", "/vendor/serve-sim/api?hostId=local").await?;
+    assert_eq!(answer.status(), 200);
+    for (name, value) in answer.headers() {
+        assert!(!value.to_str()?.contains("hub-token"), "{name}");
+    }
+    let body = to_bytes(answer.into_body(), 1 << 20).await?;
+    assert_eq!(
+        String::from_utf8_lossy(&body),
+        r#"{"device":"udid-1","streams":[{"port":1}],"last":true}"#
+    );
+    // What cannot be shown to lack it is not passed on at all.
+    for unreadable in [
+        json!({ "headers": {}, "body": "token=hub-token" }),
+        json!({ "headers": {}, "body": r#"{"other":"hub-token"}"# }),
+        json!({ "headers": { "content-encoding": "gzip" }, "body": "packed" }),
+    ] {
+        *lock(&fixture.hub.answer) = unreadable;
+        let answer = asked(&fixture, "GET", "/vendor/serve-sim/api").await?;
+        assert_eq!(answer.status(), 500);
+        let body = to_bytes(answer.into_body(), 1 << 20).await?;
+        assert!(body.is_empty());
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_hub_that_exited_and_a_method_nobody_has_are_refused() -> anyhow::Result<()> {
+    let fixture = fixture().await?;
+    let path = "/vendor/serve-sim/api/screenshot";
+    assert_eq!(asked(&fixture, "PURGE", path).await?.status(), 405);
+    fixture.host.exited.store(true, Ordering::SeqCst);
+    assert_eq!(asked(&fixture, "GET", "/api/devices").await?.status(), 503);
+    assert!(lock(&fixture.hub.reached).is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_socket_the_hub_closes_says_the_hub_is_gone() -> anyhow::Result<()> {
+    let fixture = fixture().await?;
+    let (port, server) = front(&fixture).await?;
+    let mut request =
+        format!("ws://127.0.0.1:{port}/api/device-hub/api/devices/ws").into_client_request()?;
+    let bearer = "Bearer read".parse()?;
+    request.headers_mut().insert(header::AUTHORIZATION, bearer);
+    let (mut client, _) = timeout(PATIENCE, tokio_tungstenite::connect_async(request)).await??;
+    client.send(Message::text("bye")).await?;
+    let end = timeout(PATIENCE, client.next()).await?;
+    let Some(Ok(Message::Close(Some(frame)))) = end else {
+        anyhow::bail!("{end:?}");
+    };
+    assert_eq!(u16::from(frame.code), 1011);
+    server.abort();
     Ok(())
 }
