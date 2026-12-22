@@ -215,13 +215,14 @@ impl TextGenerator for CodexFactory {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
-        let instance = self.instance(&question.instance);
+        let id = &question.selection.instance_id;
+        let instance = self.instance(id, &question.instance);
         let instance = instance.map_err(|error| error.to_string())?;
-        if let Some(reason) = instance.refused() {
-            return Err(reason.to_owned());
-        }
+        // Holds the program until the answer is there.
+        let ready = self.host().ready(id, &instance).await?;
+        let instance = ready.instance;
         { instance.prepare().await }.map_err(|error| error.to_string())?;
-        let catalog = self.catalog(&question.selection.instance_id);
+        let catalog = self.catalog(id);
         let written = write(self.host(), &instance, &catalog, question);
         let written = timeout(&*self.host().env.clock, LIMIT, written).await;
         written.unwrap_or_else(|| Err("Codex CLI request timed out.".to_owned()))
@@ -293,7 +294,8 @@ async fn write(
     if knows_daybreak {
         args.extend(config("daybreak=false".to_owned()));
     }
-    if let Some(tier) = chosen.and_then(params::service_tier) {
+    let is_own = !instance.settings.managed;
+    if let Some(tier) = chosen.filter(|_| is_own).and_then(params::service_tier) {
         args.extend(config(format!("service_tier=\"{tier}\"")));
     }
     for (flag, path) in [

@@ -24,12 +24,15 @@ pub mod service;
 
 use std::sync::{Arc, OnceLock};
 
+use async_trait::async_trait;
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
+use serde_json::Value;
 use talia_acp_registry::accounts::Accounts;
 use talia_antigravity::catalog::Catalogs;
 use talia_antigravity::managed::Runtimes;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
+use talia_codex::managed::{Account, Login, Logins, Programs};
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
 };
@@ -60,6 +63,34 @@ impl SignInGate for Gate {
     fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause> {
         (self.0.0)().admit(instance)
     }
+
+    fn prompt_command<'a>(
+        &'a self,
+        instance: &'a ProviderInstanceId,
+        text: &'a str,
+        sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        let service = (self.0.0)();
+        Box::pin(async move { service.prompt_command(instance, text, sent_by_person).await })
+    }
+}
+
+/// As [`Gate`]: what it asks is there when the server has started.
+struct Kept(Source);
+
+#[async_trait]
+impl Logins for Kept {
+    async fn account(&self, instance: &ProviderInstanceId) -> Option<Account> {
+        (self.0.0)().account(instance).await
+    }
+
+    async fn login(&self, instance: &ProviderInstanceId) -> Result<Login, String> {
+        (self.0.0)().login(instance).await
+    }
+
+    async fn catalog(&self, instance: &ProviderInstanceId, key: &str) -> Option<Value> {
+        (self.0.0)().catalog(instance, key).await
+    }
 }
 
 impl Feature for SignInsFeature {
@@ -79,6 +110,9 @@ impl Feature for SignInsFeature {
             catalogs: app.wants::<Catalogs>(),
             acp: app.wants::<Accounts>(),
             runtimes: app.wants::<Runtimes>(),
+            programs: app.wants::<dyn Programs>(),
+            // Now: an update can put another file in its place.
+            program: std::env::current_exe().unwrap_or_default(),
         };
         let feedback = Feedback {
             reads: needs.reads.clone(),
@@ -92,6 +126,7 @@ impl Feature for SignInsFeature {
             Arc::clone(built.get_or_init(|| SignIns::new(needs.deps())))
         }));
         app.provides::<dyn SignInGate>(Arc::new(Gate(source.clone())));
+        app.provides::<dyn Logins>(Arc::new(Kept(source.clone())));
         for (method, name) in CALLS {
             let source = source.clone();
             app.unary(method, move |request: RpcRequest| {

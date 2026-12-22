@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
+use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use talia_acp_registry::accounts::{Accounts, agent_key};
@@ -19,7 +20,8 @@ use talia_antigravity::spawner::Leasing;
 use talia_antigravity::spawner::Marked;
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_claude_cli::Spawner;
-use talia_codex::settings::{NOT_YET, RUNS_MANAGED};
+use talia_codex::managed::{self as managed_codex, Login, Logins, Programs};
+use talia_codex::settings::NOT_YET;
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_kernel::{
@@ -27,7 +29,7 @@ use talia_kernel::{
     SignInPass, cause,
 };
 use talia_model::ProviderInstanceId;
-use talia_prims::{Random, SystemRandom};
+use talia_prims::{Random, SystemRandom, js};
 use talia_provider::failure::UserFacing;
 use talia_providers::Host;
 use talia_providers::config::{self, CLAUDE, Instance};
@@ -36,8 +38,9 @@ use tokio_util::sync::CancellationToken;
 use crate::OnChanged;
 use crate::acp::AcpSignIn;
 use crate::antigravity::{self, Agy};
+use crate::chatgpt::broker::{Access, Broker};
 use crate::chatgpt::secrets::{Folder, Memory, Secrets};
-use crate::chatgpt::{self, Account, ChatGptSignIn, Registration, Transferred};
+use crate::chatgpt::{self, Account, ChatGptSignIn, Registration, Transferred, token};
 use crate::claude::ClaudeSignIn;
 use crate::codex::{self, CodexSignIn};
 use crate::credits::{self, Redemptions};
@@ -69,7 +72,8 @@ pub struct Deps {
 /// For the ChatGPT accounts whose login the server keeps.
 #[derive(Clone)]
 pub struct ChatGpt {
-    /// Whether `codex` can run with them. If not, none is offered.
+    /// Whether there is somebody to install a `codex` that can run with them. If
+    /// not, none is offered.
     pub is_used: bool,
     pub place: chatgpt::Place,
     pub random: Arc<dyn Random>,
@@ -77,10 +81,24 @@ pub struct ChatGpt {
     pub environment_id: String,
     /// The app on this server.
     pub origin: String,
+    /// This program, which `codex` runs for its tokens
+    /// ([`token::run`](chatgpt::token::run)).
+    pub program: PathBuf,
+}
+
+/// Where `codex` asks for tokens. It opens with the first account that is used.
+#[derive(Default)]
+enum Listening {
+    #[default]
+    NotYet,
+    Open(Broker),
+    Over,
 }
 
 const CODEX: &str = "codex";
 const ANTIGRAVITY: &str = "antigravity";
+const ONLY_A_PERSON: &str =
+    "Only a person can sign out of a provider from chat. Sign out in Settings.";
 const ACP: &str = talia_acp_registry::DRIVER;
 
 /// What is missing for an instance to sign in.
@@ -156,6 +174,7 @@ pub struct SignIns {
     /// The logins that the server keeps, by instance. All that use one take it
     /// from here, so that they take turns.
     accounts: Mutex<BTreeMap<ProviderInstanceId, Arc<Account>>>,
+    broker: tokio::sync::Mutex<Listening>,
     redemptions: Redemptions,
     /// Held while a call starts to change credentials, of whichever instance.
     changing: tokio::sync::Mutex<()>,
@@ -168,6 +187,7 @@ impl SignIns {
             deps,
             controllers: Mutex::default(),
             accounts: Mutex::default(),
+            broker: tokio::sync::Mutex::default(),
             redemptions: Redemptions::default(),
             changing: tokio::sync::Mutex::new(()),
         })
@@ -287,6 +307,61 @@ impl SignIns {
             )
         });
         Arc::clone(account)
+    }
+
+    /// The path of the socket for tokens.
+    async fn token_endpoint(&self) -> std::io::Result<String> {
+        let mut broker = self.broker.lock().await;
+        match &*broker {
+            Listening::Open(broker) => return Ok(broker.endpoint().to_owned()),
+            Listening::Over => return Err(std::io::ErrorKind::BrokenPipe.into()),
+            Listening::NotYet => {}
+        }
+        let this = Weak::clone(&self.this);
+        let access: Access = Arc::new(move |id, key| {
+            let this = Weak::clone(&this);
+            Box::pin(async move {
+                let account = this.upgrade()?.chatgpt_account(&id);
+                let credentials = account.access(Some(key)).await.ok()?;
+                Some(credentials.access_token)
+            })
+        });
+        let ChatGpt {
+            environment_id,
+            random,
+            ..
+        } = &self.deps.chatgpt;
+        let parents = vec![std::env::temp_dir(), "/tmp".into()];
+        let env = self.deps.env.clone();
+        let opened = Broker::open(parents, environment_id.clone(), env, &**random, access).await?;
+        let endpoint = opened.endpoint().to_owned();
+        *broker = Listening::Open(opened);
+        Ok(endpoint)
+    }
+
+    /// With what `codex` runs for the account that the server keeps for `id`.
+    /// Its token is renewed first if it is about to end.
+    pub async fn codex_login(&self, id: &ProviderInstanceId) -> Result<Login, Refused> {
+        // Before the token: a renewal is of no use without it.
+        let endpoint = self.token_endpoint().await.map_err(|error| {
+            tracing::warn!(%error, "no socket for the tokens of ChatGPT accounts");
+            let detail =
+                "Could not prepare the private managed Codex token listener. Restart T3 and retry.";
+            refused("runtime", detail)
+        })?;
+        let key = self.chatgpt_account(id).access(None).await?.key();
+        let ChatGpt {
+            environment_id,
+            program,
+            ..
+        } = &self.deps.chatgpt;
+        let timeout_ms = token::COMMAND_TIMEOUT.as_secs() * 1000;
+        Ok(Login {
+            command: program.display().to_string(),
+            args: token::arguments(&endpoint, id, environment_id, &key),
+            key,
+            timeout_ms,
+        })
     }
 
     fn parts(
@@ -720,9 +795,41 @@ impl SignIns {
         let Controllers { live, closing } = std::mem::take(&mut *self.locked());
         futures_util::future::join_all(live.iter().map(|one| one.flow.close())).await;
         futures_util::future::join_all(closing.iter().map(|(_, ended)| ended.cancelled())).await;
+        let broker = std::mem::replace(&mut *self.broker.lock().await, Listening::Over);
+        if let Listening::Open(broker) = broker {
+            broker.close().await;
+        }
         let accounts = self.accounts.lock();
         let accounts = accounts.unwrap_or_else(PoisonError::into_inner).clone();
         futures_util::future::join_all(accounts.values().map(|account| account.close())).await;
+    }
+}
+
+#[async_trait]
+impl Logins for SignIns {
+    async fn account(&self, id: &ProviderInstanceId) -> Option<managed_codex::Account> {
+        let credentials = self.chatgpt_account(id).read().await.ok()??;
+        Some(managed_codex::Account {
+            key: credentials.key(),
+            shares: credentials.shares(),
+            client_id: credentials.client_id,
+            email: credentials
+                .email
+                .map(|email| email.trim().to_owned())
+                .filter(|email| !email.is_empty()),
+        })
+    }
+
+    async fn login(&self, id: &ProviderInstanceId) -> Result<Login, String> {
+        // Not in the middle of a sign-in or out.
+        let pass = self.admit(id).map_err(|error| error.to_string())?;
+        let login = self.codex_login(id).await.map_err(|error| error.detail);
+        drop(pass);
+        login
+    }
+
+    async fn catalog(&self, id: &ProviderInstanceId, key: &str) -> Option<Value> {
+        self.chatgpt_account(id).catalog(key).await
     }
 }
 
@@ -757,6 +864,43 @@ impl SignInGate for SignIns {
             }
         }
         Ok(pass)
+    }
+
+    fn prompt_command<'a>(
+        &'a self,
+        id: &'a ProviderInstanceId,
+        text: &'a str,
+        sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async move {
+            // Only Antigravity has a sign-out that is typed (`isLogoutPrompt`).
+            let is_asked = || {
+                let mut live = self.controllers().into_iter();
+                js::trim(text) == "/logout"
+                    && live
+                        .any(|own| &own.instance.id == id && own.instance.driver() == ANTIGRAVITY)
+            };
+            if !is_asked() {
+                return Ok(false);
+            }
+            if !sent_by_person {
+                return Err(ONLY_A_PERSON.to_owned());
+            }
+            let _changing = self.changing.lock().await;
+            let signed_out = async {
+                let controller = self.controller(id, "logout")?;
+                if !is_asked() {
+                    return Ok(false);
+                }
+                self.check_shared(&controller, "logout")?;
+                let Some(this) = self.this.upgrade() else {
+                    return Ok(false);
+                };
+                controller.flow.logout(this.stopping(&controller)).await?;
+                Ok(true)
+            };
+            signed_out.await.map_err(|error: Refused| error.detail)
+        })
     }
 }
 
@@ -1033,6 +1177,9 @@ pub struct Needs {
     pub catalogs: Want<Catalogs>,
     pub acp: Want<Accounts>,
     pub runtimes: Want<Runtimes>,
+    pub programs: Want<dyn Programs>,
+    /// See [`ChatGpt::program`].
+    pub program: PathBuf,
 }
 
 impl Needs {
@@ -1042,13 +1189,14 @@ impl Needs {
         let env = self.env.get();
         let environment_id = talia_auth::environment_id(&options.state_dir, &*env.uuids);
         let chatgpt = ChatGpt {
-            is_used: RUNS_MANAGED,
+            is_used: self.programs.get().is_some(),
             place: chatgpt::Place::default(),
             random: Arc::new(SystemRandom),
             environment_id: environment_id.unwrap_or_else(|error| {
                 tracing::warn!(%error, "no sign-in with ChatGPT");
                 String::new()
             }),
+            program: self.program.clone(),
             origin: talia_auth::local_origin(options.host.as_deref(), options.port),
         };
         Deps {

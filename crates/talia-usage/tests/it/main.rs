@@ -347,3 +347,39 @@ async fn a_transcript_that_grew_is_read_again() -> Result<()> {
     assert!((cost(&deleted) - cost(&after)).abs() < 1e-9);
     Ok(())
 }
+
+/// Upstream leaves the `CODEX_HOME` of the environment out for an account whose
+/// login the server keeps.
+#[tokio::test]
+async fn a_kept_account_has_its_own_folder() -> Result<()> {
+    let server = Server::new()?;
+    let codex = |mode: &str| {
+        json!({
+            "driver": "codex",
+            "config": { "setupMode": mode },
+            "environment": [
+                { "name": "CODEX_HOME", "value": "/elsewhere", "sensitive": false },
+            ],
+        })
+    };
+    let settings = json!({ "providerInstances": {
+        "codex": codex("existing"), "kept": codex("managed"),
+    } });
+    *server
+        .settings
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Arc::new(serde_json::from_value(settings)?);
+    let answer = server.days().await?;
+    let of = |id: &str| {
+        let mut all = answer["accessRequests"].as_array().into_iter().flatten();
+        all.find(|one| one["instanceId"] == id)
+            .map(|one| one["paths"][0].clone())
+    };
+    assert_eq!(of("codex"), Some(json!("/elsewhere/sessions")));
+    assert_eq!(
+        of("kept"),
+        Some(json!(server.root.join("home/.codex/sessions")))
+    );
+    Ok(())
+}

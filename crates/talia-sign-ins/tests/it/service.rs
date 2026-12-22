@@ -3,13 +3,14 @@
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::{ClientSession, RpcError, RpcRequest, RpcSink, SinkClosed, Streaming, Want};
+use talia_codex::managed::Logins;
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::id;
 use talia_kernel::*;
@@ -127,7 +128,12 @@ impl Sessions for Released {
 
 /// Whose account has been read again.
 #[derive(Default)]
-struct ReadAgain(Mutex<BTreeSet<String>>);
+struct ReadAgain {
+    instances: Mutex<BTreeSet<String>>,
+    /// What the check hears when it asks for the login that the server keeps.
+    heard: Mutex<Vec<(String, String)>>,
+    sign_ins: OnceLock<Weak<SignIns>>,
+}
 
 #[async_trait]
 impl ProviderSnapshots for ReadAgain {
@@ -135,7 +141,14 @@ impl ProviderSnapshots for ReadAgain {
         Vec::new()
     }
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
-        self.0.lock().unwrap().insert(instance.to_string());
+        let sign_ins = self.sign_ins.get().and_then(Weak::upgrade).unwrap();
+        if let Err(error) = sign_ins.login(instance).await {
+            self.heard
+                .lock()
+                .unwrap()
+                .push((instance.to_string(), error));
+        }
+        self.instances.lock().unwrap().insert(instance.to_string());
         Vec::new()
     }
 }
@@ -159,12 +172,12 @@ impl SettingsReader for Settings {
 }
 
 pub struct World {
-    clock: ManualClock,
-    folder: tempfile::TempDir,
+    pub clock: ManualClock,
+    pub folder: tempfile::TempDir,
     settings: Arc<Settings>,
     released: Arc<Released>,
     read_again: Arc<ReadAgain>,
-    sign_ins: Arc<SignIns>,
+    pub sign_ins: Arc<SignIns>,
 }
 
 fn settings(instances: &Value) -> Arc<ServerSettings> {
@@ -172,7 +185,7 @@ fn settings(instances: &Value) -> Arc<ServerSettings> {
 }
 
 impl World {
-    fn new(sessions: Vec<(&'static str, &'static str, &'static str)>) -> Self {
+    pub fn new(sessions: Vec<(&'static str, &'static str, &'static str)>) -> Self {
         let nowhere = Place {
             discovery: "http://127.0.0.1:9/".to_owned(),
             ..Place::default()
@@ -229,8 +242,10 @@ impl World {
                 random: Arc::new(SystemRandom),
                 environment_id: "here".to_owned(),
                 origin: "http://127.0.0.1:3773".to_owned(),
+                program: "/opt/talia".into(),
             },
         });
+        let _ = read_again.sign_ins.set(Arc::downgrade(&sign_ins));
         let world = Self {
             clock,
             settings: world_settings,
@@ -385,7 +400,7 @@ async fn instances_with_one_login_change_together() {
     world.call("cancel", cancel).await.unwrap();
     assert!(world.admits("twin").is_ok());
     // The login program ran, so both may have another account now.
-    let read_again = world.read_again.0.lock().unwrap().clone();
+    let read_again = world.read_again.instances.lock().unwrap().clone();
     assert_eq!(
         read_again,
         ["claudeAgent", "twin"].map(str::to_owned).into()
@@ -648,6 +663,13 @@ async fn a_login_that_the_server_keeps() {
     );
     assert_eq!(*world.released.0.lock().unwrap(), ["kept"]);
     assert!(world.admits("codex").is_ok());
+    // The check that follows is not refused because of the sign-in.
+    while world.read_again.instances.lock().unwrap().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    let signed_out = "Sign in with ChatGPT to use managed Codex.";
+    let heard = world.read_again.heard.lock().unwrap().clone();
+    assert_eq!(heard, [("kept".to_owned(), signed_out.to_owned())]);
     world.sign_ins.close().await;
 }
 
@@ -664,6 +686,33 @@ async fn a_login_that_codex_cannot_use_is_not_offered() {
     assert_eq!(state["methods"], json!([]));
     let started = world.call("start", json!({"instanceId": "kept"})).await;
     assert_eq!(detail(started), talia_codex::settings::NOT_YET);
+}
+
+#[tokio::test]
+async fn a_person_signs_out_in_a_message() {
+    let world = World::new(vec![("stuck", "google", "ready")]);
+    let google = json!({"driver": "antigravity", "enabled": true});
+    let claude = json!({"driver": "claudeAgent", "enabled": true});
+    world.configure(&json!({"google": google, "claude": claude}));
+    let (google, claude, nobody) = (id("google"), id("claude"), id("nobody"));
+    let said = |instance, text, person| world.sign_ins.prompt_command(instance, text, person);
+    for (instance, text) in [
+        (&google, "hello"),
+        (&google, "/logout now"),
+        (&google, "/Logout"),
+        (&claude, "/logout"),
+        (&nobody, "/logout"),
+    ] {
+        assert_eq!(said(instance, text, false).await, Ok(false), "{text}");
+    }
+    let only = "Only a person can sign out of a provider from chat. Sign out in Settings.";
+    assert_eq!(said(&google, "/logout", false).await, Err(only.to_owned()));
+    assert!(world.released.0.lock().unwrap().is_empty());
+    // As everywhere, nobody is signed out below a session that goes on.
+    let failed = "Could not stop all sessions for this provider. Try again.";
+    let signed_out = said(&google, " /logout\n", true).await;
+    assert_eq!(signed_out, Err(failed.to_owned()));
+    assert_eq!(*world.released.0.lock().unwrap(), ["stuck"]);
 }
 
 #[tokio::test]

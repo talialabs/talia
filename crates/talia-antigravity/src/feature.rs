@@ -15,6 +15,7 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 use crate::catalog::{Catalog, Catalogs};
 use crate::flavor::{Antigravity, DRIVER};
 use crate::launch::Instance;
+use crate::links::SignedIn;
 use crate::managed::{self, Runtimes};
 use crate::spawner::{Leasing, Marked};
 use crate::status::Status;
@@ -60,10 +61,10 @@ impl Driver {
         self.host.get_or_init(|| Host {
             env: (**self.env.get()).clone(),
             random: Arc::new(SystemRandom),
-            spawner: Arc::new(Leasing {
+            spawner: Arc::new(SignedIn(Arc::new(Leasing {
                 inner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
                 runtimes: Arc::clone(&self.runtimes),
-            }),
+            }))),
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),

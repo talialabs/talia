@@ -21,6 +21,7 @@ hyper-util = { workspace = true, features = ["client-legacy"] }
 notify.workspace = true
 regex.workspace = true
 ring.workspace = true
+rustix.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
