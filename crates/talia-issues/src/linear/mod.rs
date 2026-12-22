@@ -537,7 +537,7 @@ impl IssueTracker for Account {
         CAPABILITIES
     }
 
-    async fn viewer(&self, _host: &str) -> Result<String, TrackerError> {
+    async fn viewer(&self, _cwd: &str, _host: &str) -> Result<String, TrackerError> {
         let found = self.signed().await?.viewer().await?;
         Ok(login(&found.viewer).to_owned())
     }
