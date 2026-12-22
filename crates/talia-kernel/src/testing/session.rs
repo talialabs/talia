@@ -1,4 +1,4 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use talia_model::*;
@@ -28,6 +28,7 @@ pub struct FakeSession {
     calls: Mutex<Vec<Call>>,
     tasks: Vec<String>,
     awaited: Mutex<Vec<AwaitTasks>>,
+    apps: Option<Arc<dyn McpApps>>,
 }
 
 impl FakeSession {
@@ -51,12 +52,21 @@ impl FakeSession {
             calls,
             tasks: Vec::new(),
             awaited: Mutex::default(),
+            apps: None,
         };
         (session, send, receive)
     }
 
     pub fn with_features(self, features: SessionFeatures) -> Self {
         Self { features, ..self }
+    }
+
+    /// The session serves MCP apps.
+    pub fn with_apps(self, apps: Arc<dyn McpApps>) -> Self {
+        Self {
+            apps: Some(apps),
+            ..self
+        }
     }
 
     /// The session has background work, whichever thread is asked about.
@@ -117,6 +127,9 @@ impl SessionRuntime for FakeSession {
     }
     fn features(&self) -> SessionFeatures {
         self.features
+    }
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        self.apps.as_deref()
     }
     async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
         self.background_work

@@ -3601,6 +3601,37 @@ async function mcpServer(walk) {
   await page.goto(origin);
 }
 
+/** A tool with an app: its card shows in the thread, gets the call's result and
+ * asks the server again. */
+async function mcpApp(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  const dialog = page.getByRole("dialog");
+  // The fake agent has a tool with an app on a server with such a name.
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("app-walk");
+  await dialog.getByRole("textbox", { name: "Command", exact: true }).fill("app-walk-server");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  const edit = page.getByRole("button", { name: "Edit app-walk" });
+  await edit.waitFor();
+
+  await page.goto(origin);
+  await newThread(walk);
+  await send(page, "PARITY APP");
+  await said(page, "Shown.").waitFor({ timeout: 30_000 });
+  const app = page.frameLocator('iframe[title="app-walk app"]');
+  await app.getByText("The card, as it was called.").waitFor({ timeout: 30_000 });
+  await app.getByText("mcp__app-walk__refresh answered the app.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-app");
+
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Remove app-walk from T3 Code" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await edit.waitFor({ state: "hidden" });
+  await page.goto(origin);
+}
+
 /** An MCP server on this machine that wants an OAuth sign-in, and hands it out. */
 async function oauthMcpServer() {
   const access = "walk-access-7d41";
@@ -4201,6 +4232,7 @@ const STEPS = [
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
+  { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },
   { name: "an MCP server signed in to for a thread", run: mcpThreadSignIn, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
