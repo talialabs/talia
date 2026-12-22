@@ -567,8 +567,8 @@ async fn who_comes_between_two_checkouts_keeps_the_rest() -> Result<()> {
             ("thread", _) => "a thread uses it".to_owned(),
             (_, sleep) => {
                 let mut sleep = sleep.expect("it was started");
-                sleep.kill()?;
-                sleep.wait()?;
+                let ended = sleep.kill().and_then(|()| sleep.wait());
+                ended.expect("it ends");
                 format!("`sleep` (process {}) runs in it", sleep.id())
             }
         };
