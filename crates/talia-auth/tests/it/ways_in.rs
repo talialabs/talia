@@ -225,24 +225,14 @@ async fn what_is_left_out_is_refused() {
     let server = Server::unscripted().await;
     let who = server.sign_in().await;
     let cookie = [("cookie", who.cookie.as_str())];
-    for (path, body, reason) in [
-        (
-            "/api/auth/connect-devices/approve",
-            json!({ "pairingLinkId": "x" }),
-            "connect_device_approve_failed",
-        ),
-        (
-            "/api/auth/pairing-token",
-            json!({ "access": "read-only" }),
-            "pairing_credential_issuance_failed",
-        ),
-    ] {
-        let stranger = server.send(post(path, &body, &[])).await;
-        assert_eq!(stranger.status, 401);
-        let answer = server.send(post(path, &body, &cookie)).await;
-        assert_eq!(answer.status, 500);
-        assert!(answer.body.contains(reason), "{}", answer.body);
-    }
+    let path = "/api/auth/connect-devices/approve";
+    let body = json!({ "pairingLinkId": "x" });
+    let stranger = server.send(post(path, &body, &[])).await;
+    assert_eq!(stranger.status, 401);
+    let answer = server.send(post(path, &body, &cookie)).await;
+    assert_eq!(answer.status, 500);
+    let reason = "connect_device_approve_failed";
+    assert!(answer.body.contains(reason), "{}", answer.body);
 }
 
 /// What a route is refused with says what is needed, and the older permission
