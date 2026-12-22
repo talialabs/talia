@@ -11,7 +11,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
-use talia_app::{ClientSession, Feature, Registry, RpcError};
+use talia_app::{BodyDeadline, ClientSession, Feature, Registry, RpcError};
 use talia_auth::{
     CodeRefused, Connection, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller,
     SessionCheck, TicketUse,
@@ -81,6 +81,7 @@ impl Check {
         if !bool::from(secret.as_bytes().ct_eq(self.0.as_bytes())) {
             return Err(StatusCode::UNAUTHORIZED.into_response());
         }
+        BodyDeadline::vouch_for(&parts.extensions);
         Ok(ClientSession {
             session_id: "test-session".to_owned(),
             client_id: String::new(),

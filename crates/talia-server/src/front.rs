@@ -12,11 +12,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any_service};
 use serde::Serialize;
 use talia_app::App;
-use talia_prims::Clock;
 use talia_store::MigrationProgress;
 use tokio::sync::watch;
 
-use crate::deadline;
+use crate::deadline::{self, Bodies};
 
 #[derive(Clone)]
 pub enum Stage {
@@ -57,12 +56,11 @@ struct StartupStatus {
 #[derive(Clone)]
 struct Front {
     stage: watch::Receiver<Stage>,
-    /// Times the bodies of requests.
-    clock: Arc<dyn Clock>,
+    bodies: Bodies,
 }
 
-pub fn service(stage: watch::Receiver<Stage>, clock: Arc<dyn Clock>) -> Router {
-    let front = Front { stage, clock };
+pub(crate) fn service(stage: watch::Receiver<Stage>, bodies: Bodies) -> Router {
+    let front = Front { stage, bodies };
     Router::new().fallback(answer).with_state(front)
 }
 
@@ -86,14 +84,14 @@ async fn answer(State(front): State<Front>, request: Request) -> Response {
 }
 
 async fn answer_now(front: Front, request: Request) -> Response {
-    let Front { mut stage, clock } = front;
+    let Front { mut stage, bodies } = front;
     loop {
         let now = stage.borrow_and_update().clone();
         match now {
             Stage::Opening(migration) => return unavailable(&request, migration),
             Stage::Stopping => return unavailable(&request, None),
             Stage::Ready(app) => {
-                return deadline::within(&*clock, request, |request| app.call(request, ())).await;
+                return deadline::within(&bodies, request, |request| app.call(request, ())).await;
             }
             Stage::Starting => {
                 if stage.changed().await.is_err() {
@@ -215,7 +213,7 @@ mod tests {
             .unwrap();
         let front = Front {
             stage: stage.clone(),
-            clock: Arc::new(talia_prims::ManualClock::at(0)),
+            bodies: Bodies::new(Arc::new(ManualClock::at(0)), 1),
         };
         let mut response = answer(State(front), request).await;
         let body = std::mem::take(response.body_mut());
@@ -290,7 +288,7 @@ mod tests {
         let (_stages, stage) = watch::channel(ready);
         let front = Front {
             stage,
-            clock: Arc::new(clock.clone()),
+            bodies: Bodies::new(Arc::new(clock.clone()), 1),
         };
 
         const CHUNK: usize = 9 * 1024 * 1024;

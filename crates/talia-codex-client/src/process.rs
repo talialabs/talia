@@ -144,6 +144,7 @@ pub fn spawn(command: &Command) -> Result<Connection, Error> {
     }
     let mut child = process.spawn().map_err(failed)?;
     let pid = child.id();
+    talia_prims::descriptors::give_back(pid);
     let (Some(stdin), Some(stdout), Some(errors)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {

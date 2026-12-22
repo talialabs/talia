@@ -83,7 +83,9 @@ fn spawn(script: &str, folder: &str) -> std::io::Result<Child> {
         // A group of its own, so that what the script starts ends with it.
         .process_group(0)
         .kill_on_drop(true);
-    command.spawn()
+    let child = command.spawn()?;
+    talia_prims::descriptors::give_back(child.id());
+    Ok(child)
 }
 
 /// A script under way. Dropping it unfinished ends its whole process group.

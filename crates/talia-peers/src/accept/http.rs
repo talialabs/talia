@@ -24,7 +24,9 @@ use url::Url;
 use super::{Accept, AuthorizationRequest, NotAuthorized, Refusal, TokenRequest, Urls};
 use crate::links::CLIENT_NAME_PREFIX;
 
-const MAX_BODY: usize = 1024 * 1024;
+/// Upstream takes 1 MiB. Nobody has shown a credential when a body is read
+/// here, and what a linking environment sends is far below this.
+const MAX_BODY: usize = 16 * 1024;
 const MAX_CLIENT_LABEL: usize = 80;
 
 type Answer = Result<Response, Response>;
@@ -207,7 +209,11 @@ async fn decision(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
     let approved = match request.decision {
         Decision::Deny => Ok(accept.deny(&authorization)),
         Decision::PairingCode { access, code } => {
-            accept.approve(authorization, access, code.as_str()).await
+            let approved = accept.approve(authorization, access, code.as_str()).await;
+            if approved.is_err() {
+                accept.refused_code(&parts);
+            }
+            approved
         }
         Decision::BrowserSession { .. } => Err(
             "Your session cannot approve this request. Enter a pairing code instead.".to_owned(),

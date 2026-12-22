@@ -233,6 +233,9 @@ pub(crate) async fn receive(
             "Content-Length must match the upload size.",
         );
     }
+    if let Some(deadline) = incoming.deadline {
+        deadline.vouch();
+    }
     let large = claims.size_bytes > MAX_FILE_BYTES;
     // A relay or tunnel has its own limit, and the bytes travel on this request.
     if large && incoming.route == Route::Relayed {

@@ -28,4 +28,5 @@ mod ws;
 
 pub use features::features;
 pub use run::{Error, run, system_env};
+pub use serving::DESCRIPTORS;
 pub use tracefile::{Recorder, TraceLines};

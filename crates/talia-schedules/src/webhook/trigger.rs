@@ -117,6 +117,27 @@ impl FromRow for Count {
 }
 
 impl Schedules {
+    /// The task whose hook this token opens. A wrong token reads as an unknown
+    /// hook, so the URL does not say which hooks exist.
+    pub(crate) async fn opened(
+        &self,
+        hook_id: &str,
+        token: &str,
+    ) -> Result<Option<rows::TaskRow>, TaskError> {
+        let id = hook_id.to_owned();
+        let row = self
+            .ports()
+            .store
+            .get()
+            .read(move |conn| Ok::<_, Failure>(rows::get(conn, &id)?))
+            .await
+            .map_err(|error| error.told(Some(hook_id), "Could not load schedule task."))?;
+        Ok(row.filter(|row| {
+            let held = row.webhook_credentials().0;
+            held.is_some_and(|held| verify::matches(token, held))
+        }))
+    }
+
     pub(crate) async fn trigger(&self, hook: HookRequest) -> Result<Outcome, TaskError> {
         let HookRequest {
             hook_id,
@@ -126,20 +147,7 @@ impl Schedules {
             headers,
             body,
         } = hook;
-        let id = hook_id.clone();
-        let row = self
-            .ports()
-            .store
-            .get()
-            .read(move |conn| Ok::<_, Failure>(rows::get(conn, &id)?))
-            .await
-            .map_err(|error| error.told(Some(&hook_id), "Could not load schedule task."))?;
-        // A wrong token reads as an unknown hook, so the URL does not say which
-        // hooks exist.
-        let Some(row) = row.filter(|row| {
-            let held = row.webhook_credentials().0;
-            held.is_some_and(|held| verify::matches(&token, held))
-        }) else {
+        let Some(row) = self.opened(&hook_id, &token).await? else {
             return Ok(Outcome::NotFound);
         };
         let task = row.task()?;

@@ -321,6 +321,7 @@ impl Connection {
                 _ => error.to_string(),
             })
         })?;
+        talia_prims::descriptors::give_back(child.id());
         let (Some(mut stdin), Some(stdout), Some(mut stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {

@@ -8,7 +8,7 @@ use std::time::Duration;
 use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
 use talia_auth::{SessionCheck, StartupPairing};
 use talia_kernel::Env;
-use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
+use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, descriptors, timeout};
 use talia_store::{StateDir, Store};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -17,12 +17,13 @@ use tokio_util::task::TaskTracker;
 
 use crate::access;
 use crate::core::Core;
+use crate::deadline::Bodies;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
 use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
-use crate::serving;
+use crate::serving::{self, Capacity};
 use crate::test_session::TestSession;
 use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
@@ -171,10 +172,15 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
     let private = options.private_network_only;
+    let capacity = Capacity::of(descriptors::limit());
     let http = serving::start(
         listener.socket,
         private.then_some(private_network::accepts as Rule),
-        front::service(stages, Arc::clone(&env.clock)),
+        front::service(
+            stages,
+            Bodies::new(Arc::clone(&env.clock), capacity.strangers),
+        ),
+        capacity.connections,
         Arc::clone(&env.clock),
     );
     tracing::info!("listening on {origin}");
