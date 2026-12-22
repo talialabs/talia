@@ -87,7 +87,13 @@ impl Queue {
     /// Work that waits for an effect to end, until the server stops.
     fn wait(&self, work: impl Future<Output = ()> + Send + 'static) {
         let stopping = self.0.stopping.clone();
-        tokio::spawn(stopping.run_until_cancelled_owned(work));
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                () = stopping.cancelled() => {}
+                () = work => {}
+            }
+        });
     }
 
     fn services(&self) -> &Services {
