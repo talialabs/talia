@@ -270,6 +270,11 @@ pub trait Flavor: Send + Sync {
     }
     /// Whether the agent shortens its history when it gets `/compact`.
     fn compacts(&self) -> bool {
+        self.compacts_by_command()
+    }
+    /// Whether `/compact` is a prompt that only a session which lists the
+    /// command `compact` understands (`compactViaAdvertisedCommand`).
+    fn compacts_by_command(&self) -> bool {
         false
     }
     /// Whether Stop starts the agent anew before the next turn.
