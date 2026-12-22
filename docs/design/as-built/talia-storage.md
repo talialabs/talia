@@ -90,6 +90,7 @@ enough, in a folder that is no link and really inside the home, and the setting 
   `HEAD`. So does one on another branch than the thread's; with a deleted thread only the project's. The folder of a live
   thread stays if the project has a command that makes or removes such folders: a restore does not run it. A pull request that was merged counts
   only for the project's repository, not for the others.
+- A worktree whose `.git` git-annex made a link stays, as "not a linked worktree"; upstream removes it. Who asks for its removal gets it.
 - A thread that stopped at a usage limit keeps its worktree for up to 8 days, or while its retry is planned.
 - Whether commits are elsewhere is asked as upstream does (`cleanup/shipped.rs` of `talia-vcs`): the default branch is
   fetched once per sweep and repository, commits also count under other names (a rebase, a cherry-pick), and a settled

@@ -622,7 +622,37 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// Reads the status of `cwd` again, past every cache, and publishes it to
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
-    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut, Cause>;
+
+    /// Reads what the status says of the remote and of the branch's pull
+    /// request again, without a fetch, also a remembered "there is none"
+    /// (`refreshPullRequestStatus`). Only for a folder whose status was read.
+    async fn refresh_pull_request_status(&self, _cwd: &str) -> Result<(), Cause> {
+        Ok(())
+    }
+
+    /// The branch checked out in `cwd` (`resolveBranchName(cwd, "HEAD")`).
+    /// `None` when there is none or git cannot say.
+    async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
+        None
+    }
+}
+
+/// What a folder had checked out when its status was read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedOut {
+    /// `None` when HEAD names no branch, or the folder is no repository.
+    pub ref_name: Option<String>,
+    pub is_default_ref: bool,
+}
+
+/// The index of a folder's files, which search reads
+/// (`WorkspaceEntries.refresh`). Always `wants`. `talia-files`.
+#[async_trait]
+pub trait FileIndex: Send + Sync {
+    /// A run may have changed `cwd`: an index searched in the last minutes is
+    /// built again.
+    async fn refresh_after_run(&self, cwd: &str);
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -2046,6 +2076,49 @@ pub struct SettleRun {
     pub ended: BoxFuture<'static, ()>,
 }
 
+/// The canonical form of the address of a file a code host may ask a login for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostMediaUrl {
+    pub fetch_url: String,
+    pub file_name: String,
+    /// The bytes at it never change.
+    pub immutable: bool,
+}
+
+/// One request for such a file.
+#[derive(Clone, Debug)]
+pub struct HostMediaRequest {
+    /// The `fetch_url`.
+    pub url: String,
+    /// The client's conditional and range headers.
+    pub headers: Vec<(String, String)>,
+    /// `owner/name` of the change request's repository, as the client said it.
+    pub repository: Option<String>,
+    /// The checkout, whose repository stands for an absent `repository`.
+    pub cwd: String,
+}
+
+/// What the host answered, after its redirects.
+pub struct HostMediaAnswer {
+    pub status: u16,
+    /// By lowercase name.
+    pub headers: BTreeMap<String, String>,
+    pub body: BoxStream<'static, std::io::Result<Vec<u8>>>,
+}
+
+/// Pictures and videos of pull requests that only a login gets
+/// (`sourceControlMedia`, `assets/sourceControlMediaResponse.ts`). Always
+/// `wants`: without it the client loads the address itself.
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait HostMedia: Send + Sync {
+    /// `None` for an address no host here reads.
+    fn claim(&self, url: &str) -> Option<HostMediaUrl>;
+
+    /// `None` when the client is to load the address itself.
+    async fn fetch(&self, request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause>;
+}
+
 /// What automatic settlement asks about pull requests: the parts of
 /// `PullRequestService`, `GitManager` and `RepositoryIdentityResolver` that
 /// `ThreadSettlementService.ts` calls. Always `wants`: without it every answer
@@ -2669,6 +2742,10 @@ pub struct ForgeFailure {
 /// `talia-pull-requests`.
 #[async_trait]
 pub trait PullRequestCreation: Send + Sync {
+    /// A git action pushed: pull requests may have been opened or moved, so the
+    /// project's are read again, listings too (`refreshPushedPullRequests`).
+    async fn pushed(&self, _project: &str) {}
+
     /// Where `branch` is published (`resolveBranchHeadContext`).
     /// `remote_name` is read in place of the branch's configured remote.
     async fn published_head(

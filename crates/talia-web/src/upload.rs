@@ -10,7 +10,7 @@ use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_app::RpcError;
+use talia_app::{Route, RpcError};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::Web;
@@ -23,8 +23,7 @@ pub(crate) const ROUTE: &str = "/api/attachments/upload/";
 const URL_TTL_MILLIS: i64 = 10 * 60_000;
 pub(crate) const SWEEP_INTERVAL_MILLIS: i64 = 15 * 60_000;
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
-/// The usual cap of a file. Larger ones need a direct connection, which talia
-/// cannot tell yet, so they are refused.
+/// The usual cap of a file. Larger ones need a direct connection.
 pub(crate) const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_DIRECT_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const IMAGE_TYPES: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
@@ -167,7 +166,13 @@ async fn claims(web: &Web, token: &str) -> Option<Claims> {
 }
 
 /// `POST /api/attachments/upload/<token>`.
-pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: AxumBody) -> Reply {
+pub(crate) async fn receive(
+    web: &Web,
+    token: &str,
+    headers: &HeaderMap,
+    route: Route,
+    body: AxumBody,
+) -> Reply {
     if token.is_empty() {
         return Reply::not_found();
     }
@@ -183,7 +188,10 @@ pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: A
             "Content-Length must match the upload size.",
         );
     }
-    if claims.size_bytes > MAX_FILE_BYTES {
+    let large = claims.size_bytes > MAX_FILE_BYTES;
+    // A relay or tunnel has its own body limit, and the bytes travel on this
+    // request.
+    if large && route == Route::Relayed {
         return Reply::text(
             StatusCode::PAYLOAD_TOO_LARGE,
             "This connection accepts files up to 50 MB.",
@@ -198,6 +206,26 @@ pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: A
     let file_name = format!("{}{extension}", claims.attachment_id);
     let target = directory.join(&file_name);
     let part = directory.join(format!("{file_name}.{}.part", web.env.get().uuids.v4()));
+    // Made first, so that a new folder still gets its free space checked.
+    if let Err(error) = tokio::fs::create_dir_all(&directory).await {
+        tracing::error!(%error, "could not store an upload");
+        return Reply::text(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to persist upload.",
+        );
+    }
+    let _held = match large {
+        false => None,
+        true => match web.room.reserve(&directory, claims.size_bytes).await {
+            Some(held) => Some(held),
+            None => {
+                return Reply::text(
+                    StatusCode::INSUFFICIENT_STORAGE,
+                    "Not enough disk space for this file.",
+                );
+            }
+        },
+    };
     let stored = write_and_publish(&directory, &part, &target, claims.size_bytes, body).await;
     let _ = tokio::fs::remove_file(&part).await;
     match stored {
