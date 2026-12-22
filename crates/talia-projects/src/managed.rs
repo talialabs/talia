@@ -536,6 +536,11 @@ impl ScratchFolders for Managed {
         self.is_scratch(project_id.as_str()).await
     }
 
+    async fn ensure_scratch(&self) -> Result<ProjectId, Cause> {
+        let made = Managed::ensure_scratch(self).await;
+        made.map_err(|refused| talia_kernel::cause(refused.message().to_owned()))
+    }
+
     async fn folder_for_thread(
         &self,
         project_id: &ProjectId,

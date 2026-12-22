@@ -160,14 +160,11 @@ async fn events(answer: Answer, count: Option<usize>) -> Vec<Value> {
         .collect()
 }
 
-async fn replay(name: &str, skipped: &[&str]) {
+async fn replay(name: &str) {
     let mut replay = Replay::new().await;
     let recorded = fixture(&format!("wire/{name}.json"));
     for exchange in recorded["exchanges"].as_array().unwrap() {
         let label = exchange["label"].as_str().unwrap();
-        if skipped.contains(&label) {
-            continue;
-        }
         let at = format!("{name}: {label}");
         let answer = replay.send(&exchange["request"]).await;
         let expected = &exchange["response"];
@@ -202,47 +199,42 @@ async fn replay(name: &str, skipped: &[&str]) {
 
 #[tokio::test]
 async fn a_session() {
-    replay("session-2025-06-18", &[]).await;
+    replay("session-2025-06-18").await;
 }
 
 #[tokio::test]
 async fn errors_in_a_session() {
-    replay("errors-2025-06-18", &[]).await;
+    replay("errors-2025-06-18").await;
 }
 
 #[tokio::test]
 async fn corners_of_a_session() {
-    replay("corners-2025-06-18", &[]).await;
+    replay("corners-2025-06-18").await;
 }
 
 #[tokio::test]
 async fn who_may_not_call() {
-    let outside = ["an outside client with a malformed T3-Mode-Limit"];
-    replay("sign-in", &outside).await;
+    replay("sign-in").await;
 }
 
 #[tokio::test]
 async fn stateless_requests() {
-    replay("stateless-2026-07-28", &[]).await;
+    replay("stateless-2026-07-28").await;
 }
 
 #[tokio::test]
 async fn corners_of_stateless_requests() {
-    replay("corners-2026-07-28", &[]).await;
+    replay("corners-2026-07-28").await;
 }
 
 #[tokio::test]
 async fn subscriptions() {
-    replay("subscriptions-2026-07-28", &[]).await;
+    replay("subscriptions-2026-07-28").await;
 }
 
 #[tokio::test]
 async fn failures_of_tools() {
-    let outside = [
-        "task_status from outside a thread",
-        "send_to_user from outside a thread",
-    ];
-    replay("tool-failures", &outside).await;
+    replay("tool-failures").await;
 }
 
 #[tokio::test]
@@ -268,5 +260,5 @@ async fn an_open_stream_shows_life_and_ends_with_the_server() {
 
 #[tokio::test]
 async fn tools_loaded_as_they_are_needed() {
-    replay("deferred-tools", &[]).await;
+    replay("deferred-tools").await;
 }

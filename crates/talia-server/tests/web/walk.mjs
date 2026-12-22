@@ -346,7 +346,9 @@ try {
       failed.push(step.name);
       detail(error.stack);
       const place = /(steps|walk)\.mjs:\d+/.exec(error.stack)?.[0] ?? "";
-      console.log(`FAIL  ${step.name}  (${place})\n      ${error.message.split("\n").slice(0, 3).join("\n      ")}`);
+      // Enough lines that an assertion still names what it found: a step that passes the
+      // second time leaves no other trace of why it failed.
+      console.log(`FAIL  ${step.name}  (${place})\n      ${error.message.split("\n").slice(0, 20).join("\n      ")}`);
       // What a locator could have found instead.
       detail(await walk.page.locator("body").ariaSnapshot().catch(() => ""));
       await shoot(`FAILED-${step.name.replaceAll(/\W+/g, "-")}`).catch(() => {});

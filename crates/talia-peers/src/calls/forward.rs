@@ -10,6 +10,7 @@ use talia_contracts_rpc::{AuthMcpClientAccess as Access, PeerLink};
 use talia_kernel::{AgentToolFailure, LinkedCall, LinkedEnvironment, LinkedEnvironments};
 
 use super::client::{Call, Client, failure};
+use super::upload;
 use crate::links::Failure;
 use crate::requests::Requests;
 use crate::transport::encoded;
@@ -205,6 +206,23 @@ impl LinkedEnvironments for Forward {
         let removed = tokio::spawn(async move { links.unlink(&environment).await }).await;
         let removed = removed.map_err(|error| failure("orchestration_error", error.to_string()))?;
         Ok(encoded(&removed.map_err(|failed| storage(&failed))?))
+    }
+
+    async fn upload(
+        &self,
+        environment_id: &str,
+        relative_url: &str,
+        content_type: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(u16, String), AgentToolFailure> {
+        upload::send(
+            &self.client.links,
+            environment_id,
+            relative_url,
+            content_type,
+            bytes,
+        )
+        .await
     }
 
     async fn ask_for_link(

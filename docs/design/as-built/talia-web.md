@@ -16,7 +16,9 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The built web app with upstream's headers, weak `ETag`s, immutable assets
   from the build manifest, zstd, brotli, gzip and deflate, and CORS.
 - `/.well-known/t3/environment`, with the environment id kept in the state folder
-  and `databaseMigration` from the store's newest migration.
+  and `databaseMigration` from the store's newest migration. Upstream's
+  `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND` name the
+  machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are

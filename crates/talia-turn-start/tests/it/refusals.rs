@@ -53,3 +53,10 @@ async fn missing_records_are_recorded_on_the_run_by_the_last_attempt() {
     assert!(message.contains("check the server logs"), "{message}");
     assert_eq!(calls, [""; 0]);
 }
+
+#[tokio::test]
+async fn a_reason_written_for_the_user_is_shown() {
+    let explained = scenario(|s| s.agent.open = Some("explained".into()));
+    let (message, _) = refused(explained).await;
+    assert_eq!(message, "Try again later.");
+}
