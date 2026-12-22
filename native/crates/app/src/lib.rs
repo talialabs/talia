@@ -30,6 +30,7 @@ pub mod limits;
 pub mod look;
 pub mod pairing;
 pub mod panel;
+pub mod plan;
 pub mod printed;
 pub mod right_panel;
 pub mod rows;
@@ -38,6 +39,7 @@ pub mod settings_scenes;
 pub mod sidebar;
 mod tables;
 pub mod thread;
+pub mod turns_scenes;
 
 use app::{App, Screen};
 
@@ -55,12 +57,18 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 /// The app as it starts for the user.
 #[must_use]
 pub fn host() -> Host<App> {
-    host_with(Store::in_home(&home()), clock)
+    let home = home();
+    host_in(Store::in_home(&home), clock, Some(home.join("Downloads")))
 }
 
 /// The app with another home and another clock.
 #[must_use]
 pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
+    host_in(store, clock, None)
+}
+
+/// `downloads`: where a file that is downloaded goes.
+fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
         scenes: scenes::ALL,
@@ -70,7 +78,12 @@ pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
         on_key: Some(keys::key),
         ..AppSpec::new("talia", SIZE, || unreachable!("the state is given"), view)
     };
-    let host = Host::new_with(spec, move || App::new(store, clock)).titlebar(Titlebar::new(44.0));
+    let host = Host::new_with(spec, move || {
+        let mut app = App::new(store, clock);
+        app.downloads = downloads;
+        app
+    })
+    .titlebar(Titlebar::new(44.0));
     // A picture of a real server waits until the server has said what there is.
     #[cfg(feature = "tooling")]
     let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
@@ -134,4 +147,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(plan::overlays(app, main, dark))
 }

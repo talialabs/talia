@@ -96,6 +96,8 @@ pub struct ThreadRow {
     /// `claudeAgent`, `codex`, … or the name of another account.
     pub provider: String,
     pub access: Access,
+    /// The thread is in plan mode.
+    pub plan_mode: bool,
     /// What the next turn would run with.
     pub selection: ModelSelection,
     pub branch: Option<String>,
@@ -280,6 +282,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             "auto-accept-edits" => Access::Edits,
             _ => Access::Supervised,
         },
+        plan_mode: thread.interaction_mode == "plan",
         selection: thread.model_selection.clone(),
         branch: thread.branch.clone(),
         cwd: thread.worktree_path.clone().unwrap_or_else(|| {
