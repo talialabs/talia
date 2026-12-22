@@ -91,6 +91,53 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     }
 }
 
+/// Runs a stream that is to fail, and takes its error.
+async fn refused_stream(app: &App, method: &str) -> Value {
+    let (sender, mut items) = tokio::sync::mpsc::unbounded_channel();
+    let request = RpcRequest::local(method, json!({}));
+    let ended = app.rpc.stream(request, &mut Sink(sender)).await;
+    assert!(items.try_recv().is_err(), "{method} sent an item");
+    match ended {
+        Err(RpcError::Fail(error)) => error,
+        other => panic!("{method}: {other:?}"),
+    }
+}
+
+async fn refused(app: &App, method: &str) -> Value {
+    let request = RpcRequest::local(method, json!({}));
+    match app.rpc.call(request).await {
+        Err(RpcError::Fail(error)) => error,
+        other => panic!("{method}: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn what_this_server_cannot_do_is_refused_in_upstreams_form() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let vault = json!({"secretProviders": {"op": {"kind": "onepassword", "label": "My vault"}}});
+    let app = app(folder.path(), vault, &[]).await;
+
+    let update = refused(&app, "server.updateServer").await;
+    fits::<contract::ServerSelfUpdateError>(&update);
+    let streamed = refused_stream(&app, "server.updateServerWithProgress").await;
+    assert_eq!(streamed, update);
+    let commit = refused(&app, "server.commitDesktopUpdate").await;
+    fits::<contract::ServerSelfUpdateError>(&commit);
+
+    let status = answer(&app, "cloud.getRelayClientStatus", json!({})).await;
+    assert_eq!(status, json!({"status": "missing", "version": "2026.12.2"}));
+    let install = refused_stream(&app, "cloud.installRelayClient").await;
+    fits::<contract::RelayClientInstallFailedError>(&install);
+
+    for (provider, label) in [("op", "My vault"), ("gone", "gone")] {
+        let source = json!({"source": {"provider": provider, "reference": "x"}});
+        let checked = answer(&app, "server.checkSecretSource", source).await;
+        fits::<contract::SecretSourceCheckResult>(&checked);
+        let detail = checked["detail"].as_str().expect("a detail");
+        assert!(detail.contains(&format!("\"{label}\"")), "{detail}");
+    }
+}
+
 #[tokio::test]
 async fn the_processes_below_the_server_are_listed() {
     let folder = tempfile::tempdir().expect("a folder");
