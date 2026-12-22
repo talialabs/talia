@@ -10,7 +10,7 @@ use talia_app::{
     Want, assemble,
 };
 use talia_contracts::ServerSettings;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, ProviderSnapshots, SettingsReader};
 use talia_prims::{ManualClock, SystemRandom, Uuids};
 use talia_provider::AdapterCatalog;
 use talia_providers::{Config, ProvidersFeature, REFRESH, Timeouts};
@@ -39,7 +39,11 @@ impl SettingsReader for Reader {
     }
 }
 
-type Taken = (Need<ConfigParts>, Need<dyn AdapterCatalog>);
+type Taken = (
+    Need<ConfigParts>,
+    Need<dyn AdapterCatalog>,
+    Need<dyn ProviderSnapshots>,
+);
 
 /// Stands in for the server: gives the services the providers need and keeps
 /// the ones they give.
@@ -63,6 +67,7 @@ impl Feature for Server {
         let taken = (
             app.needs::<ConfigParts>(),
             app.needs::<dyn AdapterCatalog>(),
+            app.needs::<dyn ProviderSnapshots>(),
         );
         *self.taken.lock().unwrap() = Some(taken);
     }
@@ -85,7 +90,7 @@ async fn the_feature_gives_the_catalog_the_config_part_and_the_method() {
         taken: Mutex::new(None),
     };
     let app = assemble(&[&server, &ProvidersFeature]).expect("every need is met");
-    let (parts, catalog) = server.taken.lock().unwrap().take().unwrap();
+    let (parts, catalog, snapshots) = server.taken.lock().unwrap().take().unwrap();
     assert!(app.rpc.is_built(REFRESH));
     assert!(catalog.get().list().await.is_empty());
     // Nothing is run here: reading the list checks nothing.
@@ -111,6 +116,10 @@ async fn the_feature_gives_the_catalog_the_config_part_and_the_method() {
             "pi"
         ]
     );
+    let usage = snapshots.get().usage();
+    assert_eq!(usage.len(), ids.len());
+    let claude = &usage[1];
+    assert!(claude.awaiting_first_check && claude.readings.is_empty());
     let answer = app
         .rpc
         .call(RpcRequest::local(REFRESH, json!({"limitsOnly": true})))

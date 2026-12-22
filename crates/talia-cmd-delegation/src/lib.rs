@@ -28,6 +28,7 @@ mod remote;
 mod request;
 mod result;
 mod settle;
+mod share;
 mod stop;
 mod support;
 mod tools;

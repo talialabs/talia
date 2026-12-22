@@ -84,7 +84,7 @@ fn encode(name: &str) -> String {
 }
 
 /// `downloadContentDisposition`.
-pub(crate) fn content_disposition(file_name: Option<&str>) -> String {
+pub fn content_disposition(file_name: Option<&str>) -> String {
     let Some(name) = file_name else {
         return "attachment".to_owned();
     };
