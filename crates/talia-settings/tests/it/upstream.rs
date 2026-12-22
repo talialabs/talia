@@ -247,6 +247,10 @@ async fn run_step(loaded: &Loaded, action: &Value) -> Value {
         service.revalidate().await.unwrap();
         return json!({ "result": {} });
     }
+    if action.get("sweep").is_some() {
+        service.sweep_project_settings().await;
+        return json!({ "result": {} });
+    }
     if let Some(project) = action.get("project") {
         let id = project["id"].as_str().unwrap();
         return finished(service.update_project(id, project_change(project)).await);

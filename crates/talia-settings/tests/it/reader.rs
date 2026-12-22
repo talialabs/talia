@@ -8,16 +8,18 @@ use std::time::Duration;
 use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use talia_app::{
-    App, ClientSession, ConfigPart, ConfigParts, Feature, Need, Phase, Registry, RpcError,
-    RpcRequest, ServerOptions, assemble,
+    App, ClientSession, ConfigPart, ConfigParts, Feature, Need, Registry, RpcError, RpcRequest,
+    ServerOptions, assemble,
 };
 use talia_contracts::ProjectId;
 use talia_kernel::{ProjectSettings, ProjectSettingsChange, SettingsReader};
 use talia_settings::{SecretFiles, Settings, SettingsService};
+use talia_store::{Options, StateDir, Store};
 use tokio_util::sync::CancellationToken;
 
 struct Server {
     options: Arc<ServerOptions>,
+    store: Option<Arc<Store>>,
     reader: Arc<Mutex<Option<Need<dyn SettingsReader>>>>,
     projects: Arc<Mutex<Option<Need<dyn ProjectSettings>>>>,
     /// What the features before this one put into the config item.
@@ -31,6 +33,9 @@ impl Feature for Server {
 
     fn register(&self, app: &mut Registry) {
         app.provides::<ServerOptions>(self.options.clone());
+        if let Some(store) = &self.store {
+            app.provides::<Store>(store.clone());
+        }
         *self.reader.lock().unwrap() = Some(app.needs::<dyn SettingsReader>());
         *self.projects.lock().unwrap() = Some(app.needs::<dyn ProjectSettings>());
         *self.config.lock().unwrap() = app.slot::<ConfigParts>().clone();
@@ -59,18 +64,21 @@ pub(crate) struct Started {
 
 impl Started {
     pub(crate) async fn new(state: &Path) -> Self {
+        Self::with_store(state, None).await
+    }
+
+    async fn with_store(state: &Path, store: Option<Arc<Store>>) -> Self {
         let server = Server {
             options: options(state),
+            store,
             reader: Arc::default(),
             projects: Arc::default(),
             config: Arc::default(),
         };
         let app = assemble(&[&Settings, &server]).unwrap();
         let shutdown = CancellationToken::new();
-        for (phase, _, hook) in &app.start {
-            if *phase == Phase::Configure {
-                hook(shutdown.clone()).await.unwrap();
-            }
+        for (_, _, hook) in &app.start {
+            hook(shutdown.clone()).await.unwrap();
         }
         Self {
             app,
@@ -212,6 +220,25 @@ async fn an_edit_beside_the_server_is_read() {
         .unwrap()
         .unwrap();
     assert!(!started.reader().current().enable_agent_browser_access);
+}
+
+#[tokio::test]
+async fn sweeps_the_settings_of_gone_projects_at_start() {
+    let state = tempfile::tempdir().unwrap();
+    fs::write(
+        state.path().join("settings.json"),
+        r#"{"projectSettingsFolded":true,
+            "projectSettingsOverrides":{"gone":{"defaultAutoPull":true}}}"#,
+    )
+    .unwrap();
+    let store = Store::open(Options::new(StateDir::new(state.path())));
+    let store = Arc::new(store.await.unwrap());
+
+    let started = Started::with_store(state.path(), Some(store.clone())).await;
+
+    let settings = serde_json::to_value(&*started.reader().current()).unwrap();
+    assert_eq!(settings["projectSettingsOverrides"], json!({}));
+    store.close().await;
 }
 
 #[test]

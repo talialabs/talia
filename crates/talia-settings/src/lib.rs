@@ -101,6 +101,14 @@ impl Feature for Settings {
                 service.update(&request.payload, client).await
             }
         });
+        let swept = service.clone();
+        app.on_start(Phase::Background, move |_| {
+            let service = swept.get().clone();
+            async move {
+                service.sweep_project_settings().await;
+                Ok(())
+            }
+        });
         app.on_start(Phase::Configure, move |shutdown| {
             let keybindings = service.keybindings().clone();
             let service = service.get().clone();

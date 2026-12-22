@@ -7,6 +7,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - `Settings` (feature): loads `settings.json` in `Phase::Configure`, provides `SettingsReader` (with `changes()`) and `ProjectSettings`, registers `server.getSettings` and `server.updateSettings`, fills `ConfigParts`.
 - Loading is upstream's whole load, with the write-back of older formats. A rejected file gives upstream's safe defaults and refuses every write.
 - Updates: the patch, provider instance mutations, project changes, echoed redacted values, secrets that follow their address, secret files with rollback, atomic replacement.
+- At start, in the background, the entries of projects that are gone are removed (`ProjectSettingsOverrideSweep.ts`); a deleted project keeps its worktree cleanup.
 - Edits of `settings.json` and `keybindings.json` made beside the server: one task looks at both every two seconds and reads one once it has stopped changing. No file watcher crate is in the lock file.
 - `SecretFiles`: `<state>/secrets/<name>.bin`.
 - The client's redacted form and `settingsUpdated` events.
@@ -17,7 +18,6 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 
 - A `keybindings.json` that cannot be read serves the defaults; upstream fails the config request.
 - The SSH probe of `deviceHosts` in `ws.ts`; the patch is stored as sent.
-- Upstream's sweep, at start, of entries whose project is gone (`ProjectSettingsOverrideSweep.ts`).
 - Left out on purpose: managed policy, secret providers, secrets of MCP servers. Writing a secret provider or a sensitive MCP value is refused. An MCP value stored by upstream is not filled back in, and a redacted one with nothing stored keeps `valueRedacted` where upstream drops it.
 
 ## Proof

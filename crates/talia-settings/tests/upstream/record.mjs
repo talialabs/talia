@@ -35,7 +35,8 @@ const ServerSettings = await importFile("apps/server/src/serverSettings.ts");
 const ServerSecretStore = await importFile("apps/server/src/auth/ServerSecretStore.ts");
 const Sqlite = await importFile("apps/server/src/persistence/Sqlite.ts");
 const ManagedPolicy = await importFile("apps/server/src/policy/ManagedPolicy.ts");
-const { deletedProjectOverridePatch } = await importFile(
+const ProjectStore = await importFile("apps/server/src/orchestration-v2/ProjectStore.ts");
+const { deletedProjectOverridePatch, sweep } = await importFile(
   "apps/server/src/provider/ProjectSettingsOverrideSweep.ts",
 );
 
@@ -129,6 +130,7 @@ const layerFor = (base) => {
   return ServerSettings.layer.pipe(
     Layer.provideMerge(ServerSecretStore.layer),
     Layer.provideMerge(ManagedPolicy.layerTest()),
+    Layer.provideMerge(ProjectStore.layer),
     Layer.provideMerge(Sqlite.layerMemory),
     Layer.provideMerge(layerConfig),
     Layer.provideMerge(NodeCrypto.layer),
@@ -198,6 +200,8 @@ const step = (service, stateDir, action) =>
       // The watcher reloads after its debounce; a read before it sees the old value.
       yield* Effect.sleep("600 millis");
       outcome = yield* failureOf(service.getSettings);
+    } else if (action.sweep !== undefined) {
+      outcome = yield* failureOf(sweep.pipe(Effect.andThen(service.getSettings)));
     } else if (action.project !== undefined) {
       outcome = yield* failureOf(saveProject(service, action.project));
     } else if (action.clearProject !== undefined) {
