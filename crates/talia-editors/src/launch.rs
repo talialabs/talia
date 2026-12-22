@@ -338,6 +338,7 @@ impl Editors {
     pub async fn environment(&self) -> BTreeMap<OsString, OsString> {
         let host = self.host();
         let mut env = host.env.clone();
+        talia_prims::app_image::strip(&mut env);
         // An Electron app would start as Node with it, and end.
         env.remove(&OsString::from("ELECTRON_RUN_AS_NODE"));
         for (name, value) in self.session_env(host).await {

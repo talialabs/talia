@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use axum::extract::Request;
-use axum::http::Method;
+use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
@@ -28,6 +28,7 @@ use crate::{chrome, rpc, stream, tools};
 
 const STREAM: &str = "/api/preview-stream/ws";
 const DOWNLOAD: &str = "/api/preview-stream/download";
+const UPLOAD: &str = "/api/preview-stream/upload";
 
 pub(crate) struct Services {
     pub sessions: Arc<Sessions>,
@@ -186,6 +187,21 @@ impl Feature for PreviewFeature {
                 let services = fetching.clone();
                 async move { stream::download(services.get(), request).await }
             }),
+        );
+        let sending = services.clone();
+        app.http(
+            Method::POST,
+            UPLOAD,
+            post(move |request: Request| {
+                let services = sending.clone();
+                async move { stream::upload(services.get(), request).await }
+            }),
+        );
+        // Upstream says so of this path, which its `GET /api/preview-stream/*` takes.
+        app.http(
+            Method::GET,
+            UPLOAD,
+            get(|| async { (StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed") }),
         );
         let opening = services.clone();
         app.http(

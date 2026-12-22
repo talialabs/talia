@@ -1,13 +1,13 @@
 //! `server.getHostResources` (upstream `resourceTelemetry/HostResources.ts`).
-//! Of the volumes only the one with talia's state is named; upstream lists all.
 
 use std::fs;
-use std::os::unix::fs::MetadataExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
 use talia_app::RpcError;
+
+use crate::mounts;
 
 /// Idle and all CPU ticks of the machine so far.
 fn cpu_ticks() -> Option<(u64, u64)> {
@@ -29,13 +29,56 @@ fn memory(meminfo: &str, name: &str) -> Option<u64> {
     Some(kibibytes * 1024)
 }
 
-/// The highest directory on the same file system.
-fn mount_of(directory: &Path) -> Option<PathBuf> {
-    let directory = fs::canonicalize(directory).ok()?;
-    let device = fs::metadata(&directory).ok()?.dev();
-    let same = |path: &&Path| fs::metadata(path).is_ok_and(|found| found.dev() == device);
-    let mount = directory.ancestors().take_while(same).last()?;
-    Some(mount.to_owned())
+/// How many volumes are reported.
+const MAX_DISKS: usize = 16;
+
+/// Free and all bytes of the volume that `path` is on.
+fn space(path: &Path) -> Option<(u64, u64)> {
+    let disk = rustix::fs::statvfs(path).ok()?;
+    Some((
+        disk.f_bavail.saturating_mul(disk.f_frsize),
+        disk.f_blocks.saturating_mul(disk.f_frsize),
+    ))
+}
+
+/// The machine's volumes: those with the server's files first, then the
+/// largest.
+fn disks(base: &Path) -> Vec<Value> {
+    let directories = [base.to_owned(), base.join("worktrees")].map(|directory| {
+        let resolved = fs::canonicalize(&directory).unwrap_or(directory);
+        resolved.to_string_lossy().into_owned()
+    });
+    let mount_info = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mut mounts = mounts::linux(&mount_info, &directories);
+    mounts.sort_by_key(|mount| !mount.holds_server);
+    mounts.truncate(MAX_DISKS);
+    let mut disks: Vec<(mounts::Mount, u64, u64)> = mounts
+        .into_iter()
+        .filter_map(|mount| {
+            let (free, total) = space(Path::new(&mount.mount)).filter(|(_, total)| *total > 0)?;
+            Some((mount, free, total))
+        })
+        .collect();
+    disks.sort_by(|(a, _, a_total), (b, _, b_total)| {
+        (!a.holds_server, b_total, &a.mount).cmp(&(!b.holds_server, a_total, &b.mount))
+    });
+    disks
+        .into_iter()
+        .map(|(mount, free, total)| {
+            let mut disk = json!({
+                "mount": mount.mount,
+                "freeBytes": free,
+                "totalBytes": total,
+            });
+            if mount.holds_server {
+                disk["isT3Storage"] = true.into();
+            }
+            if mount.wsl_drive {
+                disk["isWslDrive"] = true.into();
+            }
+            disk
+        })
+        .collect()
 }
 
 pub(crate) struct Resources {
@@ -49,9 +92,9 @@ impl Resources {
         }
     }
 
-    /// The machine at `now`, in milliseconds since the epoch, with the disk
-    /// that `state` is on.
-    pub(crate) fn read(&self, now: i64, state: &Path) -> Result<Value, RpcError> {
+    /// The machine at `now`, in milliseconds since the epoch, with its volumes
+    /// and the free room of the one with the server's files in `base`.
+    pub(crate) fn read(&self, now: i64, base: &Path) -> Result<Value, RpcError> {
         let unread = || RpcError::Die("Host resources are only read on Linux.".to_owned());
         let meminfo = fs::read_to_string("/proc/meminfo").map_err(|_| unread())?;
         let total = memory(&meminfo, "MemTotal:").ok_or_else(unread)?;
@@ -68,12 +111,7 @@ impl Resources {
             });
         *last = next;
 
-        let disk = rustix::fs::statvfs(state).ok().map(|disk| {
-            (
-                disk.f_bavail.saturating_mul(disk.f_frsize),
-                disk.f_blocks.saturating_mul(disk.f_frsize),
-            )
-        });
+        let disk = space(base);
         let mut snapshot = json!({
             "sampledAt": now,
             "cpuUtilization": utilization,
@@ -83,13 +121,9 @@ impl Resources {
             "diskFreeBytes": disk.map(|(free, _)| free),
             "diskTotalBytes": disk.map(|(_, total)| total),
         });
-        if let (Some((free, total)), Some(mount)) = (disk, mount_of(state)) {
-            snapshot["disks"] = json!([{
-                "mount": mount.to_string_lossy(),
-                "freeBytes": free,
-                "totalBytes": total,
-                "isT3Storage": true,
-            }]);
+        let disks = disks(base);
+        if !disks.is_empty() {
+            snapshot["disks"] = disks.into();
         }
         Ok(snapshot)
     }

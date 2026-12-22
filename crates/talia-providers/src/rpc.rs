@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary, Want};
 use talia_contracts::AuthEnvironmentScope;
+use talia_kernel::CheckpointScopes;
 use talia_provider::{McpSessions, StartupFailure};
 use tokio::sync::watch;
 
@@ -26,14 +27,18 @@ const DEBOUNCE: Duration = Duration::from_millis(200);
 /// The providers, built when first asked for.
 pub type Source = Arc<dyn Fn() -> Arc<Providers> + Send + Sync>;
 
-pub struct Refresh(pub Source);
+pub struct Refresh {
+    pub providers: Source,
+    /// Told where a person is about to start a turn.
+    pub checkpoints: Want<dyn CheckpointScopes>,
+}
 
 #[async_trait]
 impl Unary for Refresh {
     async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
         let payload = &request.payload;
         let flag = |key: &str| payload[key] == true;
-        let providers_now = (self.0)();
+        let providers_now = (self.providers)();
         if flag("modelCatalogOnly") {
             tokio::select! {
                 () = providers_now.refresh_model_catalog() => {}
@@ -50,20 +55,46 @@ impl Unary for Refresh {
             return Ok(json!({"providers": []}));
         }
         let folder = instance.zip(payload["cwd"].as_str());
+        // A composer asks about its folder when it opens and while a person
+        // types: the checkpoint of the turn to come is made ready then
+        // (`ws.ts`, `server.refreshProviders`). A session that may only read
+        // cannot start one, and nothing waits.
+        if let Some((_, cwd)) = folder
+            && flag(ON_DEMAND)
+            && !flag("fresh")
+            && request
+                .session
+                .has_scope(AuthEnvironmentScope::OrchestrationOperate.as_str())
+            && let Some(checkpoints) = self.checkpoints.get().cloned()
+        {
+            let cwd = cwd.to_owned();
+            tokio::spawn(async move { checkpoints.prepare_project_checkpoint(&cwd).await });
+        }
         let refresh = async {
             if flag("refreshModels") {
                 providers_now.reload_models().await;
             }
-            match folder {
+            let providers = match folder {
                 Some((instance, cwd)) => {
                     let fresh = flag("fresh");
                     providers_now.refresh_folder(instance, cwd, fresh).await
                 }
                 None => providers_now.refresh(instance).await,
+            };
+            if flag("refreshModels") && providers_now.refresh_models(instance).await? {
+                return Ok::<_, (String, String)>(providers_now.current());
             }
+            Ok(providers)
         };
         let mut providers = tokio::select! {
-            providers = refresh => providers,
+            providers = refresh => providers.map_err(|(instance, why)| {
+                RpcError::Fail(json!({
+                    "_tag": "ProviderSetupError",
+                    "instanceId": instance,
+                    "operation": "refresh-models",
+                    "detail": why,
+                }))
+            })?,
             () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
         };
         if flag("omitProviders") && folder.is_none() {

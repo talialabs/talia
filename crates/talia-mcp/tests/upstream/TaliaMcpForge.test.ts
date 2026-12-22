@@ -410,6 +410,41 @@ const calls: ReadonlyArray<Call> = [
   create("after the run", { title: "new", body: "", stack: false }, "idle"),
 ];
 
+const stacked = (label: string, args: Record<string, unknown>, caller = "full") =>
+  merge(label, { expectedHeadSha: sha, stack: true, ...args }, caller);
+const stackCalls: ReadonlyArray<Call> = [
+  stacked("a stack with a layer that has landed", { number: 103 }),
+  stacked("from the middle", { number: 102 }),
+  stacked("by squash", { number: 103, method: "squash" }),
+  stacked("by a method the branch does not allow", { number: 103, method: "rebase" }),
+  stacked("onto a linear branch", { number: 172 }),
+  stacked("onto a linear branch by merge", { number: 172, method: "merge" }),
+  stacked("a merge that takes a while", { number: 112 }),
+  stacked("a merge GitHub refuses", { number: 122 }),
+  stacked("a merge that is queued", { number: 124 }),
+  stacked("an answer that is none", { number: 126 }),
+  stacked("a wait that has no name", { number: 128 }),
+  stacked("a draft in the middle", { number: 133 }),
+  stacked("a closed one in the middle", { number: 143 }),
+  stacked("one that has landed", { number: 152 }),
+  stacked("a head that is not reported", { number: 162 }),
+  stacked("a head the stack no longer has", { number: 164 }),
+  stacked("a head that moved", { number: 103, expectedHeadSha: "2".repeat(40) }),
+  stacked("a shortened head", { number: 103, expectedHeadSha: sha.slice(0, 7) }),
+  stacked("nothing below", { number: 43 }),
+  stacked("a host without stacks", { number: 196 }),
+  stacked("not stacked yet", { number: 182 }),
+  stacked("on top of a stack", { number: 192 }),
+  stacked("on the middle of a stack", { number: 195 }),
+  stacked("on too many", { number: 340 }),
+  stacked("when it is ready", { number: 103, auto: true }),
+  stacked("when it is ready, and it is", { number: 103, auto: true, method: "squash" }),
+  stacked("by a limited caller", { number: 103 }, "limited"),
+  create("opened onto a branch", { title: "stacked", body: "" }),
+  create("opened onto the middle of a stack", { title: "branched", body: "" }),
+  create("opened onto the default branch", { title: "new", body: "", stack: true }),
+];
+
 const projects = Layer.mock(ProjectService)({
   getById: (id) => Effect.succeed(Option.fromUndefinedOr(projectRows[id] as never)),
   getShell: (id) => Effect.succeed(Option.fromUndefinedOr(projectRows[id] as never)),
@@ -597,7 +632,8 @@ const gitManager = Layer.effect(
               detail: "This repository has no local branch x. Nothing was pushed.",
             });
           }
-          const number = input.title === "existing" ? 43 : 7;
+          const numbers: Record<string, number> = { existing: 43, stacked: 186, branched: 195 };
+          const number = numbers[input.title] ?? 7;
           const made = {
             status: input.title === "existing" ? "opened_existing" : "created",
             ...(input.title === "unlisted"
@@ -668,10 +704,9 @@ const services = () => {
   );
 };
 
-it.live(
-  "talia: pull request tools",
-  () =>
-    Effect.gen(function* () {
+const record = (file: string, list: ReadonlyArray<Call>) =>
+  Effect.gen(function* () {
+      exchanges.length = 0;
       const real = yield* Layer.build(services());
       const mocked = yield* Layer.build(toolHandlerServices);
       // The real services win over the mocks of the same kind.
@@ -704,7 +739,7 @@ it.live(
           body: HttpBody.text(JSON.stringify(body), "application/json"),
         });
       const recorded: Array<unknown> = [];
-      for (const given of calls) {
+      for (const given of list) {
         const opened = yield* post(given.caller, {
           jsonrpc: "2.0",
           id: nextId++,
@@ -749,7 +784,7 @@ it.live(
         { bypassCache: true },
       );
       const encode = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2DomainEvent));
-      writeJson("wire/forge-tools.json", {
+      writeJson(file, {
         ...header(),
         environmentId,
         callers,
@@ -758,6 +793,11 @@ it.live(
         calls: recorded,
         exchanges: exchanges.map((each) => JSON.parse(each)),
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
+    }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest));
+
+it.live("talia: pull request tools", () => record("wire/forge-tools.json", calls), 120_000);
+it.live(
+  "talia: pull request stacks",
+  () => record("wire/forge-stack.json", stackCalls),
   120_000,
 );

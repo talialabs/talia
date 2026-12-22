@@ -1,0 +1,13 @@
+[
+ { "args": ["doctor", "--dry-run"] },
+ { "args": ["project", "add", "."] },
+ { "args": ["doctor", "--dry-run"] },
+ { "prepare": "legacy-behind" },
+ { "args": ["doctor", "--dry-run"] },
+ { "args": ["doctor"] },
+ { "prepare": "legacy-complete" },
+ { "args": ["doctor", "--dry-run"] },
+ { "args": ["doctor", "--fix", "--dry-run"] },
+ { "prepare": "bad-settings" },
+ { "args": ["doctor", "--dry-run"] }
+]

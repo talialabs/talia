@@ -1,5 +1,5 @@
 //! The few plain requests: the server's description, the exchange of a pairing code, older rows of
-//! a thread. HTTP/1.1 without TLS, one connection each.
+//! a thread. HTTP/1.1, over TLS for `https`, one connection each.
 
 use std::time::Duration;
 
@@ -9,16 +9,19 @@ use hyper::{Method, Request, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use tokio::net::TcpStream;
 use url::Url;
 use url::form_urlencoded::Serializer;
 
 use crate::pairing::Pairing;
 use crate::store::Session;
+use crate::transport::{self, Trust};
 use crate::wire::{Environment, HistoryPage};
 
 /// As upstream's `CONNECTION_ESTABLISHMENT_TIMEOUT`.
 const PATIENCE: Duration = Duration::from_secs(15);
+/// As upstream's `THREAD_HISTORY_TIMEOUT_MS` (`threadHistoryHttp.ts`): an older page can be large
+/// and the link slow.
+const HISTORY_PATIENCE: Duration = Duration::from_secs(60);
 /// A page of a thread can hold large command outputs.
 const LARGEST_ANSWER: usize = 64 * 1024 * 1024;
 /// The version of the orchestration protocol, which every client names.
@@ -41,23 +44,32 @@ pub enum HttpError {
 
 async fn ask(
     origin: &str,
+    trust: &Trust,
     request: hyper::http::request::Builder,
-    body: String,
+    body: impl Into<Bytes>,
+) -> Result<Bytes, HttpError> {
+    ask_within(PATIENCE, origin, trust, request, body.into()).await
+}
+
+async fn ask_within(
+    patience: Duration,
+    origin: &str,
+    trust: &Trust,
+    request: hyper::http::request::Builder,
+    body: Bytes,
 ) -> Result<Bytes, HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
     };
     let url = Url::parse(origin).map_err(|error| failed(&error))?;
-    let host = url.host_str().unwrap_or_default().to_owned();
-    let port = url.port_or_known_default().unwrap_or(80);
     let request = request
         .header(header::HOST, url.authority())
         .header(header::USER_AGENT, crate::rpc::AGENT)
         .header("x-t3-orchestration-protocol", PROTOCOL)
-        .body(Full::new(Bytes::from(body)))
+        .body(Full::new(body))
         .map_err(|error| failed(&error))?;
     let answer = async {
-        let socket = TcpStream::connect((host.trim_matches(['[', ']']), port))
+        let socket = transport::open(&url, trust)
             .await
             .map_err(|error| failed(&error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
@@ -81,7 +93,7 @@ async fn ask(
             _ => Err(HttpError::Status(status)),
         }
     };
-    tokio::time::timeout(PATIENCE, answer)
+    tokio::time::timeout(patience, answer)
         .await
         .map_err(|_| HttpError::Silent)?
 }
@@ -95,8 +107,48 @@ fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, HttpError> {
 /// # Errors
 /// When the server is not there or is no talia server.
 pub async fn environment(origin: &str) -> Result<Environment, HttpError> {
+    environment_trusting(origin, &Trust::default()).await
+}
+
+pub(crate) async fn environment_trusting(
+    origin: &str,
+    trust: &Trust,
+) -> Result<Environment, HttpError> {
     let request = Request::builder().uri("/.well-known/t3/environment");
-    read(&ask(origin, request, String::new()).await?)
+    read(&ask(origin, trust, request, String::new()).await?)
+}
+
+/// A file of the server's by the path it gave for it, which says who may have it.
+///
+/// # Errors
+/// When the server is not there or does not give it.
+pub async fn file(origin: &str, trust: &Trust, path: &str) -> Result<Vec<u8>, HttpError> {
+    let request = Request::builder().uri(path);
+    Ok(ask(origin, trust, request, String::new()).await?.to_vec())
+}
+
+/// As long as a large attachment may take over a slow link.
+const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
+
+/// Sends a file to the path the server gave for it, which carries what allows that.
+///
+/// # Errors
+/// When the server is not there or does not take the file.
+pub async fn send_file(
+    origin: &str,
+    trust: &Trust,
+    path: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<(), HttpError> {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(path)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, bytes.len());
+    let body = Bytes::copy_from_slice(bytes);
+    ask_within(UPLOAD_PATIENCE, origin, trust, request, body).await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -109,7 +161,20 @@ struct Token {
 /// # Errors
 /// When the server is not there, or the code was used or is too old.
 pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
-    let environment = environment(&pairing.origin).await?;
+    exchange(pairing, &Trust::default()).await
+}
+
+/// [`pair`] with a certificate of a test's own.
+///
+/// # Errors
+/// As [`pair`].
+#[cfg(feature = "testing")]
+pub async fn pair_trusting(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError> {
+    exchange(pairing, trust).await
+}
+
+async fn exchange(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError> {
+    let environment = environment_trusting(&pairing.origin, trust).await?;
     let body = Serializer::new(String::new())
         .append_pair(
             "grant_type",
@@ -131,7 +196,7 @@ pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
         .method(Method::POST)
         .uri("/oauth/token")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
-    let token: Token = read(&ask(&pairing.origin, request, body).await?)?;
+    let token: Token = read(&ask(&pairing.origin, trust, request, body).await?)?;
     Ok(Session {
         origin: pairing.origin.clone(),
         environment_id: environment.environment_id,
@@ -150,12 +215,16 @@ pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
         .build();
     let runtime = runtime
         .map_err(|error| HttpError::Unreachable(pairing.origin.clone(), error.to_string()))?;
-    runtime.block_on(pair(pairing))
+    let session = runtime.block_on(pair(pairing));
+    // Dropping the runtime would wait for a name lookup that is still under way.
+    runtime.shutdown_background();
+    session
 }
 
 /// The rows of a thread before a cursor.
 pub(crate) async fn history(
     session: &Session,
+    trust: &Trust,
     thread: &str,
     cursor: &str,
 ) -> Result<HistoryPage, HttpError> {
@@ -171,5 +240,12 @@ pub(crate) async fn history(
     let request = Request::builder()
         .uri(format!("{}?{query}", url.path()))
         .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
-    read(&ask(&session.origin, request, String::new()).await?)
+    let answer = ask_within(
+        HISTORY_PATIENCE,
+        &session.origin,
+        trust,
+        request,
+        Bytes::new(),
+    );
+    read(&answer.await?)
 }
