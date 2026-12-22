@@ -83,7 +83,7 @@ export async function onBoth({ scenario, prepare = () => {}, same }) {
   for (const step of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
     const equal = isDeepStrictEqual(theirs[step], ours[step]);
     const short = JSON.stringify(theirs[step]) ?? "";
-    console.log(`${equal ? "ok  " : "FAIL"}  ${step}${equal && short.length < 200 ? `  ${short}` : ""}`);
+    console.log(`${equal ? "ok  " : "FAIL"}  ${step}${equal && short.length < 400 ? `  ${short}` : ""}`);
     if (equal) continue;
     failed += 1;
     console.log(`      upstream: ${JSON.stringify(theirs[step])?.slice(0, 1500)}\n      talia:    ${JSON.stringify(ours[step])?.slice(0, 1500)}`);
