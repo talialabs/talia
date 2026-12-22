@@ -7,7 +7,6 @@ use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use axum::http::Method;
-use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -24,7 +23,7 @@ use talia_contracts_rpc::{
     PullRequestSetFilesViewedInput, PullRequestThreadReplyInput, PullRequestThreadResolutionInput,
 };
 use talia_contracts_rpc::{
-    PullRequestDiffFileContentsInput, PullRequestFilterOptionsInput,
+    PullRequestDiffFileContentsInput, PullRequestFilterOptionsInput, PullRequestReportStateInput,
     PullRequestThreadCommentsInput,
 };
 use talia_git::{GitDriver, GitSettings};
@@ -34,18 +33,21 @@ use talia_store::Store;
 use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
-    BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
+    BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause, EventFilter,
     CheckoutPullRequest, CloneUrls, Env, EventSink, ForgeFailure, NamedPullRequest,
     OpenPullRequest, OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestCheckout,
     PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary,
-    SettingsReader, SettlementPullRequests,
+    Reactor, Reads, SettingsReader, SettlementPullRequests, cause,
 };
+use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
+use crate::detail::ref_key;
 use crate::discovery::Discovery;
 use crate::github::{EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
 use crate::links::{self, PullRequestCommands};
+use crate::live::Live;
 use crate::settlement::Settlement;
 use crate::summary::Summaries;
 
@@ -57,6 +59,7 @@ struct Services {
     settlement: Settlement,
     repositories: Repositories,
     listing: Listing,
+    live: Arc<Live>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -72,7 +75,11 @@ impl Shared {
         let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
         self.0.summaries.invalidate(reference.as_ref());
         self.0.listing.invalidate();
-        self.0.settlement.refreshed();
+        let scope = match reference {
+            Some(_) => Some(self.0.listing.scope_of_reference(&input).await),
+            None => None,
+        };
+        self.refresh(scope, "mutation");
         let root = done.map_err(RpcError::Fail)?;
         self.0.branches.forget(&root);
         if method == "runAction" && input["action"] == "merge" {
@@ -80,6 +87,126 @@ impl Shared {
         }
         // `runAction` may answer with a summary; without one the client reads again.
         Ok(Value::Null)
+    }
+
+    /// Tells readers, the settling of threads among them, to read again.
+    fn refresh(&self, scope: Option<Value>, reason: &str) {
+        self.0.live.refresh(scope, reason);
+        self.0.settlement.refreshed();
+    }
+
+    /// `pullRequests.invalidate`: a person asked for what is true now.
+    async fn invalidate(&self, payload: Value) -> Result<Value, RpcError> {
+        let input: PullRequestInvalidateInput = decode(payload)?;
+        let reference = input.reference.flatten();
+        let named = reference.as_ref().map(serde_json::to_value).transpose();
+        let named = named.map_err(|error| RpcError::Die(error.to_string()))?;
+        if input.files_viewed_only.flatten() == Some(true) {
+            self.0.listing.forget_viewed(named.as_ref());
+            return Ok(Value::Null);
+        }
+        self.0.summaries.invalidate(reference.as_ref());
+        self.0.listing.invalidate();
+        let scope = match named {
+            Some(named) => Some(self.0.listing.scope_of_reference(&named).await),
+            None => None,
+        };
+        self.refresh(scope, "invalidate");
+        Ok(Value::Null)
+    }
+
+    /// `pullRequests.reportState`: a reader saw a pull request in a state, so
+    /// what was read of it before may no longer be so.
+    async fn report_state(&self, payload: Value) -> Result<Value, RpcError> {
+        let input: PullRequestReportStateInput = decode(payload)?;
+        let named = serde_json::to_value(&input.reference);
+        let named = named.map_err(|error| RpcError::Die(error.to_string()))?;
+        let repository = self.0.listing.addressed(&named).await;
+        let repository = repository.map_err(RpcError::Fail)?;
+        let number = named["number"].as_u64().unwrap_or_default();
+        let state = serde_json::to_value(input.state).unwrap_or_default();
+        let state = state.as_str().unwrap_or_default();
+        let key = ref_key("reported", &repository, number);
+        if self.0.live.reported(key, state, input.is_draft.flatten()) {
+            self.0.summaries.invalidate(Some(&input.reference));
+            if state == "merged" {
+                let mut merged = named;
+                merged["repository"] = json!(repository.name);
+                self.0.settlement.confirm_merge(&merged).await;
+            }
+        }
+        Ok(Value::Null)
+    }
+}
+
+/// Follows the events for what the server says about pull requests by itself.
+struct Follow {
+    services: Shared,
+    reads: Want<dyn Reads>,
+}
+
+/// The run of an event that ends it, but for what startup repairs: that is
+/// not news.
+fn ended(event: &StoredEvent) -> Option<&Run> {
+    let repaired = event
+        .command_id
+        .as_ref()
+        .is_some_and(|id| id.as_str().starts_with("command:runtime-reconcile:"));
+    match &event.event.body {
+        EventBody::RunUpdated(run) if !repaired => matches!(
+            run.status,
+            RunStatus::Completed
+                | RunStatus::Interrupted
+                | RunStatus::Failed
+                | RunStatus::Cancelled
+        )
+        .then_some(run),
+        _ => None,
+    }
+}
+
+#[async_trait]
+impl Reactor for Follow {
+    fn name(&self) -> &'static str {
+        "pull-requests"
+    }
+
+    fn filter(&self) -> EventFilter {
+        EventFilter::All
+    }
+
+    fn wants(&self, event: &StoredEvent) -> bool {
+        // In the order of the log, as what changed depends on it.
+        let body = &event.event.body;
+        let kind = body.kind();
+        let payload = kind.starts_with("thread.").then(|| body.payload_json().ok());
+        let live = &self.services.0.live;
+        live.follow(
+            kind,
+            event.event.thread_id.as_str(),
+            event.event.occurred_at.epoch_millis(),
+            payload.flatten().as_ref(),
+        );
+        ended(event).is_some()
+    }
+
+    async fn handle(&self, event: &StoredEvent) -> Result<(), Cause> {
+        let services = &self.services.0;
+        let (Some(run), Some(reads)) = (ended(event), self.reads.get()) else {
+            return Ok(());
+        };
+        if !services.live.ends(run.id.as_str()) {
+            return Ok(());
+        }
+        let thread = reads.find_thread(&run.thread_id).await;
+        let Some(thread) = thread.map_err(cause)? else {
+            return Ok(());
+        };
+        let project = thread.project_id.as_str();
+        let (scope, projects) = services.listing.turn_ended(project).await;
+        services.summaries.invalidate_projects(&projects);
+        self.services.refresh(Some(scope), "turn");
+        Ok(())
     }
 }
 
@@ -163,6 +290,7 @@ impl Needs {
             self.shells,
             Arc::clone(&env.clock),
         );
+        let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),
@@ -176,6 +304,7 @@ impl Needs {
             settlement,
             repositories,
             listing,
+            live,
         }
     }
 }
@@ -444,14 +573,12 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     let shared = services.clone();
     app.unary("pullRequests.invalidate", move |request: RpcRequest| {
         let shared = shared.clone();
-        async move {
-            let input: PullRequestInvalidateInput = decode(request.payload)?;
-            let reference = input.reference.flatten();
-            shared.0.summaries.invalidate(reference.as_ref());
-            shared.0.listing.invalidate();
-            shared.0.settlement.refreshed();
-            Ok(Value::Null)
-        }
+        async move { shared.invalidate(request.payload).await }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.reportState", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move { shared.report_state(request.payload).await }
     });
 }
 
@@ -613,35 +740,29 @@ fn register_page(app: &mut Registry, services: &Shared) {
         "pullRequests.subscribeRefreshes",
         Refreshes(services.clone()),
     );
+    app.stream(
+        "pullRequests.subscribeLinkedThreadRefreshes",
+        LinkedRefreshes(services.clone()),
+    );
 }
 
-/// A number for every change a reader of pull requests should read again for.
+/// What a reader of pull requests should read again.
 struct Refreshes(Shared);
 
 #[async_trait]
 impl Streaming for Refreshes {
     async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
-        // A scoped reader takes events; an older one takes the bare number.
-        let scoped = request.payload["scoped"] == true;
-        let mut changed = self.0.0.settlement.refreshes();
-        let mut revision = 0_u64;
-        loop {
-            tokio::select! {
-                () = request.cancelled.cancelled() => return Ok(()),
-                next = changed.next() => {
-                    if next.is_none() {
-                        return Ok(());
-                    }
-                }
-            }
-            revision += 1;
-            let event = if scoped {
-                json!({ "revision": revision })
-            } else {
-                json!(revision)
-            };
-            sink.send(vec![event]).await?;
-        }
+        self.0.0.live.stream_refreshes(request, sink).await
+    }
+}
+
+/// A number for every change of which threads are linked to pull requests.
+struct LinkedRefreshes(Shared);
+
+#[async_trait]
+impl Streaming for LinkedRefreshes {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        self.0.0.live.stream_linked(request, sink).await
     }
 }
 
@@ -701,7 +822,16 @@ impl Feature for PullRequestsFeature {
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["pullRequests", "pullRequestChecks"]);
+            .announce(&[
+                "pullRequests",
+                "pullRequestChecks",
+                "linkedThreadRefreshes",
+            ]);
+        let reads = app.wants::<dyn Reads>();
+        app.reactor(Arc::new(Follow {
+            services: services.clone(),
+            reads,
+        }));
 
         let commands = Arc::new(PullRequestCommands::new(
             app.wants::<dyn ProjectFolders>(),
