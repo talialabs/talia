@@ -165,6 +165,19 @@ fn normalized(host: &str, repository: &str) -> (String, String) {
     }
 }
 
+/// The key a change request URL names (`parseChangeRequestUrl`), or `None`
+/// when it has no forge's shape.
+pub fn change_request_key(url: &str) -> Option<PullRequestKey> {
+    let parsed = parse(url)?;
+    let authority = parsed.authority.as_deref().unwrap_or(&parsed.host);
+    let (host, repository) = normalized(authority, &parsed.repository);
+    Some(PullRequestKey {
+        host,
+        repository,
+        number: parsed.number,
+    })
+}
+
 /// What a change request URL names.
 struct Parsed {
     host: String,
