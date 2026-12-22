@@ -9,7 +9,7 @@ use talia_app::{Need, RpcError, RpcRequest};
 use talia_contracts::{
     OrchestrationGetFullThreadDiffInput, OrchestrationGetTurnDiffInput,
     OrchestrationV2CheckpointScopeKind as ScopeKind, OrchestrationV2CheckpointStatus as Status,
-    ThreadTurnDiff,
+    ThreadTurnDiff, ThreadTurnRepositoryDiff as RepositoryDiff,
 };
 use talia_git::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CheckpointDiff, DiffFile, DiffFormat, GitDriver,
@@ -20,6 +20,7 @@ use talia_model::*;
 
 use crate::capture::has_settled;
 use crate::records::ref_of;
+use crate::repository_diffs::OfRepositories;
 use crate::{Checkpoints, SharedCheckpoints};
 
 /// Ends a patch that was cut off (`CHECKPOINT_DIFF_TRUNCATED_MARKER`).
@@ -103,9 +104,9 @@ pub struct Diffs {
 
 /// Which turns to compare. 0 is the state before the first.
 #[derive(Clone, Copy)]
-struct Turns {
-    from: u64,
-    to: u64,
+pub(crate) struct Turns {
+    pub from: u64,
+    pub to: u64,
 }
 
 impl Diffs {
@@ -120,8 +121,8 @@ impl Diffs {
         turns: Turns,
         ignore_whitespace: Option<bool>,
     ) -> Result<ThreadTurnDiff, DiffError> {
-        let diff = if turns.from == turns.to {
-            String::new()
+        let (diff, repositories) = if turns.from == turns.to {
+            (String::new(), None)
         } else {
             let git = self.checkpoints.get().git();
             let git = git.with_cancel(request.cancelled.clone());
@@ -134,7 +135,7 @@ impl Diffs {
             to_turn_count: turns.to,
             thread_id,
             diff,
-            repositories: None,
+            repositories,
         })
     }
 
@@ -144,7 +145,7 @@ impl Diffs {
         thread_id: &ThreadId,
         turns: Turns,
         ignore_whitespace: bool,
-    ) -> Result<String, DiffError> {
+    ) -> Result<(String, Option<Vec<RepositoryDiff>>), DiffError> {
         let fields = [
             RecordField::Runs,
             RecordField::CheckpointScopes,
@@ -167,23 +168,42 @@ impl Diffs {
         let scope = scopes
             .find(|scope| scope.id == to.scope_id)
             .ok_or_else(|| DiffError::NoFolder(thread_id.clone()))?;
-        // The folder was no repository then: its turns have an empty patch.
-        if to.status == Status::Missing {
-            return Ok(String::new());
-        }
-        let from = range.start(to, scope).await?;
-        let cwd = Path::new(scope.cwd.as_str());
-        if git.detect_repository(cwd).await?.is_none() {
-            return Err(DiffError::NoRepository(scope.cwd.to_string()));
-        }
-        let comparison = CheckpointDiff {
-            cwd: cwd.to_owned(),
-            from_ref: from.ok_or_else(|| range.no_ref(turns.from))?,
-            to_ref: to.r#ref.to_string(),
+        let checkpoints = self.checkpoints.get();
+        let of_repositories = OfRepositories {
+            git,
+            records: &records,
+            turns,
             ignore_whitespace,
-            ..CheckpointDiff::default()
         };
-        patch_between(git, comparison, CHECKPOINT_DIFF_MAX_OUTPUT_BYTES).await
+        let nested = of_repositories.nested(checkpoints, scope).await;
+        // The folder was no repository then: its turns have an empty patch.
+        let diff = if to.status == Status::Missing {
+            String::new()
+        } else {
+            let from = range.start(to, scope).await?;
+            let cwd = Path::new(scope.cwd.as_str());
+            if git.detect_repository(cwd).await?.is_none() {
+                return Err(DiffError::NoRepository(scope.cwd.to_string()));
+            }
+            let excluded = nested.as_ref().and_then(|nested| nested.get(&scope.id));
+            let comparison = CheckpointDiff {
+                cwd: cwd.to_owned(),
+                from_ref: from.ok_or_else(|| range.no_ref(turns.from))?,
+                to_ref: to.r#ref.to_string(),
+                ignore_whitespace,
+                exclude_paths: excluded.cloned().unwrap_or_default(),
+                ..CheckpointDiff::default()
+            };
+            patch_between(git, comparison, CHECKPOINT_DIFF_MAX_OUTPUT_BYTES).await?
+        };
+        let repositories = match nested {
+            None => None,
+            Some(nested) => {
+                let room = CHECKPOINT_DIFF_MAX_OUTPUT_BYTES.saturating_sub(diff.len());
+                Some(of_repositories.patches(scope, &nested, room).await?)
+            }
+        };
+        Ok((diff, repositories))
     }
 }
 
@@ -394,7 +414,7 @@ fn batches(files: Vec<DiffFile>) -> Vec<Vec<String>> {
 
 /// The files are chosen before the patch is made, so that what git brought in
 /// cannot use up its limit.
-async fn patch_between(
+pub(crate) async fn patch_between(
     git: &GitDriver,
     comparison: CheckpointDiff,
     max_bytes: usize,
