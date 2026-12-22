@@ -10,7 +10,8 @@ use talia_acp::testing::{
 };
 use talia_model::*;
 use talia_provider::{
-    AdapterEvent, EnsureThread, ResumeThread, SessionRuntime, SteerTurn, TerminalStatus,
+    AdapterEvent, EnsureThread, ResumeThread, SelectionChange, SessionRuntime, SteerTurn,
+    TerminalStatus,
 };
 
 /// `session/request_permission` for a shell command.
@@ -540,4 +541,47 @@ async fn a_reading_that_is_given_up_leaves_no_session_behind() {
     assert_eq!(prompt.params()["sessionId"], "other");
     // Once when the session was opened, then both times "other" was asked for.
     assert_eq!(agent.count("session/resume"), 3);
+}
+
+#[tokio::test]
+async fn a_mode_the_agent_changed_is_taken_over_by_the_thread() {
+    let options = |current: &str| {
+        json!([{
+            "id": "mode", "category": "mode", "name": "Mode", "type": "select",
+            "currentValue": current,
+            "options": [{"value": "code", "name": "Code"}, {"value": "ask", "name": "Ask"}],
+        }])
+    };
+    let script = usual();
+    let agent = Agent::new(move |method, params| match method {
+        "session/new" => Reply::Result(json!({
+            "sessionId": "native-1", "configOptions": options("ask"),
+        })),
+        _ => script(method, params),
+    });
+    let mut session = Session::open(&agent, Plain::default(), open_input("full-access", None))
+        .await
+        .unwrap();
+    let mut turn = session.next_turn("go");
+    let chosen = json!([{"id": "mode", "value": "ask"}]);
+    turn.model_selection.options = Some(serde_json::from_value(chosen).unwrap());
+    let prompt = session.start(turn).await;
+    let update = json!({"sessionUpdate": "config_option_update", "configOptions": options("code")});
+    agent.update(0, "native-1", update);
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let ended = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let changed = session
+        .until(ended)
+        .await
+        .into_iter()
+        .find_map(|event| match event {
+            AdapterEvent::ModelSelectionUpdated { changes, .. } => Some(changes),
+            _ => None,
+        });
+    let change = SelectionChange {
+        id: "mode".to_owned(),
+        from: "ask".to_owned(),
+        to: "code".to_owned(),
+    };
+    assert_eq!(changed, Some(vec![change]));
 }

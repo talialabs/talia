@@ -1,0 +1,181 @@
+//! Puts the driver into the server's list.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+use async_trait::async_trait;
+use serde_json::Value;
+use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
+use talia_app::{Feature, Need, Registry as App, ServerOptions, Want};
+use talia_claude_cli::process_env;
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus};
+use talia_model::*;
+use talia_prims::SystemRandom;
+use talia_provider::{
+    AdapterError, Continuations, McpSessions, OpenAdapterSession, OpenSession, ProviderAdapter,
+    SelectionTransition,
+};
+
+use crate::flavor::{DRIVER, Registry};
+use crate::settings::Instance;
+use crate::spawner::Marked;
+use crate::status::{Cache, Status};
+
+const NO_SWITCH: &str = "The active ACP session does not expose a model-switch capability.";
+
+/// Adds agents that a person added, over ACP, to the [`DriverList`].
+pub struct AcpRegistryFeature;
+
+impl Feature for AcpRegistryFeature {
+    fn name(&self) -> &'static str {
+        DRIVER
+    }
+
+    fn register(&self, app: &mut App) {
+        let driver = Driver {
+            env: app.needs::<Env>(),
+            options: app.needs::<ServerOptions>(),
+            mcp: app.wants::<McpSessions>(),
+            continuations: app.wants::<Continuations>(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
+            host: OnceLock::new(),
+            caches: Mutex::default(),
+        };
+        app.slot::<DriverList>().0.push(Arc::new(driver));
+    }
+}
+
+/// What earlier checks found, by instance and by how its agent is started.
+type Caches = HashMap<(String, String), Arc<Mutex<Cache>>>;
+
+struct Driver {
+    env: Need<Env>,
+    options: Need<ServerOptions>,
+    mcp: Want<McpSessions>,
+    continuations: Want<Continuations>,
+    snapshots: Want<dyn ProviderSnapshots>,
+    host: OnceLock<Host>,
+    caches: Mutex<Caches>,
+}
+
+impl Driver {
+    fn host(&self) -> &Host {
+        self.host.get_or_init(|| Host {
+            env: (**self.env.get()).clone(),
+            random: Arc::new(SystemRandom),
+            spawner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
+            attachments_dir: self.options.get().state_dir.join("attachments"),
+            mcp: self.mcp.get().cloned().unwrap_or_default(),
+            continuations: self.continuations.get().cloned().unwrap_or_default(),
+        })
+    }
+
+    /// What an instance's list entry and its sessions share.
+    fn cache(&self, instance: &ProviderInstanceId, own: &Instance) -> Arc<Mutex<Cache>> {
+        // What a changed command said no longer counts.
+        let started = format!(
+            "{:?}\0{}\0{:?}\0{}\0{:?}",
+            own.source, own.command_path, own.command_args, own.auth_method_id, own.env
+        );
+        let mut caches = self.caches.lock().unwrap_or_else(PoisonError::into_inner);
+        let id = instance.to_string();
+        caches.retain(|(other, how), _| *other != id || *how == started);
+        Arc::clone(caches.entry((id, started)).or_default())
+    }
+
+    fn read(config: &Value) -> Result<Arc<Instance>, Cause> {
+        let home = std::env::home_dir().unwrap_or_default();
+        let instance =
+            Instance::read(config, &process_env(), &home).map_err(talia_kernel::cause)?;
+        Ok(Arc::new(instance))
+    }
+}
+
+impl DriverFactory for Driver {
+    fn driver(&self) -> &'static str {
+        DRIVER
+    }
+
+    fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        let own = Self::read(config)?;
+        let flavor = Registry {
+            id: instance.clone(),
+            cache: self.cache(instance, &own),
+            instance: own,
+            snapshots: self.snapshots.clone(),
+        };
+        let host = self.host().clone();
+        let adapter = AcpAdapter::new(instance.clone(), Arc::new(flavor), host);
+        Ok(Arc::new(Turns(Adapter(adapter))))
+    }
+
+    fn status(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        let own = Self::read(config)?;
+        let cache = self.cache(instance, &own);
+        let host = self.host();
+        Ok(Some(Arc::new(Status {
+            id: instance.to_string(),
+            instance: own,
+            cwd: self.options.get().cwd.clone(),
+            spawner: Arc::clone(&host.spawner),
+            clock: Arc::clone(&host.env.clock),
+            cache,
+        })))
+    }
+}
+
+/// The adapter, except for what a turn with another model does: a session that
+/// cannot switch refuses it rather than starting anew
+/// (`acpSelectionTransition`).
+struct Turns(Adapter);
+
+#[async_trait]
+impl ProviderAdapter for Turns {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        self.0.instance_id()
+    }
+
+    fn driver(&self) -> &ProviderDriverKind {
+        self.0.driver()
+    }
+
+    fn continuation_key(&self) -> String {
+        self.0.continuation_key()
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
+        self.0.capabilities().await
+    }
+
+    async fn plan_selection_transition(
+        &self,
+        current: &ModelSelection,
+        target: &ModelSelection,
+        session: &ProviderCapabilities,
+    ) -> Result<SelectionTransition, AdapterError> {
+        let switches = session.sessions.supports_model_switch_in_session;
+        Ok(if current.model != target.model && !switches {
+            SelectionTransition::Reject {
+                reason: NO_SWITCH.to_owned(),
+            }
+        } else {
+            SelectionTransition::ApplyOnNextTurn
+        })
+    }
+
+    async fn needs_own_turn(&self, text: &str, thread: &ProviderThreadId) -> bool {
+        self.0.needs_own_turn(text, thread).await
+    }
+
+    async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        self.0.open_session(input).await
+    }
+}

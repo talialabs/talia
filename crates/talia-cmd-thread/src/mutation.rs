@@ -12,7 +12,7 @@ use talia_rules::is_active_run;
 
 use crate::helpers::{load_thread, refuse, unbuilt_what, value};
 use crate::updates::{self, Computed};
-use crate::{Services, archive, checks, group, model};
+use crate::{Services, archive, checks, group, model, tools};
 
 /// Who asked: the client, or an archive that takes a side chat with it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,9 +70,18 @@ pub(crate) async fn mutate(
     if update.worktree_path.as_ref().is_some_and(|path| {
         path.as_ref().map(|path| path.as_str()) != thread.worktree_path.as_ref().map(|path| path.as_str())
     }));
-    let detach = sessions_to_detach(services, cx, command, client, workspace_changed).await?;
+    let tools_changed = matches!(client, ClientCommand::ThreadToolOverridesSet(set)
+        if !tools::same_switches(value(&thread.tool_overrides), &set.tool_overrides));
+    let changes = Changes {
+        workspace: workspace_changed,
+        tools: tools_changed,
+    };
+    let detach = sessions_to_detach(services, cx, command, client, changes).await?;
 
     let now = cx.now();
+    if tools_changed {
+        tools::refuse_unfinished_work(cx, command).await?;
+    }
     checks::at_time(cx, command, client, &thread, now, &mut computed).await?;
     if let ClientCommand::ThreadGroupSet(set) = client {
         computed.group_snoozed_until =
@@ -133,6 +142,7 @@ pub(crate) async fn mutate(
             ClientCommand::ThreadSettle(_) => "Thread settled.",
             _ if workspace_changed => "Workspace changed.",
             ClientCommand::ThreadRuntimeModeSet(_) => "Runtime mode changed.",
+            ClientCommand::ThreadToolOverridesSet(_) => "Tools changed.",
             _ => "Provider or model selection changed.",
         };
         let revoke = matches!(client, ClientCommand::ThreadArchive(_));
@@ -243,6 +253,7 @@ fn event_of(client: &ClientCommand, before: &Thread, updated: &Thread) -> EventB
         ClientCommand::ThreadTagSet(_) | ClientCommand::ThreadGroupSet(_) => {
             EventBody::ThreadTagsUpdated(thread)
         }
+        ClientCommand::ThreadToolOverridesSet(_) => EventBody::ThreadToolOverridesUpdated(thread),
         ClientCommand::ThreadMarkUnread(_) => EventBody::ThreadMarkedUnread(thread),
         ClientCommand::ThreadRuntimeModeSet(_) => EventBody::ThreadRuntimeModeUpdated(thread),
         ClientCommand::ThreadInteractionModeSet(_) => {
@@ -267,18 +278,28 @@ struct Detach {
     apply_model_selection: Option<EffectRequest>,
 }
 
+/// What the command changes of what a session was opened with.
+#[derive(Clone, Copy)]
+struct Changes {
+    /// The folder it works in.
+    workspace: bool,
+    /// The thread's own switches of its tools.
+    tools: bool,
+}
+
 /// Which sessions the command ends, and the refusals that protect their work.
 async fn sessions_to_detach(
     services: &Services,
     cx: &Decide<'_>,
     command: &Command,
     client: &ClientCommand,
-    workspace_changed: bool,
+    changes: Changes,
 ) -> Result<Detach, DispatchError> {
     let every_session = matches!(
         client,
         ClientCommand::ThreadArchive(_) | ClientCommand::ThreadSettle(_)
-    ) || workspace_changed;
+    ) || changes.workspace
+        || changes.tools;
     if !every_session
         && !matches!(
             client,

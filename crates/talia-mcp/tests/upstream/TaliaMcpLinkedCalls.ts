@@ -1,6 +1,7 @@
 // talia: every tool, called by linked environments of each access level on three threads:
 // one their own link started, and two of the user's (one in the narrowest mode, so that only
-// the fence can refuse it, and one in the broadest). Not upstream code. See record.sh.
+// the fence can refuse it, and one in the broadest). Then the same from clients that signed in
+// themselves and are no link, at three levels. Not upstream code. See record.sh.
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 
 export const levels = [
@@ -13,15 +14,17 @@ export const levels = [
 export type Level = (typeof levels)[number];
 export const labelOf = (level: Level) => `T3 Code · ${level}`;
 export const tokenOf = (level: Level) => `link${level.replace(/-/g, "")}.signature`;
+export const outsideTokenOf = (level: Level) => `outside${level.replace(/-/g, "")}.signature`;
 
 export const clientScope = (
   environmentId: McpInvocationContext.McpInvocationScope["environmentId"],
   level: Level,
+  linked = true,
 ): McpInvocationContext.McpInvocationScope => ({
   environmentId,
   requestNamespace: `client:session-${level}`,
   thread: undefined,
-  client: { sessionId: `session-${level}`, label: labelOf(level), access: level, linked: true },
+  client: { sessionId: `session-${level}`, label: labelOf(level), access: level, linked },
   capabilities: new Set(["orchestration", "worktree", "pull-requests"]),
   threadGroups: true,
   agentFeedback: "auto",
@@ -169,7 +172,7 @@ const targets = (level: Level) =>
     "the user's, full access": "t-users-broad",
   }) as const;
 
-export const linkedCalls = levels.flatMap((level) =>
+const callsOf = (level: Level) =>
   Object.entries(tools).flatMap(([tool, argumentsFor]) => {
     // Only a call that names a thread can be about somebody else's.
     const named = JSON.stringify(argumentsFor("?")).includes('"?"');
@@ -181,5 +184,13 @@ export const linkedCalls = levels.flatMap((level) =>
         label: `${level}: ${tool}${named ? ` on ${target}` : ""}`,
         arguments: argumentsFor(threadId),
       }));
-  }),
-);
+  });
+
+const outsideLevels = ["read-only", "approval-required", "full-access"] as const;
+
+export const linkedCalls = [
+  ...levels.flatMap(callsOf),
+  ...outsideLevels.flatMap((level) =>
+    callsOf(level).map((call) => ({ ...call, outside: true, label: `no link, ${call.label}` })),
+  ),
+];

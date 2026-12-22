@@ -31,7 +31,8 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 ## Linked environments
 
-- **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the four accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
+- **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the five accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
+- **A client that is no link** (`t3 thread`, or one an upstream home signed in) comes in by its bearer token too (`LinkSessions::authenticate_mcp`, `OutsideClient { linked: false }`). It has its access and the mode limit, and none of what holds for a link alone: no fence around threads it did not start, no link origin on what it starts, the headers about a sender, a label and questions unread, the usual bound on a wait, no new end told. Its open streams end with its session. `it::linked` compares three accesses of such a client with upstream. Unlike upstream, links to threads it is told are `t3-thread://` ones, not hosted web links.
 - A stream open to a link ends at once when the link is revoked or expires (`LinkSessions::ended`).
 - A request to `/mcp` may have 64 MiB and is answered 413 beyond; upstream reads one of any size.
 - `DELETE /mcp` ends the session it names, whoever's it is: upstream asks only for the id too, which is random and told only to who began the session.
@@ -120,6 +121,25 @@ The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` 
 
 `McpSessions` (`talia-provider`) keeps which MCP servers an agent could not use, with where each is defined: the machine's settings, the project's, or the agent's own configuration. `McpSession::project` is there for that. A server that connects later is taken off the list. So is one the user changes, removes or switches off (`agent_tools::settles`, run by a task that follows the settings). `talia-providers` shows the list as `mcpStartupFailures` to clients with `providers:manage`.
 
+## The user's own MCP servers
+
+What the machine's and the project's settings name goes to every session when it opens (`agent_tools.rs`, `McpSession`), each adapter handing it over in its own words. A change in the settings reaches a session that runs only when it opens again, as upstream. `parity/scenarios/23-mcp-servers-given.mjs` compares what the three scripted agents are given.
+
+- `${NAME}`: the server's environment first, then the login shell for what it lacks (`login_shell.rs`), read each time. A server that names a variable neither has, without a default, is left out. The shell is started as the leader of its own session (`process-wrap`, for `setsid` without `unsafe` and on macOS too): in a process group only, an interactive shell of a server started from a terminal stops itself. A lookup that times out or is dropped kills that group.
+- Values of headers and variables are in the settings' secret store, in what the agent is handed (on its standard input or in a file of its own, never a command line) and nowhere else.
+- `mcpGateway.servers` (`gateway_list.rs`) is what Settings → Tools lists. A server that is reached over HTTP is asked for its headers only (`outbound.rs`), to tell `unreachable` apart.
+- `tools.list` (`tool_list.rs`) is what a thread's sessions get, or what a new thread of a project would: the servers with their switches and the skills of every agent, those of the thread's folder first asked for. The web app of the pinned commit calls neither it nor `thread.tool-overrides.set`; other clients do. A thread whose worktree is gone is not scanned from the project's folder instead, as upstream does (`workspaceScanDirectory`).
+- `mcpGateway.serverIcons`, and `icon` in the list, are the favicon of a server's site (`icons.rs`): 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none). Upstream first asks a signed-in server for the icon it advertises in `initialize`; that belongs with signing in and is not built. Compared with upstream by scenario 26.
+- **The seam for signing in** is `McpSignIns` (`sign_ins.rs`): whoever builds `McpClientOAuth` provides it. Until then no sign-in is held and no server offers one, so a server that wants one says `no-sign-in`.
+
+## The gateway for the user's servers
+
+`gateway.rs` is `McpGateway` and `mcpGatewayPolicy`, `relay.rs` is `McpGatewayHttp`. With `mcpGatewayEnabled` on (the default), an HTTP server a sign-in is held for, at an address a token may go to (`outbound::destination`: HTTPS anywhere, HTTP to this machine only), is given to agents as `/mcp/up/<name>` with the session's own credential; the token is added here. **No sign-in can be held yet, so nothing is routed yet.** A request needs that credential, a route of it and settings that still give the thread the server; an open answer is cut off when the credential ends, the thread leaves its session (`McpLease::end_routes`, which `talia-sessions` calls), the settings change or `McpGatewayRoutes::server_changed` is called. Connections to a server wait as upstream's `fetch` does (`outbound.rs`): 10 s to connect, TLS included, 300 s for the headers of an answer and 300 s between two pieces of its body. Redirects are refused, a refused token is renewed once, and only the protocol headers go either way. Nothing of a request or an answer is logged. `tests/upstream/gateway-cases.tail.ts` records 20 requests and 31 policy cases against upstream's; `it::gateway` and `gateway::tests` compare them (one needs a credential upstream's registry would have revoked, and is skipped). Not recorded: `GET` and `DELETE`.
+
+**Until talia can sign in to MCP servers itself, a server that needs a confidential OAuth client works only with `mcpGatewayEnabled` off:** with it on, the client secret is taken out of what an agent is given (`Gateway::route`), and the gateway has no sign-in to use it with.
+
+For whoever builds signing in: provide `McpSignIns` with `holds_token`, `access_token`, `sign_in_required` and `signed_in` (the trait says what `access_token` must hold to), and call `server_changed` after a sign-in or sign-out. Upstream's sign-in prompts in a thread (`signInRequired`, `signInTarget`, `threadsOffering`) are not built.
+
 ## Pending question tool
 
 `t3_pending_request` (`tools/pending.rs`) lists, reads and answers the questions
@@ -134,7 +154,8 @@ talia-server's `first_turn/agent_tools.rs`.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
 - The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
-- Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; signing in to one of the user's servers (`provider.mcpSignIn.*`), so the web app's button for that fails.
+- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
+- `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.

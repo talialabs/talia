@@ -23,8 +23,8 @@ An instance's environment and Claude home are `talia_claude::settings::Instance`
 ## What is missing
 
 - Usage: reset credits and usage access (they need the account's token), the usage page and its history, hub sources.
-- Every driver but Claude, installation, sign-in, the downloaded model manifest and the look-up of the newest CLI version. Until
-  installation and sign-in are built every snapshot says it can do neither (Cursor's has no `setup` at all: with one the app
+- Every driver but Claude, installation, the downloaded model manifest and the look-up of the newest CLI version. Until
+  installation and the other sign-ins are built a snapshot says it can do neither, Claude's that it can sign in (`talia-sign-ins`; Cursor's has no `setup` at all: with one the app
   says an API key is set), so the app offers no button that would fail.
 - Of the folder catalogs: a deleted worktree is not replaced by its project's root (`fallbackCwd`), `workspaceRescannedAt` is not sent, the config stream has no digests, and a catalog that is still pending is only tried again when a client asks.
 - No status cache on disk: after a restart an instance is "not checked" until its first check ends.

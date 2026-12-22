@@ -1,8 +1,10 @@
 //! Colours and type: those of the redesigned web app, as a [`Kit`] for the ready-made components and
-//! a few more for what only this app has.
+//! a few more for what only this app has. The colours are the ones the web app comes out with on
+//! the screen, measured in both themes (`native/looks` shows both).
 
 use rune::tok::TextStyle;
 use rune::{Color, Shadow, hex};
+use rune_kit::syntax::Syntax;
 use rune_kit::{Kit, MarkdownStyle, PaletteSeed};
 
 pub struct Look {
@@ -11,15 +13,30 @@ pub struct Look {
     pub window: Color,
     /// The conversation.
     pub panel: Color,
-    /// What lies on either: messages of the user, the open thread's card, the message field.
+    /// What floats over the conversation: the message field, the details card, menus.
     pub raised: Color,
     pub raised_shadow: Shadow,
-    /// Code and output.
+    /// The open thread's card in the sidebar.
+    pub card: Color,
+    /// A message of the user.
+    pub bubble: Color,
+    /// Output of a command.
     pub code: Color,
+    /// The bar over a code block, and its edge and that of a table.
+    pub code_head: Color,
+    pub edge: Color,
     pub text: Color,
+    /// Titles and names, a step brighter than running text.
+    pub title: Color,
     pub muted: Color,
+    /// Ages and other words that only say when.
+    pub faint: Color,
     pub line: Color,
     pub hover: Color,
+    /// Headings of the sidebar's shelves.
+    pub section: Color,
+    /// Claude's own colour, of its sign.
+    pub claude: Color,
     pub working: Color,
     pub waiting: Color,
     pub done: Color,
@@ -40,6 +57,44 @@ pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
 pub const COLUMN: f32 = 720.0;
 pub const COLUMN_PAD: f32 = 24.0;
 
+/// The colours of the web app's code, which it gets from Pierre's themes, darkened in the light.
+const SYNTAX: [(Syntax, &str, &str); 11] = [
+    (Syntax::Keyword, "#b12251", "#ff678d"),
+    (Syntax::String, "#116a2d", "#5ecc71"),
+    (Syntax::Number, "#0b5267", "#68cdf2"),
+    (Syntax::Comment, "#5e5e5e", "#737373"),
+    (Syntax::Type, "#912ba7", "#d568ea"),
+    (Syntax::Function, "#693acf", "#9d6afb"),
+    (Syntax::Property, "#8f4e17", "#ffa359"),
+    (Syntax::Variable, "#8f4e17", "#ffa359"),
+    (Syntax::Parameter, "#4b4b4b", "#a3a3a3"),
+    (Syntax::Punctuation, "#4b4b4b", "#636363"),
+    (Syntax::Operator, "#006781", "#08c0ef"),
+];
+
+/// Gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet,
+/// purple, fuchsia, pink, rose.
+const PROJECT: [(&str, &str); 18] = [
+    ("#4a5565", "#99a1af"),
+    ("#e7000b", "#ff6467"),
+    ("#f54900", "#ff8904"),
+    ("#e17100", "#ffb900"),
+    ("#d08700", "#fdc700"),
+    ("#5ea500", "#9ae600"),
+    ("#00a63e", "#05df72"),
+    ("#009966", "#00d492"),
+    ("#009689", "#00d5be"),
+    ("#0092b8", "#00d3f2"),
+    ("#0084d1", "#00bcff"),
+    ("#155dfc", "#51a2ff"),
+    ("#4f39f6", "#7c86ff"),
+    ("#7f22fe", "#a684ff"),
+    ("#9810fa", "#c27aff"),
+    ("#c800de", "#ed6aff"),
+    ("#e60076", "#fb64b6"),
+    ("#ec003f", "#ff637e"),
+];
+
 fn color(text: &str) -> Color {
     // Only the literals below come here; a wrong one shows as black in every picture.
     hex(text).unwrap_or(Color::BLACK)
@@ -49,25 +104,52 @@ impl Look {
     #[must_use]
     pub fn new(dark: bool) -> Self {
         let c = |light: &str, night: &str| color(if dark { night } else { light });
-        let panel = c("#f5f5f5", "#161616");
-        let text = c("#1c1c1e", "#ececec");
-        let muted = c("#6b6b70", "#9a9a9e");
-        let line = c("#e0e0e2", "#2a2a2c");
-        let code = c("#ececed", "#1f1f20");
+        let panel = c("#f5f5f5", "#151515");
+        let text = c("#252525", "#d4d4d4");
+        let muted = c("#636363", "#8a8a8a");
+        let line = c("#e2e2e2", "#2b2b2b");
+        let code = c("#efefef", "#1e1e1e");
+        let edge = c("#d4d4d4", "#303030");
+        let link = c("#1b4ed8", "#7aa2ff");
         let mut kit = Kit::from_palette(PaletteSeed {
             bg: panel,
             fg: text,
             accent: c("#1b4ed8", "#5b8cff"),
         });
         kit.dark = dark;
+        let code_head = c("#efefef", "#171717");
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(24.0))
-            .link(c("#1b4ed8", "#7aa2ff"));
+            .link(link)
+            // Text in a list starts 20 in, as in the web app.
+            .list(20.0, 2.0)
+            // The bar and the outline are drawn around it, in `rows.rs`.
+            .code_block(panel, edge.alpha(0.0))
+            .code_block_radius(0.0)
+            .code_block_padding(14.0, 14.0)
+            .code_block_font(SMALL.mono().lh(17.55))
+            .code_margin(12.0, 12.0)
+            .inline_code_bg(c("#0000000a", "#ffffff10"))
+            .inline_code_pad(6.0)
+            .table_full_width(true)
+            .table_radius(10.0)
+            .table_outline(Some(edge))
+            .table_header_fill(code_head)
+            .table_header_weight(500.0)
+            .table_rules(c("#dbdbdb", "#2b2b2b"))
+            .table_column_rules(Some(c("#eaeaea", "#212121")))
+            .table_cell_padding(12.0, 6.0)
+            .table_margin(12.0, 12.0);
+        let markdown = SYNTAX.iter().fold(markdown, |style, (kind, light, night)| {
+            style.syntax(*kind, c(light, night))
+        });
         Self {
             kit,
-            window: c("#e2e2e2", "#0a0a0a"),
+            window: c("#e3e3e3", "#030303"),
             panel,
-            raised: c("#fdfdfd", "#222224"),
+            raised: c("#fcfcfc", "#1e1e1e"),
+            card: c("#f8f8f8", "#161616"),
+            bubble: c("#fdfdfd", "#252525"),
             raised_shadow: Shadow {
                 y: 1.0,
                 blur: 3.0,
@@ -75,30 +157,29 @@ impl Look {
                 ..Shadow::default()
             },
             code,
+            code_head,
+            edge,
             text,
+            title: c("#18181b", "#f2f3f7"),
             muted,
+            faint: c("#7f7f7f", "#666666"),
             line,
             hover: text.alpha(0.06),
-            working: c("#0284c7", "#38bdf8"),
-            waiting: c("#b45309", "#fbbf24"),
-            done: c("#047857", "#34d399"),
-            failed: c("#c10007", "#ff6467"),
+            section: c("#71717a", "#a3a3a3"),
+            claude: color("#d97757"),
+            working: c("#002dcc", "#97b2ff"),
+            waiting: c("#784b00", "#e6ac3d"),
+            done: c("#006a0f", "#5ed56b"),
+            failed: c("#ab0000", "#ff786c"),
             markdown,
         }
     }
 
-    /// The colours of a project's badge: always the same for the same name.
+    /// One of the web app's eighteen project colours: Tailwind's 600 in the light, its 400 in the
+    /// dark.
     #[must_use]
-    pub fn badge(&self, name: &str) -> (Color, Color) {
-        let hue = name.bytes().fold(7_u32, |hash, byte| {
-            hash.wrapping_mul(31).wrapping_add(u32::from(byte))
-        }) % 360;
-        #[expect(clippy::cast_precision_loss, reason = "below 360")]
-        let hue = hue as f32;
-        if self.kit.dark {
-            (rune::oklch(0.32, 0.09, hue), rune::oklch(0.82, 0.13, hue))
-        } else {
-            (rune::oklch(0.88, 0.07, hue), rune::oklch(0.5, 0.2, hue))
-        }
+    pub fn project(&self, index: usize) -> Color {
+        let (light, dark) = PROJECT[index % PROJECT.len()];
+        color(if self.kit.dark { dark } else { light })
     }
 }

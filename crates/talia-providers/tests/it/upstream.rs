@@ -10,12 +10,14 @@ use talia_providers::Timeouts;
 
 use crate::machine::{self, Machine};
 
-/// What talia does not offer yet: it neither signs in nor installs.
+/// What talia does not offer yet: it installs nothing and signs in to Claude
+/// alone.
 fn without_setup(mut theirs: Value) -> Value {
     if theirs["driver"] == "cursor" {
         theirs.as_object_mut().unwrap().shift_remove("setup");
     } else if theirs.get("setup").is_some() {
-        theirs["setup"] = json!({"canAuthenticate": false, "canInstall": false});
+        let claude = theirs["driver"] == "claudeAgent";
+        theirs["setup"] = json!({"canAuthenticate": claude, "canInstall": false});
     }
     theirs
 }

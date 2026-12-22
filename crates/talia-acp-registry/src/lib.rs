@@ -1,0 +1,19 @@
+//! Agents that a person added, over the Agent Client Protocol: upstream's
+//! `acpRegistry` driver (`packages/provider-acp-registry`), for agents started
+//! by a command of their own.
+//!
+//! The protocol and the sessions are `talia-acp`'s. Here is what says how such
+//! an agent starts, what it offers, and what the provider list shows of it.
+
+pub mod configuration;
+pub mod feature;
+pub mod flavor;
+pub mod launch;
+pub mod live;
+pub mod settings;
+pub mod snapshot;
+pub mod spawner;
+pub mod status;
+
+pub use feature::AcpRegistryFeature;
+pub use flavor::DRIVER;

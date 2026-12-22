@@ -2,12 +2,12 @@
 //! (`resolveAgentTools.ts`, `mcpEnvironmentReferences.ts`, and the parts of
 //! `shared/agentTools.ts` and `shared/projectSettings.ts` they use).
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use talia_contracts::{
-    McpServerTransport, McpServerVariable, McpStartupFailure, McpStartupFailureDefinedBy,
-    ThreadToolOverrides,
+    McpServerTransport, McpStartupFailure, McpStartupFailureDefinedBy, ThreadToolOverrides,
 };
 use talia_model::ServerSettings;
 use talia_prims::collate::locale_compare;
@@ -83,19 +83,19 @@ fn unique(names: impl Iterator<Item = String>) -> Vec<String> {
     names.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// `resolveAgentTools`: the machine's servers and skills, then the project's
-/// entries, then the thread's switches.
-pub fn resolve(
-    settings: &ServerSettings,
+/// The servers of a project, switched off ones included: the machine's, with
+/// the project's own added or in their place and its switches applied. Each
+/// with whether it is on.
+pub(crate) fn servers_of<'a>(
+    settings: &'a ServerSettings,
     project_id: Option<&str>,
-    thread: Option<&ThreadToolOverrides>,
-) -> McpTools {
-    let project = project_id.and_then(|id| settings.project_settings_overrides.get(id));
+) -> IndexMap<&'a str, (bool, &'a McpServerTransport)> {
     let mut servers: IndexMap<&str, (bool, &McpServerTransport)> = settings
         .mcp_servers
         .iter()
         .map(|(name, server)| (name.as_str(), (server.enabled, &server.transport)))
         .collect();
+    let project = project_id.and_then(|id| settings.project_settings_overrides.get(id));
     for (name, entry) in project
         .and_then(|project| project.mcp_servers.as_ref())
         .into_iter()
@@ -107,6 +107,31 @@ pub fn resolve(
             *enabled = entry.enabled;
         }
     }
+    servers
+}
+
+/// `mcpServerTransportSummary`, of a saved server: a variable's value can be a
+/// secret.
+pub(crate) fn summary(transport: &McpServerTransport) -> String {
+    match transport {
+        McpServerTransport::McpStdioTransport(stdio) => {
+            let words = std::iter::once(stdio.command.to_string())
+                .chain(stdio.args.iter().map(ToString::to_string));
+            words.collect::<Vec<_>>().join(" ")
+        }
+        McpServerTransport::McpHttpTransport(http) => http.url.to_string(),
+    }
+}
+
+/// `resolveAgentTools`: the machine's servers and skills, then the project's
+/// entries, then the thread's switches.
+pub fn resolve(
+    settings: &ServerSettings,
+    project_id: Option<&str>,
+    thread: Option<&ThreadToolOverrides>,
+) -> McpTools {
+    let project = project_id.and_then(|id| settings.project_settings_overrides.get(id));
+    let mut servers = servers_of(settings, project_id);
     for (name, on) in thread
         .and_then(|thread| thread.mcp_servers.as_ref())
         .into_iter()
@@ -157,7 +182,7 @@ pub fn resolve(
 fn expand(
     text: &str,
     lookup: &dyn Fn(&str) -> Option<String>,
-    missing: &mut BTreeSet<String>,
+    missing: &mut IndexSet<String>,
 ) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -220,6 +245,51 @@ fn reference(inside: &str) -> Option<(Reference<'_>, usize)> {
     Some((reference, skipped + length + 2 + end + 1))
 }
 
+/// The variables the servers name, each once, in the order they come
+/// (`environmentReferenceNames`).
+pub fn reference_names(tools: &McpTools) -> Vec<String> {
+    let names = RefCell::new(IndexSet::new());
+    // Every name that is looked up, also one with a default: it may be set in
+    // the login shell only.
+    let note = |name: &str| {
+        names.borrow_mut().insert(name.to_owned());
+        None
+    };
+    for server in &tools.servers {
+        // The values are filled into a copy that is thrown away.
+        let mut transport = server.transport.clone();
+        for_each_value(&mut transport, &mut |text| {
+            expand(text, &note, &mut IndexSet::new());
+        });
+    }
+    names.into_inner().into_iter().collect()
+}
+
+/// Every text of a server that may name a variable.
+fn for_each_value(transport: &mut McpServerTransport, change: &mut dyn FnMut(&mut String)) {
+    match transport {
+        McpServerTransport::McpStdioTransport(stdio) => {
+            refill(&mut stdio.command, change);
+            stdio.args.iter_mut().for_each(&mut *change);
+            for variable in &mut stdio.env {
+                change(&mut variable.value);
+            }
+        }
+        McpServerTransport::McpHttpTransport(http) => {
+            refill(&mut http.url, change);
+            for variable in &mut http.headers {
+                change(&mut variable.value);
+            }
+            if let Some(oauth) = &mut http.oauth {
+                refill(&mut oauth.client_id, change);
+                if let Some(secret) = &mut oauth.client_secret {
+                    change(&mut secret.value);
+                }
+            }
+        }
+    }
+}
+
 /// `expandEnvironmentReferences`: a server that names a variable that is not
 /// set is left out, because it would start without its credential. Returns
 /// what was missing, as `<server> <variable>`.
@@ -229,30 +299,10 @@ pub fn expand_references(
 ) -> Vec<String> {
     let mut left_out = Vec::new();
     tools.servers.retain_mut(|server| {
-        let mut missing = BTreeSet::new();
-        let mut fill = |text: &mut String| *text = expand(text, lookup, &mut missing);
-        let fill_all = |list: &mut Vec<McpServerVariable>, fill: &mut dyn FnMut(&mut String)| {
-            for variable in list {
-                fill(&mut variable.value);
-            }
-        };
-        match &mut server.transport {
-            McpServerTransport::McpStdioTransport(stdio) => {
-                refill(&mut stdio.command, &mut fill);
-                stdio.args.iter_mut().for_each(&mut fill);
-                fill_all(&mut stdio.env, &mut fill);
-            }
-            McpServerTransport::McpHttpTransport(http) => {
-                refill(&mut http.url, &mut fill);
-                fill_all(&mut http.headers, &mut fill);
-                if let Some(oauth) = &mut http.oauth {
-                    refill(&mut oauth.client_id, &mut fill);
-                    if let Some(secret) = &mut oauth.client_secret {
-                        fill(&mut secret.value);
-                    }
-                }
-            }
-        }
+        let mut missing = IndexSet::new();
+        for_each_value(&mut server.transport, &mut |text| {
+            *text = expand(text, lookup, &mut missing);
+        });
         left_out.extend(missing.iter().map(|name| format!("{} {name}", server.name)));
         missing.is_empty()
     });
@@ -269,5 +319,32 @@ where
     fill(&mut filled);
     if let Ok(filled) = T::try_from(filled) {
         *text = filled;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// What upstream's `environmentReferenceNames` answers for the same texts.
+    #[test]
+    fn a_name_with_a_default_is_asked_for_too() {
+        let transport = json!({
+            "type": "stdio",
+            "command": "${A}",
+            "args": ["${B:-x}", "${env:C:-}", "${A}", "$D", "${1E:-x}", "${env}"],
+            "env": [],
+        });
+        let server = McpServer {
+            name: "one".to_owned(),
+            transport: serde_json::from_value(transport).unwrap(),
+        };
+        let tools = McpTools {
+            servers: vec![server],
+            ..McpTools::default()
+        };
+        assert_eq!(reference_names(&tools), ["A", "B", "C", "env"]);
     }
 }

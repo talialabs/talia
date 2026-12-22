@@ -1,0 +1,337 @@
+diff --git a/scripts/scenarios/second-server.ts b/scripts/scenarios/second-server.ts
+index f08cf1fd98..5e590fa5cb 100644
+--- a/scripts/scenarios/second-server.ts
++++ b/scripts/scenarios/second-server.ts
+@@ -12,7 +12,8 @@ import * as Path from "effect/Path";
+ 
+ import { APP_DIR, T3_HOME } from "../e2e.config.ts";
+ import { ScenarioError } from "./shell.ts";
+-import { prepareHome, SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
++import { SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
++import { prepare, serverFromEnvironment } from "../scenarios-talia/server.ts";
+ 
+ export const SECOND_HOME = `${T3_HOME}-second-environment`;
+ 
+@@ -26,13 +27,15 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
+   const node = yield* HostProcess.ExecutablePath;
+   const hostEnvironment = yield* HostProcess.Environment;
+   const port = yield* (yield* NetService.NetService).reserveLoopbackPort();
+-  yield* prepareHome(SECOND_HOME);
++  const under = serverFromEnvironment(hostEnvironment);
++  yield* Effect.promise(() => prepare(SECOND_HOME, APP_DIR));
+   const token = yield* Deferred.make<string>();
+   const server = yield* start({
+     cwd: APP_DIR,
+-    command: node,
++    // The other machine runs the server under test too.
++    command: under.kind === "talia" ? under.binary : node,
+     args: [
+-      "apps/server/src/bin.ts",
++      ...(under.kind === "talia" ? [] : ["apps/server/src/bin.ts"]),
+       "serve",
+       "--host",
+       "127.0.0.1",
+@@ -40,8 +43,7 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
+       String(port),
+       "--base-dir",
+       SECOND_HOME,
+-      "--dev-url",
+-      devUrl,
++      ...(under.kind === "talia" ? [] : ["--dev-url", devUrl]),
+     ],
+     env: {
+       PATH: `${path.join(SECOND_HOME, "bin")}:${hostEnvironment.PATH ?? ""}`,
+diff --git a/scripts/scenarios/t3.ts b/scripts/scenarios/t3.ts
+index 7f8d332586..381c2efeec 100644
+--- a/scripts/scenarios/t3.ts
++++ b/scripts/scenarios/t3.ts
+@@ -8,6 +8,10 @@ import { test as base, type Cookie } from "@e2e-dev/web";
+ import {
+   type ClientSettings,
+   CommandId,
++  MessageId,
++  ORCHESTRATION_V2_WS_METHODS,
++  WS_METHODS,
++  type ThreadId,
+   EnvironmentHttpApi,
+   ORCHESTRATION_PROTOCOL_VERSION,
+   type ProjectMutation,
+@@ -36,6 +40,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
+ import { Socket } from "effect/socket";
+ 
+ import { APP_DIR, T3_HOME } from "../e2e.config.ts";
++import { freeze, thaw } from "../scenarios-talia/freeze.ts";
+ import { run, ScenarioError } from "./shell.ts";
+ 
+ export interface T3State {
+@@ -163,6 +168,7 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+       );
+   });
+   const projects: Array<ProjectId> = [];
++  const projectsByRoot = new Map<string, ProjectId>();
+ 
+   const project = Effect.fn("scenario.project")(function* (
+     title: string,
+@@ -196,9 +202,101 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+       workspaceRoot: workspace,
+     });
+     projects.push(created.id);
++    projectsByRoot.set(workspace, created.id);
+     return workspace;
+   });
+ 
++  const signedInClient = Effect.fn("scenario.signedInClient")(function* (origin: string) {
++    const issued = yield* cli(["auth", "session", "issue", "--token-only"]);
++    return yield* rpcOver(origin, issued.stdout.trim());
++  });
++
++  /** Until its first ACP probe finishes, the replay provider advertises only a placeholder. */
++  const probed = (client: Effect.Success<ReturnType<typeof rpcOver>>, model: string) =>
++    client[WS_METHODS.serverGetConfig]({}).pipe(
++      Effect.flatMap((config) =>
++        config.providers.some(
++          (provider) =>
++            provider.instanceId === "devReplay" &&
++            provider.models.some((candidate) => candidate.slug === model),
++        )
++          ? Effect.succeed(config)
++          : Effect.fail(
++              new ScenarioError({ message: `Model ${model} is not advertised by provider devReplay.` }),
++            ),
++      ),
++      Effect.retry({ schedule: Schedule.spaced("250 millis"), times: 40 }),
++    );
++
++  /**
++   * The same thread through the web app's own calls, for a server that does not accept the agent's
++   * session upstream's CLI reaches the MCP endpoint with.
++   */
++  const seed = Effect.fn("scenario.seedThread")(function* (
++    projectId: ProjectId,
++    input: {
++      readonly title: string;
++      readonly messages: ReadonlyArray<string>;
++      readonly model?: string;
++    },
++  ) {
++    const { origin } = yield* runtimeState;
++    const client = yield* signedInClient(origin);
++    const modelSelection = {
++      instanceId: "devReplay",
++      model: input.model ?? "multi-turn",
++    } as never;
++    const config = yield* probed(client, input.model ?? "multi-turn");
++    const settled = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
++    // Until the run of this message has ended, or the thread waits for an answer.
++    const waitFor = (threadId: ThreadId, messageId: MessageId) =>
++      client[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]({ threadId }).pipe(
++        Effect.flatMap((projection) => {
++          const run = projection.runs.find((candidate) => candidate.userMessageId === messageId);
++          const asks = projection.runtimeRequests.some((request) => request.status === "pending");
++          return asks || (run !== undefined && settled.has(run.status))
++            ? Effect.void
++            : Effect.fail(new ScenarioError({ message: "The turn has not ended." }));
++        }),
++        Effect.retry({
++          schedule: Schedule.spaced("100 millis"),
++          times: 900,
++          while: (error) => error._tag === "ScenarioError",
++        }),
++      );
++    const [first = "Start", ...rest] = input.messages;
++    const firstId = MessageId.make(yield* uuid);
++    const launched = yield* client[ORCHESTRATION_V2_WS_METHODS.launchThread]({
++      commandId: CommandId.make(yield* uuid),
++      creationSource: "mcp",
++      projectId,
++      title: input.title,
++      modelSelection,
++      // As the CLI does for a caller outside a thread: what the settings say.
++      runtimeMode: config.settings.defaultRuntimeMode,
++      interactionMode: "default",
++      workspaceStrategy: { type: "root" },
++      initialMessage: { messageId: firstId, text: first, attachments: [] },
++    });
++    yield* waitFor(launched.threadId, firstId);
++    for (const text of rest) {
++      const messageId = MessageId.make(yield* uuid);
++      yield* client[ORCHESTRATION_V2_WS_METHODS.dispatchCommand]({
++        type: "message.dispatch",
++        commandId: CommandId.make(yield* uuid),
++        threadId: launched.threadId,
++        messageId,
++        text,
++        attachments: [],
++        dispatchMode: { type: "queue_after_active" },
++        createdBy: "agent",
++        creationSource: "mcp",
++      });
++      yield* waitFor(launched.threadId, messageId);
++    }
++    return { threadId: launched.threadId as string } satisfies T3Thread;
++  }, Effect.scoped);
++
+   const thread = Effect.fn("scenario.thread")(function* (input: {
+     readonly project: string;
+     readonly title: string;
+@@ -210,28 +308,55 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+       cli(["thread", ...args, "--wait", "--json"], [0, 2]);
+     const [first = "Start", ...rest] = input.messages;
+     const replay = ["--provider", "devReplay", "--model", input.model ?? "multi-turn"];
+-    // Until its first ACP probe finishes, the replay provider advertises only a placeholder model.
+-    const started = yield* turn([
+-      "start",
+-      input.project,
+-      first,
+-      "--title",
+-      input.title,
+-      ...replay,
+-    ]).pipe(
+-      Effect.retry({
+-        schedule: Schedule.spaced("250 millis"),
+-        times: 40,
+-        while: (error) => error.message.includes("is not advertised by provider devReplay"),
+-      }),
++    const throughCli = Effect.gen(function* () {
++      // Until its first ACP probe finishes, the replay provider advertises only a placeholder model.
++      const started = yield* turn([
++        "start",
++        input.project,
++        first,
++        "--title",
++        input.title,
++        ...replay,
++      ]).pipe(
++        Effect.retry({
++          schedule: Schedule.spaced("250 millis"),
++          times: 40,
++          while: (error) => error.message.includes("is not advertised by provider devReplay"),
++        }),
++      );
++      const { threadId } = yield* decodeLaunched(started.stdout);
++      for (const message of rest) yield* turn(["send", threadId, message]);
++      return { threadId } satisfies T3Thread;
++    });
++    const projectId = projectsByRoot.get(input.project);
++    if (process.env.TALIA_SCN_SERVER === undefined || projectId === undefined) {
++      return yield* throughCli;
++    }
++    // A server that refuses the CLI's session, which is an agent's, is seeded through the web
++    // app's own calls instead. Its messages then count as the user's, not an agent's.
++    return yield* throughCli.pipe(
++      Effect.catchIf(
++        (error) => error.message.includes("MCP endpoint responded with HTTP 401"),
++        () => seed(projectId, input),
++      ),
+     );
+-    const { threadId } = yield* decodeLaunched(started.stdout);
+-    for (const message of rest) yield* turn(["send", threadId, message]);
+-    return { threadId } satisfies T3Thread;
+   });
+ 
++  const pairingCredential = Effect.gen(function* () {
++    const { client, headers } = yield* api;
++    return (yield* client.auth.pairingCredential({ headers, payload: {} })).credential;
++  });
++
++  const replayReady = Effect.gen(function* () {
++    const { origin } = yield* runtimeState;
++    yield* probed(yield* signedInClient(origin), "multi-turn");
++  }).pipe(Effect.scoped, Effect.ignore);
++
+   return {
+     cli,
++    replayReady: () => runPromise(replayReady),
++    pairingCredential: () => runPromise(pairingCredential),
++    runtimeKey: () => runPromise(Effect.map(runtimeState, (state) => state.startedAt)),
+     trackProject: (id: string) => {
+       projects.push(ProjectId.make(id));
+     },
+@@ -262,10 +387,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
+  * Signs in the way the pairing page does and returns the session cookies. Opening the page
+  * instead races its reload after sign-in against the test's next `app.open`.
+  */
+-const signIn = Effect.fn("scenario.signIn")(function* (baseUrl: string) {
+-  const fs = yield* FileSystem.FileSystem;
+-  const path = yield* Path.Path;
+-  const credential = yield* fs.readFileString(path.join(T3_HOME, "browser-dev-token"));
++const signIn = Effect.fn("scenario.signIn")(function* (baseUrl: string, credential: string) {
+   const client = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl });
+   // Only the cookies are read: a proof runs this against a base server whose body may differ.
+   const response = yield* client.auth
+@@ -320,9 +442,14 @@ export const environmentId = (baseUrl: string) =>
+ /** The typed RPC client of the server on `home` at `origin`, signed in through its own CLI. */
+ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string, origin: string) {
+   const issued = yield* makeState(home).cli(["auth", "session", "issue", "--token-only"]);
++  return yield* rpcOver(origin, issued.stdout.trim());
++});
++
++/** The typed RPC client for a session's token. Apart from `rpcClient`, which `makeState` cannot use. */
++const rpcOver = Effect.fn("scenario.rpcOver")(function* (origin: string, token: string) {
+   const { ticket } = yield* HttpClient.execute(
+     HttpClientRequest.post(`${origin}/api/auth/websocket-ticket`).pipe(
+-      HttpClientRequest.bearerToken(issued.stdout.trim()),
++      HttpClientRequest.bearerToken(token),
+     ),
+   ).pipe(
+     Effect.flatMap(HttpClientResponse.filterStatusOk),
+@@ -344,9 +471,41 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
+   return yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
+ });
+ 
++/**
++ * Set by the runner when one server serves the built app (talia.e2e.config.ts). Unset, as in
++ * upstream's own run, nothing here changes.
++ */
++const served = process.env.TALIA_SCN_SERVER !== undefined;
++/** One browser session per running server, as one reusable dev token gives upstream. */
++const signedIn = new Map<string, ReadonlyArray<Cookie>>();
++
++const devToken = () =>
++  runPromise(
++    Effect.gen(function* () {
++      const fs = yield* FileSystem.FileSystem;
++      const path = yield* Path.Path;
++      return yield* fs.readFileString(path.join(T3_HOME, "browser-dev-token"));
++    }),
++  );
++
+ export const test = base.extend<{ t3: T3 }>({
+   t3: async ({ app, browser }, use) => {
+-    const { state, cleanup, trackProject } = makeState(T3_HOME);
++    const { state, cleanup, trackProject, pairingCredential, runtimeKey, replayReady } =
++      makeState(T3_HOME);
++    // Scenarios run `t3 thread start` at once. Beside a dev server the replay agent has been
++    // probed by then; a server that serves the built app is up much sooner.
++    if (served) await replayReady();
++    const screenshot = app.screenshot.bind(app);
++    if (served) {
++      app.screenshot = async (name) => {
++        await freeze(browser);
++        try {
++          return await screenshot(name);
++        } finally {
++          await thaw(browser);
++        }
++      };
++    }
+     await use({
+       ...state,
+       trackProject,
+@@ -358,7 +517,15 @@ export const test = base.extend<{ t3: T3 }>({
+           );
+         }
+         const baseUrl = app.baseUrl ?? "";
+-        await browser.setCookies(await runPromise(signIn(baseUrl)));
++        const key = `${baseUrl}\n${served ? await runtimeKey() : ""}`;
++        const known = served ? signedIn.get(key) : undefined;
++        const cookies =
++          known ??
++          (await runPromise(
++            signIn(baseUrl, served ? await pairingCredential() : await devToken()),
++          ));
++        signedIn.set(key, cookies);
++        await browser.setCookies(cookies);
+         await app.open(
+           typeof target === "string"
+             ? target

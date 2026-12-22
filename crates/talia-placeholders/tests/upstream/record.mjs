@@ -18,7 +18,6 @@ const calls = {
   "server.getSettings": {},
   "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "preview.list": { threadId: "thread:none" },
-  "mcpGateway.servers": {},
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
@@ -35,7 +34,7 @@ const streams = {
 };
 // The answer depends on the agent asked about.
 const agents = ["claudeAgent", "codex", "antigravity"];
-const agentStreams = ["provider.install.subscribe", "provider.auth.subscribe"];
+const agentStreams = ["provider.install.subscribe"];
 // A second account of an agent, which the settings page asks about as well.
 const SECOND = { claude_work: { driver: "claudeAgent", displayName: "Work" } };
 

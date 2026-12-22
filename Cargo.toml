@@ -61,6 +61,7 @@ neo_frizbee = { version = "=0.13.3", features = ["match_end_col"] }
 notify = "=9.0.0-rc.4"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 portable-pty = "0.9.0"
+process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "process-session"] }
 psl = "2.1.276"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 regex = "1.13.2"
@@ -81,6 +82,7 @@ sha2 = "0.11.3"
 subtle = "2.6.1"
 # The resource monitor on machines without /proc, as upstream's sidecar samples.
 sysinfo = { version = "0.39.3", default-features = false, features = ["system"] }
+tar = { version = "0.4.44", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
@@ -89,6 +91,7 @@ tokio-tungstenite = "0.29.0"
 tokio-util = "0.7.20"
 toml = { version = "1.2.3", features = ["preserve_order"] }
 tower-http = "0.7.1"
+tower-service = "0.3.3"
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 # Thread titles of subagents are cut at grapheme boundaries, as upstream's

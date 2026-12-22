@@ -1,6 +1,6 @@
 //! Who calls a tool (`McpInvocationContext.ts`): the agent of a thread here,
-//! or another environment through its link. Clients that sign in from outside
-//! by themselves are not built.
+//! or a client signed in from outside: another environment through its link,
+//! or e.g. `t3 thread`. Nothing here signs the latter in (no OAuth approval).
 
 use std::sync::Arc;
 
@@ -14,17 +14,16 @@ use crate::exposure::Exposure;
 use crate::registry::Grant;
 use crate::tool::ToolError;
 
-/// What another environment may do on one request (`McpClientCaller` with
-/// `linked`).
+/// What a client outside a thread may do on one request (`McpClientCaller`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LinkClient {
+pub struct OutsideClient {
     pub session_id: String,
-    /// What the environment is called now.
+    /// What it, or the linked environment, is called now.
     pub label: String,
-    /// The most its link allows.
+    /// The most its sign-in allows.
     pub access: Access,
     /// The modes of the agent it calls for (`T3-Mode-Limit`). They only
-    /// narrow what the link allows.
+    /// narrow what the sign-in allows.
     pub narrowed_to: Option<(RuntimeMode, ProviderInteractionMode)>,
     /// The thread there the call is made for (`T3-Sender-Thread`): an
     /// `OrchestrationV2LinkedSender`.
@@ -33,6 +32,8 @@ pub struct LinkClient {
     pub question_cursor: Option<String>,
     /// `client:<session>`: ids made from a key of the caller start with it.
     pub namespace: String,
+    /// Another environment, through its link.
+    pub linked: bool,
 }
 
 fn runtime_rank(mode: RuntimeMode) -> u8 {
@@ -55,9 +56,9 @@ fn approved(access: Access) -> RuntimeMode {
     }
 }
 
-impl LinkClient {
-    /// `clientModeCeiling`: what the link was approved with, narrowed by what
-    /// the request asked for.
+impl OutsideClient {
+    /// `clientModeCeiling`: what the client was approved with, narrowed by
+    /// what the request asked for.
     pub fn modes(&self) -> (RuntimeMode, ProviderInteractionMode) {
         let approved = approved(self.access);
         match self.narrowed_to {
@@ -93,7 +94,7 @@ impl LinkClient {
 pub enum Who {
     /// The agent of a thread, and what it may do.
     Agent(Arc<Grant>),
-    Link(Arc<LinkClient>),
+    Outside(Arc<OutsideClient>),
 }
 
 /// The caller of one request (`McpInvocationScope`).
@@ -120,7 +121,7 @@ impl Caller {
     pub(crate) fn agent_for(&self, operation: &str) -> Result<&Arc<Grant>, ToolError> {
         match &self.who {
             Who::Agent(grant) => Ok(grant),
-            Who::Link(_) => Err(ToolError::orchestrator(
+            Who::Outside(_) => Err(ToolError::orchestrator(
                 "thread_credential_required",
                 format!(
                     "{operation} acts as the calling T3 thread, so it needs an agent running inside T3 Code. This MCP client signed in from outside a thread."
@@ -129,18 +130,24 @@ impl Caller {
         }
     }
 
-    pub fn link(&self) -> Option<&Arc<LinkClient>> {
+    /// The client signed in from outside a thread, a link or not.
+    pub fn outside(&self) -> Option<&Arc<OutsideClient>> {
         match &self.who {
             Who::Agent(_) => None,
-            Who::Link(link) => Some(link),
+            Who::Outside(client) => Some(client),
         }
     }
 
-    /// The thread it calls from. A linked environment has none here.
+    /// The linked environment that calls. What only holds for a link asks this.
+    pub fn link(&self) -> Option<&Arc<OutsideClient>> {
+        self.outside().filter(|client| client.linked)
+    }
+
+    /// The thread it calls from. A client outside has none here.
     pub fn thread_id(&self) -> Option<&ThreadId> {
         match &self.who {
             Who::Agent(grant) => Some(&grant.thread_id),
-            Who::Link(_) => None,
+            Who::Outside(_) => None,
         }
     }
 
@@ -148,14 +155,14 @@ impl Caller {
     pub fn namespace(&self) -> &str {
         match &self.who {
             Who::Agent(grant) => &grant.credential_id,
-            Who::Link(link) => &link.namespace,
+            Who::Outside(client) => &client.namespace,
         }
     }
 
     pub fn may(&self, capability: McpCapability) -> bool {
         match &self.who {
             Who::Agent(grant) => grant.capabilities.contains(&capability),
-            Who::Link(_) => matches!(
+            Who::Outside(_) => matches!(
                 capability,
                 McpCapability::Orchestration
                     | McpCapability::Worktree
@@ -176,10 +183,11 @@ impl Caller {
             // is on, and nothing here can tell yet.
             | ListedTo::HiddenWithoutForge => true,
             ListedTo::HiddenFromOutsideClients => agent,
-            ListedTo::HiddenFromThreads | ListedTo::LinkedCallersOnly => !agent,
+            ListedTo::HiddenFromThreads => !agent,
+            ListedTo::LinkedCallersOnly => self.link().is_some(),
             ListedTo::HiddenFromSubagents => match &self.who {
                 Who::Agent(grant) => !grant.subagent,
-                Who::Link(_) => true,
+                Who::Outside(_) => true,
             },
             ListedTo::HiddenWithoutBackgroundWait => {
                 agent && self.may(McpCapability::BackgroundWait)

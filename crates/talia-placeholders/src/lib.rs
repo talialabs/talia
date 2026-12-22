@@ -32,10 +32,6 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "sessions": [], "serverEpoch": NO_EPOCH, "revision": 0 }),
         ),
         (
-            "mcpGateway.servers",
-            json!({ "enabled": false, "servers": [] }),
-        ),
-        (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
         ),
@@ -105,17 +101,6 @@ fn installation(settings: &Want<dyn SettingsReader>, instance: &str) -> Value {
         "driver": driver_of(settings, instance), "operationId": null, "phase": "idle",
         "downloadedBytes": 0, "totalBytes": null, "version": null,
         "installedVersion": null, "canRemove": false, "message": null,
-    })
-}
-
-/// No sign-in running, and no way to start one: talia cannot sign in yet, so the
-/// app says to do it on the machine. The empty list is what tells it that the
-/// question was answered.
-fn sign_in(instance: &str) -> Value {
-    json!({
-        "instanceId": instance, "phase": "idle", "flowId": null,
-        "authorizationUrl": null, "expiresAt": null, "message": null,
-        "methods": [], "interaction": null, "credentialOwner": "provider",
     })
 }
 
@@ -204,7 +189,6 @@ impl Feature for PlaceholdersFeature {
             "provider.install.subscribe",
             per_instance(move |instance| installation(&settings, instance)),
         );
-        app.placeholder("provider.auth.subscribe", per_instance(sign_in));
         app.placeholder("server.searchAcpRegistry", refuse(no_registry));
         app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));

@@ -77,6 +77,8 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub workspace_root: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -95,7 +97,11 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    pub latest_user_authored_message_at: Option<String>,
+    pub latest_run_requested_at: Option<String>,
+    pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -151,6 +157,33 @@ pub struct ThreadSnapshot {
     pub has_more_history: Option<bool>,
 }
 
+/// What `subscribeVcsStatus` says, of which only the line counts are read.
+#[derive(Debug, Deserialize)]
+pub struct VcsEvent {
+    /// Absent from an event that is only about the remote.
+    #[serde(default)]
+    pub local: Option<VcsLocal>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VcsLocal {
+    pub is_repo: bool,
+    pub working_tree: Lines,
+    #[serde(default)]
+    pub branch_changes: Option<Lines>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lines {
+    /// Of a branch's count; the working tree has none.
+    #[serde(default)]
+    pub base_ref: Option<String>,
+    pub insertions: u64,
+    pub deletions: u64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Projection {
@@ -160,7 +193,46 @@ pub struct Projection {
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
     #[serde(default)]
+    pub provider_threads: Vec<ProviderThread>,
+    #[serde(default)]
+    pub provider_turns: Vec<ProviderTurn>,
+    #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+}
+
+/// One turn of that agent, of which only what it says about the context is read.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderTurn {
+    pub id: String,
+    #[serde(default)]
+    pub token_usage: Option<TokenUsage>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenUsage {
+    pub updated_at: String,
+    #[serde(flatten)]
+    pub context: ContextUsage,
+}
+
+/// The agent's own thread behind a thread, of which only its filled context is read.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderThread {
+    pub id: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub context_usage: Option<ContextUsage>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUsage {
+    pub used_tokens: u64,
+    #[serde(default)]
+    pub max_tokens: Option<u64>,
 }
 
 /// Something the agent waits for: an approval or an answer.
