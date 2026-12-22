@@ -10,7 +10,9 @@ A setting can name a secret in a password manager (`{provider, reference}`) inst
 - The 1Password reader: `op --cache=false read` or `op --cache=false inject` with a template file that holds only references, 45 seconds for a batch, 8 MiB of output, the process group ended with `SIGTERM` then `SIGKILL`. `op` is looked for in the absolute folders of `PATH` only.
 - `SecretsFeature`: provides `talia_kernel::SecretReader`, and puts `secretProviderSettings`, `secretReferences`, `secretRequestReferences`, `pastedSecretReferences` and `featureFlags.secretProviders` (from `T3CODE_FEATURE_FLAGS`) into the server config. The web app shows secret providers only with `secret_providers` in that variable, as upstream's does.
 - Who reads: provider instances (environment and `apiKey`, `serverPassword`), the check button, secret requests and pasted references, device hosts, text generators (settings page and the writers of titles), cloud speech keys, saved GitHub tokens, ACP session lists.
-- `server.refreshProviders {reloadSecrets}` reads again; so does a change of a secret provider's kind or config. A working provider instance keeps what it holds when a re-read fails.
+- `server.refreshProviders {reloadSecrets}` reads again; so does a change of a secret provider's kind or config. A working provider instance keeps what it holds when a re-read fails; a value the check button just read reaches it also then.
+- A vault that waits to be unlocked holds up only the instances that name it: the others are checked and take turns, and the catalog lists a named one once its secrets are read.
+- When what an instance is started with changes this way, its agent sessions are released, a running turn's too, as upstream retires the instance.
 
 ## Where a secret is seen
 
@@ -18,7 +20,8 @@ A setting can name a secret in a password manager (`{provider, reference}`) inst
 
 ## What is missing
 
-- Nothing hydrates the environment for sign-ins, installs, the provider updater and the MCP list of the host: a variable that names a secret is empty there.
+- Only ACP sign-ins read an instance's secrets. Other sign-ins, installs, the provider updater and the MCP list of the host take a variable that names one out of the environment, and signing in or out of Claude or Codex is refused when one names the CLI's home. Upstream reads it and signs in there.
+- A change of an instance's entry itself (another reference, another key typed in) ends its sessions only if it names secrets before or after. Upstream ends them for every instance. The same holds for removing an instance.
 - Usage limit sources with a `managementKey` are not built in talia, so nothing reads one.
 - Source control tokens other than GitHub's are not read in talia.
 

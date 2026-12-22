@@ -501,6 +501,15 @@ impl Providers {
                 } else {
                     self.answers(&secrets::without(&instance))
                 };
+                // An instance that begins to name secrets: its agents have what
+                // was typed in until now.
+                if matches!(answers, Answers::Named(_))
+                    && let Some(old) = slots.iter().find(|old| old.instance.id == instance.id)
+                    && !matches!(old.answers, Answers::Named(_))
+                {
+                    lock(&self.started)
+                        .insert(instance.id.clone(), started_with(&old.instance.entry));
+                }
                 Arc::new(Slot {
                     snapshot: Mutex::new(self.unchecked(&instance, &answers)),
                     instance,
