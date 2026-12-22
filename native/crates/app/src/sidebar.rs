@@ -50,8 +50,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let searching = !query.is_empty();
     let listed = if searching {
         these(&|row| {
-            row.title.to_lowercase().contains(&query)
-                || row.project.to_lowercase().contains(&query)
+            row.title.to_lowercase().contains(&query) || row.project.to_lowercase().contains(&query)
         })
     } else {
         these(&|row| row.section == Section::Active)
@@ -72,20 +71,18 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         cards("threads", listed, dark)
     };
     let shelves = (!searching).then(|| {
-        col()
-            .px(8.0)
-            .children(
-                [
-                    (Shelf::Working, Section::Working),
-                    (Shelf::Settled, Section::Settled),
-                ]
-                .into_iter()
-                .filter_map(|(which, section)| {
-                    let threads = these(&|row| row.section == section);
-                    shelf(look, main, which, threads, dark)
-                })
-                .flatten(),
-            )
+        col().px(8.0).children(
+            [
+                (Shelf::Working, Section::Working),
+                (Shelf::Settled, Section::Settled),
+            ]
+            .into_iter()
+            .filter_map(|(which, section)| {
+                let threads = these(&|row| row.section == section);
+                shelf(look, main, which, threads, dark)
+            })
+            .flatten(),
+        )
     });
     col()
         .key("sidebar")
@@ -108,7 +105,11 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
-        .child(col().min_h(56.0).child(connection(look, &main.view.connection)))
+        .child(
+            col()
+                .min_h(56.0)
+                .child(connection(look, &main.view.connection)),
+        )
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -136,18 +137,11 @@ fn header(look: &Look, main: &Main) -> El {
         ))
         .child(text("talia").font(TITLE).color(look.text).px(4.0))
         .child(el().grow(1.0))
-        .child(tool(
-            look,
-            "back",
-            &icons::BACK,
-            "Back",
-            back,
-            |app, _| {
-                if let Some(main) = app.main_mut() {
-                    main.go(true);
-                }
-            },
-        ))
+        .child(tool(look, "back", &icons::BACK, "Back", back, |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.go(true);
+            }
+        }))
         .child(tool(
             look,
             "forward",
@@ -262,7 +256,13 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &when,
                         &main.environment,
                     ),
-                    (thread.state as u8, thread.section as u8, settled, chosen, dark),
+                    (
+                        thread.state as u8,
+                        thread.section as u8,
+                        settled,
+                        chosen,
+                        dark,
+                    ),
                 );
                 memo(&thread.id, version, || {
                     if settled {
@@ -300,13 +300,7 @@ enum Shelf {
 
 /// A heading with the number of threads under it, and them when it is open. It is open as the user
 /// left it, else when the open thread is in it.
-fn shelf(
-    look: &Look,
-    main: &Main,
-    which: Shelf,
-    threads: Threads,
-    dark: bool,
-) -> Option<[El; 2]> {
+fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -> Option<[El; 2]> {
     if threads.is_empty() {
         return None;
     }
@@ -338,7 +332,11 @@ fn shelf(
         .hover_fill(look.hover)
         .on_press(press)
         .child(text(name).font(TINY_MEDIUM).color(look.section).grow(1.0))
-        .child(text(count.to_string()).font(TINY_MEDIUM).color(look.section))
+        .child(
+            text(count.to_string())
+                .font(TINY_MEDIUM)
+                .color(look.section),
+        )
         .children((!open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
     let body = if open {
         let pitch = match which {
@@ -399,7 +397,8 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
 /// Project and status, title, and where it runs with which agent.
 fn card(look: &Look, environment: &str, thread: &ThreadRow, when: &str, chosen: bool) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
-    let receded = !chosen && !matches!(thread.state, ThreadState::NeedsInput)
+    let receded = !chosen
+        && !matches!(thread.state, ThreadState::NeedsInput)
         && !matches!(thread.state, ThreadState::Completed | ThreadState::Failed);
     let (font, ink) = if receded {
         (BODY, look.title.alpha(0.75))
@@ -430,17 +429,13 @@ fn card(look: &Look, environment: &str, thread: &ThreadRow, when: &str, chosen: 
         .py(8.0)
         .child(top)
         .child(
-            row()
-                .mt(4.0)
-                .h(20.0)
-                .items_center()
-                .child(
-                    text(thread.title.as_str())
-                        .font(font)
-                        .color(ink)
-                        .grow(1.0)
-                        .truncate(),
-                ),
+            row().mt(4.0).h(20.0).items_center().child(
+                text(thread.title.as_str())
+                    .font(font)
+                    .color(ink)
+                    .grow(1.0)
+                    .truncate(),
+            ),
         )
         .child(
             row()

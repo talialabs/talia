@@ -4,6 +4,7 @@
 
 use rune::tok::TextStyle;
 use rune::{Color, Shadow, hex};
+use rune_kit::syntax::Syntax;
 use rune_kit::{Kit, MarkdownStyle, PaletteSeed};
 
 pub struct Look {
@@ -56,6 +57,21 @@ pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
 pub const COLUMN: f32 = 720.0;
 pub const COLUMN_PAD: f32 = 24.0;
 
+/// The colours of the web app's code, which it gets from Pierre's themes, darkened in the light.
+const SYNTAX: [(Syntax, &str, &str); 11] = [
+    (Syntax::Keyword, "#b12251", "#ff678d"),
+    (Syntax::String, "#116a2d", "#5ecc71"),
+    (Syntax::Number, "#0b5267", "#68cdf2"),
+    (Syntax::Comment, "#5e5e5e", "#737373"),
+    (Syntax::Type, "#912ba7", "#d568ea"),
+    (Syntax::Function, "#693acf", "#9d6afb"),
+    (Syntax::Property, "#8f4e17", "#ffa359"),
+    (Syntax::Variable, "#8f4e17", "#ffa359"),
+    (Syntax::Parameter, "#4b4b4b", "#a3a3a3"),
+    (Syntax::Punctuation, "#4b4b4b", "#636363"),
+    (Syntax::Operator, "#006781", "#08c0ef"),
+];
+
 /// Gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet,
 /// purple, fuchsia, pink, rose.
 const PROJECT: [(&str, &str); 18] = [
@@ -101,9 +117,30 @@ impl Look {
             accent: c("#1b4ed8", "#5b8cff"),
         });
         kit.dark = dark;
+        let code_head = c("#efefef", "#171717");
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(24.0))
-            .link(link);
+            .link(link)
+            // The bar and the outline are drawn around it, in `rows.rs`.
+            .code_block(panel, edge.alpha(0.0))
+            .code_block_radius(0.0)
+            .code_block_padding(14.0, 14.0)
+            .code_block_font(SMALL.mono().lh(17.55))
+            .code_margin(12.0, 12.0)
+            .inline_code_bg(c("#0000000a", "#ffffff10"))
+            .inline_code_pad(6.0)
+            .table_full_width(true)
+            .table_radius(10.0)
+            .table_outline(Some(edge))
+            .table_header_fill(code_head)
+            .table_header_weight(500.0)
+            .table_rules(c("#dbdbdb", "#2b2b2b"))
+            .table_column_rules(Some(c("#eaeaea", "#212121")))
+            .table_cell_padding(12.0, 6.0)
+            .table_margin(12.0, 12.0);
+        let markdown = SYNTAX.iter().fold(markdown, |style, (kind, light, night)| {
+            style.syntax(*kind, c(light, night))
+        });
         Self {
             kit,
             window: c("#e3e3e3", "#030303"),
@@ -118,7 +155,7 @@ impl Look {
                 ..Shadow::default()
             },
             code,
-            code_head: c("#efefef", "#171717"),
+            code_head,
             edge,
             text,
             title: c("#18181b", "#f2f3f7"),

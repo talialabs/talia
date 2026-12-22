@@ -443,22 +443,30 @@ impl Main {
     #[must_use]
     pub fn can_go(&self, back: bool) -> bool {
         let there = if back { &self.past } else { &self.ahead };
-        there.iter().any(|id| {
-            Some(id.as_str()) != self.thread_id() && self.view.shell.thread(id).is_some()
-        })
+        there
+            .iter()
+            .any(|id| Some(id.as_str()) != self.thread_id() && self.view.shell.thread(id).is_some())
     }
 
     /// To the thread that was open before, or the one gone back from.
     pub fn go(&mut self, back: bool) {
         loop {
-            let from = if back { &mut self.past } else { &mut self.ahead };
+            let from = if back {
+                &mut self.past
+            } else {
+                &mut self.ahead
+            };
             let Some(id) = from.pop() else { return };
             // Threads can have been removed since.
             if Some(id.as_str()) == self.thread_id() || self.view.shell.thread(&id).is_none() {
                 continue;
             }
             if let Some(left) = self.selected.clone() {
-                let to = if back { &mut self.ahead } else { &mut self.past };
+                let to = if back {
+                    &mut self.ahead
+                } else {
+                    &mut self.past
+                };
                 to.push(left);
             }
             self.switch(&id);

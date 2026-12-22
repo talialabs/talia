@@ -22,7 +22,7 @@ const COVER: f32 = 12.0;
 pub fn column(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     col()
-        .w(COVER + LEFT + CARD + RIGHT + 8.0)
+        .w(LEFT + CARD + RIGHT + 8.0)
         .ml(-COVER)
         .h_full()
         .pr(8.0)
@@ -37,7 +37,7 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .min_h(0.0)
                 .corners([0.0, 12.0, 12.0, 0.0])
                 .fill(look.panel)
-                .pl(COVER + LEFT)
+                .pl(LEFT)
                 .pr(RIGHT)
                 .pt(12.0)
                 .child(card(look, main)),

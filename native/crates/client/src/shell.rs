@@ -351,9 +351,8 @@ impl ShellFold {
     #[must_use]
     pub fn view(&self) -> ShellView {
         let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
-        threads.sort_unstable_by(|a, b| {
-            (a.section, b.order, &a.id).cmp(&(b.section, a.order, &b.id))
-        });
+        threads
+            .sort_unstable_by(|a, b| (a.section, b.order, &a.id).cmp(&(b.section, a.order, &b.id)));
         ShellView {
             projects: self.projects.clone(),
             threads,
@@ -410,7 +409,11 @@ mod tests {
         assert!(!fold.apply(event(5)), "it is in the snapshot");
         assert!(fold.apply(event(6)));
         let after = fold.view();
-        assert_eq!(ids(&after), ["two", "one"], "a working one has a shelf below");
+        assert_eq!(
+            ids(&after),
+            ["two", "one"],
+            "a working one has a shelf below"
+        );
         assert_eq!(after.threads[1].state, ThreadState::Working);
         assert_eq!(after.threads[1].section, Section::Working);
         assert!(Arc::ptr_eq(&before.threads[0], &after.threads[0]));

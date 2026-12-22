@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::time::{Millis, optional};
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run, TextDelta, ThreadItem,
-    ThreadSnapshot, TurnItem, VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run, TextDelta,
+    ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
