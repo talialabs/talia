@@ -1240,3 +1240,23 @@ pub trait ServerLaunches: Send + Sync {
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
 }
+
+/// One question to the model that writes for source control.
+#[derive(Debug, Clone)]
+pub struct ModelQuestion {
+    pub cwd: String,
+    /// Whose settings choose the model.
+    pub project_id: Option<String>,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// Upstream's `textGeneration` with the model of the source control writer:
+/// commit messages and change request texts. `talia-launch`.
+#[async_trait]
+pub trait SourceControlModel: Send + Sync {
+    /// The object the model answered with. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+}

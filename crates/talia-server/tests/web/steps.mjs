@@ -616,6 +616,23 @@ async function commit(walk) {
   await shoot("committed");
   assert.equal(git("log", "-1", "--format=%s"), "Committed by the walk\n", "the commit");
   assert.equal(git("status", "--porcelain"), "", "nothing is left");
+
+  // The one-click button: a model writes the message.
+  const remote = join(sandbox.dir, "remote.git");
+  git("init", "-q", "--bare", remote);
+  git("remote", "add", "origin", remote);
+  git("push", "-q", "-u", "origin", "HEAD");
+  writeFileSync(join(sandbox.project, "parity.txt"), "parity\nmore\n");
+  // The end of a turn has the app look at the checkout again.
+  await send(page, "Changed");
+  await said(page, "Changed").waitFor();
+  await page.getByRole("button", { name: "Commit & push", exact: true }).click();
+  await page.getByRole("button", { name: "Commit & push to main" }).click();
+  await page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor();
+  await shoot("committed-with-a-written-message");
+  assert.equal(git("log", "-1", "--format=%B").trim(), "Parity subject\n\nParity body", "the written message");
+  assert.equal(git("rev-parse", "origin/main"), git("rev-parse", "HEAD"), "pushed");
+  assert.equal(git("status", "--porcelain"), "", "nothing is left again");
 }
 
 /** The threads of the steps before are the same after another restart, and go on. */
