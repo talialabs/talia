@@ -10,7 +10,7 @@ use talia_provider::McpCapability;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
-use crate::tools::access::{DispatchFailure, id_argument, unavailable};
+use crate::tools::access::{DispatchFailure, id_argument, own_or, unavailable};
 
 pub(super) struct Update {
     pub services: Arc<Services>,
@@ -43,7 +43,6 @@ impl Update {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        services.only_here(arguments).await?;
         let named = id_argument(arguments, "threadId");
         let calling = services.writing_caller(caller, named).await?;
         if !caller.may(McpCapability::Orchestration) {
@@ -52,10 +51,10 @@ impl Update {
                 "This MCP credential does not grant orchestration capabilities.",
             ));
         }
-        let id = named.unwrap_or(caller.grant.thread_id.as_str());
+        let id = own_or(caller, named)?;
         if services.shell(id).await.map_err(unavailable)?.is_none() {
             let message = format!("Thread {id} was not found.");
-            return Err(services.not_found(id, &message).await);
+            return Err(services.not_found(caller, id, &message).await);
         }
         let action = arguments.get("action").and_then(Value::as_str);
         let action = action.unwrap_or_default();
@@ -63,13 +62,7 @@ impl Update {
             Some(key) => key.to_owned(),
             None => services.env.get().uuids.v4().to_string(),
         };
-        let parts = [
-            caller.grant.credential_id.as_str(),
-            "thread-update",
-            id,
-            action,
-            &key,
-        ];
+        let parts = [caller.namespace(), "thread-update", id, action, &key];
         let command_id = ids::join("command:mcp", &parts);
         let mut command = json!({
             "type": "thread.metadata.update",

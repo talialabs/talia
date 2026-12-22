@@ -159,6 +159,10 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn open_remote_tasks(&self) -> Result<Vec<(ThreadId, NodeId)>, ReadError> {
+        self.read(control::open_remote_tasks).await
+    }
+
     async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))

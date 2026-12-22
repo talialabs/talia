@@ -14,6 +14,9 @@
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
 //                  own `delegate_task`; PARITY BRANCH <task> gives the child a
 //                  worktree of its own
+//   PARITY CALL <tool> <JSON>  call that tool of the server and answer with
+//                  what it gave
+//   PARITY ASK     ask the user which colour, and answer with it
 //   PARITY RECALL  name the passwords (`The password is <word>`) it was told,
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
@@ -179,7 +182,10 @@ const toolResult = (toolUseId, content, isError) => {
 };
 
 /** One assistant message with one block, streamed and then whole. */
-async function say(block, deltas, stopReason) {
+async function say(block, deltas, stopReason, apart = false) {
+  // With `apart`, a server reads each line on its own, so what it stores twice
+  // for one item never reaches a client as one.
+  const gap = () => (apart ? delay(500) : undefined);
   const id = nextId("msg");
   const empty = block.type === "text" ? { type: "text", text: "" } : { ...block, input: {} };
   stream({
@@ -187,8 +193,11 @@ async function say(block, deltas, stopReason) {
     message: { model, id, type: "message", role: "assistant", content: [], stop_reason: null, stop_sequence: null, usage },
   });
   stream({ type: "content_block_start", index: 0, content_block: empty });
+  await gap();
   for (const delta of deltas) stream({ type: "content_block_delta", index: 0, delta });
+  await gap();
   assistant(id, [block]);
+  await gap();
   stream({ type: "content_block_stop", index: 0 });
   stream({ type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage });
   stream({ type: "message_stop" });
@@ -271,9 +280,10 @@ async function callServer(name, input) {
   const { answer } = await mcp(tools, call);
   const failed = !answer.result || answer.result.isError === true;
   log({ tool: name, failed, answer });
-  toolResult(id, answer.result?.content ?? [{ type: "text", text: JSON.stringify(answer) }], failed);
+  const content = answer.result?.content ?? [{ type: "text", text: JSON.stringify(answer) }];
+  toolResult(id, content, failed);
   await beat();
-  return !failed;
+  return { failed, content };
 }
 
 /** Every `The password is <word>` this agent was told: in its conversation up to now, or in this prompt. */
@@ -341,7 +351,8 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|WORKFLOW|AGENT)\b/.exec(prompt)?.[1];
+  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(prompt);
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|WORKFLOW|AGENT)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -356,11 +367,16 @@ async function turn(prompt) {
     const reply = `The task ${result[1]} and came back with: ${result[2].trim().split("\n")[0]}`;
     await text(reply);
     await finish(reply);
+  } else if (call) {
+    const { content } = await callServer(call[1], JSON.parse(call[2]));
+    const reply = content.find(({ type }) => type === "text")?.text ?? "It gave nothing.";
+    await text(reply);
+    await finish(reply);
   } else if (delegated) {
     const [, kind, task] = delegated;
     const input = kind === "BRANCH" ? { task, isolation: "worktree" } : { task };
-    const taken = await callServer("delegate_task", input);
-    const reply = taken ? "The task is with another thread." : "The task was not taken.";
+    const { failed } = await callServer("delegate_task", input);
+    const reply = !failed ? "The task is with another thread." : "The task was not taken.";
     await text(reply);
     await finish(reply);
   } else if (word === "AGENT") {
@@ -403,6 +419,19 @@ async function turn(prompt) {
     toolResult(id, allowed ? "parity" : (answer.response?.message ?? "refused"), !allowed);
     await beat();
     const reply = allowed ? "The command ran." : "The command was refused.";
+    await text(reply);
+    await finish(reply);
+  } else if (word === "ASK") {
+    const id = nextId("toolu");
+    const options = ["Red", "Blue"].map((label) => ({ label, description: `The ${label.toLowerCase()} one` }));
+    const input = { questions: [{ question: "Which colour?", header: "Colour", options, multiSelect: false }] };
+    await say({ type: "tool_use", id, name: "AskUserQuestion", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    const answer = await request({ subtype: "can_use_tool", tool_name: "AskUserQuestion", display_name: "AskUserQuestion", input, tool_use_id: id });
+    await beat();
+    const chosen = Object.values(answer.response?.updatedInput?.answers ?? {}).join(", ");
+    toolResult(id, chosen ? `User has answered your questions: ${chosen}` : "refused", !chosen);
+    await beat();
+    const reply = chosen ? `The colour is ${chosen}.` : "Nobody chose a colour.";
     await text(reply);
     await finish(reply);
   } else if (word === "WRITE") {
@@ -500,7 +529,7 @@ async function runWorkflow(holding) {
   const script = "export const meta = { name: 'parity-review' };\n";
   writeFileSync(scriptPath, script);
   const input = { script };
-  await say({ type: "tool_use", id, name: "Workflow", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+  await say({ type: "tool_use", id, name: "Workflow", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use", true);
   workflow = { id, task, holding };
   const description = "Review the project";
   system("task_started", { task_id: task, tool_use_id: id, description, task_type: "local_workflow", workflow_name: "parity-review", prompt: script });

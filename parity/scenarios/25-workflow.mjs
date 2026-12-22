@@ -7,6 +7,9 @@ import { eventOf, openThread, sendMessage, synchronized, threadPayload, turnEnds
 export default {
   title: "workflow",
   priority: 2,
+  racing: {
+    "provider-session.updated": "written by the session's own writer beside the events of the workflow",
+  },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);

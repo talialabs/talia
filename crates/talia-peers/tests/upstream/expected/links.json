@@ -1,0 +1,624 @@
+[
+ {
+  "step": "what the left one says it can do",
+  "answer": {
+   "peerLinks": true,
+   "mcpModeLimitHeader": true,
+   "linkFence": true,
+   "linkClientPairing": true,
+   "linkPairingForLink": true,
+   "peerLinkPairingCodes": true
+  }
+ },
+ {
+  "step": "what the right one says it can do",
+  "answer": {
+   "peerLinks": true,
+   "mcpModeLimitHeader": true,
+   "linkFence": true,
+   "linkClientPairing": true,
+   "linkPairingForLink": true,
+   "peerLinkPairingCodes": true
+  }
+ },
+ {
+  "step": "list, without links",
+  "answer": {
+   "links": []
+  }
+ },
+ {
+  "step": "link with an unknown code",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "pairing_rejected",
+      "message": "That pairing code is unknown, expired, or already used."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "link with an app approval code",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "pairing_rejected",
+      "message": "Linking needs a plain pairing code, not an app approval code."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "link with a code of too few scopes",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "pairing_rejected",
+      "message": "That pairing code cannot grant this access. It has not been used, so choose an access level it grants, or create a code with the standard scopes."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "the same code for less access",
+  "answer": {
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "access": "read-only",
+   "linkedAt": "<time>",
+   "expiresAt": "<time>",
+   "lastReachedAt": "<time>",
+   "lastError": null
+  }
+ },
+ {
+  "step": "a code with less than full access hands out no client",
+  "answer": {
+   "type": "unsupported",
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "reason": "link_access"
+  }
+ },
+ {
+  "step": "a code for a link",
+  "answer": {
+   "status": 200,
+   "body": {
+    "id": "<uuid>",
+    "credential": "<code>",
+    "label": "for left",
+    "expiresAt": "<time>",
+    "purpose": "peer-link",
+    "access": "auto"
+   }
+  }
+ },
+ {
+  "step": "a code for a link without an access",
+  "answer": {
+   "status": 400,
+   "body": ""
+  }
+ },
+ {
+  "step": "a link's code for another access",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "pairing_rejected",
+      "message": "That pairing code cannot grant this access. It has not been used, so choose an access level it grants, or create a code with the standard scopes."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "a link's code signs in no browser",
+  "answer": 401
+ },
+ {
+  "step": "a link's code, typed in groups",
+  "answer": {
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "access": "auto",
+   "linkedAt": "<time>",
+   "expiresAt": "<time>",
+   "lastReachedAt": "<time>",
+   "lastError": null
+  }
+ },
+ {
+  "step": "the same code once more",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "pairing_rejected",
+      "message": "That pairing code is unknown, expired, or already used."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "link with full access",
+  "answer": {
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "access": "full-access",
+   "linkedAt": "<time>",
+   "expiresAt": "<time>",
+   "lastReachedAt": "<time>",
+   "lastError": null
+  }
+ },
+ {
+  "step": "what went over the wire",
+  "exchanges": [
+   {
+    "method": "GET",
+    "path": "/.well-known/t3/environment",
+    "body": "",
+    "status": 200,
+    "answerType": "application/json",
+    "answer": "<descriptor>"
+   },
+   {
+    "method": "POST",
+    "path": "/oauth/mcp/register",
+    "contentType": "application/json",
+    "body": "{\"client_name\":\"T3 Code · left\",\"software_id\":\"t3code-peer-link\",\"redirect_uris\":[\"http://127.0.0.1/t3code-peer-link\"]}",
+    "status": 201,
+    "answerType": "application/json",
+    "cacheControl": "no-store",
+    "answer": "{\"client_id\":\"<token>\",\"client_name\":\"T3 Code · left\",\"redirect_uris\":[\"http://127.0.0.1/t3code-peer-link\"],\"grant_types\":[\"authorization_code\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"
+   },
+   {
+    "method": "POST",
+    "path": "/oauth/mcp/decision",
+    "contentType": "application/json",
+    "body": "{\"authorization\":{\"response_type\":\"code\",\"client_id\":\"<token>\",\"redirect_uri\":\"http://127.0.0.1/t3code-peer-link\",\"code_challenge\":\"<challenge>\",\"code_challenge_method\":\"S256\",\"state\":\"<state>\",\"resource\":\"http://127.0.0.1:<wire>/mcp\"},\"decision\":{\"_tag\":\"pairing-code\",\"access\":\"full-access\",\"code\":\"<code>\"}}",
+    "status": 200,
+    "answerType": "application/json",
+    "cacheControl": "no-store",
+    "answer": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=<state>&iss=http%3A%2F%2F127.0.0.1%3A<wire>\"}"
+   },
+   {
+    "method": "POST",
+    "path": "/oauth/mcp/token",
+    "contentType": "application/x-www-form-urlencoded",
+    "body": "grant_type=authorization_code&code=<grant>&redirect_uri=http%3A%2F%2F127.0.0.1%2Ft3code-peer-link&client_id=<token>&code_verifier=<grant>&resource=http%3A%2F%2F127.0.0.1%3A<wire>%2Fmcp",
+    "status": 200,
+    "answerType": "application/json",
+    "cacheControl": "no-store",
+    "answer": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+   },
+   {
+    "method": "GET",
+    "path": "/.well-known/t3/environment",
+    "body": "",
+    "status": 200,
+    "answerType": "application/json",
+    "answer": "<descriptor>"
+   },
+   {
+    "method": "POST",
+    "path": "/oauth/mcp/revoke",
+    "contentType": "application/x-www-form-urlencoded",
+    "body": "token=<token>",
+    "status": 200,
+    "cacheControl": "no-store",
+    "answer": ""
+   }
+  ]
+ },
+ {
+  "step": "list",
+  "answer": {
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right",
+     "urls": [
+      "http://127.0.0.1:<wire>"
+     ],
+     "access": "full-access",
+     "linkedAt": "<time>",
+     "expiresAt": "<time>",
+     "lastReachedAt": "<time>",
+     "lastError": null,
+     "status": "reachable"
+    }
+   ]
+  }
+ },
+ {
+  "step": "names",
+  "answer": {
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right"
+    }
+   ]
+  }
+ },
+ {
+  "step": "the link among the clients of the right one",
+  "answer": [
+   {
+    "label": "T3 Code · left",
+    "deviceType": "bot",
+    "subject": "mcp-client",
+    "scopes": [
+     "orchestration:read",
+     "orchestration:operate"
+    ],
+    "permissions": [
+     "orchestration:read",
+     "orchestration:operate",
+     "settings:write",
+     "source-control:write"
+    ],
+    "method": "bearer-access-token",
+    "connected": false,
+    "current": false
+   }
+  ]
+ },
+ {
+  "step": "the token's file",
+  "answer": [
+   [
+    "peer-link-<hex>.bin",
+    "600"
+   ]
+  ]
+ },
+ {
+  "step": "a code for this client",
+  "answer": {
+   "type": "credential",
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "credential": "<code>",
+   "expiresAt": "<time>"
+  }
+ },
+ {
+  "step": "which signs it in",
+  "answer": 200
+ },
+ {
+  "step": "a code for a link of another environment",
+  "answer": {
+   "type": "credential",
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "credential": "<code>",
+   "expiresAt": "<time>"
+  }
+ },
+ {
+  "step": "which signs in no browser",
+  "answer": 401
+ },
+ {
+  "step": "a code for an environment that is not linked",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "unknown_link",
+      "message": "This environment is no longer linked to that one."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "no address",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "unreachable",
+      "message": "That address is not an http or https address."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "another protocol",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "unreachable",
+      "message": "That address is not an http or https address."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "plain http to another machine",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "unreachable",
+      "message": "http://192.0.2.1:3773 is plain http, which would send the link's credentials unencrypted. Use its https address, or its Tailscale address."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "this environment",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "self",
+      "message": "That address is this environment."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "an address nobody listens at",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "unreachable",
+      "message": "http://127.0.0.1:<closed> did not answer (ECONNREFUSED)."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "something else",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "not_a_t3_environment",
+      "message": "http://127.0.0.1:<stray> answered, but not as a T3 Code environment this version understands."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "the picked environment on this machine",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "unreachable",
+      "message": "This environment could not reach right: http://127.0.0.1:<wire> is this machine, not right."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "a linked environment at another address",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkError",
+      "reason": "pairing_rejected",
+      "message": "http://localhost:<right port> answers as right, which is already linked at another address. If right moved, forget that link first."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "list after a restart",
+  "answer": {
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right",
+     "urls": [
+      "http://127.0.0.1:<wire>"
+     ],
+     "access": "full-access",
+     "linkedAt": "<time>",
+     "expiresAt": "<time>",
+     "lastReachedAt": "<time>",
+     "lastError": null,
+     "status": "reachable"
+    }
+   ]
+  }
+ },
+ {
+  "step": "list while the right one is down",
+  "answer": {
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right",
+     "urls": [
+      "http://127.0.0.1:<wire>"
+     ],
+     "access": "full-access",
+     "linkedAt": "<time>",
+     "expiresAt": "<time>",
+     "lastReachedAt": "<time>",
+     "lastError": null,
+     "status": "unreachable"
+    }
+   ]
+  }
+ },
+ {
+  "step": "a code while it is down",
+  "answer": {
+   "type": "unsupported",
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "reason": "unreachable"
+  }
+ },
+ {
+  "step": "list when it is back",
+  "answer": {
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right",
+     "urls": [
+      "http://127.0.0.1:<wire>"
+     ],
+     "access": "full-access",
+     "linkedAt": "<time>",
+     "expiresAt": "<time>",
+     "lastReachedAt": "<time>",
+     "lastError": null,
+     "status": "reachable"
+    }
+   ]
+  }
+ },
+ {
+  "step": "a code when it is back",
+  "answer": "credential"
+ },
+ {
+  "step": "unlink",
+  "answer": {
+   "removed": true,
+   "endedThere": true
+  }
+ },
+ {
+  "step": "what ends the session there",
+  "exchanges": [
+   {
+    "method": "POST",
+    "path": "/oauth/mcp/revoke",
+    "contentType": "application/x-www-form-urlencoded",
+    "body": "token=<token>",
+    "status": 200,
+    "answer": ""
+   }
+  ]
+ },
+ {
+  "step": "list after unlinking",
+  "answer": {
+   "links": []
+  }
+ },
+ {
+  "step": "unlink again",
+  "answer": {
+   "removed": false,
+   "endedThere": false
+  }
+ },
+ {
+  "step": "files left",
+  "answer": []
+ },
+ {
+  "step": "a link the right one ended",
+  "answer": {
+   "type": "unsupported",
+   "environmentId": "<right>",
+   "label": "right",
+   "urls": [
+    "http://127.0.0.1:<wire>"
+   ],
+   "reason": "refused"
+  }
+ },
+ {
+  "step": "is still listed",
+  "answer": {
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right",
+     "urls": [
+      "http://127.0.0.1:<wire>"
+     ],
+     "access": "full-access",
+     "linkedAt": "<time>",
+     "expiresAt": "<time>",
+     "lastReachedAt": "<time>",
+     "lastError": null,
+     "status": "reachable"
+    }
+   ]
+  }
+ }
+]

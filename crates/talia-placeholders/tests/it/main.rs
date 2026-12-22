@@ -53,9 +53,6 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
         "preview.list" => theirs["serverEpoch"] = json!("00000000-0000-0000-0000-000000000000"),
-        "subscribeDiscoveredLocalServers" => {
-            theirs[0]["scannedAt"] = json!("1970-01-01T00:00:00.000Z");
-        }
         // On purpose: true, so that the app does not ask to star upstream.
         "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
@@ -113,7 +110,7 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
                 .map(|one| (method, one)),
         );
     }
-    assert_eq!(streams.len(), 12);
+    assert_eq!(streams.len(), 11);
     for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();

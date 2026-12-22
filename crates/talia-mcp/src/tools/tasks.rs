@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::Want;
-use talia_kernel::{AgentCaller, AgentToolFailure, DelegatedTasks};
+use talia_kernel::DelegatedTasks;
 use talia_model::NodeId;
-use talia_provider::McpCapability;
 
 use super::access::{Services, id_argument, unavailable};
 use super::output;
+use super::routed::refused;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
 #[derive(Clone, Copy)]
@@ -26,10 +26,6 @@ pub(super) struct TaskTool {
     pub task: Task,
 }
 
-fn refused(failure: AgentToolFailure) -> ToolError {
-    ToolError::orchestrator(failure.code, failure.message)
-}
-
 #[async_trait]
 impl Tool for TaskTool {
     fn is_available(&self) -> bool {
@@ -38,15 +34,11 @@ impl Tool for TaskTool {
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
         let tasks = self.tasks.get().ok_or_else(|| unavailable("no tasks"))?;
+        let caller = self
+            .services
+            .agent_caller(&call.caller, "This tool")
+            .await?;
         self.services.acting_caller(&call.caller).await?;
-        let grant = &call.caller.grant;
-        let caller = AgentCaller {
-            thread_id: grant.thread_id.clone(),
-            instance_id: grant.instance_id.clone(),
-            request_namespace: grant.credential_id.clone(),
-            may_orchestrate: call.caller.may(McpCapability::Orchestration),
-            environment_id: self.services.environment_id().await?.to_owned(),
-        };
         let (name, result) = match self.task {
             Task::Delegate => (
                 "delegate_task",

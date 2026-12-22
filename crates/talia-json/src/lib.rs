@@ -12,6 +12,7 @@
 //! `#[serde(skip_serializing_if = "Option::is_none")]`, or it is written
 //! `null`.
 
+mod digest;
 mod lenient;
 mod number;
 mod parse;
@@ -25,6 +26,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+pub use digest::canonical_digest;
 pub use lenient::{parse_lenient, strip_lenient};
 pub use number::number_to_string;
 pub use parse::{MAX_DEPTH, SyntaxError, parse};

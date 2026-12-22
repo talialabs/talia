@@ -1,0 +1,167 @@
+[
+ {
+  "step": "the right one shares its threads",
+  "answer": true
+ },
+ {
+  "step": "the snapshot is the owner's",
+  "answer": true
+ },
+ {
+  "step": "with a hash",
+  "answer": true
+ },
+ {
+  "step": "no table of ids is left in it",
+  "answer": [
+   null,
+   null
+  ]
+ },
+ {
+  "step": "a turn arrives as it goes",
+  "answer": true
+ },
+ {
+  "step": "the hash of what the client has",
+  "answer": {
+   "kind": "synchronized"
+  }
+ },
+ {
+  "step": "the hash of something else",
+  "answer": "snapshot"
+ },
+ {
+  "step": "an old client gets no hash",
+  "answer": false
+ },
+ {
+  "step": "the hash stays",
+  "answer": true
+ },
+ {
+  "step": "there is more before it",
+  "answer": "string"
+ },
+ {
+  "step": "the page before it is the owner's",
+  "answer": true
+ },
+ {
+  "step": "a cursor that is none",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkThreadReadError",
+      "reason": "unreachable",
+      "label": "right",
+      "message": "right did not answer.",
+      "cause": "HTTP 500"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "an item is the owner's",
+  "answer": true
+ },
+ {
+  "step": "an item that is none",
+  "answer": {
+   "item": null
+  }
+ },
+ {
+  "step": "a thread that is none",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkThreadReadError",
+      "reason": "thread_not_found",
+      "label": "right",
+      "message": "That thread is no longer on right."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "an environment that is not linked",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkThreadReadError",
+      "reason": "unknown_link",
+      "label": null,
+      "message": "This environment is no longer linked to the one this thread is on."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "the link is well after that",
+  "answer": null
+ },
+ {
+  "step": "a stream whose owner stops",
+  "answer": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkThreadReadError",
+      "reason": "unreachable",
+      "label": "right",
+      "message": "right did not answer."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "an item while the owner is down",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkThreadReadError",
+      "reason": "unreachable",
+      "label": "right",
+      "message": "right did not answer at http://<address>."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "an item after the owner ended the link",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkThreadReadError",
+      "reason": "rejected",
+      "label": "right",
+      "message": "right refused the read. Its link may have been revoked there; link it again."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "which the list says",
+  "answer": "right refused the read. Its link may have been revoked there; link it again."
+ }
+]

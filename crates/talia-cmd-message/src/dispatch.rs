@@ -146,6 +146,19 @@ fn tells_of_a_launch(message: &MessageCommand) -> bool {
         )
 }
 
+/// The server says how the link its agent asked the user for came out
+/// (`dispatchLinkRequestRecord`). It only queues: no turn is steered with it.
+fn tells_of_a_link(message: &MessageCommand) -> bool {
+    message.creation_source == CreationSource::Server
+        && matches!(
+            value(&message.notification),
+            Some(notice) if matches!(
+                notice.source,
+                NotificationSource::BackgroundTask(_) | NotificationSource::BackgroundTask2(_)
+            )
+        )
+}
+
 /// Messages of other features. Each needs more than this crate does.
 fn refuse_what_is_not_built(
     cx: &Decide<'_>,
@@ -159,6 +172,7 @@ fn refuse_what_is_not_built(
         && value(&message.restart_continuation_of_run_id).is_none()
         && rules::question_wake_tasks(value(&message.notification)).is_none()
         && !tells_of_a_launch(message)
+        && !tells_of_a_link(message)
     {
         "Waking a thread with a result"
     } else if value(&message.source_plan_ref).is_some() {
