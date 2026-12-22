@@ -11,7 +11,6 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::future::BoxFuture;
 use notify::{RecursiveMode, Watcher as _};
 use regex::Regex;
 use talia_claude_cli::Env;
@@ -23,6 +22,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufRead
 use tokio::sync::{mpsc, oneshot};
 use url::Url;
 
+use crate::OnChanged;
 use crate::flow::{
     Attempt, CallbackKind, CallbackMode, Interaction, Method, Refused, SignIn, refused,
 };
@@ -37,9 +37,6 @@ const MAX_URL: usize = 16_384;
 const MAX_CODE: usize = 4_096;
 /// Of what `claude auth status` prints.
 const MAX_STATUS: u64 = 64 * 1024;
-
-/// Something to do after the account may have changed.
-pub type OnChanged = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
 
 pub struct ClaudeSignIn {
     pub binary: String,
@@ -337,7 +334,7 @@ impl ClaudeSignIn {
                 exit = cli.control.wait() => break exit,
                 reply = replies.next() => reply,
             };
-            let code = js::trim(&reply.text);
+            let code = js::trim(reply.pasted());
             if code.is_empty()
                 || code.encode_utf16().count() > MAX_CODE
                 || code.chars().any(js::is_js_whitespace)

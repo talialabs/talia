@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::ManualClock;
 use talia_sign_ins::flow::{
-    Attempt, CallbackKind, Flow, Interaction, Method, Owner, Refused, SignIn, StopSessions, refused,
+    Attempt, CallbackKind, Field, Flow, Given, Interaction, Method, Owner, Refused, SignIn,
+    StopSessions, refused,
 };
 use tokio::sync::{Notify, mpsc, watch};
 
@@ -29,7 +30,18 @@ impl Scripted {
     async fn waiting(&self, method: &str, attempt: &Attempt) -> Result<(), Refused> {
         let (ask, url) = ("ask".to_owned(), "https://example.com/login".to_owned());
         let pasted = method == "code";
-        let mut replies = attempt.ask(if method == "device" {
+        let mut replies = attempt.ask(if method == "fields" {
+            let (name, label) = ("key", "Key");
+            let secret = true;
+            Interaction::Credentials {
+                id: ask,
+                fields: vec![Field {
+                    name,
+                    label,
+                    secret,
+                }],
+            }
+        } else if method == "device" {
             Interaction::DeviceCode {
                 id: ask,
                 url,
@@ -50,11 +62,24 @@ impl Scripted {
                 () = self.finish.notified() => break,
                 reply = replies.next() => reply,
             };
-            if reply.text == "malformed" {
+            if reply.pasted() == "malformed" {
                 reply.answer(Err(refused("complete", "Paste the code again.")));
                 continue;
             }
-            code = Some(reply.text.clone());
+            if method == "fields" {
+                let key = reply.field("key").to_owned();
+                if key == "slow" {
+                    let _ = self.held.subscribe().wait_for(|held| !held).await;
+                }
+                reply.answer(if key.is_empty() {
+                    Err(refused("respond", "Enter a key."))
+                } else {
+                    Ok(())
+                });
+                code = Some(key);
+                continue;
+            }
+            code = Some(reply.pasted().to_owned());
             attempt.verifying();
             reply.answer(Ok(()));
         }
@@ -74,7 +99,7 @@ impl SignIn for Scripted {
                 return Err(refused("methods", "The agent does not say how to sign in."));
             }
             Some(_) => &[],
-            None => &["code", "page", "device", "broken", "crash"],
+            None => &["code", "page", "device", "fields", "broken", "crash"],
         };
         let method = |id: &&str| Method {
             id: (*id).to_owned(),
@@ -184,7 +209,8 @@ impl World {
         let flow_id = |at: usize| text(at).unwrap_or(last.clone());
         let (flow, stop) = (Arc::clone(&self.flow), self.stop_sessions());
         let client = text(1).unwrap_or_default();
-        let (second, own_id, pasted_id) = (text(2), flow_id(2), flow_id(3));
+        let (second, third) = (text(2), text(3));
+        let (own_id, pasted_id) = (flow_id(2), flow_id(3));
         let (sender, answer) = mpsc::unbounded_channel();
         self.answers.push(answer);
         tokio::spawn(async move {
@@ -194,7 +220,12 @@ impl World {
                     let pasted = second.unwrap();
                     flow.complete(&client, &pasted_id, pasted).await
                 }
-                "respond" => flow.respond(&client, &own_id).await,
+                "respond" => {
+                    let values = |key| Given::Credentials([("key".to_owned(), key)].into());
+                    let asked = third.as_deref().unwrap_or("ask");
+                    let given = second.map(values);
+                    flow.respond(&client, &last, asked, given).await
+                }
                 "cancel" => flow.cancel(&client, &own_id).await,
                 "logout" => flow.logout(stop).await,
                 "invalidate" => {

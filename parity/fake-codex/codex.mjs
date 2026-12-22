@@ -14,6 +14,12 @@
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_CODEX_LOG.go`.
 //
+// A login (`account/login/start`) waits until the scenario writes how it went to
+// `$PARITY_CODEX_LOG.login`: `ok`, or what went wrong. No device code is given
+// while `.parity-no-device-code` is in HOME, and no key that starts with `bad`
+// is taken. The account is kept in `auth.json`; without one of these it is the
+// API key that every scenario begins with.
+//
 // Threads are kept in CODEX_HOME so that they can be resumed, by one process at
 // a time (`thread-writer-locks`). Each request the
 // server makes is written to PARITY_CODEX_LOG.
@@ -449,6 +455,57 @@ function hold(threadId) {
 const release = (threadId) => rmSync(lockOf(threadId), { force: true });
 process.on("exit", () => holds.forEach(release));
 
+const authFile = join(home, "auth.json");
+function readAccount() {
+  try {
+    const { parity } = JSON.parse(readFileSync(authFile, "utf8"));
+    if (parity !== undefined) return parity;
+  } catch {
+    // None, or one that another scenario made up.
+  }
+  return { type: "apiKey" };
+}
+function saveAccount(account) {
+  mkdirSync(home, { recursive: true });
+  writeFileSync(authFile, JSON.stringify({ parity: account }), { mode: 0o600 });
+}
+
+/** Logins that wait for the person. */
+const logins = new Set();
+async function awaitLogin(loginId, email) {
+  const said = `${LOG}.login`;
+  logins.add(loginId);
+  while (!existsSync(said)) {
+    await delay(20);
+    if (!logins.has(loginId)) return;
+  }
+  const outcome = readFileSync(said, "utf8");
+  rmSync(said);
+  logins.delete(loginId);
+  if (outcome === "ok") saveAccount({ type: "chatgpt", email, planType: "pro" });
+  notify("account/login/completed", { loginId, success: outcome === "ok", error: outcome === "ok" ? null : outcome });
+}
+const LOGINS = {
+  chatgpt: () => {
+    const loginId = randomUUID();
+    awaitLogin(loginId, "browser@localhost");
+    return { type: "chatgpt", loginId, authUrl: "https://auth.openai.com/oauth/authorize?state=parity" };
+  },
+  chatgptDeviceCode: () => {
+    if (existsSync(join(homedir(), ".parity-no-device-code"))) {
+      refuse("failed to request device code: device code login is not enabled for this Codex server.", -32603);
+    }
+    const loginId = randomUUID();
+    awaitLogin(loginId, "device@localhost");
+    return { type: "chatgptDeviceCode", loginId, verificationUrl: "https://auth.openai.com/codex/device", userCode: "PARI-TY12" };
+  },
+  apiKey: ({ apiKey }) => {
+    if (apiKey.startsWith("bad")) refuse(`the key ${apiKey} is not valid`, -32603);
+    saveAccount({ type: "apiKey" });
+    return { type: "apiKey" };
+  },
+};
+
 /** Commands that go on after their turn, by thread. */
 const left = new Map();
 
@@ -459,7 +516,13 @@ const METHODS = {
     platformFamily: "unix",
     platformOs: "linux",
   }),
-  "account/read": () => ({ account: { type: "apiKey" }, requiresOpenaiAuth: true }),
+  "account/read": () => ({ account: readAccount(), requiresOpenaiAuth: true }),
+  "account/login/start": (params) => LOGINS[params.type](params),
+  "account/login/cancel": ({ loginId }) => ({ status: logins.delete(loginId) ? "canceled" : "notFound" }),
+  "account/logout": () => {
+    saveAccount(null);
+    return {};
+  },
   "account/rateLimits/read": () => refuse("chatgpt authentication required to read rate limits"),
   "model/list": () => ({ data: MODELS, nextCursor: null }),
   "skills/list": ({ cwds }) => ({ data: (cwds ?? []).map((cwd) => ({ cwd, skills: [], errors: [] })) }),

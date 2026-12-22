@@ -28,4 +28,5 @@ pub mod session;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod update;
+mod v2;
 pub mod wire;
