@@ -51,8 +51,6 @@ Different from upstream without a refusal:
 - A message for a turn that is still starting is stored with `steerWhenReadyRunId`, but nothing moves
   it into the turn once that runs: it is sent as the next turn. This comes with
   `queued-message.promote-to-steer`.
-- `Decide::mode_limit` is taken as it is. Upstream first lowers it to the managed ceiling
-  (`narrowToCeiling`); the engine should do that once there is a `ManagedCeiling`.
 
 ## Proof
 
