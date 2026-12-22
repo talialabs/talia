@@ -338,11 +338,11 @@ fn button(
 /// The question before a terminal is closed, as the web app asks it (`confirmTerminalClose`).
 pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
-    let Some((_, terminal)) = &main.terminal.closing else {
+    let Some(name) = main.closing_title() else {
         return layers;
     };
     let look = app.look(dark);
-    let title = format!("Close \"{}\"?", main.terminal_title(terminal));
+    let title = format!("Close \"{name}\"?");
     let footer = row()
         .w_full()
         .gap(8.0)
