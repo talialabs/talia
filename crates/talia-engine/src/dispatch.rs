@@ -78,7 +78,7 @@ impl Dispatcher for Engine {
         let run = {
             let (inner, command) = (Arc::clone(&inner), Arc::clone(&command));
             DISPATCHING.scope((), async move {
-                let result = inner.run(&held, &command, options).await;
+                let result = inner.run(Under::of(&held), &command, options).await;
                 drop(held);
                 result
             })
@@ -92,8 +92,42 @@ impl Dispatcher for Engine {
         }
     }
 
+    async fn dispatch_held(
+        &self,
+        lock: &ThreadGuard,
+        command: Command,
+    ) -> Result<Dispatched, DispatchError> {
+        if lock.thread_id() != command.thread_id() {
+            let why = format!("the lock of thread {} is held", lock.thread_id());
+            return Err(DispatchError::failed(&command, cause(why)));
+        }
+        let held = Under {
+            thread: lock,
+            cascade: &[],
+        };
+        let run = self.0.run(held, &command, DispatchOptions::default());
+        DISPATCHING.scope((), run).await
+    }
+
     async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard {
         self.0.locks.threads.thread(thread_id.clone()).await
+    }
+}
+
+/// The locks a command runs under, its own or its caller's.
+#[derive(Clone, Copy)]
+struct Under<'a> {
+    thread: &'a ThreadGuard,
+    /// The threads a cascade takes along.
+    cascade: &'a [ThreadId],
+}
+
+impl<'a> Under<'a> {
+    fn of(held: &'a Held) -> Self {
+        Self {
+            thread: &held.thread,
+            cascade: &held.cascade,
+        }
     }
 }
 
@@ -119,7 +153,7 @@ impl Inner {
 
     async fn run(
         &self,
-        held: &Held,
+        held: Under<'_>,
         command: &Command,
         options: DispatchOptions,
     ) -> Result<Dispatched, DispatchError> {
@@ -180,20 +214,20 @@ impl Inner {
 
     async fn decide(
         &self,
-        held: &Held,
+        held: Under<'_>,
         command: &Command,
         options: &DispatchOptions,
     ) -> Result<Plan, Stopped> {
         let services = &self.services;
         let mut cx = Decide::new(
-            &held.thread,
+            held.thread,
             services.env.get(),
             services.reads.get(),
             services.overlay.get(),
             services.commands.get(),
         );
         cx.mode_limit = options.mode_limit;
-        cx.cascade.clone_from(&held.cascade);
+        cx.cascade = held.cascade.to_vec();
         // `nested` finds the handler, or refuses a command nobody has built.
         match contained(cx.nested(command)).await {
             Ok(decided) => decided.map_err(Stopped::Refused)?,
@@ -304,7 +338,7 @@ impl Inner {
 
     async fn replay(
         &self,
-        held: &Held,
+        held: Under<'_>,
         command: &Command,
         receipt: CommandReceipt,
     ) -> Result<Dispatched, DispatchError> {
@@ -323,20 +357,20 @@ impl Inner {
         })
     }
 
-    async fn start_queue(&self, held: &Held, options: StartNext) -> Result<(), DispatchError> {
+    async fn start_queue(&self, held: Under<'_>, options: StartNext) -> Result<(), DispatchError> {
         if let Some(queue) = self.services.queue.get() {
-            queue.start_next_with(&held.thread, options).await?;
+            queue.start_next_with(held.thread, options).await?;
         }
         Ok(())
     }
 
     async fn start_queue_with_steers(
         &self,
-        held: &Held,
+        held: Under<'_>,
         options: StartNext,
     ) -> Result<(), DispatchError> {
         if let Some(queue) = self.services.queue.get() {
-            queue.requeue_all_unread_steers(&held.thread).await?;
+            queue.requeue_all_unread_steers(held.thread).await?;
         }
         self.start_queue(held, options).await
     }
@@ -346,7 +380,7 @@ impl Inner {
     /// fails.
     async fn after_commit(
         &self,
-        held: &Held,
+        held: Under<'_>,
         command: &Command,
         committed: &Committed,
     ) -> Result<(), DispatchError> {
@@ -362,7 +396,7 @@ impl Inner {
         if frees_delivery(command, &committed.events)
             && let Some(delegation) = self.services.delegation.get()
         {
-            let offered = delegation.offer_deliveries(&held.thread).await;
+            let offered = delegation.offer_deliveries(held.thread).await;
             offered.map_err(follow(command))?;
         }
         if lets_queue_go_on(command) {

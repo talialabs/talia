@@ -2,10 +2,11 @@
 //! are replayed, and the queue writes the rest.
 
 use serde_json::{Value, json};
+use talia_kernel::StartNext;
 use talia_kernel::testing::id;
-use talia_kernel::{Dispatcher, QueueControl, Reactor, StartNext};
+use talia_model::StoredEvent;
 
-use crate::world::{THREAD, World, answer, queue_writes, stored_event};
+use crate::world::{THREAD, World, all_writes, answer, stored_event};
 
 /// Where two JSON values differ, one line each.
 fn differences(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) {
@@ -32,7 +33,11 @@ fn differences(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) 
 /// Upstream leaves these out of a provider thread it has just made, and its
 /// decoder fills them in. `talia-contracts` has only the filled-in form.
 fn with_decoding_defaults(write: &Value) -> Value {
+    let command_id = write.get("commandId").cloned();
     let mut write = json!({ "events": write["events"], "effects": write["effects"] });
+    if let Some(command_id) = command_id {
+        write["commandId"] = command_id;
+    }
     for event in write["events"].as_array_mut().unwrap() {
         if event["type"] != "provider-thread.updated" {
             continue;
@@ -46,28 +51,31 @@ fn with_decoding_defaults(write: &Value) -> Value {
     write
 }
 
-/// Upstream's own writes of a case, by event id.
-fn own_ids(answer: &Value) -> Vec<Value> {
-    let writes = answer["writes"].as_array().unwrap().iter();
-    let writes = writes.filter(|write| write["method"] == "writeWithEffects");
-    let events = writes.flat_map(|write| write["events"].as_array().unwrap());
-    events.map(|event| event["id"].clone()).collect()
-}
-
-/// Gives the queue everything that upstream's queue saw.
-pub async fn replay(answer: &Value, world: &World) {
-    let own = own_ids(answer);
-    for row in answer["events"].as_array().unwrap() {
-        // What follows is the turn that upstream started.
-        if own.contains(&row["event_id"]) {
-            break;
-        }
+/// Stores what was written before upstream's queue wrote something.
+pub fn apply_until_own(answer: &Value, world: &World) -> Vec<StoredEvent> {
+    let own = all_writes(answer);
+    let own = own
+        .iter()
+        .flat_map(|write| write["events"].as_array().unwrap());
+    let own: Vec<&Value> = own.map(|event| &event["id"]).collect();
+    let rows = answer["events"].as_array().unwrap().iter();
+    // What follows is the turn that upstream started.
+    let rows = rows.take_while(|row| !own.contains(&&row["event_id"]));
+    let apply = |row: &Value| {
         let event = stored_event(row);
         let payload = serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap();
         let kind = event.event.body.kind();
         world.log.stored.apply(THREAD, kind, &payload);
-        if world.queue.wants(&event) {
-            world.queue.handle(&event).await.unwrap();
+        event
+    };
+    rows.map(apply).collect()
+}
+
+/// Gives the queue everything that upstream's queue saw.
+pub async fn replay(answer: &Value, world: &World) {
+    for event in apply_until_own(answer, world) {
+        if world.reactor.wants(&event) {
+            world.reactor.handle(&event).await.unwrap();
         }
     }
     // The engine starts the queue after these two.
@@ -77,7 +85,7 @@ pub async fn replay(answer: &Value, world: &World) {
         Some("queued-run.start") => Some(id(command["runId"].as_str().unwrap())),
         _ => return,
     };
-    let lock = world.locks.lock_thread(&id(THREAD)).await;
+    let lock = world.dispatcher.lock_thread(&id(THREAD)).await;
     let options = StartNext {
         user_started: true,
         queued_run_id,
@@ -90,7 +98,7 @@ async fn check(name: &str) {
     let answer = answer(name);
     let world = World::of(&answer);
     replay(&answer, &world).await;
-    let theirs = queue_writes(&answer);
+    let theirs = all_writes(&answer);
     let theirs: Vec<Value> = theirs.iter().map(with_decoding_defaults).collect();
     let mut wrong = Vec::new();
     differences("", &json!(world.writes()), &json!(theirs), &mut wrong);
@@ -134,4 +142,15 @@ cases! {
     chosen: "chosen",
     overtaken: "overtaken",
     hold_released: "hold-released",
+    unread: "unread",
+    unread_in_order: "unread-in-order",
+    unread_other_model: "unread-other-model",
+    unread_files: "unread-files",
+    unread_from_agent: "unread-from-agent",
+    unread_promoted: "unread-promoted",
+    unread_thread_moved_on: "unread-thread-moved-on",
+    unread_refused_before: "unread-refused-before",
+    unread_failed: "unread-failed",
+    unread_stopped: "unread-stopped",
+    unread_stopped_goes_on: "unread-stopped-goes-on",
 }
