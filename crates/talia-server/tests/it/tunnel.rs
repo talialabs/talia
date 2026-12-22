@@ -1,6 +1,7 @@
 //! A tunnel from `talia tunnel setup` to `remove`, and who gets in through it.
 //! `cloudflared` is a script here that only says it is connected; the test
 //! takes its place, and Cloudflare's, and sends what those would.
+#![allow(clippy::unwrap_used)]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
