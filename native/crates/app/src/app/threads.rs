@@ -9,7 +9,11 @@ use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::threads::{self as start, Defaults, Launch, Mode, Ref, Refs, Workspace};
+use talia_native_client::threads::visit::{Due, Visits};
+use talia_native_client::threads::{
+    self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
+};
+use talia_native_client::time::Millis;
 use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
@@ -23,6 +27,9 @@ pub struct State {
     config: Value,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
+    visits: Visits,
+    /// The window is not the one the user is at.
+    away: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +132,39 @@ impl State {
 }
 
 impl Main {
+    /// Whether the window has the user's eyes: nothing counts as seen while it has not.
+    pub fn set_viewing(&mut self, viewing: bool) {
+        self.threads.away = !viewing;
+    }
+
+    /// Tells the server that the open thread has been seen. Returns when to be asked again.
+    pub fn visit(&mut self, now: Millis) -> Option<Millis> {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if self.threads.away || !connected {
+            return None;
+        }
+        let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
+        let Some(row) = row.cloned() else {
+            self.threads.visits.leave();
+            return None;
+        };
+        match self.threads.visits.due(&row.id, &row.marks, now) {
+            Due::Nothing => None,
+            Due::At(due) => Some(due),
+            Due::Send { visited_at, opened } => {
+                let command = self.new_id("command");
+                let payload = actions::visit(&command, &row.id, &visited_at, opened);
+                let thread = row.id.clone();
+                self.call(Call::command(payload), move |main, answer| {
+                    if answer.is_err() {
+                        main.threads.visits.lost(&thread);
+                    }
+                });
+                None
+            }
+        }
+    }
+
     /// The new thread that is open, while the server's list does not have it.
     #[must_use]
     pub fn new_draft(&self) -> Option<&Draft> {

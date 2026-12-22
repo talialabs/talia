@@ -5,6 +5,7 @@
 pub mod actions;
 pub mod delete;
 pub mod setup;
+pub mod visit;
 
 use serde_json::{Map, Value, json};
 

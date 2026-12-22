@@ -55,7 +55,7 @@ fn write_and_send(runtime: &mut Runtime<App>, words: &str) -> String {
         .to_owned();
     // Nothing is streamed for a thread the server has not got.
     assert_eq!(opened(runtime), Some(None));
-    runtime.click("message");
+    // The message field has the keyboard already.
     enter(runtime, words);
     settle(runtime);
     id
@@ -225,7 +225,6 @@ fn a_thread_is_started_on_the_real_server() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))
     });
-    runtime.click("message");
     enter(&mut runtime, "Is the lamp on?");
     until(&mut runtime, "an answer in the new thread", |runtime| {
         let main = runtime.state.main().expect("the main screen");
@@ -242,4 +241,59 @@ fn a_thread_is_started_on_the_real_server() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The visits that were told, as (thread, opened).
+fn visits(runtime: &Runtime<App>) -> Vec<(String, bool)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == "thread.visit" => Some(&call.payload),
+        _ => None,
+    });
+    calls
+        .map(|payload| {
+            let thread = payload["threadId"].as_str().unwrap_or_default();
+            (thread.to_owned(), payload["opened"] == true)
+        })
+        .collect()
+}
+
+#[test]
+fn the_server_hears_of_the_thread_that_is_looked_at() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).marks.updated = "2026-12-22T10:00:00.000Z".into();
+        }
+        main.view.shell = Arc::new(shell);
+        // Not while the window is another's.
+        main.set_viewing(false);
+        main.visit(1_000);
+        main.set_viewing(true);
+        main.visit(2_000);
+        main.visit(3_000);
+        main.open_thread("t2");
+        main.visit(4_000);
+    });
+    let told = visits(&runtime);
+    assert_eq!(told, [("t1".to_owned(), true), ("t2".to_owned(), true)]);
+}
+
+#[test]
+fn an_opened_thread_can_be_written_to_at_once() {
+    let mut runtime = scene("tools");
+    let card = runtime.elements().iter().find_map(|element| {
+        let path = &element.path;
+        path.ends_with("t3/card").then(|| path.clone())
+    });
+    runtime.click(&card.expect("another thread's card"));
+    settle(&mut runtime);
+    enter(&mut runtime, "And the buoys?");
+    settle(&mut runtime);
+    let sent = actions(&runtime).iter().find_map(|action| match action {
+        Action::Send { thread, message } => Some((thread.as_str(), message.text.as_str())),
+        _ => None,
+    });
+    assert_eq!(sent, Some(("t3", "And the buoys?")));
 }
