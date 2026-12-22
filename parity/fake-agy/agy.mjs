@@ -10,6 +10,7 @@
 //   PARITY PLAN   go through a two-step checklist
 //   PARITY ASK    ask the user a question with two answers
 //   PARITY RECALL say how many prompts the session has had
+//   PARITY AGENTS start a subagent, then a swarm worker with a session of its own
 //   anything else answer in two paragraphs
 //
 // A session is a file in the profile, so that it can be resumed after a restart.
@@ -56,7 +57,9 @@ const file = (id) => join(sessions, `${id}.json`);
 
 // Ids end up in the server's own, so they count up from a file beside the log:
 // the same on both servers, and unique across restarts. talia opens a session
-// more, to learn the models, so sessions have a count of their own.
+// more, to learn the models, so sessions have a count of their own, and that one
+// another: a thread's session id is inside ids that cannot be matched up, such
+// as the digest that names a subagent's thread.
 const counts = {};
 function next(what = "ids") {
   const counter = logFile && `${logFile}.${what}`;
@@ -206,6 +209,27 @@ async function turn(text) {
       ],
     });
     say(`You chose ${answer.outcome?.optionId ?? "nothing"}.`);
+  } else if (has("AGENTS")) {
+    say("I ask for help.");
+    await delay(20);
+    const started = async (title, rawInput, rawOutput) => {
+      const toolCallId = `call-${next()}`;
+      const call = { toolCallId, title, kind: "other", status: "in_progress", rawInput };
+      update({ sessionUpdate: "tool_call", ...call });
+      await delay(20);
+      update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", rawOutput });
+      await delay(20);
+    };
+    const Prompt = "Read the change and say what you see.";
+    await started("Running invoke_subagent", { Subagents: [{ Role: "Reviewer", Prompt }] }, "Started.");
+    const worker = { action: "add", name: "scout", brief: "Look around." };
+    await started("Run swarm", worker, { conversation_id: "parity-child", model: "gemini-parity-flash" });
+    say("They are at work.");
+    // The usage update ends the reply, and with it the subagents' work. The
+    // prompt's answer waits, so that the end of the turn cannot overtake that.
+    usage();
+    await delay(200);
+    return ended();
   } else if (has("RECALL")) {
     say(`This is prompt ${JSON.parse(readFileSync(file(session), "utf8")).prompts}.`);
   } else {
@@ -239,8 +263,9 @@ const methods = {
     ],
   }),
   authenticate: () => ({}),
-  "session/new": () => {
-    session = `00000000-0000-4000-8000-${String(next("sessions")).padStart(12, "0")}`;
+  "session/new": ({ cwd }) => {
+    const [group, what] = cwd?.endsWith("/talia-probe") ? ["9000", "probes"] : ["8000", "sessions"];
+    session = `00000000-0000-4000-${group}-${String(next(what)).padStart(12, "0")}`;
     writeFileSync(file(session), JSON.stringify({ prompts: 0 }));
     return { sessionId: session, ...setup() };
   },

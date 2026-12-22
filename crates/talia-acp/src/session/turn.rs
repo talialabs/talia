@@ -1,7 +1,7 @@
 //! A running turn (`ActiveAcpTurn`): what the agent said so far and the
 //! records made of it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -10,8 +10,9 @@ use talia_provider::StartTurn;
 use tokio_util::sync::CancellationToken;
 
 use super::emit::Emit;
+use super::subagents::Subagent;
 use super::text::Texts;
-use crate::flavor::SteerBoundary;
+use crate::flavor::{SteerBoundary, SubagentReport};
 use crate::item;
 use crate::js::{Object, object};
 use crate::model::{CallStatus, ToolCall, mcp_identity, merge_tool_call, visible_output_changed};
@@ -68,6 +69,9 @@ pub(crate) struct Turn {
     ordinals: HashMap<String, i64>,
     pub texts: Texts,
     pub tools: IndexMap<String, ToolCall>,
+    pub subagents: IndexMap<String, Subagent>,
+    /// The calls that are shown as the subagent they are about.
+    subagent_calls: HashSet<String>,
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
     pub interrupted: bool,
@@ -115,6 +119,8 @@ impl Turn {
             ordinals: HashMap::new(),
             texts: Texts::default(),
             tools: IndexMap::new(),
+            subagents: IndexMap::new(),
+            subagent_calls: HashSet::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
             interrupted: false,
@@ -144,6 +150,7 @@ impl Turn {
         incoming: &ToolCall,
         forced: Option<&'static str>,
         normalize: impl FnOnce(ToolCall) -> ToolCall,
+        subagent: impl FnOnce(&ToolCall) -> Option<SubagentReport>,
         usage: &mut Option<Value>,
     ) {
         let previous = self.tools.get(&incoming.id).cloned();
@@ -151,6 +158,12 @@ impl Turn {
         let reported = merged.status;
         let call = normalize(merged);
         self.tools.insert(call.id.clone(), call.clone());
+        if let Some(report) = subagent(&call) {
+            self.subagent_calls.insert(call.id.clone());
+            self.subagent(emit, report);
+            return;
+        }
+        self.subagent_calls.remove(&call.id);
         if forced.is_none() && !self.shows(previous.as_ref(), &call, reported) {
             return;
         }
@@ -272,9 +285,11 @@ impl Turn {
             "waiting" => status == "interrupted",
             _ => false,
         };
-        let calls: Vec<ToolCall> = self.tools.values().filter(open).cloned().collect();
+        let calls = self.tools.values().filter(open);
+        let calls = calls.filter(|call| !self.subagent_calls.contains(&call.id));
+        let calls: Vec<ToolCall> = calls.cloned().collect();
         for call in calls {
-            self.tool(emit, &call, Some(status), |call| call, &mut None);
+            self.tool(emit, &call, Some(status), |call| call, |_| None, &mut None);
         }
     }
 
@@ -482,16 +497,17 @@ impl Turn {
         });
         if let Some((ending, _)) = ending {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
-            turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), partial, gemini);
+            let subagents = !self.subagents.is_empty();
+            turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
         }
         turn
     }
 }
 
 /// `acpPerTurnPromptUsage`
-fn token_usage(usage: Option<&Object>, partial: bool, gemini: bool) -> Value {
+fn token_usage(usage: Option<&Object>, subagents: bool, partial: bool, gemini: bool) -> Value {
     let Some(usage) = usage else {
-        return json!({"usageScope": "main_agent", "usageStatus": "unavailable", "hasSubagents": false});
+        return json!({"usageScope": "main_agent", "usageStatus": "unavailable", "hasSubagents": subagents});
     };
     let of = |key: &str| usage.get(key).and_then(Value::as_i64);
     let cached = of("cachedReadTokens");
@@ -502,7 +518,7 @@ fn token_usage(usage: Option<&Object>, partial: bool, gemini: bool) -> Value {
     let mut shown = json!({
         "usageScope": "main_agent",
         "usageStatus": if partial { "partial" } else { "complete" },
-        "hasSubagents": false,
+        "hasSubagents": subagents,
         "inputTokens": input,
         "outputTokens": output,
     });

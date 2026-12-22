@@ -1,0 +1,281 @@
+[
+ {
+  "name": "older comments",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "comments",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "cursor": "Y3Vyc29yOjI="
+    },
+    "answer": {
+     "ok": {
+      "comments": [
+       {
+        "id": "IC_0",
+        "author": {
+         "login": "commenter",
+         "name": null,
+         "avatarUrl": "https://example.test/commenter.png"
+        },
+        "body": "Comment IC_0",
+        "createdAt": "2026-01-02T10:00:00Z",
+        "url": "https://github.com/Acme/App/issues/7#IC_0",
+        "reactions": [
+         {
+          "content": "laugh",
+          "count": 2,
+          "actors": [
+           "x"
+          ],
+          "viewerHasReacted": false
+         }
+        ]
+       }
+      ],
+      "nextCursor": "Y3Vyc29yOjM="
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueComments($owner:String!$name:String!$number:Int!$cursor:String!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){issue(number:$number){comments(last:100 before:$cursor){pageInfo{hasPreviousPage startCursor}nodes{id author{__typename login avatarUrl}body createdAt url...Reactions}}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "operationName": "IssueComments",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "cursor": "Y3Vyc29yOjI="
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "issue": {
+         "comments": {
+          "pageInfo": {
+           "hasPreviousPage": true,
+           "startCursor": "Y3Vyc29yOjM="
+          },
+          "nodes": [
+           {
+            "__typename": "IssueComment",
+            "id": "IC_0",
+            "author": {
+             "__typename": "User",
+             "login": "commenter",
+             "avatarUrl": "https://example.test/commenter.png"
+            },
+            "body": "Comment IC_0",
+            "createdAt": "2026-01-02T10:00:00Z",
+            "url": "https://github.com/Acme/App/issues/7#IC_0",
+            "reactionGroups": [
+             {
+              "content": "LAUGH",
+              "viewerHasReacted": false,
+              "reactors": {
+               "totalCount": 2,
+               "nodes": [
+                {
+                 "__typename": "User",
+                 "login": "OCTO"
+                },
+                {
+                 "__typename": "User",
+                 "login": "x"
+                }
+               ]
+              }
+             },
+             {
+              "content": "UNHEARD",
+              "viewerHasReacted": false,
+              "reactors": {
+               "totalCount": 1,
+               "nodes": [
+                {
+                 "__typename": "User",
+                 "login": "x"
+                }
+               ]
+              }
+             }
+            ]
+           },
+           null
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "comments of no issue",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "comments",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "key": "7",
+     "cursor": "x"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "comments",
+      "detail": "GitHub could not find the requested issue.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueComments($owner:String!$name:String!$number:Int!$cursor:String!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){issue(number:$number){comments(last:100 before:$cursor){pageInfo{hasPreviousPage startCursor}nodes{id author{__typename login avatarUrl}body createdAt url...Reactions}}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "operationName": "IssueComments",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "cursor": "x"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "issue": null
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a tracker without batched summaries",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "summaries",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "keys": [
+      "7"
+     ]
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "summaries",
+      "detail": "This tracker does not support reading linked issues together."
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ }
+]

@@ -54,6 +54,8 @@ pub const ALL: &[(&str, Scene)] = &[
             main.notice = Some("Not sent. Not connected.".into());
         }
     }),
+    #[cfg(feature = "tooling")]
+    ("live", live),
     ("empty", |app| {
         let thread = thread_of(Vec::new(), &[]);
         show(app, false, thread);
@@ -66,6 +68,23 @@ pub const ALL: &[(&str, Scene)] = &[
         )));
     }),
 ];
+
+/// A real server, for the comparison with the web app (`native/looks`): the session of this home
+/// folder, the thread `TALIA_LOOKS_THREAD` open, and the time stopped at `TALIA_LOOKS_NOW`
+/// (milliseconds). Without that time it does nothing, so that drawing every scene never connects
+/// to anyone's server.
+#[cfg(feature = "tooling")]
+fn live(app: &mut App) {
+    let set = |name| std::env::var(name).ok();
+    let Some(now) = set("TALIA_LOOKS_NOW").and_then(|now| now.parse().ok()) else {
+        return;
+    };
+    app.stop_time(now);
+    app.resume();
+    if let (Some(main), Some(thread)) = (app.main_mut(), set("TALIA_LOOKS_THREAD")) {
+        main.open_thread(&thread);
+    }
+}
 
 fn show(app: &mut App, dark: bool, thread: ThreadView) {
     app.dark = Some(dark);

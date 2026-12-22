@@ -51,8 +51,21 @@ use crate::live::Live;
 use crate::settlement::Settlement;
 use crate::summary::Summaries;
 
+/// The server's client for GitHub, which what else asks GitHub goes through,
+/// so that it shares the login, the quota and the pauses.
+pub trait GitHubClient: Send + Sync {
+    fn github(&self) -> &GitHub;
+}
+
+impl GitHubClient for Shared {
+    fn github(&self) -> &GitHub {
+        &self.0.github
+    }
+}
+
 /// What the parts work with, once per server.
 struct Services {
+    github: GitHub,
     branches: Arc<BranchLookup>,
     summaries: Arc<Summaries>,
     discovery: Discovery,
@@ -300,6 +313,7 @@ impl Needs {
             Arc::clone(&env.clock),
         );
         Services {
+            github,
             branches,
             summaries,
             discovery,
@@ -880,6 +894,7 @@ impl Feature for PullRequestsFeature {
             shells: app.wants::<dyn ProjectShells>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
+        app.provides::<dyn GitHubClient>(Arc::new(services.clone()));
         app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
