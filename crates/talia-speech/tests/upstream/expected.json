@@ -17494,6 +17494,52 @@
           "traceId": "<trace>"
         }
       }
+    },
+    {
+      "name": "prepare, operate only",
+      "method": "POST",
+      "path": "/api/voice/models/prepare",
+      "operateOnly": true,
+      "answer": {
+        "status": 400,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentRequestInvalidError",
+          "code": "invalid_request",
+          "reason": "invalid_command",
+          "traceId": "<trace>"
+        }
+      }
+    },
+    {
+      "name": "prepare local, operate only",
+      "method": "POST",
+      "path": "/api/voice/synthesis/local/prepare",
+      "body": "{\"model\":\"\"}",
+      "type": "application/json",
+      "operateOnly": true,
+      "answer": {
+        "status": 204,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "unload, operate only",
+      "method": "POST",
+      "path": "/api/voice/models/unload",
+      "operateOnly": true,
+      "answer": {
+        "status": 403,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentScopeRequiredError",
+          "code": "insufficient_scope",
+          "requiredScope": "orchestration:operate",
+          "requiredPermission": "settings:write",
+          "traceId": "<trace>"
+        }
+      }
     }
   ],
   "socket": [
@@ -18100,6 +18146,56 @@
             [
               "model_id",
               "scribe_v3"
+            ],
+            [
+              "tag_audio_events",
+              "false"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "elevenlabs with runs of spaces",
+      "method": "POST",
+      "path": "/api/voice/cloud/elevenlabs/transcribe",
+      "base64": "wQAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOlt7InRlcm0iOiJvbmUgIHR3byAgdGhyZWUgIGZvdXIgIGZpdmUiLCJhbGlhc2VzIjpbXX1dLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.elevenlabs.io/v1/speech-to-text": {
+          "body": {
+            "text": "ok"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "ok"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.elevenlabs.io/v1/speech-to-text",
+          "xi-api-key": "el-test-key",
+          "form": [
+            [
+              "model_id",
+              "scribe_v3"
+            ],
+            [
+              "keyterms",
+              "one  two  three  four  five"
             ],
             [
               "tag_audio_events",
