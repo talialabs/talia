@@ -1,5 +1,7 @@
 //! Starting threads and what is done with one in the list.
 
+use std::path::Path;
+use std::process::Command;
 use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
@@ -10,8 +12,8 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
-use talia_native_testing::{Home, Server};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
+use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
@@ -198,16 +200,17 @@ fn a_new_worktree_starts_from_the_default_branch() {
     );
 }
 
-#[test]
-fn a_thread_is_started_on_the_real_server() {
-    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::new();
-    let (server, link) = tokio.block_on(async {
-        let server = Server::start(&home, 0).await;
+/// The app, signed in to a real server that has the home's project.
+fn on_a_real_server(
+    tokio: &tokio::runtime::Runtime,
+    home: &Home,
+) -> (Runtime<App>, Server, Session) {
+    let (server, session, link) = tokio.block_on(async {
+        let server = Server::start(home, 0).await;
         let session = server.pair().await;
-        server.create_project(&home, &session).await;
+        server.create_project(home, &session).await;
         let link = server.new_pairing_url(&session).await;
-        (server, link)
+        (server, session, link)
     });
     let store = Store::in_home(&home.path().join("home"));
     let host = host_with(store, now);
@@ -219,6 +222,14 @@ fn a_thread_is_started_on_the_real_server() {
         let main = runtime.state.main();
         main.is_some_and(|main| !main.view.shell.projects.is_empty())
     });
+    (runtime, server, session)
+}
+
+#[test]
+fn a_thread_is_started_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
 
     runtime.click("new-thread");
     until(&mut runtime, "what to run it with", |runtime| {
@@ -247,6 +258,142 @@ fn a_thread_is_started_on_the_real_server() {
             done.is_some() && row.marks.visited.as_ref() >= done
         })
     });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+fn git(folder: &Path, args: &[&str]) {
+    let done = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t.invalid"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()
+        .expect("git runs");
+    assert!(done.success(), "git {args:?}");
+}
+
+/// A new thread in a new worktree of a project whose setup script is `command`, up to the sent
+/// message.
+fn in_a_new_worktree(
+    tokio: &tokio::runtime::Runtime,
+    home: &Home,
+    command: &str,
+) -> (Runtime<App>, Server) {
+    let project = home.path().join("project");
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    let (mut runtime, server, session) = on_a_real_server(tokio, home);
+    let scripts = json!({
+        "type": "project.update", "commandId": "command-scripts",
+        "projectId": PROJECT,
+        "scripts": [{
+            "id": "setup", "name": "Install", "command": command, "icon": "configure",
+            "runOnWorktreeCreate": true, "async": false,
+        }],
+    });
+    tokio.block_on(talia_native_testing::call(
+        &session,
+        "projects.mutate",
+        &scripts,
+    ));
+    runtime.click("new-thread");
+    until(&mut runtime, "the branches", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let branches = main.new_draft().is_some_and(|draft| draft.base().is_some());
+            branches && main.selection().is_some_and(|one| !one.model.is_empty())
+        })
+    });
+    runtime.click("env-mode");
+    settle(&mut runtime);
+    runtime.click("mode:New worktree");
+    settle(&mut runtime);
+    enter(&mut runtime, "Is the lamp on?");
+    (runtime, server)
+}
+
+/// What the lines of the setup card say.
+fn card(runtime: &Runtime<App>) -> Vec<String> {
+    let card = runtime.state.main().and_then(Main::setup_card);
+    let lines = card.map(|(setup, watch)| setup.lines(watch.open.contains("summary")));
+    lines.into_iter().flatten().map(|line| line.words).collect()
+}
+
+fn answered(runtime: &Runtime<App>) -> bool {
+    let thread = runtime.state.main().and_then(Main::thread);
+    thread.is_some_and(|thread| {
+        thread.items.iter().any(|item| {
+            matches!(&item.kind, Kind::Assistant { text, .. } if text == "You said: Is the lamp on?")
+        })
+    })
+}
+
+#[test]
+fn a_thread_is_started_in_a_new_worktree_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // The script waits until the test has seen the card.
+    let gate = home.path().join("gate");
+    let made = Command::new("mkfifo").arg(&gate).status();
+    assert!(made.expect("mkfifo runs").success());
+    let command = format!("cat '{}'", gate.display());
+    let (mut runtime, server) = in_a_new_worktree(&tokio, &home, &command);
+
+    until(&mut runtime, "the running script", |runtime| {
+        card(runtime).iter().any(|line| line == "Running Install")
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("setup").is_some(), "the card is drawn");
+    assert!(runtime.find("setup-cancel").is_some());
+    assert!(!answered(&runtime));
+    std::fs::write(&gate, "lit\n").expect("the script reads");
+
+    until(&mut runtime, "an answer in the worktree", answered);
+    until(&mut runtime, "the card gone", |runtime| {
+        card(runtime).is_empty()
+    });
+    let main = runtime.state.main().expect("the main screen");
+    let row = main.thread_row().expect("the thread");
+    assert!(row.worktree, "{}", row.cwd);
+    assert_ne!(row.cwd, row.root);
+    assert_eq!(main.notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_setup_that_fails_is_said_with_its_reason_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server) =
+        in_a_new_worktree(&tokio, &home, "echo the buoys are missing; exit 3");
+
+    until(&mut runtime, "the failed script", |runtime| {
+        card(runtime).iter().any(|line| line == "Failed Install")
+    });
+    settle(&mut runtime);
+    let line = runtime.elements().iter().find_map(|element| {
+        let path = &element.path;
+        path.ends_with("setup:setup-script/work")
+            .then(|| path.clone())
+    });
+    runtime.click(&line.expect("the script's line"));
+    settle(&mut runtime);
+    let (setup, _) = runtime
+        .state
+        .main()
+        .and_then(Main::setup_card)
+        .expect("the card");
+    let lines = setup.lines(false);
+    let body = lines.iter().find(|line| line.id == "setup-script");
+    let body = body
+        .and_then(|line| line.body.clone())
+        .expect("what it said");
+    assert!(body.contains("the buoys are missing"), "{body}");
+    assert!(runtime.find("output").is_some(), "the output is shown");
+    assert!(!answered(&runtime));
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -304,4 +451,137 @@ fn an_opened_thread_can_be_written_to_at_once() {
         _ => None,
     });
     assert_eq!(sent, Some(("t3", "And the buoys?")));
+}
+
+/// The row of a thread in the sidebar.
+fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
+    let card = format!("{thread}/card");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&card));
+    found.expect("the thread's row").rect
+}
+
+fn right_click(runtime: &mut Runtime<App>, thread: &str) {
+    let [x, y, w, h] = row_of(runtime, thread);
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+/// Presses the entry of the open menu that says `words`.
+fn choose(runtime: &mut Runtime<App>, words: &str) {
+    let found = runtime.elements().iter().find_map(|one| {
+        let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
+        entry.then(|| one.path.clone())
+    });
+    runtime.click(&found.unwrap_or_else(|| panic!("no entry {words}")));
+    settle(runtime);
+}
+
+/// The commands that were sent, without their ids.
+fn commands(runtime: &Runtime<App>) -> Vec<Value> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] != "thread.visit" => {
+            let mut payload = call.payload.clone();
+            payload.as_object_mut()?.remove("commandId");
+            payload["type"].is_string().then_some(payload)
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+#[test]
+fn the_menu_of_a_row_settles_and_renames_it() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Settle");
+    assert_eq!(
+        commands(&runtime),
+        [json!({"type": "thread.settle", "threadId": "t3"})]
+    );
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is busy.".into(),
+    };
+    answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Failed to settle thread. It is busy.")
+    );
+
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Rename…");
+    // The old title is selected, so typing replaces it.
+    enter(&mut runtime, "Winter lamps");
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.metadata.update", "threadId": "t3", "title": "Winter lamps"}))
+    );
+    assert!(runtime.find("rename").is_none());
+
+    // Escape keeps the old title.
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Rename…");
+    runtime.key(KeyEvent::from(Key::Text("x".into())));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("rename").is_none());
+    assert_eq!(commands(&runtime).len(), 2);
+}
+
+/// The row of the open thread.
+fn row(runtime: &Runtime<App>) -> Option<&ThreadRow> {
+    runtime.state.main().and_then(Main::thread_row)
+}
+
+#[test]
+fn the_menu_of_a_row_works_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
+    runtime.click("new-thread");
+    until(&mut runtime, "what to run it with", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))
+    });
+    enter(&mut runtime, "Is the lamp on?");
+    until(&mut runtime, "a finished turn that was seen", |runtime| {
+        row(runtime).is_some_and(|row| {
+            row.can_mark_unread && row.marks.visited.as_ref() >= row.marks.completed.as_ref()
+        })
+    });
+    let id = row(&runtime).expect("the thread").id.clone();
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Mark unread");
+    until(&mut runtime, "Done again", |runtime| {
+        row(runtime).is_some_and(|row| row.state == ThreadState::Completed)
+    });
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Pin");
+    until(&mut runtime, "a pinned row", |runtime| {
+        row(runtime).is_some_and(|row| row.pinned)
+    });
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Rename…");
+    enter(&mut runtime, "Winter lamps");
+    until(&mut runtime, "the new title", |runtime| {
+        row(runtime).is_some_and(|row| row.title == "Winter lamps")
+    });
+
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Archive");
+    until(&mut runtime, "the thread gone", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            !main.view.shell.threads.iter().any(|row| row.id == id) && main.new_draft().is_some()
+        })
+    });
+    assert_eq!(main_of(&runtime).notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

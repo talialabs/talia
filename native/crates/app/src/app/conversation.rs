@@ -77,7 +77,7 @@ fn large(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGE, LARGE)
 }
 
-fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
+pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
     let limits = ImageLimits::default();
     let info = rune::image::probe_raster(file, limits).ok()?;
     let [own_width, own_height] = info.upright_size.unwrap_or(info.encoded_size);
