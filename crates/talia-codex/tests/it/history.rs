@@ -13,7 +13,7 @@ use crate::codex::{
     Codex, ensure, factory_beside, from, native, policy, resume, selection, session,
 };
 
-struct Beside;
+pub struct Beside;
 
 impl ImportedWork for Beside {
     fn has_thread(&self, _: &ThreadId) -> bool {
