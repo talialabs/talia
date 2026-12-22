@@ -358,7 +358,8 @@ mod tests {
     use super::*;
 
     /// What stands in for `agent-device`: it notes what it was asked.
-    const ENTRY: &str = "require('node:fs').appendFileSync(__dirname + '/asked', \
+    const ENTRY: &str = "import { appendFileSync } from 'node:fs';\n\
+                         appendFileSync(new URL('asked', import.meta.url), \
                          JSON.stringify(process.argv.slice(2)) + '\\n');";
 
     fn launchers(base: &Path) -> Option<ShimLaunchers> {
@@ -409,7 +410,12 @@ mod tests {
         let bound: Vec<String> = bound.map(str::to_owned).into();
         let launcher = launchers.bind("t3-x", &bound).await?;
         let run = |args: &[&str]| std::process::Command::new(&launcher).args(args).output();
-        assert!(run(&["snapshot", "-i"])?.status.success());
+        let ran = run(&["snapshot", "-i"])?;
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
         let refused = run(&["connect"])?;
         assert!(!refused.status.success());
         assert!(
