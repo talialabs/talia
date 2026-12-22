@@ -12,7 +12,7 @@ use talia_claude::{ClaudeFactory, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::DriverFactory;
+use talia_kernel::{DriverFactory, ImportedWork};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -41,10 +41,9 @@ impl Scripts {
 }
 
 pub fn session_id(command: &Command) -> String {
-    let id = command.args.iter().find_map(|arg| {
-        arg.strip_prefix("--session-id=")
-            .or_else(|| arg.strip_prefix("--resume="))
-    });
+    let after = |flag| command.args.iter().find_map(|arg| arg.strip_prefix(flag));
+    // A copy of a resumed session has an id of its own.
+    let id = after("--session-id=").or_else(|| after("--resume="));
     id.unwrap().to_owned()
 }
 
@@ -91,6 +90,7 @@ pub struct Setup {
     pub title: String,
     /// The thread's MCP session, as `turns.mjs` writes it.
     pub mcp: Option<Value>,
+    pub imported: Option<Arc<dyn ImportedWork>>,
 }
 
 impl Default for Setup {
@@ -102,6 +102,7 @@ impl Default for Setup {
             policy: json!({"runtimeMode": "full-access", "interactionMode": "default"}),
             title: "A thread".to_owned(),
             mcp: None,
+            imported: None,
         }
     }
 }
@@ -239,6 +240,7 @@ impl Session {
             },
             attachments_dir: dir.join("attachments"),
             mcp: Arc::clone(&mcp),
+            imported: setup.imported.clone(),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))

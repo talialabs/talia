@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
-use talia_app::{Feature, Need, Registry, ServerOptions};
+use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    Cause, Env, SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
+    Cause, Env, ImportedWork, SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
 };
 use talia_store::Store;
 
@@ -31,6 +31,8 @@ pub(crate) struct Services {
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
+    /// Worktrees that another server uses too.
+    pub imported: Option<Arc<dyn ImportedWork>>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -58,6 +60,7 @@ struct Needs {
     env: Need<Env>,
     store: Need<Store>,
     settings: Need<dyn SettingsReader>,
+    imported: Want<dyn ImportedWork>,
 }
 
 impl Needs {
@@ -94,6 +97,7 @@ impl Needs {
             settings: Arc::clone(self.settings.get()),
             worktrees: base.join("worktrees"),
             home,
+            imported: self.imported.get().cloned(),
         }
     }
 }
@@ -130,6 +134,7 @@ impl Feature for VcsFeature {
             env: app.needs::<Env>(),
             store: app.needs::<Store>(),
             settings: app.needs::<dyn SettingsReader>(),
+            imported: app.wants::<dyn ImportedWork>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
