@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
+use serde_json::Value;
 use talia_contracts::{ProviderInstanceId, ServerSettings};
 use talia_kernel::DriverList;
 use talia_provider::{AdapterCatalog, InstanceMetadata, ProviderAdapter};
@@ -79,6 +80,12 @@ impl AdapterCatalog for Adapters {
         let instances = config::instances(&(self.settings)());
         let instance = instances.iter().find(|found| &found.id == instance)?;
         self.adapter(instance)
+    }
+
+    async fn instance_settings(&self, id: &ProviderInstanceId) -> Option<Value> {
+        let instances = config::instances(&(self.settings)());
+        let instance = instances.iter().find(|found| &found.id == id)?;
+        serde_json::to_value(&instance.entry).ok()
     }
 
     async fn metadata(&self, id: &ProviderInstanceId) -> Option<InstanceMetadata> {

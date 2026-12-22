@@ -6,6 +6,7 @@ use std::process::Stdio;
 
 use tokio::io::{AsyncBufReadExt as _, BufReader};
 
+use crate::commands::talia;
 use crate::server::{Home, PATIENCE, Server, command};
 use crate::sign_in::http;
 
@@ -31,6 +32,18 @@ async fn lan_listens_everywhere_and_serves_this_machine() {
     tokio::time::timeout(PATIENCE, said).await.expect("in time");
     let answer = http(&server, "GET /.well-known/t3/environment", None, None).await;
     assert_eq!(answer.status, 200, "{}", answer.head);
+    // A phone is told an address it can use, not the one that is listened on.
+    let paired = talia(&home, &["pair"]).await;
+    assert_eq!(paired.code, 0, "{}", paired.stderr);
+    let url = paired
+        .stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("Pairing URL: "))
+        .unwrap_or_else(|| panic!("{}", paired.stdout));
+    assert!(
+        url.contains("/pair#token=") && !url.contains("0.0.0.0"),
+        "{url}"
+    );
     let state = std::fs::read_to_string(home.state_dir().join("server-runtime.json")).unwrap();
     let published = r#""host":"0.0.0.0","privateNetworkOnly":true"#;
     assert!(state.contains(published), "{state}");

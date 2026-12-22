@@ -8,6 +8,7 @@ use std::process::Stdio;
 
 use talia_app::HookError;
 use talia_auth::StartupPairing;
+use talia_cli::qr;
 use tokio::process::Command;
 
 use crate::options::{is_loopback, is_wildcard};
@@ -31,6 +32,12 @@ impl<'a> Reach<'a> {
             Self::Host(host)
         }
     }
+}
+
+/// [`connection_string`] for `talia pair`, which reads what a server wrote of
+/// itself.
+pub(crate) fn address(host: Option<&str>, port: u16, lan: bool) -> String {
+    connection_string(Reach::of(host, lan), port)
 }
 
 /// The address another device uses.
@@ -65,11 +72,18 @@ fn headless_text(reach: Reach<'_>, address: &str, pairing_url: &str) -> Option<S
         "talia server is ready.\n\
          Connection string: {address}\n\
          Token: {token}\n\
-         Pairing URL: {pairing_url}\n"
+         Pairing URL: {pairing_url}\n\
+         App link: {}\n",
+        qr::app_link(pairing_url)
     );
     if let Some(warning) = beyond_this_machine(reach, address.starts_with("https://")) {
         text.push('\n');
         text.push_str(&warning);
+    }
+    if let Some(code) = qr::terminal(pairing_url) {
+        text.push('\n');
+        text.push_str(&code);
+        text.push('\n');
     }
     Some(text)
 }
@@ -181,6 +195,9 @@ mod tests {
         let text = headless_text(Reach::Host(Some("10.0.0.2")), "http://10.0.0.2:1", url).unwrap();
         assert!(text.contains("\nToken: AB+C\n"), "{text}");
         assert!(text.contains(&format!("\nPairing URL: {url}\n")));
+        // What a phone takes in.
+        assert!(text.contains("\nApp link: t3code://pair?pairingUrl=http%3A%2F%2F10.0.0.2"));
+        assert!(text.contains(&qr::terminal(url).unwrap()), "{text}");
         assert!(text.contains("more than this machine: 10.0.0.2"), "{text}");
         let every = beyond_this_machine(Reach::Host(Some("0.0.0.0")), false).unwrap();
         assert!(every.contains("every network"), "{every}");

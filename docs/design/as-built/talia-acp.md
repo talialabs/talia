@@ -77,13 +77,11 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   own ways of naming subagents (Claude, Copilot, Devin, Droid, OMP, OpenCode), are
   not read. Talia's ingestion does not unsettle a settled subagent thread whose work
   is resumed.
-- No watch for an agent that has gone silent (upstream has one for Antigravity) and
-  no row for a retry (upstream's from Mistral Vibe).
+- No watch for an agent that has gone silent (upstream has one for Antigravity).
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
 - MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the
-  bridge. Of the ways a call of the server's tools is named, not Kiro's
-  `_meta.kiro`, Hermes' `editor_…` or an `mcp__…` program run in the shell.
+  bridge.
 - Audio in the general prompt.
 
 ## What surprised us

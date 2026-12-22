@@ -9,6 +9,7 @@ use talia_store::Store;
 use crate::broadcaster::real_folder;
 use crate::error::{Result, VcsError};
 use crate::records::{self, ActiveThread, ProjectPlace};
+use crate::tasks::{project_folders, store::find_containing};
 use crate::workflow::Workflow;
 
 /// The folders that are the checkout, as named and as they really are.
@@ -17,6 +18,9 @@ struct Checkout<'a> {
     paths: Vec<String>,
     /// The top of its repository, if there is one.
     roots: Vec<String>,
+    /// The project folder of the task folder it is in, which a thread there has
+    /// as its worktree. It is beside the checkout or above it.
+    task_projects: Vec<String>,
 }
 
 fn is_one_of(folder: &str, paths: &[String]) -> bool {
@@ -25,8 +29,29 @@ fn is_one_of(folder: &str, paths: &[String]) -> bool {
         .any(|path| Path::new(folder) == Path::new(path))
 }
 
+fn is_strictly_in(folder: &str, parent: &str) -> bool {
+    let (folder, parent) = (Path::new(folder), Path::new(parent));
+    folder != parent && folder.starts_with(parent)
+}
+
+async fn task_projects(store: &Store, checkout: &[String]) -> Vec<String> {
+    let mut projects = Vec::new();
+    for path in checkout {
+        let found = find_containing(store, path).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read the task folders");
+            None
+        });
+        let Some(folder) = found else { continue };
+        if !projects.contains(&folder.project_path) {
+            projects.push(real_folder(&folder.project_path).await);
+            projects.push(folder.project_path);
+        }
+    }
+    projects
+}
+
 impl Checkout<'_> {
-    async fn find<'a>(workflow: &'a Workflow, cwd: &str) -> Checkout<'a> {
+    async fn find<'a>(store: &Store, workflow: &'a Workflow, cwd: &str) -> Checkout<'a> {
         let roots = match workflow.root(cwd).await {
             Some(root) => vec![real_folder(&root).await, root],
             None => Vec::new(),
@@ -35,6 +60,7 @@ impl Checkout<'_> {
         paths.extend(roots.iter().cloned());
         Checkout {
             workflow,
+            task_projects: task_projects(store, &paths).await,
             paths,
             roots,
         }
@@ -42,11 +68,7 @@ impl Checkout<'_> {
 
     /// Whether `folder` is inside the checkout and not a repository of its own.
     async fn holds(&self, folder: &str) -> bool {
-        let inside = |root: &String| {
-            let (folder, root) = (Path::new(folder), Path::new(root));
-            folder != root && folder.starts_with(root)
-        };
-        if !self.roots.iter().any(inside) {
+        if !self.roots.iter().any(|root| is_strictly_in(folder, root)) {
             return false;
         }
         match self.workflow.root(folder).await {
@@ -58,11 +80,33 @@ impl Checkout<'_> {
     }
 
     async fn is_worktree(&self, worktree: &str) -> bool {
-        if is_one_of(worktree, &self.paths) {
+        let is_its =
+            |folder: &str| is_one_of(folder, &self.paths) || is_one_of(folder, &self.task_projects);
+        if is_its(worktree) {
             return true;
         }
         let real = real_folder(worktree).await;
-        is_one_of(&real, &self.paths) || self.holds(&real).await
+        is_its(&real) || self.holds(&real).await
+    }
+
+    /// Whether the checkout is a repository in the project's folder that the
+    /// project does not list yet, say one just cloned. `real` begins with where
+    /// the project's folder really is.
+    async fn is_new_in(&self, project: &ProjectPlace, real: &[String]) -> bool {
+        let named = std::iter::once(&project.workspace_root);
+        let mut projects = named.chain(real.first());
+        let holds = |project: &String| self.roots.iter().any(|root| is_strictly_in(root, project));
+        if !projects.any(holds) {
+            return false;
+        }
+        for folder in project_folders(&project.workspace_root, Vec::new()).await {
+            let folder = folder.path.as_str();
+            if is_one_of(folder, &self.paths) || is_one_of(&real_folder(folder).await, &self.paths)
+            {
+                return true;
+            }
+        }
+        false
     }
 
     async fn is_project(&self, project: &ProjectPlace) -> bool {
@@ -75,6 +119,9 @@ impl Checkout<'_> {
             real.push(real_folder(folder).await);
         }
         if real.iter().any(|folder| is_one_of(folder, &self.paths)) {
+            return true;
+        }
+        if self.is_new_in(project, &real).await {
             return true;
         }
         for folder in &real {
@@ -132,7 +179,7 @@ pub(crate) async fn assert_checkout_idle(
     if active.is_empty() {
         return Ok(());
     }
-    let checkout = Checkout::find(workflow, cwd).await;
+    let checkout = Checkout::find(store, workflow, cwd).await;
     let mut known: BTreeMap<String, bool> = BTreeMap::new();
     let mut seen = HashSet::new();
     let mut titles = Vec::new();
