@@ -22,7 +22,7 @@ use crate::error::{Error, OFF};
 use crate::exec::{Exec, Folder};
 use crate::hooks::{self, Refused};
 use crate::host::Host;
-use crate::waits::Sender;
+use crate::signals::Sender;
 use crate::{runs, store, view, watcher};
 
 #[derive(Clone)]
@@ -302,8 +302,8 @@ impl Service {
             answer.insert("reason".to_owned(), reason.into());
         }
         let sender = Sender {
-            label,
-            session: session.session_id.clone(),
+            label: Some(label),
+            session: Some(session.session_id.clone()),
         };
         Ok(live
             .engine

@@ -15,16 +15,17 @@ mod writing;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use anyhow::{Context as _, Result, anyhow};
 use serde_json::{Value, json};
 use talia_app::{
-    App, ClientSession, Feature, Registry, RpcError, RpcRequest, RpcSink, SinkClosed, assemble,
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, RpcSink, SinkClosed, Want,
+    assemble,
 };
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, RunningShell, SettingsReader, TerminalActivity};
+use talia_kernel::{AgentServers, Env, RunningShell, SettingsReader, TerminalActivity};
 use talia_prims::ManualClock;
 use talia_telemetry::{ClaudePlaces, Machine, TelemetryFeature};
 use tokio::sync::mpsc;
@@ -68,6 +69,8 @@ struct Around {
     clock: ManualClock,
     settings: Arc<ServerSettings>,
     shells: Arc<Shells>,
+    /// What the sessions ask before they end.
+    agents: OnceLock<Want<dyn AgentServers>>,
 }
 
 impl Feature for Around {
@@ -82,10 +85,12 @@ impl Feature for Around {
         }));
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
         app.provides::<dyn TerminalActivity>(Arc::clone(&self.shells) as _);
+        let _ = self.agents.set(app.wants::<dyn AgentServers>());
     }
 }
 
 struct Server {
+    agents: Arc<dyn AgentServers>,
     _home: tempfile::TempDir,
     root: PathBuf,
     clock: ManualClock,
@@ -124,6 +129,7 @@ impl Server {
             clock: clock.clone(),
             settings: Arc::new(settings),
             shells: Arc::clone(&shells),
+            agents: OnceLock::new(),
         };
         let claude = ClaudePlaces {
             home: root.join("home"),
@@ -132,7 +138,10 @@ impl Server {
         };
         let feature = TelemetryFeature::new(machine, claude);
         let app = assemble(&[&around, &feature]).map_err(|error| anyhow!("{error}"))?;
+        let agents = around.agents.get().and_then(Want::get).cloned();
+        let agents = agents.context("nobody says which agents have servers")?;
         Ok(Self {
+            agents,
             _home: home,
             root,
             clock,
