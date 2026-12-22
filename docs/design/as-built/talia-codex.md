@@ -64,11 +64,9 @@ It differs from upstream where upstream removes something real or could:
 
 An account signed in from the provider settings (`setupMode: "managed"`, what
 "add account" in the web app makes) has a login that `talia-sign-ins` keeps
-(`managed.rs`). It needs a Codex that the server installs: whoever provides
-`managed::Programs` gives its path and version. Nobody does yet, so such an account
-is refused with a sentence, which the form for a new account shows too; `codex`
-would run with the user's own login instead. Once somebody does, sign-in, sessions
-and checks work, without another switch:
+(`managed.rs`). It runs on the Codex that `talia-install` provides through
+`managed::Programs` (the person's own `codex` when it serves, else the server's own
+download). While none is there, a session is refused with a sentence.
 
 - The Codex runs with OpenAI's token sharing as its provider and asks talia for a
   token every 30 seconds (`talia-sign-ins`). `ACCESS_TOKEN`, `OPENAI_API_KEY`,

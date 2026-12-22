@@ -61,6 +61,25 @@ impl Default for Place {
     }
 }
 
+impl Place {
+    /// OpenAI's, or the sign-in of a test on this machine, which `address`
+    /// names as `http://127.0.0.1:<port>/`. Any other address is ignored.
+    #[must_use]
+    pub fn named(address: Option<&str>) -> Self {
+        let own = address
+            .and_then(|it| url::Url::parse(it).ok())
+            .filter(|url| {
+                let here = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+                url.scheme() == "http" && here && url.path() == "/"
+            });
+        own.map_or_else(Self::default, |url| Self {
+            discovery: format!("{url}.well-known/openid-configuration"),
+            resource: format!("{url}v1"),
+            strict: false,
+        })
+    }
+}
+
 #[derive(Clone, Deserialize)]
 pub struct Endpoints {
     pub issuer: String,
@@ -556,5 +575,34 @@ impl Signed {
                 .verify(text, &self.signature)
         };
         verified.ok().map(|()| self.claims.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Place;
+
+    #[test]
+    fn only_a_sign_in_on_this_machine_takes_openais_place() {
+        let own = Place::named(Some("http://127.0.0.1:4000/"));
+        assert_eq!(
+            own.discovery,
+            "http://127.0.0.1:4000/.well-known/openid-configuration"
+        );
+        assert_eq!(own.resource, "http://127.0.0.1:4000/v1");
+        assert!(!own.strict);
+        for address in [
+            "https://127.0.0.1:4000/",
+            "http://example.test/",
+            "http://127.0.0.1@example.test/",
+            "http://localhost.example.test/",
+            "http://127.0.0.1:4000/elsewhere",
+            "127.0.0.1:4000",
+            "",
+        ] {
+            let kept = Place::named(Some(address));
+            assert!(kept.strict, "{address}");
+            assert_eq!(kept.discovery, Place::default().discovery, "{address}");
+        }
     }
 }
