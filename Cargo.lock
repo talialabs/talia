@@ -1477,13 +1477,16 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-message",
  "talia-contracts",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",
  "talia-provider",
  "talia-rules",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1535,6 +1538,7 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-engine",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -1569,6 +1573,8 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
+ "talia-json",
+ "talia-prims",
  "thiserror",
 ]
 
@@ -1678,6 +1684,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "regex",
  "serde",
  "serde_json",
  "talia-app",
@@ -1961,6 +1968,7 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-checkpoints",
  "talia-claude",
  "talia-claude-cli",
  "talia-cmd-control",
@@ -1974,11 +1982,14 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-launch",
  "talia-log",
+ "talia-placeholders",
  "talia-prims",
  "talia-projects",
  "talia-providers",
  "talia-reads",
+ "talia-recovery",
  "talia-rpc",
  "talia-run",
  "talia-schema",
@@ -2461,9 +2472,9 @@ dependencies = [
 
 [[package]]
 name = "unicode-segmentation"
-version = "1.14.0"
+version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
+checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
 name = "untrusted"

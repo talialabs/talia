@@ -655,7 +655,7 @@ impl ClaudeEvents {
         if title.is_some() || recorded_title {
             metadata.title = Some(title.cloned().flatten().and_then(|title| non_blank(&title)));
         }
-        thread.native_metadata = Some(metadata);
+        thread.native_metadata = Some(metadata).into();
     }
 
     pub(crate) fn remember_thread(&mut self, mut thread: ProviderThread) {
@@ -694,8 +694,8 @@ impl ClaudeEvents {
     fn recall_metadata(&mut self, native: &str, thread: &ProviderThread) {
         self.goals
             .entry(native.to_owned())
-            .or_insert_with(|| thread.goal.clone());
-        let metadata = thread.native_metadata.clone();
+            .or_insert_with(|| (*thread.goal).clone());
+        let metadata = (*thread.native_metadata).clone();
         let used = metadata
             .as_ref()
             .and_then(|metadata| metadata.claude_attachment_budget.clone().flatten());

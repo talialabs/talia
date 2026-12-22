@@ -27,6 +27,9 @@ pub enum LaunchError {
     /// `AttachmentClaimError`
     #[error("{0}")]
     Attachment(String),
+    /// The server stopped before the launch ended.
+    #[error("The server is stopping.")]
+    Stopped,
 }
 
 /// The error under a failed step.
@@ -81,7 +84,7 @@ impl LaunchError {
                     json!({ "name": name, "message": self.to_string() }),
                 );
             }
-            Self::Unbuilt(_) => {
+            Self::Unbuilt(_) | Self::Stopped => {
                 error.insert("message".into(), self.to_string().into());
             }
         }

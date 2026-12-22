@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::{Feature, Registry, Want};
+use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DispatchError, OrchestrationRegistry, Sessions, SettingsReader,
 };
@@ -142,5 +142,14 @@ impl Feature for CmdThread {
         for kind in ThreadCommands::TYPES {
             app.command(kind, handler.clone());
         }
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "threadSettlement",
+            "threadSnooze",
+            "threadPinning",
+            "threadPinReorder",
+            "threadActiveReorder",
+            "threadAutoSettleOptOut",
+            "threadVisitedTracking",
+        ]);
     }
 }

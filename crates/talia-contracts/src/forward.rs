@@ -1,14 +1,26 @@
-//! Upstream's forward-compatible helpers, `packages/contracts/src/baseSchemas.ts`
-//! lines 106 to 300 at the pinned commit.
+//! Upstream's forward-compatible schemas (`baseSchemas.ts`): an older reader
+//! drops what a newer writer added, where a strict one would fail the whole
+//! message.
 //!
-//! They let an older peer read data from a newer one: a value it cannot decode
-//! is dropped instead of failing the whole message.
+//! | Upstream | Here |
+//! |---|---|
+//! | `ForwardCompatibleArray` | [`LenientVec`] |
+//! | `ForwardCompatibleUnionArray` | [`known_elements`] |
+//! | `ForwardCompatibleUnion` | an `Unknown(`[`UnknownUnionMember`]`)` variant |
+//! | `ForwardCompatibleOptional`, `OmittedWhenNull` | [`lenient_option`] |
+//! | `ForwardCompatibleNullable`, on a key that may be absent | [`lenient_double_option`] |
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Error as _};
+use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-/// A `ForwardCompatibleArray(T)`: elements that do not decode are left out.
+/// A value of `T`, or `None` when the JSON is not one.
+fn readable<T: DeserializeOwned>(value: Value) -> Option<T> {
+    T::deserialize(value).ok()
+}
+
+/// An array that leaves out, on reading, the elements that are not a `T`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LenientVec<T>(pub Vec<T>);
 
@@ -33,14 +45,14 @@ impl<T> std::ops::DerefMut for LenientVec<T> {
 }
 
 impl<T> From<Vec<T>> for LenientVec<T> {
-    fn from(value: Vec<T>) -> Self {
-        Self(value)
+    fn from(elements: Vec<T>) -> Self {
+        Self(elements)
     }
 }
 
 impl<T> FromIterator<T> for LenientVec<T> {
-    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
-        Self(iter.into_iter().collect())
+    fn from_iter<I: IntoIterator<Item = T>>(elements: I) -> Self {
+        Self(elements.into_iter().collect())
     }
 }
 
@@ -62,51 +74,46 @@ impl<T: Serialize> Serialize for LenientVec<T> {
 impl<'de, T: DeserializeOwned> Deserialize<'de> for LenientVec<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let elements = Vec::<Value>::deserialize(deserializer)?;
-        Ok(Self(
-            elements
-                .iter()
-                .filter_map(|element| T::deserialize(element).ok())
-                .collect(),
-        ))
+        Ok(elements.into_iter().filter_map(readable).collect())
     }
 }
 
-/// Reads an array upstream filters after decoding
-/// (`ForwardCompatibleUnionArray`): an element whose string at `path` is none of
-/// `tags` is left out, and any other element has to decode.
-#[doc(hidden)]
+/// Reads an array of tagged members, leaving out those whose tag, found by
+/// following `path`, is a string not among `known`. Every other element must
+/// be a `T`: a damaged member of a known kind is an error.
+///
+/// # Errors
+///
+/// When the value is no array or an element that stays is not a `T`.
 pub fn known_elements<'de, T: DeserializeOwned, D: Deserializer<'de>>(
     deserializer: D,
     path: &[&str],
-    tags: &[&str],
+    known: &[&str],
 ) -> Result<Vec<T>, D::Error> {
-    let elements = Vec::<Value>::deserialize(deserializer)?;
-    elements
-        .iter()
-        .filter(|element| {
-            path.iter()
-                .try_fold(*element, |value, key| value.get(key))
-                .and_then(Value::as_str)
-                .is_none_or(|tag| tags.contains(&tag))
-        })
-        .map(|element| T::deserialize(element).map_err(serde::de::Error::custom))
+    let is_newer = |element: &Value| {
+        path.iter()
+            .try_fold(element, |value, key| value.get(key))
+            .and_then(Value::as_str)
+            .is_some_and(|tag| !known.contains(&tag))
+    };
+    Vec::<Value>::deserialize(deserializer)?
+        .into_iter()
+        .filter(|element| !is_newer(element))
+        .map(|element| T::deserialize(element).map_err(D::Error::custom))
         .collect()
 }
 
-/// A member of a `ForwardCompatibleUnion` whose tag this build does not know.
-///
-/// Upstream decodes such a member to a placeholder holding only the tag and
-/// refuses to encode it ("Unknown ... values are never sent"). So does this.
+/// A union member of a kind this build does not know. It is read and never
+/// written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnknownUnionMember {
-    /// The name of the tag property, for example `type`.
+    /// The key that tells members apart.
     pub tag: &'static str,
-    /// The value it had.
+    /// What the key held.
     pub value: String,
 }
 
 impl UnknownUnionMember {
-    #[doc(hidden)]
     #[must_use]
     pub fn new(tag: &'static str, value: &str) -> Self {
         Self {
@@ -118,28 +125,33 @@ impl UnknownUnionMember {
 
 impl Serialize for UnknownUnionMember {
     fn serialize<S: Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
-        Err(serde::ser::Error::custom(format_args!(
+        Err(S::Error::custom(format_args!(
             "Unknown {} values are never sent.",
             self.tag
         )))
     }
 }
 
-/// Reads a `ForwardCompatibleOptional`, `ForwardCompatibleNullable` or
-/// `OmittedWhenNull` field: anything that does not decode is `None`.
+/// `deserialize_with` for a field that reads as absent when its value is not a
+/// `T`.
+///
+/// # Errors
+///
+/// Only when the input is not JSON.
 pub fn lenient_option<'de, T: DeserializeOwned, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
-    let value = Value::deserialize(deserializer)?;
-    Ok(T::deserialize(&value).ok())
+    Value::deserialize(deserializer).map(readable)
 }
 
-/// A forward-compatible key that may also be null: `None` is absent or
-/// unreadable, `Some(None)` is null.
+/// The same for a key that may hold `null`, which stays apart from no key.
 pub mod lenient_double_option {
-    use super::{Deserialize, DeserializeOwned, Deserializer, Serialize, Serializer, Value};
+    use super::{DeserializeOwned, Deserializer, Serialize, Serializer, Value};
+    use serde::Deserialize;
 
-    /// Writes the inner option; the absent case is skipped by the field attribute.
+    /// # Errors
+    ///
+    /// When the value fails to serialize.
     pub fn serialize<T: Serialize, S: Serializer>(
         value: &Option<Option<T>>,
         serializer: S,
@@ -147,15 +159,16 @@ pub mod lenient_double_option {
         crate::serde_util::double_option::serialize(value, serializer)
     }
 
-    /// Reads a present key.
+    /// # Errors
+    ///
+    /// Only when the input is not JSON.
     pub fn deserialize<'de, T: DeserializeOwned, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Option<Option<T>>, D::Error> {
-        let value = Value::deserialize(deserializer)?;
-        if value.is_null() {
-            return Ok(Some(None));
-        }
-        Ok(T::deserialize(&value).ok().map(Some))
+        Ok(match Value::deserialize(deserializer)? {
+            Value::Null => Some(None),
+            value => super::readable(value).map(Some),
+        })
     }
 }
 
