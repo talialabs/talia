@@ -1,0 +1,33 @@
+[package]
+name = "talia-maintenance"
+version = "0.0.0"
+description = "How a provider's program was installed, what its newest release is, and its update"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+talia-acp-registry = { path = "../talia-acp-registry" }
+talia-claude-cli = { path = "../talia-claude-cli" }
+talia-contracts = { path = "../talia-contracts" }
+talia-prims = { path = "../talia-prims" }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dev-dependencies]
+anyhow.workspace = true

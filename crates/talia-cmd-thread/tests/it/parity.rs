@@ -425,4 +425,9 @@ async fn no_provider_is_switched_while_the_thread_rewinds() {
         refusal.source().unwrap().to_string(),
         "Wait for the thread to finish rewinding before changing providers."
     );
+    // A rewind that is over stays on the thread's record and is in nobody's way.
+    let thread = &mut answer["before"]["threads"]["thread:example"]["thread"];
+    thread["rollbackRequestId"] = json!("command:rewind-that-is-over");
+    let decided = decide("switch-finished", &answer, false).await;
+    assert!(decided.result.is_ok());
 }
