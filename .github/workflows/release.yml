@@ -448,7 +448,8 @@ jobs:
             mkdir unpacked
             ditto -x -k signed/talia-mac-app-arm64.zip unpacked
             folder=unpacked/talia-mac-app-arm64
-            grep -qxF "release $VERSION" "$folder/VERSION"
+            grep -qxF "release $VERSION" "$folder/VERSION" ||
+              { echo "::error::the signed app is not of version $VERSION"; exit 1; }
             built=$(sed -n 's/^talia //p' "$folder/VERSION")
             [ -n "$built" ] && [[ $SHA == "$built"* ]] ||
               { echo "::error::the signed app is of commit $built, not of $SHA"; exit 1; }
