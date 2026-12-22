@@ -22,7 +22,7 @@ use crate::fixture::Server;
 /// One full-access thread of the project `p`, and an orchestrator that takes
 /// or refuses the command that moves it.
 #[derive(Clone, Default)]
-struct Agent {
+pub(crate) struct Agent {
     refuses: Arc<AtomicBool>,
 }
 

@@ -51,6 +51,7 @@ struct ShellStart {
     runtime: BTreeMap<String, String>,
     unset: BTreeSet<String>,
     home: std::path::PathBuf,
+    data_dir: Option<std::path::PathBuf>,
     thread_id: String,
     version: String,
     cwd: std::path::PathBuf,
@@ -69,7 +70,7 @@ impl ShellStart {
         let configured = self.runtime.get("T3CODE_TERMINAL_SHELL").cloned();
         let configured = configured.or_else(|| own("T3CODE_TERMINAL_SHELL"));
         let candidates = shell::candidates(configured.as_deref(), own("SHELL").as_deref());
-        let env = shell::environment(EnvironmentInput {
+        let mut env = shell::environment(EnvironmentInput {
             base: &self.base,
             runtime: &self.runtime,
             unset: &self.unset,
@@ -77,6 +78,10 @@ impl ShellStart {
             thread_id: &self.thread_id,
             server_version: &self.version,
         });
+        if let Some(data) = &self.data_dir {
+            let managed = talia_acp_registry::installed::directories(data);
+            shell::append_path(&mut env, &managed);
+        }
         for candidate in &candidates {
             let Some(program) = shell::find(&candidate.command, &self.cwd, &env) else {
                 continue;
@@ -271,6 +276,7 @@ impl Inner {
                 runtime: session.runtime_env.clone(),
                 unset: session.unset_env.clone(),
                 home: self.config.home.clone(),
+                data_dir: self.config.data_dir.clone(),
                 thread_id: key.0.clone(),
                 version: self.config.server_version.clone(),
                 cwd: session.cwd.clone().into(),

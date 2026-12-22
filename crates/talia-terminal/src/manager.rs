@@ -48,6 +48,8 @@ pub struct Config {
     /// The server's environment.
     pub base_env: Environment,
     pub home: PathBuf,
+    /// The server's data directory, for the programs it installed for agents.
+    pub data_dir: Option<PathBuf>,
     pub server_version: String,
     pub history_line_limit: usize,
     pub history_byte_limit: usize,
@@ -66,6 +68,7 @@ impl Config {
             logs_dir,
             home: home.map(PathBuf::from).unwrap_or_default(),
             base_env,
+            data_dir: None,
             server_version: "0.0.0".into(),
             history_line_limit: 5000,
             history_byte_limit: 8 * 1024 * 1024,
