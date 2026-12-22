@@ -74,11 +74,16 @@ impl Host {
         imported.is_some_and(|imported| imported.has_native_session(native))
     }
 
+    /// Whether another server has the thread too.
+    pub(crate) fn is_imported(&self, thread: &ThreadId) -> bool {
+        let imported = self.imported.as_ref();
+        imported.is_some_and(|imported| imported.has_thread(thread))
+    }
+
     /// The name of the thread's task list. Another server that has the thread
     /// too keeps its list under the thread's id.
     pub(crate) fn task_list(&self, thread: &ThreadId) -> String {
-        let imported = self.imported.as_ref();
-        if imported.is_some_and(|imported| imported.has_thread(thread)) {
+        if self.is_imported(thread) {
             format!("talia-{thread}")
         } else {
             thread.to_string()

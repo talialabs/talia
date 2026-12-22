@@ -1174,7 +1174,9 @@ async function undoInOldWorktree(walk) {
   await page.goto(walk.old.replace("parity-long", "parity-tree"));
   await composer(page).waitFor();
   await settle();
-  const before = await conversation(page);
+  // The page counts the time of the old turn anew once there is a later one.
+  const told = async () => (await conversation(page)).filter((line) => !line.startsWith("Worked for "));
+  const before = await told();
   const folder = join(sandbox.dir, "base", "worktrees", "project", "tree");
   rmSync(join(folder, "parity.txt"));
   await send(page, "PARITY WRITE a file to take back");
@@ -1182,7 +1184,7 @@ async function undoInOldWorktree(walk) {
   await page.getByRole("region", { name: "Conversation" }).getByText("Wrote parity.txt.").nth(1).waitFor();
   await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
   await settle();
-  const written = await conversation(page);
+  const written = await told();
   assert.notDeepEqual(written, before, "the turn is there");
   assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "the agent wrote the file");
   // What an agent of T3 Code did there meanwhile.
@@ -1200,7 +1202,7 @@ async function undoInOldWorktree(walk) {
   await why.waitFor();
   await settle();
   await shoot("old-worktree-refused");
-  assert.deepEqual(await conversation(page), written, "the conversation stays");
+  assert.deepEqual(await told(), written, "the conversation stays");
   assert.equal(readFileSync(theirs, "utf8"), "of T3 Code\n", "the newer file is still there");
 
   await takeBack("Revert and keep changes");
@@ -1208,7 +1210,7 @@ async function undoInOldWorktree(walk) {
   await page.waitForFunction(() => /PARITY WRITE a file to take back/.test(document.querySelector('[contenteditable="true"]')?.textContent ?? ""));
   await settle();
   await composer(page).fill("");
-  assert.deepEqual(await conversation(page), before, "the conversation is as it was");
+  assert.deepEqual(await told(), before, "the conversation is as it was");
   assert.equal(readFileSync(theirs, "utf8"), "of T3 Code\n", "the newer file is still there");
   assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "and the agent's");
   await shoot("old-worktree-undone");
