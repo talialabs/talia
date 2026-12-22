@@ -36,7 +36,6 @@ const calls = {
   "peerLinks.list": {},
   "peerLinks.names": {},
   "mcpGateway.servers": {},
-  "tools.agentMcpServers": {},
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },

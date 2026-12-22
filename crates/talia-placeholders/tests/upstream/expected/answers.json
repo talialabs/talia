@@ -334,15 +334,6 @@
     }
    }
   },
-  "tools.agentMcpServers": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "servers": []
-    }
-   }
-  },
   "orchestration.getArchivedShellSnapshot": {
    "payload": {},
    "exit": {

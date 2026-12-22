@@ -1,0 +1,415 @@
+{
+ "servers": [
+  {
+   "name": "tracker",
+   "transport": {
+    "type": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "tracker-mcp",
+     "--fast"
+    ],
+    "env": [
+     {
+      "name": "TOKEN",
+      "value": "${TRACKER_TOKEN}",
+      "sensitive": false
+     },
+     {
+      "name": "KEY",
+      "value": "",
+      "sensitive": true
+     },
+     {
+      "name": "EMPTY",
+      "value": "",
+      "sensitive": false
+     }
+    ]
+   },
+   "valuesToEnter": [
+    "KEY"
+   ],
+   "dropped": [
+    "cwd"
+   ],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/claude-work/.claude.json"
+    },
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    },
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "project": "~/code/app"
+    }
+   ]
+  },
+  {
+   "name": "work-only",
+   "transport": {
+    "type": "stdio",
+    "command": "work",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/claude-work/.claude.json"
+    },
+    {
+     "agent": "Grok Build",
+     "driver": "cursor",
+     "file": "~/.cursor/mcp.json"
+    }
+   ]
+  },
+  {
+   "name": "env-only",
+   "transport": {
+    "type": "stdio",
+    "command": "env-only",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/claude-env/.claude.json"
+    }
+   ]
+  },
+  {
+   "name": "web",
+   "transport": {
+    "type": "http",
+    "url": "https://mcp.example.com/a",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer ${env:WEB_TOKEN}",
+      "sensitive": false
+     },
+     {
+      "name": "X-Api-Key",
+      "value": "",
+      "sensitive": true
+     },
+     {
+      "name": "X-Fallback",
+      "value": "",
+      "sensitive": true
+     }
+    ]
+   },
+   "valuesToEnter": [
+    "X-Api-Key header",
+    "X-Fallback header"
+   ],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    }
+   ]
+  },
+  {
+   "name": "old",
+   "unsupported": "sse",
+   "valuesToEnter": [],
+   "dropped": [
+    "timeout"
+   ],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    }
+   ]
+  },
+  {
+   "name": "alias",
+   "transport": {
+    "type": "http",
+    "url": "https://mcp.example.com/b",
+    "headers": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "disabled": true
+    }
+   ]
+  },
+  {
+   "name": "third",
+   "transport": {
+    "type": "http",
+    "url": "https://mcp.example.com/c",
+    "headers": []
+   },
+   "valuesToEnter": [],
+   "dropped": [
+    "cwd",
+    "timeout"
+   ],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    }
+   ]
+  },
+  {
+   "name": "both",
+   "transport": {
+    "type": "stdio",
+    "command": "run",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "disabled": true
+    }
+   ]
+  },
+  {
+   "name": "mine",
+   "transport": {
+    "type": "stdio",
+    "command": "mine",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "project": "~/code/app"
+    }
+   ]
+  },
+  {
+   "name": "mine",
+   "transport": {
+    "type": "stdio",
+    "command": "mine",
+    "args": [
+     "--here"
+    ],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "project": "/srv/elsewhere"
+    }
+   ]
+  },
+  {
+   "name": "athome",
+   "transport": {
+    "type": "stdio",
+    "command": "athome",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "project": "~"
+    }
+   ]
+  },
+  {
+   "name": "other",
+   "transport": {
+    "type": "stdio",
+    "command": "other",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Codex",
+     "driver": "codex",
+     "file": "~/codex-other/config.toml"
+    }
+   ]
+  },
+  {
+   "name": "tracker",
+   "transport": {
+    "type": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "tracker-mcp",
+     "--fast"
+    ],
+    "env": [
+     {
+      "name": "KEY",
+      "value": "",
+      "sensitive": true
+     },
+     {
+      "name": "TRACKER_TOKEN",
+      "value": "${TRACKER_TOKEN:-}",
+      "sensitive": false
+     },
+     {
+      "name": "OTHER",
+      "value": "${OTHER:-}",
+      "sensitive": false
+     }
+    ]
+   },
+   "valuesToEnter": [
+    "KEY"
+   ],
+   "dropped": [
+    "startup_timeout_sec"
+   ],
+   "sources": [
+    {
+     "agent": "Codex",
+     "driver": "codex",
+     "file": "~/.codex/config.toml"
+    }
+   ]
+  },
+  {
+   "name": "remote",
+   "transport": {
+    "type": "http",
+    "url": "https://mcp.example.com/a",
+    "headers": [
+     {
+      "name": "X-Plain",
+      "value": "",
+      "sensitive": true
+     },
+     {
+      "name": "authorization",
+      "value": "${DONE}",
+      "sensitive": false
+     },
+     {
+      "name": "X-From-Env",
+      "value": "${HEADER_VAR:-}",
+      "sensitive": false
+     }
+    ]
+   },
+   "valuesToEnter": [
+    "X-Plain header"
+   ],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Codex",
+     "driver": "codex",
+     "file": "~/.codex/config.toml",
+     "disabled": true
+    }
+   ]
+  },
+  {
+   "name": "shared",
+   "transport": {
+    "type": "stdio",
+    "command": "work",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Grok Build",
+     "driver": "cursor",
+     "file": "~/.cursor/mcp.json"
+    }
+   ]
+  },
+  {
+   "name": "kiro-only",
+   "transport": {
+    "type": "stdio",
+    "command": "kiro-only",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "Kiro",
+     "driver": "kiro",
+     "file": "~/.kiro/settings/mcp.json"
+    }
+   ]
+  },
+  {
+   "name": "fx-only",
+   "transport": {
+    "type": "stdio",
+    "command": "fx-only",
+    "args": [],
+    "env": []
+   },
+   "valuesToEnter": [],
+   "dropped": [],
+   "sources": [
+    {
+     "agent": "fx",
+     "driver": "fx",
+     "file": "~/.fx/mcp.json"
+    }
+   ]
+  }
+ ]
+}

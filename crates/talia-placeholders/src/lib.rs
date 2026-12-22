@@ -55,7 +55,6 @@ fn values() -> Vec<(&'static str, Value)> {
             "mcpGateway.servers",
             json!({ "enabled": false, "servers": [] }),
         ),
-        ("tools.agentMcpServers", json!({ "servers": [] })),
         (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
