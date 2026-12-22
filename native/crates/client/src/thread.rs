@@ -86,6 +86,8 @@ pub struct Item {
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
     pub kind: Kind,
+    /// Of a user's or the agent's message.
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -444,6 +446,7 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let kind = kind(&mut item);
+        let message = item.message_id.take();
         let wire = Wire {
             id: item.id.clone(),
             kind: item.kind,
@@ -465,6 +468,7 @@ impl Entry {
                     started: optional(item.started_at.as_ref()),
                     completed: optional(item.completed_at.as_ref()),
                     kind,
+                    message,
                 })
             }),
             wire,

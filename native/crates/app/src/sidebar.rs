@@ -16,6 +16,7 @@ use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
 use crate::composer;
+use crate::find_view;
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page;
@@ -50,31 +51,25 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     if main.sidebar_hidden {
         return rail(look);
     }
-    let all = &main.view.shell.threads;
+    let all: Vec<&Arc<ThreadRow>> = { main.view.shell.threads.iter() }
+        .filter(|row| main.in_scope(&row.project_id))
+        .collect();
     let these = |keep: &dyn Fn(&ThreadRow) -> bool| -> Threads {
-        all.iter().filter(|row| keep(row)).cloned().collect()
+        all.iter()
+            .filter(|row| keep(row))
+            .map(|row| Arc::clone(row))
+            .collect()
     };
-    let query = main.search.text.trim().to_lowercase();
-    let searching = !query.is_empty();
-    let listed = if searching {
-        these(&|row| {
-            row.title.to_lowercase().contains(&query) || row.project.to_lowercase().contains(&query)
-        })
-    } else {
-        these(&|row| row.section == Section::Active)
-    };
-    let nothing = if searching {
-        "No threads found"
-    } else if all.is_empty() && main.view.shell.loaded {
-        "No threads yet."
-    } else {
-        ""
-    };
-    let list = if listed.is_empty() && !nothing.is_empty() {
-        col()
-            .pt(24.0)
-            .px(4.0)
-            .child(text(nothing).font(SMALL).color(look.muted).wrap())
+    let searching = !main.thread_query().is_empty();
+    let listed = these(&|row| row.section == Section::Active);
+    // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
+    let none = main.view.shell.loaded
+        && all.iter().all(|row| row.section == Section::Settled)
+        && (all.is_empty() || !main.scoped_projects().is_empty());
+    let list = if searching {
+        find_view::results(app, main, dark)
+    } else if none {
+        find_view::no_threads(look, main)
     } else {
         cards("threads", listed, dark)
     };
@@ -223,12 +218,14 @@ fn search(look: &Look, main: &Main) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .clear_button_label("Clear search")
+        .on_change(find_view::changed)
+        .on_key_preview(find_view::key)
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => &mut main.search,
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
-        .key("search")
+        .key(find_view::FIELD)
         .fill(look.panel)
         .radius(8.0);
     let new = tool(
@@ -244,25 +241,30 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
-    let add = tool(
-        look,
-        "add-project",
-        &icons::FOLDER_PLUS,
-        "Add project",
-        true,
-        |app, _| {
-            if let Some(main) = app.main_mut() {
-                main.open_add_project();
-            }
-        },
-    );
+    // With no project there is nothing to filter by, and only the way to add one.
+    let projects = if main.view.shell.projects.is_empty() {
+        tool(
+            look,
+            "add-project",
+            &icons::FOLDER_PLUS,
+            "Add project",
+            true,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.open_add_project();
+                }
+            },
+        )
+    } else {
+        find_view::scope_button(look, main)
+    };
     row()
         .px(8.0)
         .pt(4.0)
         .gap(4.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(field))
-        .child(add)
+        .child(projects)
         .child(new)
 }
 

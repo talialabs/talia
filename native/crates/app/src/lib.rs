@@ -30,6 +30,8 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+mod find_scenes;
+pub mod find_view;
 pub mod icons;
 pub mod keys;
 pub mod kit;
@@ -157,6 +159,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    find_view::scope_menu(app, main, dark, &mut menus);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();

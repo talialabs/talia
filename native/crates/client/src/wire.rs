@@ -382,6 +382,8 @@ pub struct TurnItem {
     pub completed_at: Option<String>,
 
     // Messages, reasoning and plans.
+    /// The message this item shows, by which a search names it.
+    pub message_id: Option<String>,
     pub text: Option<String>,
     pub markdown: Option<String>,
     pub streaming: bool,

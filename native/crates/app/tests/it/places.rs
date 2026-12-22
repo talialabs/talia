@@ -346,7 +346,9 @@ fn a_real_server_takes_a_file_and_the_message_carries_it() {
 /// The dialog that adds a project, opened on the step that `source` leads to.
 fn adding(source: &str) -> Runtime<App> {
     let mut runtime = scene("field");
-    runtime.click("add-project");
+    runtime.click("project-scope");
+    settle(&mut runtime);
+    runtime.click("scope-add");
     settle(&mut runtime);
     runtime.click(source);
     settle(&mut runtime);
@@ -502,7 +504,9 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         main.is_some_and(|main| main.thread().is_some())
     });
 
-    runtime.click("add-project");
+    runtime.click("project-scope");
+    settle(&mut runtime);
+    runtime.click("scope-add");
     settle(&mut runtime);
     runtime.click("source-folder");
     until(&mut runtime, "the listing", |runtime| {
@@ -518,7 +522,9 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         open_project(runtime) == Some("lantern")
     });
 
-    runtime.click("add-project");
+    runtime.click("project-scope");
+    settle(&mut runtime);
+    runtime.click("scope-add");
     settle(&mut runtime);
     runtime.click("source-url");
     settle(&mut runtime);
