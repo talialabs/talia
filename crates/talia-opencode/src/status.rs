@@ -1,6 +1,5 @@
 //! What the provider list says about an instance (`status.ts`,
-//! `versionProbe.ts`, and the folder's catalog of `driver.ts`). OpenCode Go's
-//! usage limits are missing.
+//! `versionProbe.ts`, and the limits and the folder's catalog of `driver.ts`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,7 +16,7 @@ use talia_provider::ProviderAdapter as _;
 use crate::adapter::{Instance, OpenCodeAdapter};
 use crate::client::Client;
 use crate::server::{probe_timeout, verify};
-use crate::{catalog, process, version};
+use crate::{catalog, go, process, version};
 
 /// `OPENCODE_VERSION_PROBE_TIMEOUT_MS`
 const CLI_TIMEOUT: Duration = Duration::from_secs(10);
@@ -369,7 +368,7 @@ impl Instance {
     }
 }
 
-/// `usageLimits` as far as talia reads them: OpenCode Go's are missing.
+/// `usageLimits` where no key of OpenCode Go is read.
 fn usage_limits(now: i64, allowed: bool, unprobed: bool) -> Value {
     let checked_at = iso(now);
     let mut limits = json!({ "checkedAt": checked_at, "windows": [] });
@@ -395,6 +394,19 @@ fn iso(now: i64) -> String {
 pub(crate) struct Status(pub Arc<Instance>);
 
 impl Status {
+    /// `usageLimits` of a check. OpenCode Go's key is read only once the user
+    /// allows it, and a server of somebody else keeps its credentials to itself.
+    async fn usage(&self, now: i64, unprobed: bool) -> Value {
+        let instance = &self.0;
+        let settings = &instance.settings;
+        if unprobed || !settings.usage_allowed || !settings.enabled || instance.external() {
+            return usage_limits(now, settings.usage_allowed, unprobed);
+        }
+        let clock = &*instance.host.env.clock;
+        let (env, home) = (&instance.env, &instance.host.home);
+        go::limits(&instance.http, go::USAGE_URL, env, home, clock, &iso(now)).await
+    }
+
     fn snapshot(&self, mut found: Found) -> Value {
         let instance = &self.0;
         let settings = &instance.settings;
@@ -447,7 +459,7 @@ impl ProviderStatus for Status {
         let found = self.0.find().await;
         let installed_version = self.0.installed_version(&found).await;
         let (installed, version) = (found.installed, found.version.clone());
-        let usage = usage_limits(now, self.0.settings.usage_allowed, found.unprobed);
+        let usage = self.usage(now, found.unprobed).await;
         let mut snapshot = self.snapshot(found);
         snapshot["usageLimits"] = usage;
         if let Some(installed_version) = &installed_version {
@@ -470,8 +482,7 @@ impl ProviderStatus for Status {
     }
 
     async fn limits(&self, now: i64) -> Option<Value> {
-        let allowed = self.0.settings.usage_allowed;
-        Some(usage_limits(now, allowed, false))
+        Some(self.usage(now, false).await)
     }
 
     async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
