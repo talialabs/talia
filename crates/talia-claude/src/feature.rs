@@ -7,7 +7,10 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ImportedWork, RateLimitReports};
+use talia_kernel::{
+    Cause, Dispatcher, DriverFactory, DriverList, Env, ImportedWork, RateLimitReports, Reads,
+    Sessions, SettingsReader,
+};
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
@@ -15,6 +18,8 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 use crate::adapter::{ClaudeFactory, DRIVER};
 use crate::host::Host;
 use crate::settings::Places;
+use crate::stop_workflow::StopWorkflow;
+use crate::workflow_files;
 
 /// Adds Claude to the [`DriverList`].
 pub struct ClaudeFeature;
@@ -32,9 +37,22 @@ impl Feature for ClaudeFeature {
             continuations: app.wants::<Continuations>(),
             imported: app.wants::<dyn ImportedWork>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
+            settings: app.wants::<dyn SettingsReader>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
+        let home = std::env::home_dir().unwrap_or_default();
+        app.unary("orchestration.getWorkflowScript", move |request| {
+            workflow_files::script(home.clone(), request)
+        });
+        let stop = StopWorkflow {
+            reads: app.needs::<dyn Reads>(),
+            dispatcher: app.needs::<dyn Dispatcher>(),
+            sessions: app.wants::<dyn Sessions>(),
+        };
+        app.unary("orchestration.stopWorkflow", move |request| {
+            stop.clone().answer(request)
+        });
     }
 }
 
@@ -45,6 +63,7 @@ struct Driver {
     continuations: Want<Continuations>,
     imported: Want<dyn ImportedWork>,
     rate_limits: Want<dyn RateLimitReports>,
+    settings: Want<dyn SettingsReader>,
     factory: OnceLock<ClaudeFactory>,
 }
 
@@ -66,6 +85,7 @@ impl Driver {
             ClaudeFactory::new(Host {
                 imported: self.imported.get().cloned(),
                 rate_limits: self.rate_limits.get().cloned(),
+                settings: self.settings.get().cloned(),
                 ..host
             })
         })
