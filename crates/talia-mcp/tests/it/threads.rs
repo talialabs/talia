@@ -155,7 +155,7 @@ fn launch_id(namespace: &str, key: &str) -> String {
 }
 
 /// The shell feature serves clients as well; none connects here.
-struct NoClients;
+pub(crate) struct NoClients;
 
 #[async_trait]
 impl SessionCheck for NoClients {
