@@ -102,7 +102,30 @@ looked at, a tab is given the page 32 times, and the page's bytes are shared by 
 
 Unlike upstream, a browser that dies is reported without its exit code.
 
-## The download
+## Files pages download
+
+Chromium saves them under `<state>/server-browser/downloads/` by its own ids
+(`browser/downloads.rs`); a finished one moves to a directory of its tab, mode 0600, under an id of
+ours with the file's extension. `preview_status` lists them for the agent, the viewer who holds the
+tab is offered each as it is saved, and `GET /api/preview-stream/download` (`stream/files.rs`)
+serves one to a session with `orchestration:read`, always as an attachment.
+
+- Whose a download is is decided when it begins: the tab of its frame (`cdp.rs` remembers which
+  session saw each frame, so no page is asked), else of whoever opened its window. One of no tab is
+  stopped.
+- A download is stopped when it passes 1 GiB, is one more than a tab's 20 under way, when the
+  state's disk has under 1 GiB free, or when its tab closes. Upstream only checks the size of a
+  finished file.
+- A tab keeps 20 and they are deleted when it closes. What a browser that died was writing is
+  deleted then, and what an earlier server left when the server starts.
+- As upstream, a blank tab sent to a file stays loading until the file is saved, at most 5 s; an
+  agent's `preview_open` of a file says so and keeps the tab.
+
+A window that only downloads a file never becomes a tab: every window waits for an address before
+it does (`browser/windows.rs`), which is when upstream's `popup` event fires. A page may have 8 that
+are not tabs, and they close with its tab.
+
+## The browser's download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
 upstream's 15 minutes for it all, the server has 30 s to be reached and the download may stand
@@ -112,8 +135,7 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- Downloads and uploads by the person, with their two HTTP routes; an address that is a download
-  is a failed load (-3, `ERR_ABORTED`), with no file offered.
+- Uploads by the person, with their HTTP route.
 - HTTP sign-in, PDF pages.
 - Drawing an agent's page, as upstream: WebRTC is taken away only in frames of the page's own
   process. A frame of another site still has `RTCPeerConnection`; its UDP is shut off, but the
@@ -125,6 +147,8 @@ Not built:
 
 Less than upstream:
 
+- A download begun by a frame inside another site's frame, which Chromium runs apart, finds no tab
+  and is stopped. All tabs together may keep 20 files of 1 GiB each, as upstream.
 - The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle
   minutes. A profile's stays until the server stops, as upstream's context does.
 - A crashed page's tab gets its new page when somebody next looks, not at once.

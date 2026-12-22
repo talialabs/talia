@@ -267,7 +267,8 @@ impl Shared {
         } else {
             None
         };
-        let failure = turn.failure.clone().filter(|_| !interrupted);
+        let failure = turn.rejected.clone().or_else(|| turn.failure.clone());
+        let failure = failure.filter(|_| !interrupted);
         let status = if interrupted {
             "interrupted"
         } else if failure.is_some() {
@@ -343,7 +344,8 @@ impl Shared {
                     model_cooldown: None,
                     retry: retrying.as_ref().map(|it| it.retry.clone()),
                     retry_started_at: retrying.as_ref().map(|it| it.started),
-                    child_turns_continue: false,
+                    child_turns_continue: !state.closed
+                        && state.open_tools.values().any(|owner| *owner == turn.id),
                 }))
             }
             None if interrupted => TerminalStatus::Interrupted { reason: None },
@@ -359,7 +361,9 @@ impl Shared {
             retained_requests: None,
         });
         if let Some(thread) = state.thread.as_mut() {
-            thread.settled = Some(turn);
+            thread.settled = Some(turn.id.clone());
+            state.past.push(turn);
+            state.prune_past();
         }
     }
 }

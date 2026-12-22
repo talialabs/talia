@@ -2,7 +2,7 @@
 //! `--remote-debugging-pipe`: JSON messages, each ended by a NUL byte. Whoever
 //! holds the pipes controls the browser, and only this process holds them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use base64::Engine as _;
@@ -55,8 +55,47 @@ enum Outgoing {
     },
 }
 
+/// How many frames are remembered; a page may make them without end.
+const MOST_FRAMES: usize = 4096;
+
+/// Which session each frame was seen in, for sessions that ask to be followed.
+#[derive(Default)]
+struct Frames {
+    followed: HashSet<String>,
+    sessions: HashMap<String, String>,
+    /// The oldest first.
+    order: VecDeque<String>,
+}
+
+impl Frames {
+    fn see(&mut self, frame: &str, session: &str) {
+        if !self.followed.contains(session) {
+            return;
+        }
+        if self
+            .sessions
+            .insert(frame.to_owned(), session.to_owned())
+            .is_none()
+        {
+            self.order.push_back(frame.to_owned());
+        }
+        while self.order.len() > MOST_FRAMES {
+            if let Some(oldest) = self.order.pop_front() {
+                self.sessions.remove(&oldest);
+            }
+        }
+    }
+
+    fn forget(&mut self, session: &str) {
+        self.followed.remove(session);
+        self.sessions.retain(|_, seen| seen != session);
+        self.order.retain(|frame| self.sessions.contains_key(frame));
+    }
+}
+
 #[derive(Default)]
 struct State {
+    frames: Frames,
     next_id: u64,
     pending: HashMap<u64, (String, oneshot::Sender<Reply>)>,
     listeners: HashMap<String, mpsc::UnboundedSender<Event>>,
@@ -112,7 +151,13 @@ impl Shared {
         };
         let params = message["params"].take();
         let session = message["sessionId"].as_str().unwrap_or(BROWSER);
-        let state = self.lock();
+        let mut state = self.lock();
+        // Noted here, so that it is known to whoever reads what follows.
+        if method == "Page.frameAttached"
+            && let Some(frame) = params["frameId"].as_str()
+        {
+            state.frames.see(frame, session);
+        }
         if let Some(listener) = state.listeners.get(session) {
             let _ = listener.send(Event { method, params });
         }
@@ -282,7 +327,25 @@ impl Connection {
 
     /// Ends the events of a session.
     pub fn forget(&self, session: &str) {
-        self.0.lock().listeners.remove(session);
+        let mut state = self.0.lock();
+        state.listeners.remove(session);
+        state.frames.forget(session);
+    }
+
+    /// Has the frames of a session remembered, which `session_of` then tells.
+    pub(crate) fn follow_frames(&self, session: &str) {
+        self.0.lock().frames.followed.insert(session.to_owned());
+    }
+
+    /// A frame that was there before the session was told of new ones.
+    pub(crate) fn saw_frame(&self, frame: &str, session: &str) {
+        self.0.lock().frames.see(frame, session);
+    }
+
+    /// The followed session a frame was seen in, also once it has gone: a
+    /// download it began goes on.
+    pub(crate) fn session_of(&self, frame: &str) -> Option<String> {
+        self.0.lock().frames.sessions.get(frame).cloned()
     }
 }
 

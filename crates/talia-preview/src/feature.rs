@@ -27,6 +27,7 @@ use crate::tools::broker::Broker;
 use crate::{chrome, rpc, stream, tools};
 
 const STREAM: &str = "/api/preview-stream/ws";
+const DOWNLOAD: &str = "/api/preview-stream/download";
 
 pub(crate) struct Services {
     pub sessions: Arc<Sessions>,
@@ -175,6 +176,15 @@ impl Feature for PreviewFeature {
             get(move |request: Request| {
                 let services = watched.clone();
                 async move { stream::serve(services.get(), request).await }
+            }),
+        );
+        let fetching = services.clone();
+        app.http(
+            Method::GET,
+            DOWNLOAD,
+            get(move |request: Request| {
+                let services = fetching.clone();
+                async move { stream::download(services.get(), request).await }
             }),
         );
         let opening = services.clone();

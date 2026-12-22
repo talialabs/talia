@@ -16,7 +16,7 @@ use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TIT
 
 pub const WIDTH: f32 = 256.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
-const RAIL: f32 = 80.0;
+pub const RAIL: f32 = 80.0;
 const CARD: f32 = 78.0;
 /// A card and the space around it.
 const PITCH: f32 = 83.0;
