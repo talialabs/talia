@@ -128,6 +128,21 @@ pub fn native_history_pending(
     origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
 }
 
+/// What `subscribeServerLifecycle` tells every client about the server
+/// (`ServerLifecycleEvents`). The latest of each type stays. `talia-config`.
+pub trait LifecycleNotices: Send + Sync {
+    fn publish_notice(&self, kind: &str, payload: Value);
+}
+
+/// A thread that was stored in T3 Code's old format gets its transcript before
+/// something reads or changes it (`ensureLegacyTranscript`,
+/// `ThreadManagementService.ts:758-796`). Most threads have nothing left.
+/// `talia-import`.
+#[async_trait]
+pub trait LegacyTranscripts: Send + Sync {
+    async fn ensure_transcript(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Holds back clients' commands until startup has repaired what the last
 /// process left behind, and refuses them once the server stops
 /// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
