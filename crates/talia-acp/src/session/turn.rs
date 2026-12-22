@@ -497,16 +497,17 @@ impl Turn {
         });
         if let Some((ending, _)) = ending {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
-            turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), partial, gemini);
+            let subagents = !self.subagents.is_empty();
+            turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
         }
         turn
     }
 }
 
 /// `acpPerTurnPromptUsage`
-fn token_usage(usage: Option<&Object>, partial: bool, gemini: bool) -> Value {
+fn token_usage(usage: Option<&Object>, subagents: bool, partial: bool, gemini: bool) -> Value {
     let Some(usage) = usage else {
-        return json!({"usageScope": "main_agent", "usageStatus": "unavailable", "hasSubagents": false});
+        return json!({"usageScope": "main_agent", "usageStatus": "unavailable", "hasSubagents": subagents});
     };
     let of = |key: &str| usage.get(key).and_then(Value::as_i64);
     let cached = of("cachedReadTokens");
@@ -517,7 +518,7 @@ fn token_usage(usage: Option<&Object>, partial: bool, gemini: bool) -> Value {
     let mut shown = json!({
         "usageScope": "main_agent",
         "usageStatus": if partial { "partial" } else { "complete" },
-        "hasSubagents": false,
+        "hasSubagents": subagents,
         "inputTokens": input,
         "outputTokens": output,
     });

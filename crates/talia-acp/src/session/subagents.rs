@@ -1,13 +1,15 @@
 //! The subagents an agent starts: the records beside the turn that started them
 //! (`emitSubagent`, and what `finalizeTurn` does with them).
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 use talia_model::*;
 
 use super::emit::Emit;
 use super::turn::{Ending, Turn};
 use crate::flavor::{SubagentReport, SubagentStatus};
-use crate::js;
+use crate::model::CallStatus;
 
 /// A subagent of the running turn.
 #[derive(Debug, Clone)]
@@ -38,7 +40,7 @@ impl Turn {
         }
         report.model = report
             .model
-            .map(|model| js::trim(&model).to_owned())
+            .map(|model| talia_prims::js::trim(&model).to_owned())
             .filter(|model| !model.is_empty());
         let known = self.subagents.get(&report.task).or_else(|| {
             let session = report.session.as_ref()?;
@@ -100,7 +102,7 @@ impl Turn {
         let report = &subagent.report;
         let parent = &self.input.app_thread;
         let now = emit.now;
-        let title = talia_rules::titles::subagent_thread_title(
+        let title = talia_rules::subagent_thread_title(
             parent.title.as_str(),
             report.title.as_deref(),
             &report.prompt,
@@ -119,10 +121,12 @@ impl Turn {
             selection,
             now,
         ) {
-            Some(thread) => emit.out.push(talia_provider::AdapterEvent::AppThreadCreated {
-                thread: Box::new(thread),
-                create_only: false,
-            }),
+            Some(thread) => emit
+                .out
+                .push(talia_provider::AdapterEvent::AppThreadCreated {
+                    thread: Box::new(thread),
+                    create_only: false,
+                }),
             None => tracing::error!("a subagent's thread has no title"),
         }
         let native = format!("{}:prompt", report.task);
@@ -309,7 +313,7 @@ impl Turn {
     }
 
     /// Nothing is left to say that a subagent is working once the turn that
-    /// started it is over.
+    /// started it is over (`subagentsIdleOnTurnCompletion`).
     pub fn settle_subagents(&mut self, emit: &mut Emit<'_>, ending: Ending) {
         let status = match ending {
             Ending::Completed => SubagentStatus::Idle,
@@ -317,14 +321,38 @@ impl Turn {
             Ending::Cancelled => SubagentStatus::Cancelled,
             Ending::Failed => SubagentStatus::Failed,
         };
-        let working = self.subagents.values().filter(|subagent| {
-            matches!(
-                subagent.report.status,
-                SubagentStatus::Pending | SubagentStatus::Running
-            )
+        let working = [SubagentStatus::Pending, SubagentStatus::Running];
+        self.restate(emit, status, |_, known| working.contains(&known));
+    }
+
+    /// A reply is over: a subagent whose launch is over too is idle
+    /// (`canIdleOutlivingSubagent`). Upstream leaves those running that `agy`'s
+    /// files still show at work; talia does not read them for this yet.
+    pub fn idle_subagents(&mut self, emit: &mut Emit<'_>) {
+        let launching: HashSet<String> = self
+            .tools
+            .values()
+            .filter(|call| !call.status.is_some_and(CallStatus::is_terminal))
+            .map(|call| call.id.clone())
+            .collect();
+        self.restate(emit, SubagentStatus::Idle, |task, known| {
+            known == SubagentStatus::Running && !launching.contains(task)
         });
-        let reports: Vec<SubagentReport> = working
-            .map(|subagent| SubagentReport {
+    }
+
+    /// Gives the subagents that `which` picks a state of its own word.
+    fn restate(
+        &mut self,
+        emit: &mut Emit<'_>,
+        status: SubagentStatus,
+        which: impl Fn(&str, SubagentStatus) -> bool,
+    ) {
+        let picked = self
+            .subagents
+            .iter()
+            .filter(|(task, subagent)| which(task, subagent.report.status));
+        let reports: Vec<SubagentReport> = picked
+            .map(|(_, subagent)| SubagentReport {
                 status,
                 result: None,
                 ..subagent.report.clone()

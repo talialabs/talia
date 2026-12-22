@@ -243,6 +243,11 @@ pub trait Flavor: Send + Sync {
     fn subagent(&self, _call: &ToolCall) -> Option<SubagentReport> {
         None
     }
+    /// Whether every reply ends with `usage_update`
+    /// (`replyEndsWithUsageUpdate`).
+    fn reply_ends_with_usage(&self) -> bool {
+        false
+    }
 
     /// The prompt for a message with files, or `None` for the general one.
     fn prompt_with_files(

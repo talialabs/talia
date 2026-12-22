@@ -59,6 +59,16 @@ impl State {
             self.boundary_update(params, &updates, out, now);
         }
         if state {
+            let ends_reply = updates.iter().any(|it| matches!(it, Update::Usage(_)))
+                && flavor.reply_ends_with_usage();
+            if ends_reply {
+                // Before the thread is told what was used, as upstream does.
+                self.with_turn(out, now, |_, turn, emit| {
+                    if turn.session == session && !turn.interrupted {
+                        turn.idle_subagents(emit);
+                    }
+                });
+            }
             self.session_state(session, updates, out, now);
             return;
         }
