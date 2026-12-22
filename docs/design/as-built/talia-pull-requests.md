@@ -1,7 +1,7 @@
 # talia-pull-requests
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
-GitLab so far only a checkout's merge request.
+GitLab there are a checkout's merge requests and pages that only read.
 
 ## What exists
 
@@ -31,8 +31,11 @@ GitLab so far only a checkout's merge request.
   an owner rule, above the environment and `gh`. What the app may not reach is asked again with
   the user's own credential. `appAccess` says which repositories the installations cover.
 - On a GitLab remote, over `glab` (`gitlab.rs`): the git menu opens a merge request and finds
-  the open one, and a branch's status names it. `GITLAB_TOKEN` is withheld when the checkout
+  the open one, a branch's status names it, and a merge request is opened as a thread (its head
+  is `refs/merge-requests/<n>/head`). `GITLAB_TOKEN` is withheld when the checkout or the call
   names another host.
+- The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
+  merge request, its conversation and its changes. Held against `record.sh gitlab`.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
@@ -57,8 +60,10 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - A manual refresh of one pull request forgets every held answer, not that one's alone.
 - No Enterprise variant of the core query, no watching of a pull request.
-- GitLab has no list, no page, no checkout of a merge request and no draft; Forgejo, Bitbucket
-  and Azure DevOps have nothing.
+- GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
+  pipeline jobs, review threads or reactions, list one page of each project without line
+  counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
+  Nothing on GitLab makes a draft. Forgejo, Bitbucket and Azure DevOps have nothing.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 
