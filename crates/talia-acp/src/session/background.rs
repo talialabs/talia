@@ -101,6 +101,12 @@ pub(super) struct Background {
     waiting: Vec<Waiting>,
     /// Where a turn of this session goes.
     pub route: Option<(ThreadId, ProviderThreadId)>,
+    /// The user stopped the work: nothing of it starts a turn, until a turn
+    /// does (`stoppedRunQuarantine`).
+    pub stopped: bool,
+    /// The turns that ended with a command they waited for no more, which
+    /// still runs (`detachedUnawaitedTools`). Their rows are kept up.
+    released: Vec<Turn>,
 }
 
 /// What an update leaves to be done, with the state unlocked.
@@ -320,6 +326,7 @@ impl State {
         if !flavor.works_after_prompt()
             || self.turn.is_some()
             || self.restart
+            || self.background.stopped
             || open.is_none()
             || session.is_some_and(|session| open != Some(session))
         {
@@ -344,6 +351,7 @@ impl State {
         self.background.asked = None;
         self.background.generation += 1;
         self.background.parked_at = None;
+        self.background.released.clear();
         let idle = std::mem::take(&mut self.background.idle);
         let mut emit = Emit {
             names: &self.names,
@@ -353,6 +361,111 @@ impl State {
         for mut subagent in idle.into_values().flat_map(IndexMap::into_values) {
             if subagent.parked {
                 subagent.park(&mut emit, false);
+            }
+        }
+    }
+
+    /// Stop: nothing of what was going on may start a turn or join a later
+    /// one (`quarantineStoppedRun`). Said before the agent is told, as its
+    /// last words can come before its answer to that.
+    pub(super) fn quarantine(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
+        self.forget_background(out, now);
+        self.background.stopped = true;
+        self.background.route = None;
+    }
+
+    /// Keeps a turn that ended, for as long as a command it gave up runs.
+    pub(super) fn release(&mut self, turn: Turn) {
+        if !turn.held.given_up.is_empty() {
+            self.background.released.push(turn);
+        }
+    }
+
+    /// Whether a turn that is over still has a command running.
+    pub(super) fn has_released(&self) -> bool {
+        !self.background.released.is_empty()
+    }
+
+    /// A call that is waited for no more reports on the row of its own turn
+    /// (`projectDetachedUnawaitedTool`). Returns what is left of `updates`,
+    /// and whether such a call ended.
+    pub(super) fn released_update(
+        &mut self,
+        flavor: &SharedFlavor,
+        session: &str,
+        updates: Vec<Update>,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) -> (Vec<Update>, bool) {
+        let mut rest = Vec::new();
+        let mut ended = false;
+        for update in updates {
+            let owner = match &update {
+                Update::ToolCall(call)
+                    if !(self.turn.as_ref())
+                        .is_some_and(|turn| turn.tools.contains_key(&call.id)) =>
+                {
+                    self.background.released.iter().position(|turn| {
+                        turn.session == session && turn.held.given_up.contains(&call.id)
+                    })
+                }
+                _ => None,
+            };
+            let (Some(at), Update::ToolCall(call)) = (owner, &update) else {
+                rest.push(update);
+                continue;
+            };
+            let mut emit = Emit {
+                names: &self.names,
+                now,
+                out,
+            };
+            let turn = &mut self.background.released[at];
+            let normalize = |call| flavor.normalize_call(call);
+            turn.tool(&mut emit, call, None, normalize, |_| None, &mut None);
+            let runs = (turn.tools.get(&call.id))
+                .is_some_and(|known| matches!(status_name(known.status), "pending" | "running"));
+            if !runs {
+                ended = true;
+                turn.held.given_up.remove(&call.id);
+                if turn.held.given_up.is_empty() {
+                    self.background.released.remove(at);
+                }
+            }
+        }
+        (rest, ended)
+    }
+
+    /// The commands that were given up die with their process; nothing else
+    /// would end their rows (`endReleasedTools`).
+    pub(super) fn end_released(
+        &mut self,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+        status: &'static str,
+    ) {
+        let mut emit = Emit {
+            names: &self.names,
+            now,
+            out,
+        };
+        for mut turn in std::mem::take(&mut self.background.released) {
+            let running: Vec<ToolCall> = turn
+                .tools
+                .values()
+                .filter(|call| turn.held.given_up.contains(&call.id))
+                .filter(|call| matches!(status_name(call.status), "pending" | "running"))
+                .cloned()
+                .collect();
+            for call in running {
+                turn.tool(
+                    &mut emit,
+                    &call,
+                    Some(status),
+                    |call| call,
+                    |_| None,
+                    &mut None,
+                );
             }
         }
     }
@@ -405,6 +518,8 @@ impl State {
         if self.background.asked.is_none() || self.background.wake.is_empty() {
             self.background.asked = None;
             self.background.wake.clear();
+            // A request that is on its way is not dispatched.
+            self.background.generation += 1;
         }
     }
 
@@ -738,6 +853,7 @@ impl Shared {
             }
             let woke = self.update(|state, out, now| {
                 if state.restart
+                    || state.background.stopped
                     || state.active.as_deref() != Some(&session)
                     || state.background.generation != generation
                     || state.turn.as_ref().map(|turn| &turn.id) != turn.as_ref()
@@ -793,7 +909,11 @@ impl Shared {
     /// `offerContinuationRun`: asks for a turn of the agent's own.
     pub(super) fn offer(self: &Arc<Self>, waker: Waker) {
         let request = self.update(|state, _, _| {
-            if state.background.asked.is_some() || state.restart || self.ended.is_cancelled() {
+            let background = &state.background;
+            if background.asked.is_some() || background.stopped {
+                return None;
+            }
+            if state.restart || self.ended.is_cancelled() {
                 return None;
             }
             let (thread_id, provider_thread_id) = state.background.route.clone()?;
@@ -805,12 +925,22 @@ impl Shared {
             return;
         };
         let shared = Arc::downgrade(self);
+        let asking = shared.clone();
         self.adapter.host.continuations.offer(ContinuationRequest {
             thread_id,
             provider_thread_id,
             driver: self.adapter.driver.clone(),
             detail: None,
             notification: None,
+            current: Arc::new(move || {
+                asking.upgrade().is_some_and(|shared| {
+                    let state = shared.lock();
+                    let background = &state.background;
+                    background.generation == generation
+                        && background.asked.is_some()
+                        && !background.stopped
+                })
+            }),
             retire: Arc::new(move || {
                 let Some(shared) = shared.upgrade() else {
                     return;

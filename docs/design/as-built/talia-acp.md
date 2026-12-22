@@ -50,6 +50,9 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - After Stop, and for another session than the open one, a permission or a question is
   cancelled. Upstream cancels for another session only with agents that wake on such
   requests; here every agent's are cancelled, as long as `agy` is the only one.
+- A turn the agent asked for is refused when Stop or a lost process came between, but the
+  check and the creation of its run are two steps (upstream holds a lock over both): in
+  between, an empty run appears.
 - A line longer than 16 MiB ends the agent. Upstream has that limit for `agy`, here all
   agents have it.
 

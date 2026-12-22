@@ -320,6 +320,7 @@ impl Shared {
                     driver: self.adapter.driver.clone(),
                     detail,
                     notification,
+                    current: Arc::new(|| true),
                     retire: Arc::new(move || {
                         if let Some(shared) = shared.upgrade() {
                             shared.update(|state, now| {

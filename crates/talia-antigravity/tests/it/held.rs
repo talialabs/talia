@@ -142,14 +142,82 @@ async fn a_command_that_says_nothing_is_given_up_and_runs_on() {
         .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
         .await;
     // It is not said to have ended.
-    let ended = events.iter().any(|event| match event {
+    let rows = command_rows(&events);
+    assert!(!rows.iter().any(|row| row.1 == "completed"), "{rows:?}");
+}
+
+/// The rows of commands that were written: run and status.
+fn command_rows(events: &[AdapterEvent]) -> Vec<(String, String)> {
+    let rows = events.iter().filter_map(|event| match event {
         AdapterEvent::TurnItemUpdated { item, .. } => {
             let item = serde_json::to_value(item).unwrap();
-            item["type"] == "command_execution" && item["status"] == "completed"
+            let text = |key: &str| item[key].as_str().unwrap().to_owned();
+            (item["type"] == "command_execution").then(|| (text("runId"), text("status")))
         }
-        _ => false,
+        _ => None,
     });
-    assert!(!ended, "{events:?}");
+    rows.collect()
+}
+
+fn row(run: &str, status: &str) -> Vec<(String, String)> {
+    vec![(run.to_owned(), status.to_owned())]
+}
+
+/// A command ran for half an hour with nothing to say: its turn ended.
+async fn given_up(agent: &Agent, session: &mut Session) {
+    held_by_a_command(agent, session).await;
+    pass(session, 30 * 60).await;
+    session.terminal().await;
+    session.rest().await;
+}
+
+fn printed(line: &str) -> Value {
+    json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "cmd-1", "status": "in_progress",
+        "content": [{"type": "content", "content": {"type": "text", "text": line}}],
+    })
+}
+
+#[tokio::test]
+async fn a_command_that_was_given_up_keeps_its_old_row() {
+    let (_folder, agent, mut session) = open().await;
+    given_up(&agent, &mut session).await;
+    // A server that logs again keeps nothing busy and asks for nothing.
+    say(&agent, printed("GET /"));
+    let rows = command_rows(&session.rest().await);
+    assert_eq!(rows, row("run-1", "running"));
+    assert!(!session.was_woken().await);
+    assert!(!session.runtime.has_background_work(None).await);
+    say(&agent, command("completed"));
+    session.wake().await;
+    let rows = command_rows(&session.rest().await);
+    assert_eq!(rows, row("run-1", "completed"));
+}
+
+#[tokio::test]
+async fn a_later_turn_is_not_reopened_by_a_command_that_was_given_up() {
+    let (_folder, agent, mut session) = open().await;
+    given_up(&agent, &mut session).await;
+    let next = turn(&mut session, "and now", "antigravity-default");
+    let prompt = session.start(next).await;
+    say(&agent, words("Sure."));
+    say(&agent, reply_over());
+    say(&agent, printed("GET /"));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    // Nothing is waited for: the turn ends with the usual quiet time.
+    pass(&mut session, 3).await;
+    let status = session.terminal().await;
+    assert!(completed(&status), "{status:?}");
+}
+
+#[tokio::test]
+async fn a_command_that_was_given_up_fails_with_its_process() {
+    let (_folder, agent, mut session) = open().await;
+    given_up(&agent, &mut session).await;
+    agent.die(0);
+    pass(&mut session, 2).await;
+    let rows = command_rows(&session.rest().await);
+    assert_eq!(rows, row("run-1", "failed"));
 }
 
 #[tokio::test]
@@ -163,6 +231,71 @@ async fn stop_ends_a_held_turn() {
         "{status:?}"
     );
     stop.await.unwrap().unwrap();
+    // The command runs on in the agent until it is told.
+    assert_eq!(agent.count("session/cancel"), 1, "{:?}", agent.methods());
+}
+
+#[tokio::test]
+async fn a_new_message_ends_a_held_turn_and_leaves_its_command_alone() {
+    let (_folder, agent, mut session) = open().await;
+    held_by_a_command(&agent, &mut session).await;
+    let message = session.replace();
+    let status = session.terminal().await;
+    assert!(
+        matches!(status, TerminalStatus::Interrupted { .. }),
+        "{status:?}"
+    );
+    message.await.unwrap().unwrap();
+    assert_eq!(agent.count("session/cancel"), 0, "{:?}", agent.methods());
+}
+
+#[tokio::test]
+async fn a_stopped_run_asks_for_no_turn_again() {
+    let (_folder, agent, mut session) = open().await;
+    let prompt = begin(&mut session).await;
+    say(&agent, command("in_progress"));
+    // Stop while the prompt runs: what `agy` says before its answer, and
+    // after it, is of the stopped run.
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    say(&agent, command("completed"));
+    say(&agent, words("Stopped."));
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    session.terminal().await;
+    stop.await.unwrap().unwrap();
+    say(&agent, words("One last word."));
+    say(&agent, command("failed"));
+    assert!(!session.was_woken().await);
+    assert!(!session.runtime.has_background_work(None).await);
+}
+
+#[tokio::test]
+async fn a_request_that_is_on_its_way_falls_with_a_stop() {
+    let (_folder, agent, mut session) = open().await;
+    let prompt = begin(&mut session).await;
+    say(&agent, reply_over());
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    say(&agent, words("The build passed."));
+    let asked = session.wake().await;
+    assert!((asked.current)());
+    // Stop with no turn: the process with the work is ended.
+    let stop = session.stop();
+    stop.await.unwrap().unwrap();
+    assert!(!(asked.current)());
+    assert!(!session.runtime.has_background_work(None).await);
+    assert!(agent.is_killed(0));
+}
+
+#[tokio::test]
+async fn stop_with_nothing_at_work_after_a_turn_leaves_agy_alone() {
+    let (_folder, agent, mut session) = open().await;
+    let prompt = begin(&mut session).await;
+    say(&agent, reply_over());
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    session.stop().await.unwrap().unwrap();
+    assert!(!agent.is_killed(0));
     assert_eq!(agent.count("session/cancel"), 0, "{:?}", agent.methods());
 }
 

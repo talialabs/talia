@@ -13,8 +13,10 @@
 //   PARITY AGENTS start a subagent, then a swarm worker with a session of its own
 //   PARITY DETACH record a subagent that goes on by itself, then wait as HOLD
 //   PARITY LATER  answer while a command runs; when released, end the command,
-//                 and when released again, say something nobody asked for
-//   PARITY LEAVE  answer while a subagent works; when released, it reports
+//                 when released again, say something nobody asked for, and
+//                 when released once more, end that reply
+//   PARITY LEAVE  answer while a subagent works; when released, it reports, and
+//                 when released again, that reply ends
 //   anything else answer in two paragraphs
 //
 // Real `agy` keeps files about its subagents beside its conversations, which the
@@ -190,7 +192,7 @@ async function turn(text) {
       usage();
       await released("wake");
       say("I woke up by myself.");
-      await delay(500);
+      await released("woke");
       usage();
     })();
     return ended();
@@ -210,7 +212,7 @@ async function turn(text) {
       await released("report");
       reportBack(conversation);
       say("The watcher reported.");
-      await delay(500);
+      await released("reported");
       usage();
     })();
     return ended();

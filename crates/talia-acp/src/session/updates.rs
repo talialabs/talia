@@ -94,9 +94,19 @@ impl State {
             }
             return None;
         }
+        let mut updates = updates;
+        if self.has_released() {
+            let (rest, ended) = self.released_update(flavor, session, updates, out, now);
+            if rest.is_empty() {
+                // Only the end of such a command asks for a turn.
+                return (ended && self.turn.is_none()).then_some(Follow::Wake);
+            }
+            updates = rest;
+        }
         if self.turn.is_none() {
             if works
                 && !self.restart
+                && !self.background.stopped
                 && self.loading.is_none()
                 && let Some(asks) = self.buffer(flavor, params, &updates)
             {

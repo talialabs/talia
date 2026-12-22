@@ -718,11 +718,20 @@ impl Session {
 
     /// Stop, as a task of its own: the test plays the agent meanwhile.
     pub fn stop(&self) -> tokio::task::JoinHandle<Result<(), AdapterError>> {
+        self.interrupt(true)
+    }
+
+    /// What a message that takes the turn's place does first.
+    pub fn replace(&self) -> tokio::task::JoinHandle<Result<(), AdapterError>> {
+        self.interrupt(false)
+    }
+
+    fn interrupt(&self, restart: bool) -> tokio::task::JoinHandle<Result<(), AdapterError>> {
         let runtime = Arc::clone(&self.runtime);
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
             provider_turn_id: self.turn.clone().expect("a turn has begun"),
-            request_runtime_restart: true,
+            request_runtime_restart: restart,
         };
         tokio::spawn(async move { runtime.interrupt_turn(input).await })
     }

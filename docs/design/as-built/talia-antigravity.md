@@ -43,6 +43,10 @@ Usage limits, account name, the list of skills, titles written by Antigravity, t
 a full disk, titles of its swarm tools, a business login that falls back to a personal one.
 An imported thread and undo have not been tried.
 
+Upstream's wait for a background command that ends while the reply is written
+(`awaitBackgroundTasks`) is not built. The parent's inbox is read into memory whole;
+upstream reads it as a stream.
+
 **The words of subagents are not shown** (upstream reads their transcripts,
 `AntigravityChildWork.ts`). Nor is there a watch for a silent `agy` or a note of a retry.
 

@@ -181,6 +181,9 @@ impl State {
         self.cancel_requests(out, now);
         self.report_phase(None, out, now);
         self.turn_over.cancel();
+        if shared.adapter.flavor.works_after_prompt() {
+            self.release(turn);
+        }
     }
 
     /// What is known of a native session, as fields of its thread.
@@ -268,7 +271,10 @@ impl Shared {
                 .take_if(|runtime| !live || runtime.is_closed())
         };
         if let Some(old) = live {
-            self.update(|state, out, now| state.forget_background(out, now));
+            self.update(|state, out, now| {
+                state.end_released(out, now, "failed");
+                state.forget_background(out, now);
+            });
             old.kill();
             old.gone().await;
         }
@@ -528,6 +534,7 @@ impl Shared {
             state.policy = policy_of(policy);
             state.turn_over = tokio_util::sync::CancellationToken::new();
             state.elicitations = 0;
+            state.background.stopped = false;
             let route = (input.thread_id.clone(), input.provider_thread.id.clone());
             state.background.route = Some(route);
             let names = state.names.clone();
@@ -933,22 +940,43 @@ impl Shared {
         Ok(())
     }
 
-    /// `interruptTurn`
+    /// `interruptTurn`: Stop, which asks for the agent to be started anew, or
+    /// a message that takes the turn's place.
     async fn interrupt(self: &Arc<Self>, input: InterruptTurn) -> Result<(), AdapterError> {
         let _transition = self.transitions.lock().await;
         let id = &input.provider_turn_id;
-        let (runtime, over) = {
-            let mut state = self.lock();
-            let Some(turn) = state.turn.as_mut().filter(|turn| &turn.id == id) else {
-                tracing::debug!("Stop came after the end of its turn");
-                return Ok(());
-            };
+        let stops = input.request_runtime_restart;
+        let found = self.update(|state, out, now| {
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id)?;
             turn.interrupted = true;
-            (state.runtime.clone(), state.turn_over.clone())
+            // Under the same lock: from here on the run starts nothing.
+            if stops {
+                state.quarantine(out, now);
+            }
+            Some((state.runtime.clone(), state.turn_over.clone()))
+        });
+        let Some((runtime, over)) = found else {
+            tracing::debug!("Stop came after the end of its turn");
+            if stops {
+                self.stop_settled().await;
+            }
+            return Ok(());
         };
         self.update(|state, out, now| state.cancel_requests(out, now));
+        let prompting = runtime.as_ref().is_some_and(|it| it.is_prompting());
+        if !prompting {
+            // A turn whose prompt is answered ends before the agent is told.
+            self.update(|state, out, now| {
+                if state.is_running(id) {
+                    state.finish(self, Ending::Interrupted, None, out, now);
+                }
+            });
+        }
         let stopped = match &runtime {
-            Some(runtime) if runtime.is_prompting() => {
+            // Also with the prompt answered: the cancel ends the commands the
+            // agent still runs. A message that takes the turn's place leaves
+            // them alone.
+            Some(runtime) if prompting || stops => {
                 // An agent that does not stop is ended by this, after a time
                 // of its own. That failure ends the prompts, and with them
                 // the turn.
@@ -970,7 +998,7 @@ impl Shared {
         // the restart is marked only once the cancel has returned: a turn that
         // ends before that says nothing of it.
         let flavor = &self.adapter.flavor;
-        if !stopped || (flavor.restarts_after_interrupt() && input.request_runtime_restart) {
+        if !stopped || (flavor.restarts_after_interrupt() && stops) {
             self.update(|state, out, now| {
                 state.restart = true;
                 state.forget_background(out, now);
@@ -986,6 +1014,25 @@ impl Shared {
             turn: input.provider_turn_id,
             timeout_ms: 10_000,
         })
+    }
+
+    /// Stop after the turn ended: what still works runs in the agent's process,
+    /// so that is ended (`clearSettledBackgroundWork`).
+    async fn stop_settled(self: &Arc<Self>) {
+        let runtime = self.update(|state, out, now| {
+            if state.turn.is_some() || !state.has_background_work() {
+                return None;
+            }
+            state.end_released(out, now, "interrupted");
+            state.quarantine(out, now);
+            state.restart = true;
+            state.report_phase(None, out, now);
+            state.runtime.take()
+        });
+        if let Some(runtime) = runtime {
+            runtime.kill();
+            runtime.gone().await;
+        }
     }
 
     /// The record of a thread for a native session (`makeProviderThread`).
@@ -1247,6 +1294,7 @@ impl Shared {
                 turn.interrupted = true;
                 state.finish(self, Ending::Interrupted, None, out, now);
             }
+            state.end_released(out, now, "failed");
             state.forget_background(out, now);
         });
         let (runtime, idle) = {

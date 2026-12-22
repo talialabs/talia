@@ -273,6 +273,7 @@ impl Listener for Ear {
                         state.fail_held(&shared, out, now);
                     }
                     // After the turn, which keeps what it left idle.
+                    state.end_released(out, now, "failed");
                     state.forget_background(out, now);
                     if state.turn.is_none() && state.session.startup_phase.is_none() {
                         state.report_phase(None, out, now);
