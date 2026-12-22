@@ -17,8 +17,7 @@ use talia_native_client::thread::{
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
-use talia_native_client::{Action, Event, RunView};
-use talia_native_client::{View, wire};
+use talia_native_client::{Action, Event, RunView, View, wire};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main, Pairing, Screen, Server};
@@ -58,6 +57,8 @@ pub const ALL: &[(&str, Scene)] = &[
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
     }),
+    ("new-thread", |app| new_thread(app, false)),
+    ("new-thread-dark", |app| new_thread(app, true)),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
@@ -385,6 +386,52 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
 }
 
+/// The panel beside the thread, at the changes.
+fn panel(app: &mut App, dark: bool) {
+    tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_surface(Surface::Diff);
+    }
+}
+
+/// A new thread of the newest project, to start in a worktree.
+fn new_thread(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        let project = Arc::make_mut(project);
+        let folder = project.title.to_lowercase().replace(' ', "-");
+        project.workspace_root = format!("/home/keeper/code/{folder}");
+    }
+    main.view.shell = Arc::new(shell);
+    main.new_thread();
+    let config = serde_json::json!({"settings": {"defaultThreadEnvMode": "worktree"}});
+    answer_call(main, "server.getConfig", config);
+    let refs = serde_json::json!({"isRepo": true, "refs": [
+        {"name": "feat/fog-signal", "current": true},
+        {"name": "main", "isDefault": true},
+    ]});
+    answer_call(main, "vcs.listRefs", refs);
+}
+
+/// Answers the last request of this kind, as the server would.
+fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(value),
+        });
+    }
+}
+
 /// The list over the message field, open on what `written` ends with.
 fn mentions(app: &mut App, dark: bool, written: &str) {
     tools(app, dark);
@@ -407,14 +454,6 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
             entry("tests/signal_starts_on_time.rs", "file"),
         ]}));
         main.heard(Event::Answered { number, answer });
-    }
-}
-
-/// The panel beside the thread, at the changes.
-fn panel(app: &mut App, dark: bool) {
-    tools(app, dark);
-    if let Some(main) = app.main_mut() {
-        main.open_surface(Surface::Diff);
     }
 }
 
