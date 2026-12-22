@@ -93,6 +93,7 @@ pub struct Thread {
     pub status: String,
     pub model_selection: ModelSelection,
     pub runtime_mode: String,
+    pub interaction_mode: String,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,

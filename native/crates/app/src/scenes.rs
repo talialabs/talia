@@ -27,6 +27,7 @@ use crate::diff_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::threads_scenes;
+use crate::turns_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -62,6 +63,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("plan", |app| turns_scenes::plan(app, false)),
+    ("plan-dark", |app| turns_scenes::plan(app, true)),
+    ("plan-menu", turns_scenes::plan_menu),
+    ("plan-save", turns_scenes::plan_save),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
@@ -173,7 +178,7 @@ fn live(app: &mut App) {
     }
 }
 
-fn show(app: &mut App, dark: bool, thread: ThreadView) {
+pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     app.dark = Some(dark);
     app.now = NOW;
     let running = { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
@@ -281,7 +286,7 @@ fn shell(first: ThreadState) -> ShellView {
     }
 }
 
-fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
+pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
         context: Some(ContextUsage {
             used_tokens: 61_000,
@@ -306,7 +311,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     }
 }
 
-fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
+pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     Arc::new(Item {
         id: id.into(),
         run: Some(run.into()),
@@ -317,7 +322,7 @@ fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     })
 }
 
-fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
         text: text.into(),
         attachments: Vec::new(),
@@ -327,7 +332,7 @@ fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::Assistant {
         text: text.into(),
         streaming: false,
