@@ -28,6 +28,9 @@ struct Model {
     reported: String,
     #[serde(rename = "contextWindow")]
     context_window: Option<u64>,
+    /// Recorded where a scenario asks which efforts the model offers.
+    #[serde(default)]
+    efforts: Vec<String>,
 }
 
 struct Catalog(HashMap<String, Model>);
@@ -46,15 +49,40 @@ impl Models for Catalog {
     fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.0.get(selection.model.as_str())?.context_window
     }
+    fn offers_effort(&self, model: &str, effort: &str) -> bool {
+        self.0
+            .get(model)
+            .is_some_and(|known| known.efforts.iter().any(|it| it == effort))
+    }
 }
 
 struct Files {
     signed_out: String,
+    /// Claude's folder, of a recording that has files.
+    config: Option<String>,
 }
 
 impl Lookup for Files {
     fn signed_out_message(&self) -> Option<String> {
         Some(self.signed_out.clone())
+    }
+
+    fn subagent_transcripts(
+        &self,
+        _cwd: Option<&str>,
+        native_thread_id: &str,
+        agent: &str,
+    ) -> Option<String> {
+        let projects = Path::new(self.config.as_ref()?).join("projects");
+        std::fs::read_dir(projects).ok()?.find_map(|project| {
+            let folder = project
+                .ok()?
+                .path()
+                .join(native_thread_id)
+                .join("subagents");
+            let file = folder.join(format!("agent-{agent}.jsonl"));
+            file.exists().then(|| folder.to_string_lossy().into_owned())
+        })
     }
 
     /// The whole lines after `from`, without the checks of the real reader.
@@ -260,6 +288,8 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
         .map(|line| serde_json::from_str::<Value>(line).unwrap());
     let head = lines.next().unwrap();
     let selection: ModelSelection = read(&head["modelSelection"]);
+    let folder = (head["files"] == true).then(Folder::new);
+    let dir = folder.as_ref().map(Folder::path);
     let session: ProviderSession = read(&head["session"]);
     let mut side = Side {
         claude: ClaudeEvents::new(Config {
@@ -268,6 +298,7 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
             models: Arc::new(Catalog(read(&head["models"]))),
             lookup: Arc::new(Files {
                 signed_out: text(&head["signedOutMessage"]),
+                config: dir.clone(),
             }),
             random: Arc::new(SeededRandom::from_text("claude events")),
         }),
@@ -276,8 +307,6 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
         wakes: Vec::new(),
         offers: Vec::new(),
     };
-    let folder = (head["files"] == true).then(Folder::new);
-    let dir = folder.as_ref().map(Folder::path);
     let mut current = None;
     let mut played = Vec::new();
     for mut step in lines {
@@ -567,6 +596,7 @@ recordings! {
     compaction_failed
     execution_errors
     failed_with_work
+    forked_skill
     goals
     images_and_long_output
     interrupted_text
@@ -591,6 +621,7 @@ recordings! {
     steer_unread
     steers
     stopped_with_work
+    subagent_effort
     subagents
     subagents_that_go_on
     tape_claude_auto_mode

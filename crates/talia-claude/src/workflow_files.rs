@@ -217,6 +217,31 @@ pub(crate) fn read_head(
 /// The most of an agent's transcript read at once.
 const TRANSCRIPT_CAP: u64 = 512 * 1024;
 
+/// Ids and nothing that leads elsewhere.
+fn is_name(name: &str) -> bool {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-';
+    !name.is_empty() && name.len() <= 128 && name.bytes().all(plain)
+}
+
+/// The folder under one of the projects that holds the transcript of `agent`
+/// of the session (`findSubagentTranscriptDir`). Claude picks the project
+/// folder's name itself. Only names are looked at here; the file is read with
+/// the checks of [`read_agent_transcript`].
+pub(crate) fn find_subagent_transcripts(
+    root: &Path,
+    session: &str,
+    agent: &str,
+) -> Option<PathBuf> {
+    if !is_name(session) || !is_name(agent) {
+        return None;
+    }
+    let file = format!("agent-{agent}.jsonl");
+    std::fs::read_dir(root).ok()?.find_map(|project| {
+        let folder = project.ok()?.path().join(session).join("subagents");
+        folder.join(&file).exists().then_some(folder)
+    })
+}
+
 /// The whole lines an agent's transcript gained after `from`
 /// (`workflowAgentTranscript.ts`): the file `agent-<agent>.jsonl` in `folder`.
 /// One that was replaced or shortened is read again from the start.
@@ -226,8 +251,7 @@ pub(crate) fn read_agent_transcript(
     from: TranscriptCursor,
     root: &Path,
 ) -> Result<TranscriptRead, Refused> {
-    let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-';
-    if agent.is_empty() || agent.len() > 128 || !agent.bytes().all(plain) {
+    if !is_name(agent) {
         return Err(Refused {
             reason: Reason::InvalidPath,
             path: agent.to_owned(),
@@ -378,6 +402,20 @@ mod tests {
         assert!(read_one.truncated);
         let rest = read(&root, "a1", read_one.cursor, &root);
         assert_eq!(rest, ("\nlast\n".to_owned(), TRANSCRIPT_CAP + 6));
+    }
+
+    #[test]
+    fn a_subagents_folder_is_found_among_the_projects() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("projects");
+        let folder = root.join("-work/s1/subagents");
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(root.join("-other")).unwrap();
+        fs::write(folder.join("agent-a1.jsonl"), "").unwrap();
+        assert_eq!(find_subagent_transcripts(&root, "s1", "a1"), Some(folder));
+        assert_eq!(find_subagent_transcripts(&root, "s1", "a2"), None);
+        assert_eq!(find_subagent_transcripts(&root, "..", "a1"), None);
+        assert_eq!(find_subagent_transcripts(&root, "s1", "../a1"), None);
     }
 
     #[test]
