@@ -8,6 +8,7 @@ use crate::changes;
 use crate::requests::Reply;
 use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView, Tool};
 use crate::time::{Millis, duration};
+use crate::work::{self, Sign};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
@@ -16,6 +17,23 @@ pub enum Row {
     Item(Arc<Item>),
     /// The last thing said in a turn that is over: it has a row to copy it, and its time.
     Answer(Arc<Item>),
+    /// Several steps taken one after the other, told in one line.
+    Group {
+        key: String,
+        words: String,
+        sign: Sign,
+        open: bool,
+        /// The last of them went wrong.
+        failed: bool,
+    },
+    /// The same while the turn runs: the latest step stands for all of them.
+    Live {
+        key: String,
+        item: Arc<Item>,
+        open: bool,
+    },
+    /// One step of an opened group.
+    Member(Arc<Item>),
     /// The work of a turn that is over.
     Fold {
         key: String,
@@ -37,8 +55,8 @@ impl Row {
     pub fn key(&self) -> &str {
         match self {
             Self::Older(_) => "older",
-            Self::Item(item) | Self::Answer(item) => &item.id,
-            Self::Fold { key, .. } => key,
+            Self::Item(item) | Self::Answer(item) | Self::Member(item) => &item.id,
+            Self::Fold { key, .. } | Self::Group { key, .. } | Self::Live { key, .. } => key,
             Self::Working { .. } => "working",
         }
     }
@@ -121,7 +139,87 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
         );
     }
     mark_answers(&mut rows, thread);
-    rows
+    gather(rows, thread, open)
+}
+
+/// A step that can share a line with its neighbours. What failed as a whole, what waits for the
+/// user and what reads as a message of its own stand alone.
+fn is_step(item: &Item) -> bool {
+    match &item.kind {
+        Kind::Tool(_) | Kind::Reasoning { .. } => true,
+        Kind::Approval(approval) => !approval.waiting.pending,
+        _ => false,
+    }
+}
+
+/// Puts steps that follow each other under one line (`deriveMessagesTimelineRows`).
+fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Row> {
+    let at_work = |run: Option<&str>| {
+        let status = thread.runs.iter().rfind(|times| Some(&*times.id) == run);
+        status.is_some_and(|times| times.status == RunStatus::Running)
+    };
+    let mut gathered = Vec::with_capacity(rows.len());
+    let mut steps: Vec<Arc<Item>> = Vec::new();
+    for row in rows {
+        match row {
+            // A thought of which nothing is known has no line.
+            Row::Item(item)
+                if matches!(&item.kind, Kind::Reasoning { text, streaming }
+                    if text.trim().is_empty() && !streaming) => {}
+            Row::Item(item) if is_step(&item) => {
+                if steps.first().is_some_and(|first| first.run != item.run) {
+                    push_steps(&mut gathered, &mut steps, false, open);
+                }
+                steps.push(item);
+            }
+            row => {
+                push_steps(&mut gathered, &mut steps, false, open);
+                gathered.push(row);
+            }
+        }
+    }
+    // What a running turn does last is shown by its latest step, unless that went wrong.
+    let live = steps
+        .last()
+        .is_some_and(|last| at_work(last.run.as_deref()) && !work::failed(last));
+    push_steps(&mut gathered, &mut steps, live, open);
+    gathered
+}
+
+fn push_steps(
+    rows: &mut Vec<Row>,
+    steps: &mut Vec<Arc<Item>>,
+    live: bool,
+    open: &HashSet<String>,
+) {
+    let (Some(first), Some(last)) = (steps.first(), steps.last()) else {
+        return;
+    };
+    if steps.len() == 1 {
+        rows.extend(steps.drain(..).map(Row::Item));
+        return;
+    }
+    let key = format!("group:{}", first.id);
+    let is_open = open.contains(&key);
+    rows.push(if live {
+        Row::Live {
+            key,
+            item: Arc::clone(last),
+            open: is_open,
+        }
+    } else {
+        Row::Group {
+            key,
+            words: work::summary(steps),
+            sign: work::group_sign(steps),
+            open: is_open,
+            failed: work::failed(last),
+        }
+    });
+    if is_open {
+        rows.extend(steps.drain(..).map(Row::Member));
+    }
+    steps.clear();
 }
 
 /// What the provider says its edits of a run changed, for a turn without a checkpoint.
@@ -337,6 +435,33 @@ mod tests {
                 row => row.key().to_owned(),
             })
             .collect()
+    }
+
+    #[test]
+    fn steps_in_a_row_share_a_line_that_opens() {
+        let items = vec![
+            user("ask", "a"),
+            tool("one", "a"),
+            tool("two", "a"),
+            answer("said", "a"),
+            tool("three", "a"),
+        ];
+        let done = thread(items.clone(), &[("a", RunStatus::Completed)]);
+        let fold = "fold:one";
+        assert_eq!(
+            shown(&done, &[fold]),
+            ["ask", "Worked for 1.6s", "group:one", "said", "three"]
+        );
+        assert_eq!(
+            shown(&done, &[fold, "group:one"]),
+            ["ask", "Worked for 1.6s", "group:one", "one", "two", "said", "three"]
+        );
+        // While it runs, what it does last stands for the steps before it.
+        let mut items = items;
+        items.push(tool("four", "a"));
+        let running = thread(items, &[("a", RunStatus::Running)]);
+        let rows = rows(&running, &HashSet::new(), false);
+        assert!(matches!(rows.last(), Some(Row::Live { item, .. }) if item.id == "four"));
     }
 
     #[test]

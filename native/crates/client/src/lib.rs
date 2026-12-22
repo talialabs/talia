@@ -29,6 +29,7 @@ pub mod timeline;
 pub mod titles;
 pub mod vcs;
 pub mod wire;
+pub mod work;
 
 pub use client::{Action, Client, Event, RunView, Script, View};
 pub use pairing::Pairing;

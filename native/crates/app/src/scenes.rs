@@ -44,7 +44,10 @@ pub const ALL: &[(&str, Scene)] = &[
             false,
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
-        open(app, &["fold:first-words", "run-tests", "edit"]);
+        open(
+            app,
+            &["fold:first-words", "group:thought", "run-tests", "edit"],
+        );
     }),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
@@ -502,7 +505,7 @@ fn output(app: &mut App, dark: bool) {
             ("call", found),
         ],
     );
-    open(app, &["failed", "long", "call"]);
+    open(app, &["group:failed", "failed", "long", "call"]);
 }
 
 fn waiting(reply: Reply) -> Waiting {
