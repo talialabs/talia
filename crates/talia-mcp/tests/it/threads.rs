@@ -347,6 +347,11 @@ async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
 }
 
 #[tokio::test]
+async fn the_queue_tool_answers_as_upstreams_does() {
+    replay("wire/thread-queue.json", json!({})).await;
+}
+
+#[tokio::test]
 async fn lists_reads_sends_waits_and_launches_are_upstreams() {
     let Replay {
         recorded,

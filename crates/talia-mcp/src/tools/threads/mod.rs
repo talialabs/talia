@@ -11,6 +11,7 @@ pub(super) mod links;
 mod list;
 mod notice;
 mod organize;
+mod queue;
 mod read;
 mod rows;
 mod search;
@@ -126,4 +127,8 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         services: Arc::clone(services),
     };
     add_tool(app, "t3_thread_interrupt", interrupt);
+    let queue = queue::Queue {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_queue", queue);
 }

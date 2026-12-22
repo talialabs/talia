@@ -348,6 +348,91 @@ const waitSeed = seed.splice(childrenFrom);
 const given = (label: string, name: string) =>
   wait(label, { threadId: `t-${name}`, timeoutMs: 1 });
 
+// A thread with messages that wait behind its run, for `t3_queue`.
+const queueFrom = seed.length;
+thread("t-busy", 8);
+run("t-busy", 1, "running", 3);
+const queuedText = [
+  "Then run the tests.",
+  "a".repeat(998) + "\u{1f1eb}\u{1f1f7}\u{1f1eb}\u{1f1f7} " + "e\u0301".repeat(8000),
+  "And say what changed.",
+];
+queuedText.forEach((text, index) => {
+  const ordinal = index + 2;
+  const messageId = MessageId.make(`message:t-busy:${ordinal}`);
+  run("t-busy", ordinal, "queued", 3 + ordinal, {
+    queuePosition: index + 1,
+    startedAt: null,
+    completedAt: null,
+  });
+  event("message.updated", "t-busy", {
+    id: messageId,
+    threadId: ThreadId.make("t-busy"),
+    runId: RunId.make(`run:t-busy:${ordinal}`),
+    nodeId: NodeId.make(`node:t-busy:${ordinal}`),
+    role: "user",
+    text,
+    // With a file, a message that reads as a sign-out is an ordinary prompt.
+    attachments:
+      ordinal === 4
+        ? [{ type: "image", id: "attachment-1", name: "a.png", mimeType: "image/png", sizeBytes: 4 }]
+        : [],
+    streaming: false,
+    createdAt: at(3 + ordinal),
+    updatedAt: at(3 + ordinal),
+    createdBy: "agent",
+    creationSource: "mcp",
+  });
+});
+const queueSeed = seed.splice(queueFrom);
+const queue = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_queue", label, arguments: { threadId: "t-busy", ...args } }) as const;
+const queued = (ordinal: number) => `run:t-busy:${ordinal}`;
+const queueCalls = [
+  queue("the queue", { action: "list" }),
+  queue("two of them", { action: "list", limit: 2 }),
+  queue("the rest", { action: "list", cursor: 2, limit: 2 }),
+  queue("past the end", { action: "list", cursor: 9 }),
+  queue("nothing waits", { action: "list", threadId: "t-done" }),
+  { tool: "t3_queue", label: "the calling thread", arguments: { action: "list" } } as const,
+  queue("one in full", { action: "read", queuedRunId: queued(3) }),
+  queue("one that runs", { action: "read", queuedRunId: queued(1) }),
+  queue("read without an id", { action: "read" }),
+  queue("a thread that is not there", { action: "list", threadId: "t-none" }),
+  queue("a deleted thread", { action: "list", threadId: "t-deleted" }),
+  queue("edit without an id", { action: "edit", text: "x" }),
+  queue("edit without text", { action: "edit", queuedRunId: queued(2) }),
+  queue("cancel without an id", { action: "cancel" }),
+  queue("reorder without a place", { action: "reorder", queuedRunId: queued(2) }),
+  queue("promote without a target", { action: "promote_to_steer", queuedRunId: queued(2) }),
+  queue("edit into a sign-out", { action: "edit", queuedRunId: queued(2), text: " /Logout " }),
+  queue("edit", { action: "edit", queuedRunId: queued(2), text: "Then run all the tests." }),
+  queue("the last goes first", { action: "reorder", queuedRunId: queued(4), beforeRunId: queued(2) }),
+  queue("the queue as reordered", { action: "list" }),
+  queue("back to the end", { action: "reorder", queuedRunId: queued(4), beforeRunId: null }),
+  queue("cancel", { action: "cancel", queuedRunId: queued(3) }),
+  queue("cancel it again", { action: "cancel", queuedRunId: queued(3) }),
+  queue("edit what left", { action: "edit", queuedRunId: queued(3), text: "Late." }),
+  queue("the queue at the end", { action: "list" }),
+  queue("a sign-out text beside a file", { action: "edit", queuedRunId: queued(4), text: "/logout" }),
+  queue("kept as a prompt", { action: "read", queuedRunId: queued(4) }),
+  queue("steer what left", {
+    action: "promote_to_steer",
+    queuedRunId: queued(3),
+    targetRunId: queued(1),
+  }),
+  queue("steer a turn that is not there", {
+    action: "promote_to_steer",
+    queuedRunId: queued(2),
+    targetRunId: queued(1),
+  }),
+  queue("reorder before a run that runs", {
+    action: "reorder",
+    queuedRunId: queued(2),
+    beforeRunId: queued(1),
+  }),
+];
+
 // The node of the caller's run, which a thread it creates is recorded under.
 const rootNode = {
   id: EventId.make("seed:root-node"),
@@ -722,6 +807,12 @@ it.live(
       ],
       [...seed, ...waitSeed],
     ),
+  120_000,
+);
+
+it.live(
+  "talia: the queue",
+  () => record("wire/thread-queue.json", {}, scope, queueCalls, [...seed, ...queueSeed]),
   120_000,
 );
 
