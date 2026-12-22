@@ -1,80 +1,86 @@
-//! Disk room held for the large uploads in progress
-//! (`reserveLargeUploadSpace`, `assets/AttachmentUpload.ts`). A send copies the
-//! upload into its thread, so a file needs its size twice, plus a reserve.
+//! Disk room held for the large uploads under way, so that several at once do
+//! not fill the disk (`reserveLargeUploadSpace`, `assets/AttachmentUpload.ts`).
+//!
+//! A send copies an upload into its thread, so a file needs its size twice,
+//! and a reserve stays free. An upload keeps its whole claim until it ends,
+//! however much of it is on the disk already: that errs on the safe side.
 
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// Left free whatever is uploaded.
+/// What stays free.
 const RESERVE: u64 = 1024 * 1024 * 1024;
 
-/// The bytes a user may still write under a folder.
-pub(crate) type FreeBytes = fn(&Path) -> u64;
+/// The bytes free below a folder, `u64::MAX` when the system does not say.
+pub type FreeDisk = Arc<dyn Fn(&Path) -> u64 + Send + Sync>;
 
-pub(crate) struct Room {
-    free: FreeBytes,
-    claims: Mutex<Claims>,
+pub(crate) fn of_this_machine() -> FreeDisk {
+    Arc::new(|directory| {
+        // A file system that does not report free space must not block uploads.
+        rustix::fs::statfs(directory).map_or(u64::MAX, |disk| {
+            let block = u64::try_from(disk.f_bsize).unwrap_or(0);
+            disk.f_bavail.saturating_mul(block)
+        })
+    })
 }
 
 #[derive(Default)]
-struct Claims {
-    /// By the uploads in progress.
+struct Claimed {
     now: u64,
-    /// By all there ever were.
+    /// Every claim there has been, to see those made while the disk was asked.
     ever: u64,
 }
 
-/// The room of one upload, given back when dropped.
-pub(crate) struct Held<'a> {
+pub(crate) struct Room {
+    free: FreeDisk,
+    claimed: Mutex<Claimed>,
+}
+
+/// Held until dropped.
+pub(crate) struct Claim<'a> {
     room: &'a Room,
     bytes: u64,
 }
 
-impl Drop for Held<'_> {
+impl Drop for Claim<'_> {
     fn drop(&mut self) {
-        self.room.claims().now -= self.bytes;
+        self.room.claimed().now -= self.bytes;
     }
-}
-
-/// `statfs`; a file system that does not say must not block uploads.
-pub(crate) fn free_bytes(directory: &Path) -> u64 {
-    rustix::fs::statvfs(directory)
-        .map_or(u64::MAX, |disk| disk.f_bavail.saturating_mul(disk.f_bsize))
 }
 
 impl Room {
-    pub(crate) fn new(free: FreeBytes) -> Self {
+    pub(crate) fn new(free: FreeDisk) -> Self {
         Self {
             free,
-            claims: Mutex::default(),
+            claimed: Mutex::default(),
         }
     }
 
-    fn claims(&self) -> MutexGuard<'_, Claims> {
-        self.claims.lock().unwrap_or_else(PoisonError::into_inner)
+    fn claimed(&self) -> MutexGuard<'_, Claimed> {
+        self.claimed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Room for an upload of `size` bytes under `directory`, when there is any.
-    pub(crate) async fn reserve(&self, directory: &Path, size: u64) -> Option<Held<'_>> {
+    /// Room for a file of `size` bytes below `directory`, or `None`.
+    pub(crate) async fn take(&self, directory: &Path, size: u64) -> Option<Claim<'_>> {
         let bytes = size.saturating_mul(2);
-        let (held, ever) = {
-            let claims = self.claims();
-            (claims.now, claims.ever)
+        let (at_sample, ever_at_sample) = {
+            let claimed = self.claimed();
+            (claimed.now, claimed.ever)
         };
-        let free = self.free;
-        let directory = directory.to_owned();
-        let free = tokio::task::spawn_blocking(move || free(&directory)).await;
-        let free = free.unwrap_or(u64::MAX);
-        let mut claims = self.claims();
-        // An upload that was running or began while the disk was asked may not
-        // show in the answer, so its claim counts.
-        let claimed = held + (claims.ever - ever);
-        if free < RESERVE.saturating_add(claimed).saturating_add(bytes) {
+        let (free, directory) = (self.free.clone(), directory.to_owned());
+        let free = tokio::task::spawn_blocking(move || free(&directory))
+            .await
+            .unwrap_or(u64::MAX);
+        // The check and the claim are one step, so two uploads cannot take the
+        // same room. One under way at or since the sample may not show in it.
+        let mut claimed = self.claimed();
+        let others = at_sample + (claimed.ever - ever_at_sample);
+        if free < RESERVE.saturating_add(others).saturating_add(bytes) {
             return None;
         }
-        claims.now += bytes;
-        claims.ever += bytes;
-        Some(Held { room: self, bytes })
+        claimed.now += bytes;
+        claimed.ever += bytes;
+        Some(Claim { room: self, bytes })
     }
 }
 
@@ -87,19 +93,19 @@ mod tests {
     #[tokio::test]
     async fn uploads_in_progress_leave_less_room() {
         // The reserve, and twice 2 GiB.
-        let room = Room::new(|_| 5 * GIB);
+        let room = Room::new(Arc::new(|_| 5 * GIB));
         let folder = Path::new("/nowhere");
-        let first = room.reserve(folder, GIB).await;
+        let first = room.take(folder, GIB).await;
         assert!(first.is_some());
-        let second = room.reserve(folder, GIB).await;
+        let second = room.take(folder, GIB).await;
         assert!(second.is_some());
-        assert!(room.reserve(folder, 1).await.is_none());
+        assert!(room.take(folder, 1).await.is_none());
         drop(first);
-        assert!(room.reserve(folder, GIB).await.is_some());
+        assert!(room.take(folder, GIB).await.is_some());
     }
 
     #[test]
     fn a_folder_that_is_there_says_what_is_free() {
-        assert!(free_bytes(Path::new(".")) > 0);
+        assert!(of_this_machine()(Path::new(".")) > 0);
     }
 }

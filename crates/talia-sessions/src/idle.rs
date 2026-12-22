@@ -36,7 +36,7 @@ pub(crate) struct IdleThread {
     pub thread_id: ThreadId,
     provider_thread: ProviderThread,
     /// Another one for every use and every timer.
-    generation: u64,
+    pub(crate) generation: u64,
     /// Runs while no turn uses it.
     timer: Option<Timer>,
 }
@@ -49,7 +49,7 @@ enum Watched {
     Thread(ProviderThreadId, u64),
 }
 
-enum Checked {
+pub(crate) enum Checked {
     /// Nothing to end, or it is ended.
     Done,
     /// It still works. Look again after the same time.
@@ -256,7 +256,7 @@ impl Inner {
 
     /// Unloads a native thread. With `only_to_archive` only one that is to be
     /// archived, because the process ends anyway.
-    async fn unload_idle(
+    pub(crate) async fn unload_idle(
         self: &Arc<Self>,
         live: &Arc<Live>,
         native: &ProviderThreadId,

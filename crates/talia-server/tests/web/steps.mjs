@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
+import { networkInterfaces } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
@@ -129,6 +130,7 @@ const LOOKS = {
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
     /** The folder, in the editor of the server's machine. */
     openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    chooseEditor: (page) => page.getByRole("button", { name: "Choose editor" }).first().click(),
     /** What a settings page shows: the settings are a page of their own. */
     settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
@@ -198,6 +200,11 @@ const LOOKS = {
     signedIn: (page) => LOOKS.redesign.signInPart(page).getByRole("button", { name: "Done" }).click({ timeout: 30_000 }),
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The editors of another machine are in the menu of its row in the thread's card. */
+    chooseEditor: async (page) => {
+      await page.getByRole("button", { name: "network machine" }).first().click();
+      await page.getByRole("menuitem", { name: "Open in…" }).click();
+    },
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
@@ -1903,6 +1910,75 @@ async function pi(walk) {
   await shoot("pi-answered");
 }
 
+/** Muse Code is turned on, says what it found, runs, asks, is stopped and resumes. */
+async function muse(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "muse");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    muse: { driver: "muse", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "Muse Code");
+  await page.getByText(/1\.4\.4-R2/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-settings");
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle();
+  // The draft is drawn anew when the providers arrive, which closes an open menu: once more then.
+  const twice = (act) => act().catch(act);
+  await twice(() => newThread(walk));
+  await twice(async () => {
+    const picker = await modelMenu(page);
+    await picker.getByRole("button", { name: "Muse Code", exact: true }).click();
+    await picker.getByRole("option", { name: /^Muse Parity 1/ }).first().waitFor();
+    await shoot("muse-models");
+    await picker.getByRole("option", { name: /^Muse Parity 1/ }).first().click();
+    // The menu stays open for the options of the model.
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+  });
+  // Chosen in the draft: an open thread does not show it in every look.
+  await choose(walk, "Supervised");
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("muse-stopped");
+  await send(page, "PARITY FAIL now");
+  await said(page, "The model is overloaded.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-failed");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Reply to: PARITY good morning").waitFor({ timeout: 30_000 });
+  await send(page, "PARITY ASK first");
+  // Once: the redesigned page lists the answer for the session first, and asks again about it.
+  const approve = page.getByRole("button", { name: /^(Allow once|Approve once|Approve)$/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("muse-permission");
+  await approve.click();
+  await said(page, "The command was allowed.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-allowed");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -2173,8 +2249,8 @@ async function antigravity(walk) {
 }
 
 /**
- * Antigravity installed from its settings, on a machine that has no `agy`, and
- * removed again. The release comes from a server on this machine.
+ * Antigravity installed from its settings, on a machine that has no `agy`,
+ * updated when a newer release is out, and removed again. The release comes from a server on this machine.
  */
 async function installAntigravity(walk) {
   const { open, settle, shoot, another, look } = walk;
@@ -2183,7 +2259,11 @@ async function installAntigravity(walk) {
     const its = await another("installer", {
       env: { TALIA_ANTIGRAVITY_RELEASES: releases.base },
       // Added and not turned on: the list shows no Antigravity before that.
-      settings: { providerInstances: { antigravity: { driver: "antigravity" } } },
+      // Update checks, which a walk's server has off, ask only that server.
+      settings: {
+        providerInstances: { antigravity: { driver: "antigravity" } },
+        enableProviderUpdateChecks: true,
+      },
     });
     const page = await open(undefined, its.origin);
     await page.goto(`${its.origin}/pair#token=${its.token}`);
@@ -2201,6 +2281,19 @@ async function installAntigravity(walk) {
     await page.getByText(/v?1\.6\.1/).first().waitFor({ timeout: 30_000 });
     await settle();
     await shoot("antigravity-on", page);
+    // A newer release is out: the provider says so, and its button installs it.
+    releases.publish("1.6.2");
+    await its.restart();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[look].chooseProvider(page, "Antigravity");
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor({ timeout: 60_000 });
+    await shoot("antigravity-update-offered", page);
+    await offered.click();
+    await page.getByText(/v?1\.6\.2/).first().waitFor({ timeout: 90_000 });
+    await offered.waitFor({ state: "detached", timeout: 60_000 });
+    await settle();
+    await shoot("antigravity-updated", page);
     await page.getByRole("button", { name: "Remove downloaded runtime", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button").last().click();
     await install.waitFor({ timeout: 30_000 });
@@ -5617,6 +5710,54 @@ server.listen(port, "127.0.0.1", () => console.log("  Local: http://localhost:" 
 `;
 
 /**
+ * SSH hosts saved in the settings of a server of its own, whose `ssh` is a script: one that
+ * cannot be reached says so and is saved all the same, one that is that machine is not kept.
+ */
+async function savedHosts(walk) {
+  const other = await walk.another("saved hosts");
+  const { base, bin } = other.sandbox;
+  // With `-G` it is asked what a name stands for; anything else connects, and fails.
+  writeFileSync(
+    join(bin, "ssh"),
+    `#!/bin/sh
+for last; do :; done
+case " $* " in
+  *" -G "*)
+    case $last in me) echo "hostname 127.0.0.1" ;; *) echo "hostname 192.0.2.7" ;; esac
+    echo "port 22"
+    exit 0 ;;
+esac
+echo "ssh: Could not resolve hostname $last" >&2
+exit 255
+`,
+    { mode: 0o755 },
+  );
+  const page = await walk.open(undefined, other.origin);
+  const theirs = { ...walk, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  await signIn(theirs);
+  await page.goto(`${other.origin}/settings/devices`);
+  const editor = page.getByRole("dialog", { name: "Add device host" });
+  const save = async (name, target, verdict) => {
+    await page.getByRole("button", { name: "Add source" }).click();
+    await page.getByRole("menuitem", { name: "Machine over SSH" }).click();
+    await editor.getByLabel("Name").fill(name);
+    await editor.getByLabel("SSH target").fill(target);
+    await editor.getByRole("button", { name: "Test connection" }).click();
+    await editor.getByText(verdict).first().waitFor();
+    await editor.getByRole("button", { name: "Save host" }).click();
+    await editor.waitFor({ state: "hidden" });
+  };
+  await save("Build Mac", "nobody@far.invalid", "Show error");
+  await page.getByText("Build Mac").first().waitFor();
+  await save("This one", "me", "Already available locally");
+  await walk.shoot("devices-saved-hosts", page);
+  const settings = () => readFileSync(join(base, "userdata", "settings.json"), "utf8");
+  assert.match(settings(), /nobody@far\.invalid/);
+  assert.doesNotMatch(settings(), /This one/);
+  await page.getByText("This one").waitFor({ state: "hidden" });
+}
+
+/**
  * A phone on a server of its own, whose device tools are scripts and whose
  * device hub is a few lines of JavaScript: the panel is set up, lists the phone
  * and opens it, and the app's video socket reaches the hub through this server.
@@ -5844,6 +5985,80 @@ async function textGenerator(walk) {
   }
 }
 
+/** An address of this machine that another on its network would use, or nothing. */
+function lanAddress() {
+  const virtual = /^(docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|cali|tunl|kube-ipvs|lxcbr|lxdbr|ve-|vb-|vz-|tailscale)/;
+  return Object.entries(networkInterfaces())
+    .filter(([name]) => !virtual.test(name))
+    .flatMap(([, entries]) => entries)
+    .find(({ family, internal, address }) => {
+      return family === "IPv4" && !internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address);
+    })?.address;
+}
+
+/** What the server has said, whole, over the socket of `page`. */
+function heard(page) {
+  const messages = [];
+  page.on("websocket", (socket) => {
+    let parts = "";
+    socket.on("framereceived", ({ payload }) => {
+      const frame = String(payload);
+      // A frame that starts with this character is a part of a longer one.
+      if (frame.startsWith("\u001e")) parts += frame.slice(1);
+      else {
+        messages.push(parts + frame);
+        parts = "";
+      }
+    });
+  });
+  return (text) => messages.some((message) => message.includes(text));
+}
+
+/**
+ * The app on another device of a machine: it offers to open folders over SSH.
+ * Under CI the machine also listens on its network, and tells the address it is
+ * reached at; elsewhere the walk opens nothing to the network.
+ */
+async function otherDevices(walk) {
+  const lan = process.env.GITHUB_ACTIONS ? lanAddress() : undefined;
+  if (process.env.GITHUB_ACTIONS) assert.ok(lan, "the runner has an address on a private network");
+  const tailnet = "walk-box.tail0000.ts.net";
+  const other = await walk.another("network machine", {
+    ...(lan ? { host: "0.0.0.0" } : {}),
+    prepare: ({ bin }) => {
+      const status = JSON.stringify({ BackendState: "Running", Self: { DNSName: `${tailnet}.`, TailscaleIPs: [] } });
+      const prefs = JSON.stringify({ RunSSH: true, WantRunning: true });
+      const script = `#!/bin/sh\nif [ "$1" = debug ]; then echo '${prefs}'; else echo '${status}'; fi\n`;
+      writeFileSync(join(bin, "tailscale"), script, { mode: 0o755 });
+    },
+  });
+  // A name of this machine that the app does not take for the one it runs on.
+  const { port } = new URL(other.origin);
+  const origin = `http://network-machine.localhost:${port}`;
+  const page = await walk.open(undefined, origin);
+  const said = heard(page);
+  const there = { ...walk, page, origin, token: other.token, sandbox: other.sandbox };
+  there.shoot = (name) => walk.shoot(`there-${name}`, page);
+  await signIn(there);
+  await addProject({ ...there, sandbox: { project: other.sandbox.project } });
+  await composer(page).waitFor();
+  await there.settle();
+  await waitUntil(() => said(tailnet), "the name to reach it over SSH is told");
+  if (lan) await waitUntil(() => said(`"httpBaseUrl":"http://${lan}:${port}/"`), "the address on the network is told");
+  await LOOKS[walk.look].chooseEditor(page);
+  await page.getByText("Opens over SSH. Needs your key on network machine").waitFor();
+  await there.shoot("open-in-editor-from-another-device");
+  // The redesigned look has a menu in a menu.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  if (lan) {
+    await openSettings(there, "Sharing & access");
+    await page.getByText("Remote access is already configured.", { exact: false }).waitFor();
+    await there.shoot("access-of-a-network-machine");
+  }
+  await page.context().close();
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -5884,6 +6099,7 @@ const STEPS = [
   { name: "a link from a terminal", run: terminalLink, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
+  { name: "device hosts saved in the settings", run: savedHosts, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a changed file that is not UTF-8", run: legacyEncoding, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
@@ -5911,6 +6127,8 @@ const STEPS = [
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
   { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  // Upstream's server runs from its sources, which hold no built web app for a second page.
+  { name: "a machine that other devices reach", run: otherDevices, ours: true },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
@@ -5938,6 +6156,7 @@ const STEPS = [
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "a thread of Pi", run: pi, needs: ["add a project"] },
+  { name: "a thread of Muse", run: muse, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },

@@ -11,6 +11,7 @@ mod accept;
 mod calls;
 mod feature;
 mod links;
+mod proxy;
 mod requests;
 mod tasks;
 mod threads;

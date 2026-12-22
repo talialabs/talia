@@ -115,6 +115,7 @@ async fn no_read_answers_not_built() -> Result<()> {
         ),
         ("folder_users", reads.folder_users().await.err()),
         ("group_members", reads.group_members("none").await.err()),
+        ("has_provider_work", reads.has_provider_work().await.err()),
         ("threads_to_recover", reads.threads_to_recover().await.err()),
         (
             "recovery_records",

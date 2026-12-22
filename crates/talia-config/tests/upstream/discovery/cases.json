@@ -1,0 +1,2633 @@
+{
+ "direct": [
+  {
+   "name": "wildcard",
+   "platform": "linux",
+   "host": "0.0.0.0",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "ipv6 wildcard",
+   "platform": "linux",
+   "host": "::",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "bracketed wildcard",
+   "platform": "linux",
+   "host": "[::]",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "loopback",
+   "platform": "linux",
+   "host": "127.0.0.1",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "localhost",
+   "platform": "linux",
+   "host": "localhost",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "unset",
+   "platform": "linux",
+   "host": null,
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "a lan address",
+   "platform": "linux",
+   "host": "192.168.1.20",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "a tailnet address",
+   "platform": "linux",
+   "host": "100.101.102.103",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "a tailnet ipv6",
+   "platform": "linux",
+   "host": "fd7a:115c:a1e0::5",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "a public address",
+   "platform": "linux",
+   "host": "203.0.113.7",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "another loopback",
+   "platform": "linux",
+   "host": "127.0.0.2",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "a name",
+   "platform": "linux",
+   "host": "box.local",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "a cloud machine",
+   "platform": "linux",
+   "host": "0.0.0.0",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": true,
+   "isolatedBridges": []
+  },
+  {
+   "name": "an isolated bridge",
+   "platform": "linux",
+   "host": "0.0.0.0",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": [
+    "br-lan"
+   ]
+  },
+  {
+   "name": "macos",
+   "platform": "darwin",
+   "host": "0.0.0.0",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "eth0": [
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "fe80::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "2001:db8::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "docker0": [
+     {
+      "address": "172.17.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-0123456789ab": [
+     {
+      "address": "172.18.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "br-lan": [
+     {
+      "address": "10.0.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "veth12": [
+     {
+      "address": "10.9.9.9",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "tailscale0": [
+     {
+      "address": "100.101.102.103",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0::5",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "wlan0": [
+     {
+      "address": "203.0.113.7",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "169.254.3.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "100.72.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     },
+     {
+      "address": "192.168.1.20",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "bridge100": [
+     {
+      "address": "192.168.64.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "ve-box": [
+     {
+      "address": "10.233.0.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "macos tunnels",
+   "platform": "darwin",
+   "host": "0.0.0.0",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "utun3": [
+     {
+      "address": "100.99.1.2",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "fd7a:115c:a1e0:ab12::1",
+      "family": "IPv6",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "utun4": [
+     {
+      "address": "100.100.1.1",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "00:00:00:00:00:00"
+     }
+    ],
+    "en0": [
+     {
+      "address": "10.1.2.3",
+      "family": "IPv4",
+      "internal": false,
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  },
+  {
+   "name": "no network",
+   "platform": "linux",
+   "host": "0.0.0.0",
+   "port": 3773,
+   "interfaces": {
+    "lo": [
+     {
+      "address": "127.0.0.1",
+      "family": "IPv4",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     },
+     {
+      "address": "::1",
+      "family": "IPv6",
+      "internal": true,
+      "mac": "00:00:00:00:00:00"
+     }
+    ]
+   },
+   "onCloudVm": false,
+   "isolatedBridges": []
+  }
+ ],
+ "remote": [
+  {
+   "name": "nothing",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [],
+   "localHostName": ""
+  },
+  {
+   "name": "sshd on the lan",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "192.168.1.20"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "sshd on loopback only",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "127.0.0.1"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "sshd in a tunnel only",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "10.8.0.2"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "sshd on link local only",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "fe80::1"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "sshd on the tailnet",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}}",
+   "prefs": null,
+   "listening": [
+    "100.101.102.103"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "sshd on the tailnet ipv6",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}}",
+   "prefs": null,
+   "listening": [
+    "fd7a:115c:a1e0::5"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "sshd on both",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}}",
+   "prefs": null,
+   "listening": [
+    "192.168.1.20",
+    "100.101.102.103"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "tailscale ssh",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}}",
+   "prefs": "{\"RunSSH\": true, \"WantRunning\": true}",
+   "listening": [],
+   "localHostName": ""
+  },
+  {
+   "name": "tailscale ssh while down",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}, \"BackendState\": \"Stopped\"}",
+   "prefs": "{\"RunSSH\": true, \"WantRunning\": true}",
+   "listening": [],
+   "localHostName": ""
+  },
+  {
+   "name": "tailscale without ssh",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}}",
+   "prefs": "{\"RunSSH\": false}",
+   "listening": [],
+   "localHostName": ""
+  },
+  {
+   "name": "ssh left set after down",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}, \"BackendState\": \"Running\"}",
+   "prefs": "{\"RunSSH\": true, \"WantRunning\": false}",
+   "listening": [],
+   "localHostName": ""
+  },
+  {
+   "name": "running",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}, \"BackendState\": \"Running\"}",
+   "prefs": "{\"RunSSH\": true, \"WantRunning\": true}",
+   "listening": [],
+   "localHostName": ""
+  },
+  {
+   "name": "no name",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::5\"]}}",
+   "prefs": "{\"RunSSH\": true, \"WantRunning\": true}",
+   "listening": [],
+   "localHostName": ""
+  },
+  {
+   "name": "not json",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "logged out",
+   "prefs": null,
+   "listening": [
+    "100.101.102.103"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "public tailscale ips are not taken",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": "{\"Self\": {\"DNSName\": \"box.tail1234.ts.net.\", \"TailscaleIPs\": [\"8.8.8.8\"]}}",
+   "prefs": null,
+   "listening": [
+    "8.8.8.8"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "no user name",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": null,
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "192.168.1.20"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "macos name",
+   "platform": "darwin",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "192.168.1.20"
+   ],
+   "localHostName": "Studio"
+  },
+  {
+   "name": "macos without a name",
+   "platform": "darwin",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "192.168.1.20"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "no hostname",
+   "platform": "linux",
+   "hostname": "",
+   "username": "ann",
+   "addresses": [
+    "127.0.0.1",
+    "::1",
+    "192.168.1.20",
+    "fe80::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "tunnel": [
+    "127.0.0.1",
+    "::1",
+    "10.8.0.2",
+    "100.101.102.103",
+    "fd7a:115c:a1e0::5"
+   ],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "192.168.1.20"
+   ],
+   "localHostName": ""
+  },
+  {
+   "name": "many addresses",
+   "platform": "linux",
+   "hostname": "box.lan",
+   "username": "ann",
+   "addresses": [
+    "192.168.1.1",
+    "192.168.1.2",
+    "192.168.1.3",
+    "192.168.1.4",
+    "192.168.1.5",
+    "192.168.1.6",
+    "192.168.1.7",
+    "192.168.1.8",
+    "192.168.1.9",
+    "192.168.1.10",
+    "192.168.1.11"
+   ],
+   "tunnel": [],
+   "status": null,
+   "prefs": null,
+   "listening": [
+    "192.168.1.11"
+   ],
+   "localHostName": ""
+  }
+ ]
+}
