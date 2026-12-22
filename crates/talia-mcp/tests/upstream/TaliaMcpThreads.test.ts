@@ -124,7 +124,13 @@ const thread = (id: string, minutes: number, over: Record<string, unknown> = {})
     minutes,
   );
 
-const run = (threadId: string, ordinal: number, status: string, minutes: number) =>
+const run = (
+  threadId: string,
+  ordinal: number,
+  status: string,
+  minutes: number,
+  over: Record<string, unknown> = {},
+) =>
   event(
     status === "running" ? "run.created" : "run.updated",
     threadId,
@@ -144,6 +150,7 @@ const run = (threadId: string, ordinal: number, status: string, minutes: number)
       completedAt: status === "running" ? null : at(minutes + 1),
       checkpointId: null,
       contextHandoffId: null,
+      ...over,
     },
     minutes,
   );
@@ -267,6 +274,79 @@ event(
   },
   8,
 );
+
+// Threads the caller delegated to, for what a wait that gives up says of them.
+const childrenFrom = seed.length;
+const taskRun = (name: string, status: string, ordinal = 1, own = true) =>
+  run(`t-${name}`, ordinal, status, 8 + ordinal, {
+    ...(own ? { delegatedTaskId: NodeId.make(`node:t-running:${name}`) } : {}),
+  });
+const delegated = (name: string, task: Record<string, unknown> = {}) => {
+  const nodeId = NodeId.make(`node:t-running:${name}`);
+  thread(`t-${name}`, 9, {
+    lineage: child("t-running", "subagent"),
+    forkedFrom: { type: "node", nodeId },
+    createdBy: "agent",
+  });
+  event(
+    "subagent.updated",
+    "t-running",
+    {
+      id: nodeId,
+      threadId: ThreadId.make("t-running"),
+      runId: RunId.make("run:t-running:1"),
+      parentNodeId: NodeId.make("node:t-running:1"),
+      origin: "app_owned",
+      createdBy: "agent",
+      driver,
+      providerInstanceId: instanceId,
+      providerThreadId: null,
+      childThreadId: ThreadId.make(`t-${name}`),
+      nativeTaskRef: null,
+      prompt: "Look into it.",
+      title: null,
+      model: null,
+      status: "running",
+      result: null,
+      startedAt: at(8),
+      completedAt: null,
+      updatedAt: at(8),
+      ...task,
+    },
+    8,
+  );
+};
+const answeredTask = { status: "completed", result: "Done.", completedAt: at(9) };
+delegated("working");
+taskRun("working", "running");
+delegated("asking");
+taskRun("asking", "running");
+event("runtime-request.updated", "t-asking", {
+  id: "request:asking",
+  nodeId: NodeId.make("node:t-asking:1"),
+  providerTurnId: null,
+  nativeRequestRef: null,
+  kind: "user_input",
+  status: "pending",
+  responseCapability: { type: "live", providerSessionId: "session:t-asking" },
+  createdAt: at(9),
+  resolvedAt: null,
+});
+delegated("disposed", { completionDelivery: { state: "disposed", observedByRunId: null } });
+taskRun("disposed", "running");
+delegated("answered", answeredTask);
+taskRun("answered", "running");
+delegated("after-answer", answeredTask);
+taskRun("after-answer", "completed");
+taskRun("after-answer", "running", 2, false);
+delegated("follow-up");
+taskRun("follow-up", "completed");
+taskRun("follow-up", "running", 2, false);
+delegated("finished", answeredTask);
+taskRun("finished", "completed");
+const waitSeed = seed.splice(childrenFrom);
+const given = (label: string, name: string) =>
+  wait(label, { threadId: `t-${name}`, timeoutMs: 1 });
 
 // The node of the caller's run, which a thread it creates is recorded under.
 const rootNode = {
@@ -622,6 +702,28 @@ const groupCalls = [
   create("a title that is too long", { threads: [{ title: "t".repeat(513) }] }),
   list("what was made", { limit: 50 }),
 ];
+
+it.live(
+  "talia: a wait on the caller's own task",
+  () =>
+    record(
+      "wire/thread-waits.json",
+      {},
+      scope,
+      [
+        given("a task at work", "working"),
+        given("a task that asks", "asking"),
+        given("a task whose result nobody wants", "disposed"),
+        given("a run of an answered task", "answered"),
+        given("a later run of an answered task", "after-answer"),
+        given("a later run of an open task", "follow-up"),
+        given("a task that ended", "finished"),
+        wait("another thread's task", { threadId: "t-elsewhere", timeoutMs: 1 }),
+      ],
+      [...seed, ...waitSeed],
+    ),
+  120_000,
+);
 
 // The launches upstream's handler asked its service for.
 const launches: Array<unknown> = [];

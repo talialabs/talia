@@ -342,6 +342,11 @@ async fn groups_and_created_threads_are_upstreams() {
 }
 
 #[tokio::test]
+async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
+    replay("wire/thread-waits.json", json!({})).await;
+}
+
+#[tokio::test]
 async fn lists_reads_sends_waits_and_launches_are_upstreams() {
     let Replay {
         recorded,
