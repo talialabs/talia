@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Need, Phase, Registry, Want};
+use talia_cmd_fork::CmdFork;
 use talia_cmd_message::{MessageDispatch, Services as MessageServices};
 use talia_cmd_queue::CmdQueue;
 use talia_contracts::stored as encoded;
@@ -15,8 +16,8 @@ use talia_kernel::testing::{FakeSink, id};
 use talia_kernel::{
     Cause, ClaimedEffect, CommandCommit, CommandReceipt, Committed, Dispatcher, Env, EventSink,
     EventStream, Lane, OrchestrationRegistry, Outbox, Overlay, PendingEffect, PolicyResolver,
-    QueueControl, Reactor, ReactorList, Reads, ReceiptStatus, RejectedCommand, SettingsReader,
-    SinkError, Subscription, Write, Written, cause,
+    QueueControl, Reactor, ReactorList, Reads, ReceiptStatus, RejectedCommand, Sessions,
+    SettingsReader, SinkError, Subscription, Write, Written, cause,
 };
 use talia_model::*;
 use talia_prims::{ManualClock, UuidSource};
@@ -27,6 +28,7 @@ use talia_provider::{
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
+use crate::busy::Busy;
 use crate::stored::{Stored, parse};
 
 pub const THREAD: &str = "thread:queue";
@@ -101,8 +103,14 @@ impl Drawn {
                 let id = event["id"].as_str().unwrap();
                 v7.push_back(id.strip_prefix("event:").unwrap().to_owned());
                 let session = event["payload"]["providerSessionId"].as_str();
+                let kind = event["type"].as_str();
+                if let Some("context-transfer.created" | "context-handoff.updated") = kind {
+                    let id = event["payload"]["id"].as_str().unwrap();
+                    v4.push_back(id.rsplit(':').next().unwrap().to_owned());
+                }
                 if event["type"] == "provider-thread.updated"
-                    && let Some(session) = session.filter(|id| !known.contains(id))
+                    && let Some(session) =
+                        session.filter(|id| !known.contains(id) && !id.ends_with(":shared"))
                 {
                     v4.push_back(session.rsplit(':').next().unwrap().to_owned());
                 }
@@ -134,6 +142,7 @@ struct Agent {
     driver: ProviderDriverKind,
     capabilities: ProviderCapabilities,
     transition: SelectionTransition,
+    continuation_key: Option<String>,
 }
 
 #[async_trait]
@@ -143,6 +152,10 @@ impl ProviderAdapter for Agent {
     }
     fn driver(&self) -> &ProviderDriverKind {
         &self.driver
+    }
+    fn continuation_key(&self) -> String {
+        let own = format!("{}:instance:{}", self.driver, self.instance);
+        self.continuation_key.clone().unwrap_or(own)
     }
     async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
         Ok(self.capabilities.clone())
@@ -353,6 +366,7 @@ struct Rest {
     env: Arc<Env>,
     log: Arc<Log>,
     agents: Arc<Agents>,
+    sessions: Arc<Busy>,
     settings: Option<Arc<dyn SettingsReader>>,
     needs: Mutex<Option<Needs>>,
 }
@@ -375,11 +389,12 @@ impl Feature for Rest {
         app.provides::<dyn Overlay>(Arc::new(MemoryOverlay));
         app.provides::<dyn AdapterCatalog>(self.agents.clone());
         app.provides::<dyn PolicyResolver>(Arc::new(Folder));
+        app.provides::<dyn Sessions>(self.sessions.clone());
         if let Some(settings) = &self.settings {
             app.provides(settings.clone());
         }
         let message = MessageDispatch::new(MessageServices {
-            handoffs: Want::absent(),
+            handoffs: app.wants(),
             adapters: app.wants(),
             policy: app.wants(),
             sessions: Want::absent(),
@@ -419,6 +434,7 @@ impl World {
             Arc::new(Agent {
                 instance: id(instance),
                 driver: id(agent["driver"].as_str().unwrap()),
+                continuation_key: agent["continuationKey"].as_str().map(str::to_owned),
                 capabilities: serde_json::from_value(agent["capabilities"].clone()).unwrap(),
                 transition: match transition["type"].as_str() {
                     Some("restart_session") => SelectionTransition::RestartSession,
@@ -437,10 +453,11 @@ impl World {
             }),
             log: log.clone(),
             agents: Arc::new(Agents(agents.collect())),
+            sessions: Arc::new(Busy::before(answer)),
             settings,
             needs: Mutex::default(),
         };
-        let app = talia_app::assemble(&[&EngineFeature, &CmdQueue, &rest]).unwrap();
+        let app = talia_app::assemble(&[&EngineFeature, &CmdQueue, &CmdFork, &rest]).unwrap();
         let (dispatcher, queue, reactors) = rest.needs.into_inner().unwrap().unwrap();
         let [reactor] = &reactors.get().0[..] else {
             panic!("the queue is one reactor")

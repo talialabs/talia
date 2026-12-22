@@ -10,6 +10,8 @@
 //!   process then ends the turn and exits, as the real one does. A message that
 //!   comes meanwhile ends the command too, and is answered in the same turn.
 //! - A prompt `write FILE` adds a line to that file and then answers.
+//! - What comes before the user's own message, such as history from another
+//!   agent, is stored and changes nothing.
 //! - Any other prompt `X` is answered with `You said: X`.
 
 use std::io::{BufRead, Read, Write};
@@ -139,6 +141,7 @@ impl Cli {
             stored["uuid"] = json!(self.uuid());
         }
         self.record(&stored);
+        let prompt = prompt.rsplit("User message:\n").next().unwrap_or_default();
         self.send(json!({"type": "system", "subtype": "init",
             "cwd": std::env::current_dir().unwrap_or_default(),
             "model": "claude-sonnet-4-6", "tools": ["Bash"], "mcp_servers": [],

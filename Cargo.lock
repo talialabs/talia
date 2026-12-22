@@ -2346,6 +2346,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-fork",
  "talia-cmd-message",
  "talia-contracts",
  "talia-engine",
