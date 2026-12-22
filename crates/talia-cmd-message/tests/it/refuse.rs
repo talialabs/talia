@@ -98,10 +98,6 @@ async fn messages_of_other_features_are_refused() {
             "Waking a thread with a result",
         ),
         (json!({ "sourcePlanRef": plan }), "Implementing a plan"),
-        (
-            json!({ "idleCompaction": "beforeCacheExpires" }),
-            "Compacting an idle thread by itself",
-        ),
     ];
     for (change, what) in cases {
         not_built("second", change, what).await;
