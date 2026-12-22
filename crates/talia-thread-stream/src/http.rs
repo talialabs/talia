@@ -178,7 +178,7 @@ impl Services {
             .get(PROTOCOL_HEADER)
             .is_some_and(|version| version == PROTOCOL_VERSION);
         let Some(input) = input.filter(|_| protocol) else {
-            return Err(StatusCode::BAD_REQUEST.into_response());
+            return Err(empty(StatusCode::BAD_REQUEST));
         };
         let trace = Trace(self.env.get().uuids.v4().replace('-', ""));
         if !session.has_scope(READ_SCOPE) {
@@ -206,6 +206,12 @@ impl Services {
             .read(move |conn| Ok(talia_json::stringify(&load(conn, &id)?)))
             .await
     }
+}
+
+/// No body and, as upstream's, no length.
+fn empty(status: StatusCode) -> Response {
+    let nothing = futures_util::stream::empty::<Result<Bytes, Infallible>>();
+    (status, Body::from_stream(nothing)).into_response()
 }
 
 fn json_body(body: impl Into<Body>) -> Response {
@@ -319,7 +325,7 @@ async fn bounded(services: Services, id: String, parts: Parts) -> Response {
         .collect();
     let unchanged = !held.is_empty() && matches_if_none_match(&held.join(", "), &etag);
     let mut response = if unchanged {
-        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        let mut response = empty(StatusCode::NOT_MODIFIED);
         response
             .headers_mut()
             .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
