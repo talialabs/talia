@@ -98,6 +98,21 @@ pub struct Thread {
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
     pub active_run_id: Option<String>,
+    // What being told of a thread needs (`alerts.rs`).
+    pub latest_run_id: Option<String>,
+    pub latest_run_stop_requested: bool,
+    pub latest_run_quiet: bool,
+    pub latest_run_background_wake: bool,
+    /// Absent from a server that does not say, null while nothing is at work.
+    #[serde(deserialize_with = "said")]
+    pub activity_run_status: Option<Option<String>>,
+    pub blocked_on_thread_wait: bool,
+    pub last_error_class: Option<String>,
+    pub pending_guest_message_count: u64,
+    pub pending_background_tasks: Vec<BackgroundTask>,
+    pub snoozed_until: Option<String>,
+    pub snoozed_at: Option<String>,
+    pub creation_source: Option<String>,
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
@@ -136,12 +151,34 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    pub relationship_to_parent: Option<String>,
+    pub side_chat: bool,
+    pub workflow_step: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct PendingRequest {
+    pub id: String,
     pub kind: String,
+    pub created_at: Option<String>,
+    pub user_only: bool,
+}
+
+/// A field that is there, null or not.
+fn said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(from).map(Some)
+}
+
+/// One entry of `pendingBackgroundTasks`, what alerts read of it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackgroundTask {
+    pub task_id: String,
+    pub kind: String,
+    pub awaited: bool,
+    pub needs_user_action: bool,
+    pub needs_user_action_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
