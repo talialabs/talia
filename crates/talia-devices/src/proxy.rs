@@ -18,9 +18,15 @@ use serde_json::{Value, json};
 use talia_app::ClientSession;
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_prims::UuidSource;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
+use tokio_rustls::TlsConnector;
+use tokio_rustls::rustls::ClientConfig;
+use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_tungstenite::tungstenite::Message as HubMessage;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::{WebSocketStream, client_async_with_config};
 
 use crate::http::Http;
 use crate::service::{DeviceService, ReadyHost};
@@ -395,7 +401,10 @@ impl HubProxy {
             client = client.protocols([protocol]);
         }
         let connection = self.auth.watched(&session).await;
-        client.on_upgrade(move |client| relay(client, upstream, connection))
+        let tls = self.http.clone();
+        client.on_upgrade(move |client| async move {
+            relay(client, upstream, connection, tls.tls()).await;
+        })
     }
 
     async fn forward(
@@ -534,20 +543,21 @@ impl HubProxy {
     }
 }
 
-/// Tells the browser that it is the hub that is gone.
-async fn hub_gone<S: Sink<ClientMessage> + Unpin>(client: &mut S) {
-    let frame = CloseFrame {
-        code: HUB_GONE,
-        reason: Default::default(),
-    };
-    let _ = client.send(ClientMessage::Close(Some(frame))).await;
-}
+/// A hub's socket, plain or over TLS.
+trait Wire: AsyncRead + AsyncWrite + Unpin + Send {}
 
-/// Passes messages both ways until a side closes or the session ends.
-async fn relay(mut client: WebSocket, upstream: Upstream, connection: Connection) {
-    let Ok(mut request) = upstream.url.replacen("http", "ws", 1).into_client_request() else {
-        return;
-    };
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Wire for T {}
+
+/// Opens the socket of `upstream`, over TLS for an `https` address.
+async fn dial(
+    upstream: Upstream,
+    tls: Option<Arc<ClientConfig>>,
+) -> Result<WebSocketStream<Box<dyn Wire>>, String> {
+    let url = upstream.url.replacen("http", "ws", 1);
+    let target = url::Url::parse(&url).map_err(|error| error.to_string())?;
+    let mut request = url
+        .into_client_request()
+        .map_err(|error| error.to_string())?;
     for (name, value) in &upstream.headers {
         if let (Ok(name), Ok(value)) = (
             HeaderName::from_bytes(name.as_bytes()),
@@ -563,14 +573,53 @@ async fn relay(mut client: WebSocket, upstream: Upstream, connection: Connection
             .headers_mut()
             .insert(header::SEC_WEBSOCKET_PROTOCOL, value);
     }
+    let host = match target.host().ok_or("the address names no host")? {
+        url::Host::Domain(name) => name.to_owned(),
+        url::Host::Ipv4(address) => address.to_string(),
+        url::Host::Ipv6(address) => address.to_string(),
+    };
+    let port = target.port_or_known_default().ok_or("no port")?;
+    let tcp = TcpStream::connect((host.as_str(), port))
+        .await
+        .map_err(|error| error.to_string())?;
+    let wire: Box<dyn Wire> = if target.scheme() == "wss" {
+        let tls = tls.ok_or("no TLS for device hosts")?;
+        let name = ServerName::try_from(host).map_err(|error| error.to_string())?;
+        let secured = TlsConnector::from(tls).connect(name, tcp).await;
+        Box::new(secured.map_err(|error| error.to_string())?)
+    } else {
+        Box::new(tcp)
+    };
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE))
         .max_frame_size(Some(MAX_MESSAGE));
-    let connecting = tokio_tungstenite::connect_async_with_config(request, Some(config), false);
+    let (socket, _) = client_async_with_config(request, wire, Some(config))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(socket)
+}
+
+/// Tells the browser that it is the hub that is gone.
+async fn hub_gone<S: Sink<ClientMessage> + Unpin>(client: &mut S) {
+    let frame = CloseFrame {
+        code: HUB_GONE,
+        reason: Default::default(),
+    };
+    let _ = client.send(ClientMessage::Close(Some(frame))).await;
+}
+
+/// Passes messages both ways until a side closes or the session ends.
+async fn relay(
+    mut client: WebSocket,
+    upstream: Upstream,
+    connection: Connection,
+    tls: Option<Arc<ClientConfig>>,
+) {
+    let connecting = dial(upstream, tls);
     let hub = tokio::select! {
         () = connection.ended.cancelled() => return,
         connected = tokio::time::timeout(OPEN_TIMEOUT, connecting) => match connected {
-            Ok(Ok((hub, _))) => hub,
+            Ok(Ok(hub)) => hub,
             Ok(Err(error)) => {
                 tracing::warn!(%error, "the device hub refused a socket");
                 return hub_gone(&mut client).await;
@@ -613,5 +662,114 @@ async fn relay(mut client: WebSocket, upstream: Upstream, connection: Connection
         () = connection.ended.cancelled() => {}
         () = downwards => {}
         () = upwards => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::process::Command;
+    use std::sync::Arc;
+
+    use anyhow::Context as _;
+    use base64::Engine as _;
+    use futures_util::{SinkExt as _, StreamExt as _};
+    use tokio::net::TcpListener;
+    use tokio_rustls::TlsAcceptor;
+    use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use tokio_rustls::rustls::{ClientConfig, RootCertStore, ServerConfig, crypto};
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+
+    use super::{Upstream, dial};
+
+    fn der(file: &Path) -> anyhow::Result<Vec<u8>> {
+        let text = std::fs::read_to_string(file)?;
+        let body: String = text.lines().filter(|line| !line.starts_with('-')).collect();
+        Ok(base64::engine::general_purpose::STANDARD.decode(body)?)
+    }
+
+    /// A certificate for loopback, made for the test and trusted by nothing else.
+    fn certificate(dir: &Path) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
+        let made = Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-nodes",
+                "-days",
+                "2",
+                "-subj",
+                "/CN=localhost",
+            ])
+            .args(["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"])
+            .args(["-addext", "subjectAltName=IP:127.0.0.1"])
+            .args(["-addext", "basicConstraints=critical,CA:FALSE"])
+            .args(["-keyout", "key.pem", "-out", "cert.pem"])
+            .current_dir(dir)
+            .output()
+            .context("openssl")?;
+        anyhow::ensure!(made.status.success(), "openssl failed");
+        Ok((der(&dir.join("cert.pem"))?, der(&dir.join("key.pem"))?))
+    }
+
+    /// Upstream's `ws` speaks TLS to an `https` gateway; so must the panel's
+    /// input, with the token in its header.
+    #[tokio::test]
+    #[allow(deprecated, reason = "the provider http.rs uses")]
+    async fn input_reaches_a_gateway_over_tls() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (certificate, key) = certificate(dir.path())?;
+        let certificate = CertificateDer::from(certificate);
+        let provider = Arc::new(crypto::ring::default_provider());
+        let server = ServerConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![certificate.clone()],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key)),
+            )?;
+        let mut roots = RootCertStore::empty();
+        roots.add(certificate)?;
+        let client = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let port = listener.local_addr()?.port();
+        let gateway = tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await?;
+            let secured = TlsAcceptor::from(Arc::new(server)).accept(tcp).await?;
+            let mut asked = String::new();
+            let note = |request: &Request, response: Response| {
+                let token = request.headers().get("authorization");
+                let token = token
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default();
+                asked = format!("{} {token}", request.uri());
+                Ok(response)
+            };
+            let mut socket = tokio_tungstenite::accept_hdr_async(secured, note).await?;
+            let said = socket.next().await.context("nothing came")??;
+            socket.send(said).await?;
+            anyhow::Ok(asked)
+        });
+
+        let upstream = Upstream {
+            url: format!("https://127.0.0.1:{port}/v1/leases/lease-1/input"),
+            headers: vec![("authorization".to_owned(), "Bearer agent-token".to_owned())],
+            protocols: Vec::new(),
+        };
+        let mut socket = dial(upstream, Some(Arc::new(client)))
+            .await
+            .map_err(anyhow::Error::msg)?;
+        socket.send(Message::text("tap")).await?;
+        let echoed = socket.next().await.context("no answer")??;
+        assert_eq!(echoed.to_text()?, "tap");
+        assert_eq!(
+            gateway.await??,
+            "/v1/leases/lease-1/input Bearer agent-token"
+        );
+        Ok(())
     }
 }
