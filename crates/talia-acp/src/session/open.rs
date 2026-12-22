@@ -391,9 +391,7 @@ impl Shared {
                 runtime.set_config_option(id, &json!(value)).await?;
             }
         }
-        if let Some(mode) = flavor.mode_for_policy(policy, &runtime.modes()) {
-            runtime.set_mode(mode).await?;
-        }
+        flavor.apply_mode(&runtime, policy).await?;
         if let Some(mode) = picked_mode
             && modes_allowed
             && runtime.modes().contains(&mode)

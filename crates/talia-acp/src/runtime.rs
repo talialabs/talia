@@ -336,10 +336,18 @@ impl Runtime {
         offered.get(name).is_some_and(|value| !value.is_null())
     }
 
-    /// Tells the agent that its session is not used any more.
-    pub async fn close_session(&self) {
+    /// Tells the agent that its session is not used any more. Whether it said
+    /// that it closed it.
+    pub async fn close_session(&self) -> bool {
         let closed = self.request("session/close", json!({"sessionId": self.session()}));
-        let _ = talia_prims::clock::timeout(&*self.clock, CLOSE, closed).await;
+        let closed = talia_prims::clock::timeout(&*self.clock, CLOSE, closed).await;
+        closed.is_some_and(|answer| answer.is_ok())
+    }
+
+    /// The folder the agent was started in.
+    #[must_use]
+    pub fn cwd(&self) -> &str {
+        &self.launch.cwd
     }
 
     async fn activate(
@@ -611,7 +619,22 @@ impl Runtime {
         i64,
         impl Future<Output = Result<Value, AcpError>> + Send + use<>,
     ) {
-        let params = json!({"sessionId": self.session(), "prompt": prompt});
+        self.prompt_with(prompt, None)
+    }
+
+    /// [`Self::prompt`] with a `_meta` beside it.
+    pub fn prompt_with(
+        self: &Arc<Self>,
+        prompt: Vec<Value>,
+        meta: Option<Value>,
+    ) -> (
+        i64,
+        impl Future<Output = Result<Value, AcpError>> + Send + use<>,
+    ) {
+        let mut params = json!({"sessionId": self.session(), "prompt": prompt});
+        if let Some(meta) = meta {
+            params["_meta"] = meta;
+        }
         self.prompts.send_modify(|count| *count += 1);
         let v2 = self.settings().v2;
         let (busy, idle) = match v2 {

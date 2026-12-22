@@ -77,7 +77,8 @@ impl Turn {
         parked: bool,
     ) {
         // Some agents answer Stop by failing what was running.
-        if self.interrupted && report.status == SubagentStatus::Failed {
+        let guesses = self.cancel_check.is_none();
+        if guesses && self.interrupted && report.status == SubagentStatus::Failed {
             report.status = SubagentStatus::Interrupted;
         }
         report.model = report

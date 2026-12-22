@@ -118,9 +118,10 @@ impl State {
         if works {
             self.heard(flavor, &updates, at);
         }
+        let cancelled = flavor.cancel_check().is_some_and(|check| check(params));
         let mut look = false;
         for update in updates {
-            look |= self.turn_update(flavor, session, update, out, now, random);
+            look |= self.turn_update(flavor, session, update, cancelled, out, now, random);
         }
         if !works {
             return None;
@@ -135,6 +136,7 @@ impl State {
         flavor: &SharedFlavor,
         session: &str,
         update: Update,
+        cancelled: bool,
         out: &mut Vec<AdapterEvent>,
         now: Timestamp,
         random: &dyn Random,
@@ -171,6 +173,9 @@ impl State {
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
                 let previous = turn.tools.get(&call.id).map(|known| known.status);
+                if cancelled {
+                    turn.cancelled(&call);
+                }
                 turn.tool(
                     emit,
                     &call,

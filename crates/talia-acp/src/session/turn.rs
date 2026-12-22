@@ -13,6 +13,7 @@ use super::background::Held;
 use super::emit::Emit;
 use super::subagents::Subagent;
 use super::text::Texts;
+use crate::flavor::CancelCheck;
 use crate::flavor::{SteerBoundary, SubagentReport};
 use crate::item;
 use crate::js::{Object, object};
@@ -77,6 +78,10 @@ pub(crate) struct Turn {
     pub subagents: IndexMap<String, Subagent>,
     /// The calls that are shown as the subagent they are about.
     subagent_calls: HashSet<String>,
+    /// How the agent says that a call was cancelled.
+    pub cancel_check: Option<CancelCheck>,
+    /// The calls it said so of while the turn was being stopped.
+    stopped_calls: HashSet<String>,
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
     pub interrupted: bool,
@@ -139,6 +144,8 @@ impl Turn {
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagent_calls: HashSet::new(),
+            cancel_check: None,
+            stopped_calls: HashSet::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
             interrupted: false,
@@ -159,6 +166,18 @@ impl Turn {
         let next = i64::try_from(self.ordinals.len()).unwrap_or(i64::MAX);
         let next = self.input.provider_turn_ordinal * 100 + next + 1;
         *self.ordinals.entry(native.to_owned()).or_insert(next)
+    }
+
+    /// Takes note of an update in which the agent says that the call was
+    /// cancelled, before [`Self::tool`] takes it in.
+    pub fn cancelled(&mut self, incoming: &ToolCall) {
+        let before = self.tools.get(&incoming.id);
+        let over = before.is_some_and(|call| {
+            matches!(status_name(call.status), "completed" | "failed" | "interrupted")
+        });
+        if self.interrupted && incoming.status == Some(CallStatus::Failed) && !over {
+            self.stopped_calls.insert(incoming.id.clone());
+        }
     }
 
     /// Takes in an update of a tool call (`emitTool`). `forced` is the state it
@@ -187,7 +206,11 @@ impl Turn {
             return;
         }
         // Some agents answer Stop by failing what was running.
-        let stopped = self.interrupted && call.status == Some(CallStatus::Failed);
+        let failed = call.status == Some(CallStatus::Failed);
+        let stopped = match self.cancel_check {
+            Some(_) => failed && self.stopped_calls.contains(&call.id),
+            None => failed && self.interrupted,
+        };
         let status = forced
             .or(stopped.then_some("interrupted"))
             .unwrap_or_else(|| status_name(call.status));
