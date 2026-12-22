@@ -110,6 +110,31 @@ async fn a_stop_while_the_session_is_reopened_leaves_the_thread_usable() {
     assert_eq!(agent.count("session/resume"), 2);
 }
 
+/// The session is reopened but cannot be set up as asked: the next turn must
+/// not take it for set up.
+#[tokio::test]
+async fn a_session_that_could_not_be_set_up_is_reopened_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let agent = Agent::new(agy());
+    let mut session = Session::open(&agent, flavor(folder.path()), opening(None))
+        .await
+        .unwrap();
+    let first = turn(&mut session, "go", "antigravity-default");
+    let prompt = session.start(first).await;
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+    session.terminal().await;
+    let unknown = turn(&mut session, "again", "not-offered");
+    let refused = soon("the refusal", session.runtime.start_turn(unknown)).await;
+    assert!(refused.is_err());
+    let next = turn(&mut session, "once more", "m-2");
+    let prompt = session.start(next).await;
+    assert_eq!(agent.count("session/resume"), 2);
+    answered(&agent, &mut session, &prompt).await;
+}
+
 #[tokio::test]
 async fn work_agy_takes_up_by_itself_is_cancelled_before_it_is_continued() {
     let folder = tempfile::tempdir().unwrap();
