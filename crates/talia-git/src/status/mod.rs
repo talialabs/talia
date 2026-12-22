@@ -645,14 +645,20 @@ impl GitDriver {
             }
             // Status counted these if it compared the same folder and commit.
             let counted = root == Some(cwd) && pinned_head == read.head;
+            let lfs = self.private_lfs(common_dir).await;
+            let env = lfs.env(&self.vcs.settings.env);
             let seen = branch::Seen {
                 untracked: &read.untracked,
                 head: read.head.as_deref(),
                 totals: counted.then_some((insertions, deletions)),
+                lfs: &env,
             };
             let top = root.unwrap_or(cwd);
-            self.branch_change_totals(top, read.branch.as_deref(), seen)
-                .await
+            let changes = self
+                .branch_change_totals(top, read.branch.as_deref(), seen)
+                .await;
+            lfs.remove().await;
+            changes
         };
         let (base_ahead, branch_changes) = tokio::join!(base_ahead, branch_changes);
         let (base_ahead, branch_changes) = (base_ahead?, branch_changes?);
