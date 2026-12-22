@@ -271,7 +271,7 @@ async fn worktree_of(git: &GitDriver, cwd: &str, branch: &str) -> Result<PathBuf
         .run(Invoke::new(
             "GitManager.worktreeOfBranch",
             Path::new(cwd),
-            &args,
+            args,
         ))
         .await?;
     // The pattern also matches refs under `<branch>/`, and a path may hold a

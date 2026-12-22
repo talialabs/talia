@@ -27,6 +27,7 @@ use talia_settlement::visible;
 use super::access::{Calling, Services, id_argument, unavailable};
 use super::output;
 use super::pull_requests::{CHILD_REPORT, Target, failure, plain, remote, resolve};
+use super::review_position::{Line, positions};
 use super::routed::{Check, add_routed_with};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
@@ -35,6 +36,8 @@ use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 const CONVERSATION_PAGE_CHARS: usize = 32_000;
 /// How many further pages of one review thread a read asks for.
 const THREAD_COMMENT_PAGES: usize = 4;
+/// How many pages of a diff a review looks through for the lines it names.
+const REVIEW_DIFF_PAGES: usize = 10;
 const HOOKS_SKIPPED: &str = "The repository's push hooks were not run, because this client cannot ask a person to approve them.";
 const LABELS_NOT_ADDED: &str =
     "Its labels could not be added. Add them with pull_request_update, which says why if it fails.";
@@ -43,7 +46,10 @@ const LABELS_NOT_ADDED: &str =
 enum Which {
     Create,
     List,
+    Merge,
     Read,
+    Respond,
+    Review,
     Update,
 }
 
@@ -52,13 +58,16 @@ impl Which {
         match self {
             Self::Create => "pull_request_create",
             Self::List => "pull_request_list",
+            Self::Merge => "pull_request_merge",
+            Self::Respond => "pull_request_respond",
+            Self::Review => "pull_request_review",
             Self::Read => "pull_request_read",
             Self::Update => "pull_request_update",
         }
     }
 
     fn writes(self) -> bool {
-        matches!(self, Self::Create | Self::Update)
+        !matches!(self, Self::List | Self::Read)
     }
 }
 
@@ -74,7 +83,16 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     let actions = app.wants::<dyn PullRequestActions>();
     let opener = app.wants::<dyn AgentPullRequests>();
     let folders = app.wants::<dyn ThreadFolders>();
-    for which in [Which::Create, Which::List, Which::Read, Which::Update] {
+    let each = [
+        Which::Create,
+        Which::List,
+        Which::Merge,
+        Which::Read,
+        Which::Respond,
+        Which::Review,
+        Which::Update,
+    ];
+    for which in each {
         let check = if which.writes() {
             Check::Writes
         } else {
@@ -1029,6 +1047,234 @@ impl ForgeTool {
         Ok(Some(json!({ "items": shown, "nextCursor": next })))
     }
 
+    async fn respond(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        self.writer(caller).await?;
+        let body = id_argument(input, "body");
+        let thread = id_argument(input, "reviewThreadId");
+        let resolved = input.get("resolved").and_then(Value::as_bool);
+        if body.is_none() && (thread.is_none() || resolved.is_none()) {
+            return Err(nothing_to_do("Pass body, or reviewThreadId with resolved."));
+        }
+        if thread.is_none() && resolved.is_some() {
+            return Err(nothing_to_do("resolved needs reviewThreadId."));
+        }
+        let located = self.locate(caller, input).await?;
+        if let Some(body) = body {
+            match thread {
+                None => {
+                    let asked = located.with(json!({ "body": body }));
+                    self.ask("comment", asked).await?;
+                }
+                Some(thread) => {
+                    let asked = located.with(json!({ "threadId": thread, "body": body }));
+                    self.ask("replyToThread", asked).await?;
+                }
+            }
+        }
+        if let (Some(thread), Some(resolved)) = (thread, resolved) {
+            let asked = located.with(json!({ "threadId": thread, "resolved": resolved }));
+            let answer = self
+                .actions()?
+                .pull_requests("setThreadResolution", asked)
+                .await;
+            if let Err(error) = answer {
+                let why = message_of(&error);
+                // A retry with the body would post the reply twice.
+                return Err(forge(match body {
+                    None => why,
+                    Some(_) => format!(
+                        "The reply was posted, but setting resolved failed: {why} Retry without body."
+                    ),
+                }));
+            }
+        }
+        let mut result = located.identity();
+        result.insert("replied".to_owned(), body.is_some().into());
+        result.insert("resolved".to_owned(), json!(resolved));
+        Ok(Value::Object(result))
+    }
+
+    async fn review(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        self.writer(caller).await?;
+        let verdict = id_argument(input, "verdict").unwrap_or_default();
+        let head = id_argument(input, "expectedHeadSha");
+        if verdict == "approve" && head.is_none() {
+            return Err(forge(
+                "Approving needs expectedHeadSha: the headSha pull_request_read reported for the commits you reviewed.",
+            ));
+        }
+        let located = self.locate(caller, input).await?;
+        let comments = input.get("comments").and_then(Value::as_array);
+        let comments = self
+            .line_comments(&located, comments.map(Vec::as_slice).unwrap_or_default())
+            .await?;
+        let body = input
+            .get("body")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let mut asked = located.with(json!({
+            "verdict": verdict,
+            "body": body,
+            "comments": comments,
+        }));
+        if let Some(head) = head {
+            asked["expectedHeadSha"] = head.into();
+        }
+        self.ask("submitReview", asked).await?;
+        Ok(Value::Object(located.identity()))
+    }
+
+    /// Line comments placed by the diff, which says whether each line was
+    /// added, removed or kept (`reviewComments`).
+    async fn line_comments(
+        &self,
+        located: &Located,
+        comments: &[Value],
+    ) -> Result<Vec<Value>, ToolError> {
+        let line = |comment: &'_ Value, key: &str| comment[key].as_u64();
+        let new = |comment: &Value| comment["side"].as_str() != Some("old");
+        let mut placed: Vec<Option<Value>> = vec![None; comments.len()];
+        // Comments whose end line some page showed, so a failure names the
+        // line that is missing.
+        let mut shown = vec![false; comments.len()];
+        let mut cursor: Option<Value> = None;
+        for _ in 0..REVIEW_DIFF_PAGES {
+            if placed.iter().all(Option::is_some) {
+                break;
+            }
+            let mut asked = located.with(json!({}));
+            if let Some(cursor) = &cursor {
+                asked["cursor"] = cursor.clone();
+            }
+            let diff = self.ask("diff", asked).await?;
+            let wanted: Vec<Line<'_>> = comments
+                .iter()
+                .zip(&placed)
+                .filter(|(_, placed)| placed.is_none())
+                .flat_map(|(comment, _)| {
+                    let path = comment["path"].as_str().unwrap_or_default();
+                    let new = new(comment);
+                    [line(comment, "line"), line(comment, "startLine")]
+                        .into_iter()
+                        .flatten()
+                        .map(move |line| Line { path, line, new })
+                })
+                .collect();
+            let found = positions(diff["patch"].as_str().unwrap_or_default(), &wanted);
+            for (at, comment) in comments.iter().enumerate() {
+                if placed[at].is_some() {
+                    continue;
+                }
+                let path = comment["path"].as_str().unwrap_or_default();
+                let place = |number: u64| {
+                    found.get(&Line {
+                        path,
+                        line: number,
+                        new: new(comment),
+                    })
+                };
+                let Some(end) = line(comment, "line").and_then(place) else {
+                    continue;
+                };
+                shown[at] = true;
+                let start = line(comment, "startLine").map(place);
+                if start == Some(None) {
+                    continue;
+                }
+                let mut draft = json!({ "path": path, "position": end.position });
+                if let Some(old) = &end.old_path {
+                    draft["oldPath"] = old.clone().into();
+                }
+                if let Some(Some(start)) = start {
+                    draft["startPosition"] = start.position.clone();
+                }
+                draft["body"] = comment["body"].clone();
+                placed[at] = Some(draft);
+            }
+            if diff["nextCursor"].is_null() {
+                break;
+            }
+            cursor = Some(diff["nextCursor"].clone());
+        }
+        if let Some(at) = placed.iter().position(Option::is_none) {
+            let missing = &comments[at];
+            let number = line(missing, "startLine")
+                .filter(|_| shown[at])
+                .or_else(|| line(missing, "line"))
+                .unwrap_or_default();
+            return Err(forge(format!(
+                "{} line {number} ({} side) is not in this PR's diff. Comment on a changed line or one shown around it.",
+                missing["path"].as_str().unwrap_or_default(),
+                if new(missing) { "new" } else { "old" },
+            )));
+        }
+        Ok(placed.into_iter().flatten().collect())
+    }
+
+    async fn merge(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        self.writer(caller).await?;
+        let located = self.locate(caller, input).await?;
+        if input.get("stack").and_then(Value::as_bool) == Some(true) {
+            let stack = self.ask("stack", located.with(json!({}))).await?;
+            let number = located.target.key.number;
+            return Err(forge(if stack.is_null() {
+                format!(
+                    "PR #{number} has no open PR below it to stack with, or this host has no native stacks. Merge it without stack."
+                )
+            } else {
+                "Merging a stack is not built on this server yet. Nothing was merged. Merge its PRs one by one, the lowest first.".to_owned()
+            }));
+        }
+        let auto = input.get("auto").and_then(Value::as_bool) == Some(true);
+        let mut asked = located.with(json!({
+            "action": if auto { "enable-auto-merge" } else { "merge" },
+            "expectedHeadSha": id_argument(input, "expectedHeadSha"),
+        }));
+        if let Some(method) = id_argument(input, "method") {
+            asked["mergeMethod"] = method.into();
+        }
+        self.ask("runAction", asked).await?;
+        // The host has acted by now, so a failed read is not a failed merge: an
+        // error here would invite a second merge.
+        let after = located.with(json!({ "allowStale": false }));
+        let after = self.actions()?.pull_requests("summary", after).await;
+        let mut result = located.identity();
+        match after {
+            Ok(after) => {
+                result.insert("state".to_owned(), after["state"].clone());
+            }
+            Err(error) => {
+                let (done, again) = if auto {
+                    ("Auto-merge is on", "enable it")
+                } else {
+                    ("The host accepted the merge", "merge")
+                };
+                result.insert("state".to_owned(), Value::Null);
+                result.insert(
+                    "note".to_owned(),
+                    format!(
+                        "{done}, but reading the PR afterwards failed: {} Do not {again} again. pull_request_read shows its state.",
+                        message_of(&error)
+                    )
+                    .into(),
+                );
+            }
+        }
+        Ok(Value::Object(result))
+    }
+
     async fn update(
         &self,
         caller: &Arc<Caller>,
@@ -1119,6 +1365,9 @@ impl ForgeTool {
     ) -> Result<Value, ToolError> {
         match self.which {
             Which::Create => self.create(caller, input).await,
+            Which::Merge => self.merge(caller, input).await,
+            Which::Respond => self.respond(caller, input).await,
+            Which::Review => self.review(caller, input).await,
             Which::List => self.list(caller, input).await,
             Which::Read => self.read(caller, input).await,
             Which::Update => self.update(caller, input).await,

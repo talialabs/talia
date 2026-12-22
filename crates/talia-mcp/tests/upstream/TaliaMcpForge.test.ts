@@ -252,6 +252,10 @@ const read = make("pull_request_read");
 const update = make("pull_request_update");
 const create = make("pull_request_create");
 const listLinked = make("list_thread_pull_requests");
+const respond = make("pull_request_respond");
+const review = make("pull_request_review");
+const merge = make("pull_request_merge");
+const sha = "1".repeat(40);
 const cursor = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const everything = ["body", "checks", "threads", "comments", "diff"];
 
@@ -299,6 +303,57 @@ const calls: ReadonlyArray<Call> = [
   update("by a limited caller", { number: 24, title: "Limited" }, "limited"),
   update("after the run", { number: 25, title: "Late" }, "idle"),
   update("no branch pull request", { title: "x" }, "none"),
+
+  respond("nothing", { number: 26 }),
+  respond("resolved alone", { number: 26, body: "x", resolved: true }),
+  respond("a comment", { number: 26, body: " Seen " }),
+  respond("a reply", { number: 27, reviewThreadId: "T_1", body: "Done" }),
+  respond("a reply that resolves", {
+    number: 28,
+    reviewThreadId: "T_1",
+    body: "Done",
+    resolved: true,
+  }),
+  respond("unresolved", { number: 29, reviewThreadId: "T_1", resolved: false }),
+  respond("by a limited caller", { number: 26, body: "x" }, "limited"),
+
+  review("a comment", { number: 30, verdict: "comment", body: "Looks fine" }),
+  review("approval without a head", { number: 30, verdict: "approve" }),
+  review("approval", { number: 30, verdict: "approve", expectedHeadSha: sha }),
+  review("lines", {
+    number: 31,
+    verdict: "request-changes",
+    body: "Two things",
+    expectedHeadSha: sha,
+    comments: [
+      { path: "src/a.rs", line: 1, body: "added" },
+      { path: "src/a.rs", line: 1, side: "old", body: "removed" },
+      { path: "src/a.rs", line: 2, side: "old", body: "kept, on the left" },
+      { path: "src/a.rs", startLine: 1, line: 2, body: "a range" },
+    ],
+  }),
+  review("a line that is not shown", {
+    number: 31,
+    verdict: "comment",
+    comments: [{ path: "src/a.rs", line: 400, body: "x" }],
+  }),
+  review("a start that is not shown", {
+    number: 31,
+    verdict: "comment",
+    comments: [{ path: "src/a.rs", startLine: 300, line: 2, body: "x" }],
+  }),
+  review("a file that is not there", {
+    number: 31,
+    verdict: "comment",
+    comments: [{ path: "src/gone.rs", line: 1, side: "old", body: "x" }],
+  }),
+
+  merge("a merge", { number: 43, expectedHeadSha: sha }),
+  merge("by squash", { number: 43, expectedHeadSha: sha, method: "squash" }),
+  merge("when it is ready", { number: 32, expectedHeadSha: sha, auto: true }),
+  merge("a head that moved", { number: 33, expectedHeadSha: "2".repeat(40) }),
+  merge("a draft", { number: 42, expectedHeadSha: sha }),
+  merge("by a limited caller", { number: 43, expectedHeadSha: sha }, "limited"),
 
   // The title says what the stand-in for `createPullRequest` makes of it.
   create("a new one", { title: " Add it ", body: "The body\n", stack: false }),

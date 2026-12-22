@@ -365,6 +365,21 @@ export const answer = (request: Seen): Reply => {
         },
       });
     }
+    case "PullRequestSubject":
+      return graphql({
+        repository: { pullRequest: { id: "PR_1" } },
+        node: {
+          __typename: "PullRequestReviewThread",
+          id: "T_1",
+          threadPullRequest: { id: "PR_1" },
+        },
+      });
+    case "AddReviewThreadReply":
+      return graphql({ addPullRequestReviewThreadReply: { comment: { id: "C_1" } } });
+    case "ResolveReviewThread":
+      return graphql({ resolveReviewThread: { thread: { isResolved: true } } });
+    case "UnresolveReviewThread":
+      return graphql({ unresolveReviewThread: { thread: { isResolved: false } } });
     case "ConversationThreadComments":
       return graphql({
         repository: { pullRequest: { id: "PR_1" } },
