@@ -122,6 +122,16 @@ pub trait Flavor: Send + Sync {
     fn accepts_http_mcp(&self) -> bool {
         false
     }
+    /// Why the session `native` must not be reopened for work in `cwd`.
+    async fn reopen_refusal(&self, _native: &str, _cwd: &str) -> Option<AcpError> {
+        None
+    }
+    /// Whether the agent takes up cut-off work by itself when its session is
+    /// reopened, so that a turn that continues it cancels that first
+    /// (`cancelResumedSessionBeforeRestartContinuation`).
+    fn cancels_resumed_work(&self) -> bool {
+        false
+    }
     /// The `_meta` of a request that opens a session.
     fn session_meta(&self, _initialized: &Value) -> Option<Value> {
         None

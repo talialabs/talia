@@ -13,6 +13,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   files with a message.
 - `normalize.rs`, `edit.rs`, `bounds.rs`, `files.rs`: the agent's reports in the general
   form: titles of its tools, edits as diffs, `update_steps` as the plan, long output cut.
+- `session_files.rs`: the folder `agy` recorded for a session, read from its database, so
+  that a session of another folder is not resumed. `spawner.rs`: each launch has a mark of
+  its own, so that what `agy` starts in process groups of its own ends with it.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
@@ -35,6 +38,10 @@ Usage limits, account name, the list of skills, titles written by Antigravity, t
 a full disk, titles of its swarm tools, a business login that falls back to a personal one.
 An imported thread and undo have not been tried.
 
+A command that `agy` starts in a session of its own with a cleared environment carries
+no mark and lives on. So does any `setsid` child of `agy` after a crash of talia itself:
+no later start looks for the mark of an earlier one.
+
 ## What only a real session can confirm
 
 Real `agy` 1.6.1 was asked for `--version`, `--help` and one `initialize` with an empty home;
@@ -49,3 +56,4 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
 19 to 22, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+A test with real processes checks that nothing survives the agent.

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_claude_cli::{ProcessSpawner, process_env};
+use talia_claude_cli::process_env;
 use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus};
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
@@ -16,6 +16,7 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 use crate::catalog::Catalog;
 use crate::flavor::{Antigravity, DRIVER, catalog_file};
 use crate::launch::Instance;
+use crate::spawner::Marked;
 use crate::status::Status;
 
 /// Adds Antigravity to the [`DriverList`].
@@ -54,7 +55,7 @@ impl Driver {
         self.host.get_or_init(|| Host {
             env: (**self.env.get()).clone(),
             random: Arc::new(SystemRandom),
-            spawner: Arc::new(ProcessSpawner::default()),
+            spawner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),

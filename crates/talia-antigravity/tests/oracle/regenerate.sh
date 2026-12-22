@@ -8,6 +8,6 @@ here=crates/talia-antigravity/tests/oracle
 # A private HOME, so that nothing upstream's code does can touch the real one.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for script in capabilities protocol; do
+for script in capabilities protocol session-files; do
   env -i PATH="$PATH" HOME="$tmp" TALIA_UPSTREAM="$TALIA_UPSTREAM" node "$here/$script.mjs"
 done
