@@ -1461,14 +1461,14 @@ async function pi(walk) {
   writeFileSync(file, JSON.stringify(settings));
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select Pi", exact: true }).click();
-  await page.getByText("Authenticated · pi").first().waitFor({ timeout: 30_000 });
+  await LOOKS[walk.look].chooseProvider(page, "Pi");
+  // The redesigned page says it without the label.
+  await page.getByText(/^Authenticated( · pi)?|Authenticated Limited support/).first().waitFor({ timeout: 30_000 });
   await settle();
   await shoot("pi-settings");
   await page.goto(origin);
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: "Pi", exact: true }).click();
   await picker.getByRole("option", { name: /^Claude Parity/ }).first().waitFor();
   await shoot("pi-models");
