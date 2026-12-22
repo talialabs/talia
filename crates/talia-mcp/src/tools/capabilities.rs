@@ -31,7 +31,7 @@ impl Tool for Capabilities {
                 "This MCP credential does not grant orchestration capabilities.",
             ));
         }
-        let (calling, thread) = match call.caller.link() {
+        let (calling, thread) = match call.caller.outside() {
             None => {
                 let (calling, thread) = services.thread(&call.caller, None).await?;
                 (calling, Some(thread))
