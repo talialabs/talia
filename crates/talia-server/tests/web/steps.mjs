@@ -973,6 +973,26 @@ async function worktreeLocation(walk) {
 }
 
 /**
+ * While an agent works the machine is kept awake, here by the sandbox's own
+ * `systemd-inhibit`, which notes what it is asked.
+ */
+async function staysAwake(walk) {
+  const { page, sandbox } = walk;
+  await newThread(walk);
+  await send(page, "PARITY HOLD and stay awake");
+  const stop = page.getByRole("button", { name: "Stop generation" });
+  await stop.waitFor();
+  const log = join(sandbox.dir, "inhibit.log");
+  const until = Date.now() + 30_000;
+  while (!(existsSync(log) && readFileSync(log, "utf8").includes("--what=sleep"))) {
+    assert.ok(Date.now() < until, "the machine is kept awake");
+    await page.waitForTimeout(100);
+  }
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
+}
+
+/**
  * A drive path such as Windows writes it is a link only where the server opens
  * it (`windowsDrivePaths`), which a Linux machine outside WSL does not.
  */
@@ -3626,6 +3646,94 @@ async function pullRequestsPage(walk) {
 }
 
 /**
+ * A review guide: asked for on the pull request's page, written by the agent
+ * from a checkout of the pull request's head, and shown stop by stop.
+ */
+async function reviewGuide(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const project = (...args) => git(sandbox.project, ...args);
+  const github = join(sandbox.dir, "github-guide");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  // GitHub's repository is a folder here, which `ssh` serves.
+  const bare = join(github, "app.git");
+  git(github, "init", "-q", "--bare", "-b", "main", bare);
+  project("push", "-q", bare, "HEAD:refs/heads/main");
+  // Somebody's pull request 7, kept as GitHub keeps one.
+  const author = join(github, "author");
+  git(github, "clone", "-q", bare, author);
+  mkdirSync(join(author, "greeting"));
+  writeFileSync(join(author, "greeting", "hello.txt"), "Good morning\nGood evening\nGood night\n");
+  writeFileSync(join(author, "greeting", "readme.md"), "Who is greeted, and when.\n");
+  git(author, "add", "greeting");
+  git(author, "-c", "user.name=Walk", "-c", "user.email=walk@localhost", "commit", "-q", "-m", "Greet");
+  git(author, "push", "-q", "origin", "HEAD:refs/pull/7/head", "HEAD:refs/heads/feature/one");
+  const head = git(author, "rev-parse", "HEAD");
+  const diff = `${git(author, "diff", "origin/main...HEAD")}\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`, { mode: 0o755 });
+  if (project("remote").includes("origin")) project("remote", "remove", "origin");
+  project("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const core = replies("detail", "an open one with checks, reviewers and labels").get("PullRequestCore");
+  const ofHead = JSON.parse(JSON.stringify(core).replaceAll("1".repeat(40), head));
+  const fake = await servePage(socket, (name, body, { accept }) => {
+    if (name === "PullRequestCore") return ofHead;
+    if (name === "GET /repos/Acme/App/pulls/7" && accept.includes("diff")) return diff;
+  });
+  const switched = page.getByRole("switch", { name: "Review guides" });
+  const enable = async (on) => {
+    await page.goto(`${origin}/settings/source-control`);
+    await switched.click();
+    await switched.and(page.locator(`[aria-checked="${on}"]`)).waitFor();
+    await settle();
+  };
+  const openGuide = async () => {
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    await page.getByRole("tab", { name: "Guide" }).or(page.getByRole("button", { name: "Guide", exact: true })).first().click();
+  };
+  // A narrow panel holds the list of stops hidden, with the same words.
+  const seen = (text) => page.getByText(text).filter({ visible: true }).first().waitFor();
+  const shown = async () => {
+    await seen("Parity: where to start");
+    await seen("Parity: the call to make");
+    // The excerpt, cut from the diff the page reads of GitHub.
+    await seen("Good evening");
+    await seen("Parity: why this way?");
+    await settle();
+  };
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await enable(true);
+    const worktrees = project("worktree", "list");
+    await openGuide();
+    await page.getByText("No review guide yet", { exact: true }).waitFor();
+    await shoot("review-guide-none");
+    await page.getByRole("button", { name: "Write guide", exact: true }).first().click();
+    await shown();
+    await shoot("review-guide");
+    assert.equal(project("worktree", "list"), worktrees, "the checkout made for the agent is gone");
+    assert.equal(project("for-each-ref", "refs/t3/review-guide"), "", "and so is the ref");
+    // It is kept: a server started again still shows it.
+    await walk.restart();
+    await openGuide();
+    await shown();
+    const calls = walk.calls.list
+      .filter(({ method, status }) => /eviewGuide$/.test(method) && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(calls, [], "every call about the guide is answered");
+    await enable(false);
+  } finally {
+    fake.close();
+    writeNoSsh(sandbox.bin);
+    project("remote", "remove", "origin");
+  }
+}
+
+/**
  * The issues of a project on GitHub: the list, one issue, a comment on it, and
  * a thread linked to it from there.
  */
@@ -3828,6 +3936,22 @@ async function issueTrackers(walk) {
   }
 }
 
+/** The subagent Claude starts works until its Stop is clicked, and the turn goes on. */
+async function stoppedSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT, PARITY HOLD");
+  const stop = page.getByRole("button", { name: /^Stop subagent/ }).first();
+  await stop.waitFor({ state: "attached", timeout: 30_000 });
+  await settle();
+  await shoot("subagent-at-work");
+  // Shown while the row is under the pointer.
+  await stop.focus();
+  await stop.click();
+  await said(page, "The agent was stopped.").waitFor({ timeout: 30_000 });
+  await settle();
+}
+
 /** A pull request linked to a thread is watched, and its merge wakes the agent. */
 async function watchedPullRequest(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -3855,7 +3979,8 @@ async function watchedPullRequest(walk) {
     // Upstream asks `gh` for its socket once, as it starts.
     await walk.restart();
     await page.reload();
-    await composer(page).waitFor();
+    // The step before may have left a page without a composer; a new thread has one.
+    await settle(1_000);
     await newThread(walk);
     await send(page, "A pull request to watch");
     await said(page, HELLO).waitFor();
@@ -4232,9 +4357,14 @@ async function openWorkflows({ page, look }) {
 }
 
 /** Back to a thread, with the sidebar the page of workflows puts away. */
-async function leaveWorkflows({ page, origin, look, settle }) {
+async function leaveWorkflows(walk) {
+  const { page, origin, look, settle } = walk;
   // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
+  await settle(1_000);
+  // A page that a step before left in front stays there; a new thread goes before it.
+  const close = page.getByRole("button", { name: "Close Workflows" });
+  if (!(await composer(page).isVisible()) && !(await close.isVisible())) await newThread(walk);
   await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
@@ -5419,6 +5549,7 @@ const STEPS = [
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
+  { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
@@ -5451,6 +5582,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
+  { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
@@ -5461,6 +5593,7 @@ const STEPS = [
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },

@@ -55,8 +55,7 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 
 ## What is missing
 
-- Metrics and analytics; launch slots and the filter for delegated starts
-  (`DelegateLaunches`).
+- Metrics and analytics.
 - The runtime-mode ceiling. `assertDispatchTargetEnabled` and attachment claims
   are in `talia-web`'s `CommandIntake`; without it a command with an uploaded
   file is refused.

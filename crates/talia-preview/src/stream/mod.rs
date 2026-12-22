@@ -3,7 +3,10 @@
 //! drive it is decided here: a socket needs a session that may read, and its
 //! input is taken only from a session that may operate the preview.
 
+mod files;
 pub mod window;
+
+pub(crate) use files::download;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
