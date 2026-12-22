@@ -20,6 +20,8 @@ pub(crate) enum EntriesError {
     Create { cwd: String, reason: String },
     /// `WorkspaceSearchIndexSearchFailed`.
     Search { cwd: String, reason: String },
+    /// `WorkspaceSearchIndexScanTimedOut`.
+    ScanTimedOut { cwd: String },
 }
 
 #[derive(Debug, Clone)]
@@ -30,9 +32,13 @@ pub(crate) struct ReadDirectory {
     pub cause: Value,
 }
 
+/// How long upstream waits for an index, as its error writes it.
+const SCAN_TIMEOUT: &str = "15 seconds";
+
 struct Context<'a> {
     failure: &'static str,
     normalized: &'a str,
+    timeout: Option<&'static str>,
     detail: Option<String>,
     cause: Value,
 }
@@ -43,6 +49,7 @@ impl EntriesError {
             Self::RootMissing { root } => Context {
                 failure: "workspace_root_not_found",
                 normalized: root,
+                timeout: None,
                 detail: None,
                 cause: defect(
                     "WorkspaceRootNotExistsError",
@@ -53,6 +60,7 @@ impl EntriesError {
             Self::RootStat { root, cause } => Context {
                 failure: "workspace_root_stat_failed",
                 normalized: root,
+                timeout: None,
                 detail: Some("validate-existing".to_owned()),
                 cause: defect(
                     "WorkspaceRootStatFailedError",
@@ -63,6 +71,7 @@ impl EntriesError {
             Self::RootNotDirectory { root } => Context {
                 failure: "workspace_root_not_directory",
                 normalized: root,
+                timeout: None,
                 detail: None,
                 cause: defect(
                     "WorkspaceRootNotDirectoryError",
@@ -83,6 +92,7 @@ impl EntriesError {
                 Context {
                     failure: "directory_list_failed",
                     normalized: cwd,
+                    timeout: None,
                     detail: Some(message.clone()),
                     cause: defect(
                         "WorkspaceEntriesReadDirectoryError",
@@ -94,6 +104,7 @@ impl EntriesError {
             Self::Create { cwd, reason } => Context {
                 failure: "search_index_create_failed",
                 normalized: cwd,
+                timeout: None,
                 detail: Some(reason.clone()),
                 cause: defect(
                     "WorkspaceSearchIndexCreateFailed",
@@ -104,10 +115,24 @@ impl EntriesError {
             Self::Search { cwd, reason } => Context {
                 failure: "search_index_search_failed",
                 normalized: cwd,
+                timeout: None,
                 detail: Some(reason.clone()),
                 cause: defect(
                     "WorkspaceSearchIndexSearchFailed",
                     &format!("Workspace search failed for '{cwd}'."),
+                    None,
+                ),
+            },
+            Self::ScanTimedOut { cwd } => Context {
+                failure: "search_index_scan_timed_out",
+                normalized: cwd,
+                timeout: Some(SCAN_TIMEOUT),
+                detail: None,
+                cause: defect(
+                    "WorkspaceSearchIndexScanTimedOut",
+                    &format!(
+                        "Workspace search index for '{cwd}' did not finish scanning within {SCAN_TIMEOUT}"
+                    ),
                     None,
                 ),
             },
@@ -125,6 +150,9 @@ impl EntriesError {
         }
         fields.insert("failure".into(), context.failure.into());
         fields.insert("normalizedCwd".into(), context.normalized.into());
+        if let Some(timeout) = context.timeout {
+            fields.insert("timeout".into(), timeout.into());
+        }
         if let Some(detail) = context.detail {
             fields.insert("detail".into(), detail.into());
         }

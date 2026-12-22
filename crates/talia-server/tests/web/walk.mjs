@@ -248,7 +248,7 @@ try {
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
-  const steps = stepsFor({ real, only: values.only });
+  const steps = stepsFor({ real, small: width < 640, only: values.only });
   if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
   for (const step of steps) {
     const unmet = (step.needs ?? []).filter((name) => failed.includes(name));

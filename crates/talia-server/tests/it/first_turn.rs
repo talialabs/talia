@@ -23,6 +23,7 @@ use crate::client::Client;
 use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
 mod accounts;
+mod delegated;
 mod installed;
 mod worktree;
 

@@ -23,6 +23,7 @@ A case file's default export (or the JSON) is a list of these. It is plain data.
 | `tool` | instead of `command`: a call of `delegate_task`, `task_status` or `task_cancel`, `{ name, arguments, caller }`. `caller` may have `threadId` (default `thread:parent`), `providerInstanceId` (`claudeAgent`) and `capabilities` (`["orchestration"]`) |
 | `catalog` | with `tool`: what the providers report of themselves, a list of `ServerProvider` |
 | `during` | with `tool`: steps performed while the call runs, for one that waits |
+| `log` | `true`: `before.tables` also has the stored events and the receipts of commands, for a case that repeats a command |
 | `limit` | runs it under a `DispatchModeLimit` |
 | `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn`, `reportsSteerAcceptance` |
 | `settings`, `managedPolicy` | server settings over the defaults of the harness; a managed policy document |
