@@ -153,6 +153,10 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether the project is put away (`archivedAt`): no thread moves into it.
+    async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
+        Ok(false)
+    }
 }
 
 /// The thread's mode is above what the organisation allows
