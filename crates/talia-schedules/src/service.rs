@@ -389,6 +389,35 @@ impl Schedules {
         Ok(())
     }
 
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    pub async fn move_thread_tasks(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), TaskError> {
+        if thread_ids.is_empty() {
+            return Ok(());
+        }
+        let threads: Vec<String> = thread_ids.iter().map(ToString::to_string).collect();
+        let project = project_id.to_string();
+        let moved = self
+            .0
+            .ports
+            .store
+            .get()
+            .write(move |tx| {
+                let threads: Vec<&str> = threads.iter().map(String::as_str).collect();
+                Ok::<_, Failure>(rows::move_to_project(tx, &threads, &project)?)
+            })
+            .await
+            .map_err(|error| error.told(None, "Could not move the thread's schedule tasks."))?;
+        if moved > 0 {
+            self.notify();
+        }
+        Ok(())
+    }
+
     /// Removes the tasks bound to a deleted thread (`deleteForThread`). The
     /// binding is read now: a task may have been unbound or moved since the
     /// thread was deleted.

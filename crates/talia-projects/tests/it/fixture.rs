@@ -155,7 +155,7 @@ fn log_thread_event(
 /// Names the scopes of a request's session; without it there is none.
 pub const SCOPES: &str = "x-test-scopes";
 
-struct Scopes;
+pub struct Scopes;
 
 #[async_trait]
 impl SessionCheck for Scopes {

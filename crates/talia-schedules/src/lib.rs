@@ -18,13 +18,28 @@ mod timing;
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use talia_app::{Feature, Phase, Registry};
-use talia_kernel::{OrchestrationRegistry as _, ScheduledTaskTools};
+use talia_kernel::{Cause, OrchestrationRegistry as _, ScheduledTaskTools, ThreadTasks};
+use talia_model::{ProjectId, ThreadId};
 use talia_prims::Zone;
 
 pub use error::TaskError;
 pub use run::Ran;
 pub use service::{Ports, Schedules, TaskList};
+
+#[async_trait]
+impl ThreadTasks for Schedules {
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause> {
+        self.move_thread_tasks(thread_ids, project_id)
+            .await
+            .map_err(talia_kernel::cause)
+    }
+}
 
 /// The scheduled tasks of the server.
 pub struct SchedulesFeature {
@@ -61,6 +76,7 @@ impl Feature for SchedulesFeature {
             ceiling: app.wants(),
         };
         let schedules = Schedules::new(ports, self.zone.clone());
+        app.provides::<dyn ThreadTasks>(Arc::new(schedules.clone()));
         rpc::register(app, &schedules);
         app.provides::<dyn ScheduledTaskTools>(Arc::new(schedules.clone()));
         app.effect(
