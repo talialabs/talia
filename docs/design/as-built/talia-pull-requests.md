@@ -1,7 +1,8 @@
 # talia-pull-requests
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
-GitLab there are a checkout's merge requests and pages that only read.
+GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea
+pages that read and change labels.
 
 ## What exists
 
@@ -38,6 +39,10 @@ GitLab there are a checkout's merge requests and pages that only read.
   pasted URL names another host or port.
 - The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
   merge request, its conversation and its changes. Held against `record.sh gitlab`.
+- The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
+  `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
+  request with its statuses and the ones the branch requires, its conversation with reactions,
+  its changes, and its labels, which are changed. Held against `record.sh forgejo`.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
@@ -67,7 +72,10 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 - GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
   pipeline jobs, review threads or reactions, list one page of each project without line
   counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
-  Forgejo, Bitbucket and Azure DevOps have nothing.
+- Forgejo pages change nothing but labels. `fj`'s logins are not read, so a server only `fj`
+  is signed in to says that it has no login. There is no creating or checking out from the git
+  menu, no hover preview or line counts, and `gt` is asked who is signed in before each read.
+- Bitbucket and Azure DevOps have nothing.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
