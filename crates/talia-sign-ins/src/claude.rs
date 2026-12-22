@@ -16,7 +16,7 @@ use regex::Regex;
 use talia_claude_cli::Env;
 use talia_claude_cli::command::Command;
 use talia_claude_cli::process::ProcessSpawner;
-use talia_claude_cli::transport::{Connection, ProcessControl, Spawner};
+use talia_claude_cli::transport::{Connection, Spawner};
 use talia_prims::{Clock, js};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
@@ -26,13 +26,12 @@ use crate::OnChanged;
 use crate::flow::{
     Attempt, CallbackKind, CallbackMode, Interaction, Method, Refused, SignIn, refused,
 };
+use crate::process::stop;
 
 /// For `claude auth status` and `claude auth logout`.
 const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the link the CLI opens may come after the one it prints.
 const OPENED_GRACE: Duration = Duration::from_secs(1);
-/// What a CLI gets to end by itself.
-const KILL_AFTER: Duration = Duration::from_secs(3);
 const MAX_URL: usize = 16_384;
 const MAX_CODE: usize = 4_096;
 /// Of what `claude auth status` prints.
@@ -196,19 +195,6 @@ async fn read_output(output: impl AsyncRead + Unpin, found: oneshot::Sender<Stri
             let _ = found.send(url);
         }
         line.clear();
-    }
-}
-
-/// Ends a CLI and all it started.
-async fn stop(clock: &dyn Clock, cli: &dyn ProcessControl) {
-    cli.terminate();
-    let exited = tokio::select! {
-        _ = cli.wait() => true,
-        () = clock.sleep(KILL_AFTER) => false,
-    };
-    if !exited {
-        cli.kill();
-        cli.wait().await;
     }
 }
 
