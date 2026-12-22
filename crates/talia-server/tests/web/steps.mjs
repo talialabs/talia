@@ -4591,6 +4591,69 @@ async function triage({ page, origin, look, sandbox, settle, shoot }) {
   await composer(page).waitFor();
 }
 
+/**
+ * A model API set up in settings, here a server of the walk, writes the title of
+ * a new thread.
+ */
+async function textGenerator(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const asked = [];
+  const api = createHttpServer((request, response) => {
+    request.resume().on("end", () => {
+      asked.push(request.url);
+      const content = JSON.stringify({ title: "Named by the walk API", needsRefinement: false });
+      const reply =
+        request.url === "/v1/models"
+          ? { data: [{ id: "walk-mini" }] }
+          : { choices: [{ finish_reason: "stop", message: { content } }] };
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
+    });
+  });
+  await new Promise((done) => api.listen(0, "127.0.0.1", done));
+  try {
+    await page.goto(`${origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add generator" }).click();
+    const wizard = page.getByRole("dialog", { name: "Add a text generator" });
+    // By its words: the redesigned look draws the services as buttons, not radios.
+    await wizard.getByText("Custom", { exact: true }).click();
+    await wizard.getByLabel("Base URL").fill(`http://127.0.0.1:${api.address().port}/v1`);
+    await wizard.getByLabel("Name (optional)").fill("Walk API");
+    await wizard.getByRole("button", { name: "Connect", exact: true }).click();
+    await wizard.getByText("Walk API is connected and lists 1 model.", { exact: false }).waitFor();
+    await settle();
+    await shoot("text-generator-connected");
+    // The first of the three pickers: titles and other generated text.
+    await wizard.getByRole("button", { name: /Haiku|GPT|Sonnet|Opus/ }).first().click();
+    const picker = page.getByRole("dialog", { name: "Choose model" });
+    await picker.getByRole("button", { name: "Walk API", exact: true }).click();
+    await picker.getByRole("option", { name: /walk-mini/ }).first().click();
+    await picker.waitFor({ state: "hidden" });
+    await wizard.getByRole("button", { name: "Test", exact: true }).first().click();
+    await wizard.getByText("walk-mini answered. It works.").first().waitFor();
+    await shoot("text-generator-tested");
+    await wizard.getByRole("button", { name: "Done" }).click();
+
+    await page.goto(origin);
+    await newThread(walk);
+    await send(page, "Say what you are called");
+    const threads = page.getByRole("navigation", { name: "Threads" });
+    await threads.getByText("Named by the walk API").first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("text-generator-title");
+    assert.ok(asked.filter((url) => url === "/v1/chat/completions").length >= 2, `asked ${asked}`);
+
+    await page.goto(`${origin}/settings/providers`);
+    await page.getByRole("button", { name: "More actions for Walk API" }).click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByText("No text generators yet").waitFor();
+    await page.goto(origin);
+  } finally {
+    api.closeAllConnections();
+    api.close();
+  }
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -4675,6 +4738,7 @@ const STEPS = [
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
   { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
+  { name: "a text generator of one's own", run: textGenerator, needs: ["add a project"] },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
