@@ -66,6 +66,7 @@ talia-engine = { path = "../talia-engine" }
 talia-fold = { path = "../talia-fold" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-log = { path = "../talia-log" }
+talia-projects = { path = "../talia-projects" }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-reads = { path = "../talia-reads" }
 talia-search = { path = "../talia-search" }

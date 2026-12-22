@@ -30,6 +30,9 @@ pub(super) enum Check {
     Launches,
     /// Changes settings: full access here.
     Environment,
+    /// Changes what is here already: as `Environment`, and never for work a
+    /// link started.
+    Existing,
 }
 
 pub(super) struct Routed<T> {
@@ -76,6 +79,9 @@ pub(super) fn refused(failure: AgentToolFailure) -> ToolError {
     ToolError::orchestrator(failure.code, failure.message)
 }
 
+/// What a link's work hears it cannot do.
+const CHANGES: &str = "change projects or environment settings";
+
 pub(super) const FULL_ACCESS: &str = "Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.";
 
 #[async_trait]
@@ -107,7 +113,7 @@ impl<T: Tool> Routed<T> {
         let writes = match self.check {
             Check::Reads => false,
             Check::WritesIf(writes) => writes(&call.arguments),
-            Check::Writes | Check::Launches | Check::Environment => true,
+            Check::Writes | Check::Launches | Check::Environment | Check::Existing => true,
         };
         if !writes {
             return Ok(());
@@ -115,7 +121,11 @@ impl<T: Tool> Routed<T> {
         let calling = services.acting_caller(&call.caller).await?;
         match self.check {
             Check::Launches => started_modes(&calling, &call.arguments).map(|_| ()),
-            Check::Environment => calling.full_access(FULL_ACCESS, ""),
+            Check::Environment => calling.full_access(FULL_ACCESS, CHANGES),
+            Check::Existing => {
+                calling.not_linked(CHANGES)?;
+                calling.full_access(FULL_ACCESS, CHANGES)
+            }
             _ => Ok(()),
         }
     }
@@ -273,7 +283,6 @@ impl Tool for LinkTool {
         }
         // A link lets every agent here reach the other environment, so it is a
         // setting of this one: full access, and never for work a link started.
-        const WHAT: &str = "change projects or environment settings";
         if !call.caller.may(McpCapability::Orchestration) {
             return Err(ToolError::orchestrator(
                 "capability_denied",
@@ -281,8 +290,8 @@ impl Tool for LinkTool {
             ));
         }
         let calling = services.acting_caller(&call.caller).await?;
-        calling.not_linked(WHAT)?;
-        calling.full_access(FULL_ACCESS, WHAT)?;
+        calling.not_linked(CHANGES)?;
+        calling.full_access(FULL_ACCESS, CHANGES)?;
         match self.link {
             Link::Forget => {
                 let named = id_argument(&call.arguments, "environmentId").unwrap_or_default();

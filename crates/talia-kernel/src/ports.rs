@@ -2303,6 +2303,30 @@ pub trait RepositoryCloner: Send + Sync {
         progress: tokio::sync::mpsc::UnboundedSender<CloneProgress>,
         cancel: tokio_util::sync::CancellationToken,
     ) -> Result<(), String>;
+
+    /// `sourceControl.cloneRepository` with that call's payload, answered as
+    /// there.
+    async fn clone_repository(
+        &self,
+        _input: &serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value> {
+        Err(serde_json::json!({ "detail": "Repositories cannot be cloned here." }))
+    }
+}
+
+/// Projects as the agents' tools read and change them (`toolkits/project`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ProjectActions: Send + Sync {
+    /// `None` for a project that does not exist or was deleted.
+    async fn read(&self, project_id: &ProjectId) -> Result<Option<Project>, Cause>;
+    /// A command of `projects.mutate`, answered with the project as it is
+    /// then. The error is what the agent is told (`projectFailure`), `None`
+    /// where it hears only that it did not work.
+    async fn mutate(&self, command: serde_json::Value) -> Result<Project, Option<String>>;
+    /// `createNamedProject`: the project, and why its first commit failed. The
+    /// error is what the agent is told.
+    async fn create_named(&self, title: &str) -> Result<(Project, Option<String>), String>;
 }
 
 /// The repositories being cloned (`ProjectCloneTracker.get`).

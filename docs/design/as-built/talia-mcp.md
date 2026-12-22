@@ -19,6 +19,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_thread_configure` | reads, and changes the model and its options; refuses a change of provider |
 | `t3_thread_search`, `t3_thread_update`, `t3_thread_interrupt` | work, here and in linked environments |
 | `t3_project_list` | works, here and in linked environments; a default model of a switched-off provider is not dropped |
+| `t3_project_read`, `_create`, `_update`, `_delete`, `_clone` | work, here and in linked environments (`talia-projects` answers them as `ProjectActions`, `talia-pull-requests` clones) |
 | `t3_environment_links`, `t3_environment_link`, `t3_environment_unlink` | work; `talia-peers` answers them (`LinkedEnvironments`) |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `t3_workflow_stop` | works, here and in linked environments; `talia-claude` answers it (`ClaudeWorkflows`) |
@@ -181,7 +182,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
-- The project tools beyond the list, themes; preview, devices, issues; creating, reviewing, merging and watching pull requests, review guides and CI.
+- Themes; preview, devices, issues; creating, reviewing, merging and watching pull requests, review guides and CI.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth (`provider.mcpSignIn.*`).
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
