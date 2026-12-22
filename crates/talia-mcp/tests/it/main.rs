@@ -5,6 +5,7 @@ mod arguments;
 mod background;
 mod credentials;
 mod html;
+mod linked;
 mod links;
 mod listings;
 mod pending;

@@ -14,7 +14,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::{ClientSession, Feature, Need, Registry, RpcError};
-use talia_auth::{Connection, SessionCheck, TicketUse};
+use talia_auth::{Connection, LinkSessions, SessionCheck, TicketUse};
 use talia_cmd_delegation::CmdDelegation;
 use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
@@ -29,6 +29,7 @@ use talia_reads::ReadsFeature;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::{Options, StateDir, Store};
 
+use crate::linked::Links;
 use crate::support::{World, fixture};
 
 struct Projects;
@@ -191,6 +192,7 @@ impl Feature for Stack {
         app.provides::<Store>(Arc::clone(&self.store));
         app.provides::<dyn ProjectShells>(Arc::new(Projects));
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
+        app.provides::<dyn LinkSessions>(Arc::new(Links));
         LogFeature.register(app);
         ReadsFeature.register(app);
         Fold.register(app);
@@ -220,7 +222,16 @@ struct Replay {
     _directory: tempfile::TempDir,
 }
 
-async fn replay(name: &str, settings: Value) -> Replay {
+/// A server that holds the threads of a recording.
+pub struct Stage {
+    pub recorded: Value,
+    pub world: World,
+    stack: Stack,
+    sink: Need<dyn EventSink>,
+    directory: tempfile::TempDir,
+}
+
+pub async fn stage(name: &str, settings: Value) -> Stage {
     let recorded = fixture(name);
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
@@ -255,6 +266,48 @@ async fn replay(name: &str, settings: Value) -> Replay {
         });
         write.await.unwrap();
     }
+    Stage {
+        recorded,
+        world,
+        stack,
+        sink,
+        directory,
+    }
+}
+
+/// Time passes for a call that waits for a run that goes on.
+async fn passing_time<T>(world: &World, asked: impl Future<Output = T>) -> T {
+    let done = AtomicBool::new(false);
+    let time = async {
+        while !done.load(Ordering::SeqCst) {
+            if world.clock.sleepers() > 0 {
+                world.clock.advance(Duration::from_millis(1)).await;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let asked = async {
+        let answer = asked.await;
+        done.store(true, Ordering::SeqCst);
+        answer
+    };
+    tokio::join!(asked, time).0
+}
+
+impl Stage {
+    pub async fn passing_time<T>(&self, asked: impl Future<Output = T>) -> T {
+        passing_time(&self.world, asked).await
+    }
+}
+
+async fn replay(name: &str, settings: Value) -> Replay {
+    let Stage {
+        recorded,
+        world,
+        stack,
+        sink,
+        directory,
+    } = stage(name, settings).await;
     let (session, _lease) = world.sign_in("t-running").await;
     let namespace = session.credential_id.clone();
 
@@ -264,22 +317,7 @@ async fn replay(name: &str, settings: Value) -> Replay {
         world.clock.advance(Duration::from_secs(1)).await;
         let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
         let asked = world.ask(&session, "tools/call", params);
-        // Time passes for the call that waits for a run that goes on.
-        let done = AtomicBool::new(false);
-        let time = async {
-            while !done.load(Ordering::SeqCst) {
-                if world.clock.sleepers() > 0 {
-                    world.clock.advance(Duration::from_millis(1)).await;
-                }
-                tokio::task::yield_now().await;
-            }
-        };
-        let asked = async {
-            let answer = asked.await;
-            done.store(true, Ordering::SeqCst);
-            answer
-        };
-        let answer = tokio::join!(asked, time).0;
+        let answer = passing_time(&world, asked).await;
         // The caller's part of the ids is its own on each side.
         let key = call["arguments"]["clientRequestId"].as_str();
         let ours = |text: String| {

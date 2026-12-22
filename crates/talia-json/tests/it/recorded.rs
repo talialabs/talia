@@ -106,3 +106,15 @@ fn lenient_json() {
     }
     all_match(&failures);
 }
+
+#[test]
+fn digests() {
+    let mut failures = Vec::new();
+    for (text, expected) in rows::<(String, String)>(include_str!("../data/digests.jsonl")) {
+        let got = talia_json::canonical_digest(&talia_json::parse(&text).unwrap());
+        if got != expected {
+            failures.push(format!("{text:?}: {got}, not {expected}"));
+        }
+    }
+    all_match(&failures);
+}

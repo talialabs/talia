@@ -4,8 +4,12 @@ name: Native app
 
 on:
   push:
-    branches: [main, "ci/**"]
-    paths: ["native/**", ".github/workflows/native.yml"]
+    branches: [main]
+    paths: ["native/**", "crates/talia-json/**", "crates/talia-contracts-rpc/**", ".github/workflows/native.yml"]
+  # A commit on a branch that changes these: `gh workflow run native.yml --ref <branch>` (bin/away does it).
+  # Pushes to ci/** would not do: those branches are pushed over each other, so a push counts as a change of
+  # `native` when only the branch before it had none.
+  workflow_dispatch:
   pull_request:
     paths: ["native/**", ".github/workflows/native.yml"]
 

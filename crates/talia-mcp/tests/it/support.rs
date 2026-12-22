@@ -331,9 +331,14 @@ impl World {
 
     /// One request in an MCP session of its own.
     pub async fn ask(&self, session: &McpSession, method: &str, params: Value) -> Value {
+        let authorization = session.authorization.reveal();
+        self.ask_as(authorization, method, params).await
+    }
+
+    pub async fn ask_as(&self, authorization: &str, method: &str, params: Value) -> Value {
         let post = |body: Value| {
             Request::post("/mcp")
-                .header("authorization", session.authorization.reveal())
+                .header("authorization", authorization)
                 .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .body(Body::from(body.to_string()))

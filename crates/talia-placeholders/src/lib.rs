@@ -20,20 +20,12 @@ use tokio_util::sync::CancellationToken;
 /// Stands where upstream has the id of a running manager.
 const NO_EPOCH: &str = "00000000-0000-0000-0000-000000000000";
 
-/// Stands where upstream has the time of a scan.
-const NEVER: &str = "1970-01-01T00:00:00.000Z";
-
 const TRACES: &str = "/api/observability/v1/traces";
 
 /// The unary answers, by method.
 fn values() -> Vec<(&'static str, Value)> {
     let mut values = vec![
-        ("server.reportClientActivity", Value::Null),
         ("server.refreshProviders", json!({ "providers": [] })),
-        (
-            "server.getProviderRuntimeModeLimits",
-            json!({ "limits": [] }),
-        ),
         ("preview.reportProfiles", Value::Null),
         (
             "preview.list",
@@ -50,8 +42,6 @@ fn values() -> Vec<(&'static str, Value)> {
                 "nextCursors": {}, "scopes": [],
             }),
         ),
-        ("peerLinks.list", json!({ "links": [] })),
-        ("peerLinks.names", json!({ "links": [] })),
         (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
@@ -76,7 +66,7 @@ fn values() -> Vec<(&'static str, Value)> {
 }
 
 /// What each stream says before it falls silent.
-fn streams() -> [(&'static str, Value); 5] {
+fn streams() -> [(&'static str, Value); 4] {
     [
         (
             "orchestration.subscribeShell",
@@ -100,10 +90,6 @@ fn streams() -> [(&'static str, Value); 5] {
         ),
         ("subscribeProjectClones", json!([[]])),
         ("orchestration.subscribePromptSuggestion", json!([null])),
-        (
-            "subscribeDiscoveredLocalServers",
-            json!([{ "servers": [], "scannedAt": NEVER, "configuredUrlProbing": true }]),
-        ),
     ]
 }
 

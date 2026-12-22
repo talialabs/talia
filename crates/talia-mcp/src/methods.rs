@@ -197,10 +197,8 @@ impl Methods<'_> {
     }
 
     fn is_listed(&self, tool: &str) -> bool {
-        let Caller {
-            grant, exposure, ..
-        } = self.caller.as_ref();
-        self.loaded.is_listed(&grant.credential_id, *exposure, tool)
+        let caller = self.caller;
+        { self.loaded }.is_listed(caller.namespace(), caller.exposure, tool)
     }
 
     pub async fn answer(&self, method: &str, params: &Value) -> Answer {
@@ -402,7 +400,7 @@ impl Methods<'_> {
         let query = arguments.get("query").and_then(Value::as_str);
         let mode = self.caller.exposure.mode;
         let found = self.loaded.search(
-            &self.caller.grant.credential_id,
+            self.caller.namespace(),
             mode,
             query.unwrap_or_default(),
             self.callable(),

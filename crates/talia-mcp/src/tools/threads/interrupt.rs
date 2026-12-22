@@ -97,7 +97,6 @@ impl Interrupt {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        services.only_here(arguments).await?;
         let named = id_argument(arguments, "threadId").unwrap_or_default();
         let calling = services.writing_caller(caller, Some(named)).await?;
         if !caller.may(McpCapability::Orchestration) {
@@ -110,7 +109,7 @@ impl Interrupt {
             Ok(id) if services.shell(named).await.map_err(unavailable)?.is_some() => id,
             _ => {
                 let message = format!("Thread {named} was not found.");
-                return Err(services.not_found(named, &message).await);
+                return Err(services.not_found(caller, named, &message).await);
             }
         };
         let key = match id_argument(arguments, "clientRequestId") {
@@ -123,7 +122,7 @@ impl Interrupt {
             |reason| format!("Stopped by an agent: {reason}"),
         );
         let command_id = |operation: &str| {
-            let parts = [caller.grant.credential_id.as_str(), operation, &key];
+            let parts = [caller.namespace(), operation, &key];
             ids::join("command:mcp", &parts)
         };
 

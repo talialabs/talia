@@ -14,6 +14,7 @@ mod exposure;
 mod feature;
 mod gateway_list;
 mod http;
+mod linked;
 mod login_shell;
 mod methods;
 mod outbound;
@@ -28,7 +29,7 @@ mod tool;
 mod tools;
 
 pub use agent_tools::{expand_references, resolve as resolve_agent_tools};
-pub use caller::Caller;
+pub use caller::{Caller, LinkClient, Who};
 pub use catalogue::{DEFINITIONS, Definition, ListedTo};
 pub use feature::McpFeature;
 pub use registry::{Grant, Registry as Credentials};

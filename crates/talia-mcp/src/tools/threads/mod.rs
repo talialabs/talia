@@ -19,6 +19,10 @@ mod send;
 mod update;
 mod wait;
 
+pub(super) use launch::started_modes;
+pub(super) use notice::Launched;
+pub(super) use wait::wait_timeout;
+
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -27,6 +31,7 @@ use talia_kernel::DelegatedTasks;
 
 use super::access::{self, Services};
 pub(super) use super::output;
+use super::routed::{Check, add_routed};
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
 
 /// `THREAD_RESULT_MAX_BYTES`: what one read or list may answer with.
@@ -74,21 +79,20 @@ impl Tool for ThreadTool {
 }
 
 pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
-    for (name, kind) in [
-        ("t3_thread_list", Kind::List),
-        ("t3_thread_read", Kind::Read),
-        ("t3_thread_send", Kind::Send),
-        ("t3_thread_wait", Kind::Wait),
-        ("t3_thread_organize", Kind::Organize),
+    for (name, kind, check) in [
+        ("t3_thread_list", Kind::List, Check::Reads),
+        ("t3_thread_read", Kind::Read, Check::Reads),
+        ("t3_thread_send", Kind::Send, Check::Writes),
+        ("t3_thread_wait", Kind::Wait, Check::Reads),
+        ("t3_thread_organize", Kind::Organize, Check::Writes),
     ] {
-        let services = Arc::clone(services);
         let delegated = app.wants();
         let tool = ThreadTool {
-            services,
+            services: Arc::clone(services),
             kind,
             delegated,
         };
-        add_tool(app, name, tool);
+        add_routed(app, services, name, check, tool);
     }
     let groups = grouping::SpawnGroups::new(Arc::clone(services));
     let launch = launch::Launch {
@@ -98,7 +102,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         delegated: app.wants(),
         modes: app.wants(),
     };
-    add_tool(app, "t3_thread_launch", launch);
+    add_routed(app, services, "t3_thread_launch", Check::Launches, launch);
     let create = create::CreateThreads {
         services: Arc::clone(services),
         delegated: app.wants(),
@@ -108,27 +112,45 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     let group = group::Group {
         services: Arc::clone(services),
     };
-    add_tool(app, "t3_thread_group", group);
+    add_routed(app, services, "t3_thread_group", Check::Writes, group);
     let configure = configure::Configure {
         services: Arc::clone(services),
         providers: app.wants(),
     };
-    add_tool(app, "t3_thread_configure", configure);
+    add_routed(
+        app,
+        services,
+        "t3_thread_configure",
+        Check::WritesIf(|it| it.contains_key("modelSelection")),
+        configure,
+    );
     let search = search::Search {
         services: Arc::clone(services),
         search: app.wants(),
     };
-    add_tool(app, "t3_thread_search", search);
+    add_routed(app, services, "t3_thread_search", Check::Reads, search);
     let update = update::Update {
         services: Arc::clone(services),
     };
-    add_tool(app, "t3_thread_update", update);
+    add_routed(app, services, "t3_thread_update", Check::Writes, update);
     let interrupt = interrupt::Interrupt {
         services: Arc::clone(services),
     };
-    add_tool(app, "t3_thread_interrupt", interrupt);
+    add_routed(
+        app,
+        services,
+        "t3_thread_interrupt",
+        Check::Writes,
+        interrupt,
+    );
     let queue = queue::Queue {
         services: Arc::clone(services),
     };
-    add_tool(app, "t3_queue", queue);
+    add_routed(
+        app,
+        services,
+        "t3_queue",
+        Check::WritesIf(queue::writes),
+        queue,
+    );
 }

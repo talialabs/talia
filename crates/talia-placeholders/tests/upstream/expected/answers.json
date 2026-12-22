@@ -1,23 +1,5 @@
 {
  "calls": {
-  "server.reportClientActivity": {
-   "payload": {
-    "environmentId": "environment",
-    "clientId": "client",
-    "clientKind": "web",
-    "visible": true,
-    "focused": true,
-    "recentlyInteracted": true,
-    "appState": "active",
-    "scopes": [],
-    "ttlMs": 120000,
-    "observedAt": "<time>"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": null
-   }
-  },
   "server.refreshProviders": {
    "payload": {
     "omitProviders": true
@@ -199,18 +181,6 @@
     }
    }
   },
-  "server.getProviderRuntimeModeLimits": {
-   "payload": {
-    "instanceId": "codex",
-    "cwd": "/usr/share"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "limits": []
-    }
-   }
-  },
   "preview.reportProfiles": {
    "payload": {
     "profiles": [],
@@ -303,24 +273,6 @@
      "errors": [],
      "nextCursors": {},
      "scopes": []
-    }
-   }
-  },
-  "peerLinks.list": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "links": []
-    }
-   }
-  },
-  "peerLinks.names": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "links": []
     }
    }
   },
@@ -489,16 +441,6 @@
    },
    "items": [
     null
-   ]
-  },
-  "subscribeDiscoveredLocalServers": {
-   "payload": {},
-   "items": [
-    {
-     "servers": [],
-     "scannedAt": "<time>",
-     "configuredUrlProbing": true
-    }
    ]
   }
  },

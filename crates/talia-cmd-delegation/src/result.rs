@@ -4,7 +4,7 @@ use talia_contracts::OrchestrationV2ConversationMessageRole as Role;
 use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
 use talia_prims::js;
-use talia_rules::{TurnItemFields, latest_provider_turn_for_attempt};
+use talia_rules::{TurnItemFields, latest_provider_turn_for_attempt, with_model_note};
 
 use crate::progress::report_runs;
 
@@ -19,9 +19,6 @@ pub(crate) const ITEM_TYPES: [&str; 4] = [
 /// Run signal of the notice that carries why the provider stopped a run that
 /// completed (`PROVIDER_STOP_REASON_SIGNAL`).
 const STOP_REASON: &str = "provider-stop-reason";
-
-/// Some agents report the model's id with its thinking level appended.
-const THINKING_LEVELS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
 
 pub(crate) struct TaskResult {
     pub text: String,
@@ -162,22 +159,4 @@ fn stop_notice<'a>(child: &'a ThreadRecords, run: &Run) -> Option<&'a str> {
         };
         (ids.contains(item.id()) && item.status() != ItemStatus::Cancelled).then_some(message)
     })
-}
-
-/// The text, led by a note when the provider ran another model than was asked for
-/// (`withExecutedModelNote`).
-pub(crate) fn with_model_note(text: String, requested: &str, executed: Option<&str>) -> String {
-    let is_requested = |executed: &str| {
-        let level = executed.strip_prefix(requested);
-        level.is_some_and(|rest| {
-            rest.is_empty() || { rest.strip_prefix('-') }
-                .is_some_and(|rest| THINKING_LEVELS.contains(&rest))
-        })
-    };
-    match executed {
-        Some(executed) if !is_requested(executed) => format!(
-            "Requested model {requested}; the provider reported running {executed}.\n\n{text}"
-        ),
-        _ => text,
-    }
 }

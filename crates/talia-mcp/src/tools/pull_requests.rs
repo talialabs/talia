@@ -20,10 +20,11 @@ use talia_prims::js;
 use talia_settlement::{Chain, resolve_chains, visible};
 use url::Url;
 
-use super::access::{Calling, DispatchFailure, Services, id_argument, text, unavailable};
+use super::access::{Calling, DispatchFailure, Services, id_argument, own_or, unavailable};
 use super::output;
+use super::routed::{Check, add_routed_with};
 use crate::caller::Caller;
-use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
 /// How many links one call of the list answers with.
 const PAGE: usize = 50;
@@ -47,6 +48,7 @@ struct PullRequestTool {
 }
 
 pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
+    // Its refusals are plain text, also those of a linked environment.
     for (name, which) in [
         ("link_pull_request", Which::Link),
         ("link_pull_requests", Which::LinkMany),
@@ -54,8 +56,15 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         ("unlink_pull_requests", Which::UnlinkMany),
         ("list_thread_pull_requests", Which::List),
     ] {
-        let services = Arc::clone(services);
-        add_tool(app, name, PullRequestTool { services, which });
+        let check = match which {
+            Which::List => Check::Reads,
+            _ => Check::Writes,
+        };
+        let tool = PullRequestTool {
+            services: Arc::clone(services),
+            which,
+        };
+        add_routed_with(app, services, name, check, plain, tool);
     }
 }
 
@@ -475,13 +484,10 @@ impl PullRequestTool {
         writes: bool,
     ) -> Result<(Option<Calling>, Thread), ToolError> {
         let named = id_argument(input, "threadId");
-        let own = caller.grant.thread_id.as_str();
-        let id = named.unwrap_or(own);
+        let id = own_or(caller, named).map_err(plain)?;
         let calling = if writes {
             let calling = self.services.writing_caller(caller, Some(id)).await;
-            let calling = calling.map_err(plain)?;
-            self.same_link(&calling, id).await?;
-            Some(calling)
+            Some(calling.map_err(plain)?)
         } else {
             None
         };
@@ -493,38 +499,9 @@ impl PullRequestTool {
             Some(thread) if thread.deleted_at.is_none() => Ok((calling, thread)),
             _ => {
                 let message = format!("Thread {id} was not found.");
-                Err(plain(self.services.not_found(id, &message).await))
+                Err(plain(self.services.not_found(caller, id, &message).await))
             }
         }
-    }
-
-    /// `assertSameLink`: work a linked environment started below full access
-    /// changes only threads that link started.
-    async fn same_link(&self, calling: &Calling, id: &str) -> Result<(), ToolError> {
-        let fenced = |origin: &&Value| {
-            origin.is_object()
-                && text(origin, "access") != Some("full-access")
-                && origin["adopted"] != true
-        };
-        let Some(origin) = calling.shell.get("linkOrigin").filter(fenced) else {
-            return Ok(());
-        };
-        if id == calling.caller.grant.thread_id.as_str() {
-            return Ok(());
-        }
-        let Some(target) = self.services.shell(id).await.map_err(unavailable)? else {
-            return Ok(());
-        };
-        if target["linkOrigin"]["sessionId"] == origin["sessionId"] {
-            return Ok(());
-        }
-        let label = text(origin, "label").unwrap_or_default();
-        Err(failure(
-            "OrchestratorMcpFailure",
-            &format!(
-                "This work was started from {label} through a linked environment, so it may change only threads that link started. A link paired with full access is not limited this way."
-            ),
-        ))
     }
 
     async fn project_of(
@@ -715,10 +692,6 @@ impl PullRequestTool {
 #[async_trait]
 impl Tool for PullRequestTool {
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
-        self.services
-            .only_here(&call.arguments)
-            .await
-            .map_err(plain)?;
         let name = match self.which {
             Which::Link => "link_pull_request",
             Which::LinkMany => "link_pull_requests",

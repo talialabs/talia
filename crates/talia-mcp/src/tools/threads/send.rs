@@ -55,7 +55,6 @@ impl Services {
         caller: &Arc<Caller>,
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
-        self.only_here(arguments).await?;
         let named = id_argument(arguments, "threadId").unwrap_or_default();
         let calling = self.writing_caller(caller, Some(named)).await?;
         if !caller.may(McpCapability::Orchestration) {
@@ -70,7 +69,7 @@ impl Services {
         };
         let Some(target) = found.filter(|thread| thread.deleted_at.is_none()) else {
             let message = format!("Thread {named} was not found.");
-            return Err(self.not_found(named, &message).await);
+            return Err(self.not_found(caller, named, &message).await);
         };
         let id = target.id.clone();
         if target.lineage.relationship_to_parent == Some(Relationship::Subagent)
@@ -78,7 +77,7 @@ impl Services {
         {
             let parent = target.lineage.parent_thread_id.as_ref();
             let next = match parent {
-                Some(parent) if *parent == caller.grant.thread_id => {
+                Some(parent) if Some(parent) == caller.thread_id() => {
                     " It is your own subagent: use your provider's subagent tool if it can still reach it."
                         .to_owned()
                 }
@@ -149,7 +148,7 @@ impl Services {
             Some(key) => key.to_owned(),
             None => self.env.get().uuids.v4().to_string(),
         };
-        let parts = [caller.grant.credential_id.as_str(), "thread-send", &key];
+        let parts = [caller.namespace(), "thread-send", &key];
         let command_id = ids::join("command:mcp", &parts);
         let message_id = ids::join("message:mcp", &parts);
         let mut command = json!({
@@ -157,13 +156,20 @@ impl Services {
             "commandId": command_id,
             "threadId": id,
             "messageId": message_id,
-            "senderThreadId": caller.grant.thread_id,
             "text": text,
             "attachments": [],
             "dispatchMode": dispatch_mode,
             "createdBy": "agent",
             "creationSource": "mcp",
         });
+        match (caller.thread_id(), caller.link()) {
+            (Some(own), _) => command["senderThreadId"] = json!(own),
+            // A linked environment's agent has no thread here; the link names it.
+            (None, Some(link)) if link.sender.is_some() => {
+                command["linkedSender"] = json!(link.sender);
+            }
+            _ => {}
+        }
         if fresh {
             command["freshContext"] = json!(true);
         }
