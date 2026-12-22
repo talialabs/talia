@@ -214,6 +214,15 @@ pub fn clone(project: &str, now: Millis, url: &str, destination: &str) -> Call {
     Call::change("projectClone.start", payload)
 }
 
+/// Gives a project another name.
+#[must_use]
+pub fn rename(command: &str, project: &str, title: &str) -> Call {
+    let payload = json!({
+        "type": "project.update", "commandId": command, "projectId": project, "title": title,
+    });
+    Call::change("projects.mutate", payload)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -6,7 +6,9 @@ use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row,
 use crate::app::right::{SHARE, Surface};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{diff_panel, icons, sidebar, terminal_view};
+use crate::{diff_panel, icons, keys, sidebar, terminal_view};
+
+const LAUNCHER: &str = "launcher";
 
 /// The space between the thread and the panel, which drags, and at the window's edge.
 const GAP: f32 = 8.0;
@@ -78,9 +80,12 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         .radius(8.0)
         .center()
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.right.adding = !main.right.adding;
+                if main.right.adding {
+                    tx.focus_when_shown(LAUNCHER, false);
+                }
             }
         })
         .child(icon(&icons::PLUS, 14.0).color(look.muted));
@@ -226,6 +231,51 @@ struct Opens {
     unavailable: Option<&'static str>,
 }
 
+/// Opens what a row of the launcher offers.
+fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
+    match surface {
+        Surface::Diff => main.open_diff(),
+        Surface::Terminal(_) => {
+            main.new_terminal();
+            if let Some(Surface::Terminal(terminal)) = main.surface() {
+                tx.focus(terminal_view::key(terminal), false);
+            }
+        }
+        other => main.open_surface(other.clone()),
+    }
+}
+
+/// The launcher is shown: asked for with "+", or the panel has no tab.
+fn listing(main: &Main) -> bool {
+    let tabs = main.panel_tabs();
+    tabs.is_some_and(|(_, shown)| main.right.adding || shown.is_none())
+}
+
+/// A letter or Escape while the launcher has the keyboard (`useSurfaceLauncherKeys`).
+fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    let there = tx
+        .focused()
+        .is_some_and(|key| key == LAUNCHER || key == "add-surface" || key.starts_with("open:"));
+    let Some(main) = app.main_mut().filter(|main| there && listing(main)) else {
+        return false;
+    };
+    if mods.cmd || mods.ctrl || mods.alt {
+        return false;
+    }
+    if event.key == Key::Escape && main.right.adding {
+        main.right.adding = false;
+        return true;
+    }
+    let surface = match keys::letter(event) {
+        Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
+        Some('d') if main.view.changes.is_some() => Surface::Diff,
+        _ => return false,
+    };
+    open(main, &surface, tx);
+    true
+}
+
 /// "Open a surface": what can be opened here.
 fn launcher(look: &Look, main: &Main) -> El {
     let repository = main.view.changes.is_some();
@@ -270,21 +320,17 @@ fn launcher(look: &Look, main: &Main) -> El {
         line.focusable(true)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                let Some(main) = app.main_mut() else { return };
-                match &one.surface {
-                    Surface::Diff => main.open_diff(),
-                    Surface::Terminal(_) => {
-                        main.new_terminal();
-                        if let Some(Surface::Terminal(terminal)) = main.surface() {
-                            tx.focus(terminal_view::key(terminal), false);
-                        }
-                    }
-                    other => main.open_surface(other.clone()),
+                if let Some(main) = app.main_mut() {
+                    open(main, &one.surface, tx);
                 }
             })
             .child(text(one.letter).font(TINY).color(look.muted))
     });
+    // Holds the keyboard when it is opened, so that the letters open what they stand by.
     col()
+        .key(LAUNCHER)
+        .role("group")
+        .focusable(true)
         .grow(1.0)
         .center()
         .px(16.0)
@@ -294,16 +340,16 @@ fn launcher(look: &Look, main: &Main) -> El {
 
 /// The web app's `diff.toggle`, `rightPanel.toggle` and `rightPanel.close`.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if launcher_key(app, event, tx) {
+        return true;
+    }
     let mods = event.mods;
     if event.key == Key::Escape {
         let open = app.main_mut().and_then(|main| main.changes.menu.take());
         return open.is_some();
     }
-    // A keyboard gives a letter with ⌘ or Ctrl as a command.
-    let typed = match &event.key {
-        Key::Text(typed) => typed.clone(),
-        Key::Command(c) => c.to_string(),
-        _ => return false,
+    let Some(typed) = keys::letter(event) else {
+        return false;
     };
     if !(mods.cmd || mods.ctrl) || mods.shift {
         return false;
@@ -311,8 +357,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    match (typed.to_ascii_lowercase().as_str(), mods.alt) {
-        ("d", false) => {
+    match (typed, mods.alt) {
+        ('d', false) => {
             if main.surface() == Some(&Surface::Diff) {
                 main.toggle_panel();
             } else {
@@ -320,15 +366,20 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         // Lines of the diff that are selected, while nothing else has taken the key.
-        ("c", false) => {
+        ('c', false) => {
             let shown = main.surface() == Some(&Surface::Diff);
             let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
                 return false;
             };
             tx.copy(lines);
         }
-        ("b", true) => main.toggle_panel(),
-        ("w", false) => {
+        ('b', true) => {
+            main.toggle_panel();
+            if listing(main) {
+                tx.focus_when_shown(LAUNCHER, false);
+            }
+        }
+        ('w', false) => {
             let Some(id) = main.surface().map(Surface::id) else {
                 return false;
             };

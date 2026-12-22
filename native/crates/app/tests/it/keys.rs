@@ -1,0 +1,168 @@
+//! The shortcuts, each with the event a real keyboard sends: with ⌘ or Ctrl a letter comes as a
+//! command, not as text.
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::Value;
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Main, Server};
+use talia_native_client::Action;
+use talia_native_client::send::Picture;
+
+use crate::{scene, settle};
+
+/// ⌘ on a Mac and Ctrl elsewhere, with a letter.
+fn command(letter: char) -> KeyEvent {
+    let mac = cfg!(target_os = "macos");
+    KeyEvent {
+        key: Key::Command(letter),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    }
+}
+
+fn shift(mut event: KeyEvent) -> KeyEvent {
+    event.mods.shift = true;
+    event
+}
+
+fn alt(mut event: KeyEvent) -> KeyEvent {
+    event.mods.alt = true;
+    event
+}
+
+fn press(runtime: &mut Runtime<App>, event: KeyEvent) {
+    runtime.key(event);
+    settle(runtime);
+}
+
+fn main_of(runtime: &Runtime<App>) -> &Main {
+    runtime.state.main().expect("the main screen")
+}
+
+/// The kinds of the commands that were sent, but for the word that a thread was looked at.
+fn commands(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scripted server");
+    };
+    let sent = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } => Some(&call.payload),
+        _ => None,
+    });
+    let word = |payload: &Value, name: &str| payload[name].as_str().unwrap_or_default().to_owned();
+    sent.map(|payload| (word(payload, "type"), word(payload, "threadId")))
+        .filter(|(kind, _)| !kind.is_empty() && kind != "thread.visit")
+        .collect()
+}
+
+#[test]
+fn a_thread_is_begun_with_n_and_with_shift_o() {
+    for key in [command('n'), shift(command('o'))] {
+        let mut runtime = scene("tools");
+        let open = main_of(&runtime).thread_id().map(str::to_owned);
+        press(&mut runtime, key);
+        assert!(main_of(&runtime).new_draft().is_some());
+        assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
+    }
+}
+
+#[test]
+fn the_open_thread_is_settled_and_pinned() {
+    for (letter, kind) in [('s', "thread.settle"), ('p', "thread.pin")] {
+        let mut runtime = scene("tools");
+        let open = main_of(&runtime).thread_id().expect("a thread").to_owned();
+        press(&mut runtime, shift(command(letter)));
+        assert_eq!(commands(&runtime), [(kind.to_owned(), open)]);
+    }
+}
+
+#[test]
+fn the_diff_is_opened_the_panel_hidden_and_the_tab_closed() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, command('d'));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert!(runtime.find("right-panel").is_some());
+    press(&mut runtime, alt(command('b')));
+    assert!(runtime.find("right-panel").is_none());
+    press(&mut runtime, alt(command('b')));
+    assert!(runtime.find("right-panel").is_some());
+    press(&mut runtime, command('w'));
+    assert!(runtime.find("right-panel").is_none());
+    assert_eq!(main_of(&runtime).surface(), None);
+}
+
+#[test]
+fn a_terminal_is_opened_and_hidden() {
+    for key in [command('j'), alt(command('t'))] {
+        let mut runtime = scene("tools");
+        press(&mut runtime, key.clone());
+        assert!(matches!(
+            main_of(&runtime).surface(),
+            Some(Surface::Terminal(_))
+        ));
+        assert!(runtime.find("right-panel").is_some());
+        // The terminal has the keyboard now: the app's key is pressed from outside it.
+        runtime.update(|_, tx| tx.blur());
+        press(&mut runtime, key);
+        assert!(runtime.find("right-panel").is_none());
+    }
+}
+
+#[test]
+fn a_picture_is_pasted() {
+    let mut runtime = scene("tools");
+    runtime.state.clipboard = || Picture::new("shot.png", b"\x89PNG\r\n\x1a\n".to_vec());
+    runtime.click("message");
+    press(&mut runtime, command('v'));
+    assert_eq!(main_of(&runtime).pictures().len(), 1);
+}
+
+/// A key without ⌘ or Ctrl: the keyboard gives its letter as text.
+fn typed(letter: char) -> KeyEvent {
+    KeyEvent::from(Key::Text(letter.to_string()))
+}
+
+#[test]
+fn the_letters_of_the_launcher_open_what_they_stand_by() {
+    for (letter, terminal) in [('t', true), ('d', false)] {
+        let mut runtime = scene("tools");
+        press(&mut runtime, command('d'));
+        runtime.click("add-surface");
+        settle(&mut runtime);
+        press(&mut runtime, typed(letter));
+        let surface = main_of(&runtime).surface().cloned();
+        if terminal {
+            assert!(matches!(surface, Some(Surface::Terminal(_))), "{surface:?}");
+        } else {
+            assert_eq!(surface, Some(Surface::Diff));
+        }
+        assert!(runtime.find("open:diff").is_none(), "the launcher is gone");
+    }
+}
+
+#[test]
+fn a_letter_typed_elsewhere_opens_nothing() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, command('d'));
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    runtime.click("message");
+    press(&mut runtime, typed('t'));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert_eq!(&*main_of(&runtime).draft.text, "t");
+}
+
+#[test]
+fn escape_puts_the_launcher_away() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, command('d'));
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    assert!(runtime.find("open:diff").is_some());
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(runtime.find("open:diff").is_none());
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+}
