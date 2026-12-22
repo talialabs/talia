@@ -478,10 +478,7 @@ fn of_patch(patch: &str) -> (Preview, Vec<File>) {
             ..File::new(entry)
         }
     };
-    let mut files: Vec<File> = rune_kit::diff::parse(patch)
-        .into_iter()
-        .map(file)
-        .collect();
+    let mut files: Vec<File> = rune_kit::diff::parse(patch).into_iter().map(file).collect();
     files.sort_by(|a, b| changes::by_path(&a.entry.path, &b.entry.path));
     (Preview::default(), files)
 }

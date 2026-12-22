@@ -64,11 +64,11 @@ pub fn listed() -> Value {
                "additions": additions, "deletions": deletions})
     };
     json!({"sources": [{"kind": "branch-range", "baseRef": "main", "truncated": false, "diff": "",
-        "files": [
-            file("notes.txt", "new", 1, 0),
-            file("README.md", "change", 1, 1),
-            file("src/signal.rs", "new", 9, 0),
-        ]}]})
+    "files": [
+        file("notes.txt", "new", 1, 0),
+        file("README.md", "change", 1, 1),
+        file("src/signal.rs", "new", 9, 0),
+    ]}]})
 }
 
 /// Opens a file of the list and answers the request of its patch.
@@ -79,7 +79,11 @@ fn open(main: &mut Main, path: &str, patch: &str) {
         .position(|file| file.entry.path == path);
     if let Some(index) = index {
         main.toggle_file(index);
-        answer(main, "review.getDiffPreview", json!({"sources": [{"kind": "branch-range", "diff": patch}]}));
+        answer(
+            main,
+            "review.getDiffPreview",
+            json!({"sources": [{"kind": "branch-range", "diff": patch}]}),
+        );
     }
 }
 

@@ -147,7 +147,11 @@ fn a_file_of_the_diff_is_asked_for_when_it_is_opened() {
     assert_eq!(payload["file"]["path"], "notes.txt");
     assert_eq!(payload["file"]["sourceKind"], "branch-range");
     assert_eq!(payload["baseRef"], "main");
-    answer(&mut runtime, PREVIEW, json!({"sources": [{"kind": "branch-range", "diff": PATCH}]}));
+    answer(
+        &mut runtime,
+        PREVIEW,
+        json!({"sources": [{"kind": "branch-range", "diff": PATCH}]}),
+    );
     let patch = main_of(&runtime).diff_files()[0].patch();
     assert_eq!(patch.map(rune_kit::diff::FileDiff::additions), Some(1));
 
@@ -203,7 +207,10 @@ fn a_turn_is_read_as_one_patch() {
     settle(&mut runtime);
     press(&mut runtime, "Diff scope: Branch changes");
     press(&mut runtime, "Latest turn");
-    assert_eq!(asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"], 2);
+    assert_eq!(
+        asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"],
+        2
+    );
     answer(
         &mut runtime,
         "orchestration.getTurnDiff",
@@ -215,11 +222,11 @@ fn a_turn_is_read_as_one_patch() {
 
     press(&mut runtime, "Diff scope: Latest turn");
     press(&mut runtime, "Turn 1");
-    assert_eq!(asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"], 1);
     assert_eq!(
-        main_of(&runtime).diff_scope(),
-        Scope::Turn(Some(1))
+        asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"],
+        1
     );
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Turn(Some(1)));
 }
 
 #[test]

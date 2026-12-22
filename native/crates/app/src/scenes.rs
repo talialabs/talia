@@ -20,8 +20,8 @@ use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
 use crate::app::right::Surface;
-use crate::diff_scenes;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::diff_scenes;
 use crate::settings_scenes;
 
 /// 2026-12-21 12:00 UTC.

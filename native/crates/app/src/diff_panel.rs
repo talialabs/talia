@@ -16,8 +16,7 @@ const NAMES_ONLY: f32 = 512.0;
 const ROW: f32 = 32.0;
 
 fn state(app: &App) -> &DiffState {
-    app.main()
-        .map_or(&app.no_diff, |main| &main.changes.diff)
+    app.main().map_or(&app.no_diff, |main| &main.changes.diff)
 }
 
 fn state_mut(app: &mut App) -> &mut DiffState {
@@ -41,7 +40,10 @@ fn scope_words(main: &Main, turns: &[Turn]) -> String {
         Scope::Branch => "Branch changes".to_owned(),
         Scope::Uncommitted => "Working tree".to_owned(),
         Scope::Turn(chosen) => {
-            let older = turns.iter().skip(1).find(|turn| Some(turn.ordinal) == chosen);
+            let older = turns
+                .iter()
+                .skip(1)
+                .find(|turn| Some(turn.ordinal) == chosen);
             older.map_or_else(
                 || "Latest turn".to_owned(),
                 |turn| format!("Turn {}", turn.ordinal),
@@ -133,13 +135,7 @@ fn says(look: &Look, title: &str, words: Option<String>) -> El {
         .gap(6.0)
         .px(24.0)
         .child(text(title.to_owned()).font(SMALL_MEDIUM).color(look.text))
-        .children(words.map(|words| {
-            text(words)
-                .font(TINY)
-                .color(look.muted)
-                .center()
-                .wrap()
-        }))
+        .children(words.map(|words| text(words).font(TINY).color(look.muted).center().wrap()))
 }
 
 fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
@@ -326,7 +322,13 @@ fn note(look: &Look, file: Option<&File>) -> El {
 }
 
 /// One choice of a list over the tab.
-fn choice(key: String, words: String, on: bool, look: &Look, then: impl Fn(&mut Main) + 'static) -> El {
+fn choice(
+    key: String,
+    words: String,
+    on: bool,
+    look: &Look,
+    then: impl Fn(&mut Main) + 'static,
+) -> El {
     row()
         .key(key)
         .role("menuitemradio")
@@ -345,7 +347,10 @@ fn choice(key: String, words: String, on: bool, look: &Look, then: impl Fn(&mut 
             }
         })
         .child(text(words).font(TINY_MEDIUM).color(look.text).grow(1.0))
-        .child(el().w(14.0).children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text))))
+        .child(
+            el().w(14.0)
+                .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text))),
+        )
 }
 
 fn rule(look: &Look) -> El {
@@ -363,14 +368,29 @@ fn scopes(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
         })
     };
     let mut rows = vec![
-        pick("scope:uncommitted", "Working tree", at == Scope::Uncommitted, Scope::Uncommitted),
-        pick("scope:branch", "Branch changes", at == Scope::Branch, Scope::Branch),
+        pick(
+            "scope:uncommitted",
+            "Working tree",
+            at == Scope::Uncommitted,
+            Scope::Uncommitted,
+        ),
+        pick(
+            "scope:branch",
+            "Branch changes",
+            at == Scope::Branch,
+            Scope::Branch,
+        ),
     ];
     if turns.is_empty() {
         return rows;
     }
     rows.push(rule(look));
-    rows.push(pick("scope:latest", "Latest turn", is_latest, Scope::Turn(None)));
+    rows.push(pick(
+        "scope:latest",
+        "Latest turn",
+        is_latest,
+        Scope::Turn(None),
+    ));
     let older = turns.iter().skip(1);
     rows.extend(older.map(|turn| {
         let when = turn.completed.map(|at| time::clock(at, now));
@@ -379,7 +399,12 @@ fn scopes(look: &Look, main: &Main, now: time::Millis) -> Vec<El> {
             None => format!("Turn {}", turn.ordinal),
         };
         let scope = Scope::Turn(Some(turn.ordinal));
-        pick(&format!("scope:turn:{}", turn.ordinal), &words, at == scope, scope)
+        pick(
+            &format!("scope:turn:{}", turn.ordinal),
+            &words,
+            at == scope,
+            scope,
+        )
     }));
     rows
 }
@@ -389,7 +414,12 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
     let act = |key: &str, words: &str, on, then: fn(&mut Main)| {
         choice(key.to_owned(), words.to_owned(), on, look, then).role("menuitem")
     };
-    let mut rows = vec![act("diff-refresh", "Refresh diff", false, Main::refresh_diff)];
+    let mut rows = vec![act(
+        "diff-refresh",
+        "Refresh diff",
+        false,
+        Main::refresh_diff,
+    )];
     let files = main.diff_files();
     if !files.is_empty() {
         let words = if files.iter().all(|file| file.open) {
@@ -401,7 +431,13 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
     }
     rows.push(rule(look));
     rows.push(
-        act("diff-wrap", "Wrap lines", !state.unwrapped, Main::toggle_wrap).role("menuitemcheckbox"),
+        act(
+            "diff-wrap",
+            "Wrap lines",
+            !state.unwrapped,
+            Main::toggle_wrap,
+        )
+        .role("menuitemcheckbox"),
     );
     rows.push(
         act(
@@ -422,8 +458,18 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
     };
     let look = app.look(dark);
     let (anchor, label, align, rows) = match menu {
-        Menu::Scope => ("diff-scope", "Diff scope", rune::Align::Start, scopes(look, main, app.now)),
-        Menu::More => ("diff-more", "More diff actions", rune::Align::End, more(look, main)),
+        Menu::Scope => (
+            "diff-scope",
+            "Diff scope",
+            rune::Align::Start,
+            scopes(look, main, app.now),
+        ),
+        Menu::More => (
+            "diff-more",
+            "More diff actions",
+            rune::Align::End,
+            more(look, main),
+        ),
     };
     let scrim = el()
         .key("diff-scrim")
