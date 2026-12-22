@@ -141,6 +141,11 @@ pub trait ImportedWork: Send + Sync {
     /// Removing or moving this folder would take one along that the other
     /// server uses.
     fn has_folder(&self, folder: &std::path::Path) -> bool;
+    /// The other server's home. An imported thread whose worktree is gone gets
+    /// it back in the folders there.
+    fn home(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// Project folders. `talia-projects`.
@@ -274,6 +279,35 @@ pub trait ThreadShells: Send + Sync {
     }
 }
 
+/// The folders threads without a project work in (`ManagedProjectFolders`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ScratchFolders: Send + Sync {
+    /// Whether this is the No project project.
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// A new folder for a thread of the No project project, named after `text`;
+    /// `None` for any other project.
+    async fn folder_for_thread(
+        &self,
+        project_id: &ProjectId,
+        thread_id: &ThreadId,
+        text: &str,
+    ) -> Result<Option<String>, Cause>;
+}
+
+/// The scheduled tasks bound to threads. `talia-schedules`.
+#[async_trait]
+pub trait ThreadTasks: Send + Sync {
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause>;
+}
+
 /// A thread an agent's search found (`ThreadSearchHit`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThreadHit {
@@ -388,6 +422,23 @@ pub trait RunPreparations: Send + Sync {
     /// with the reason. `command_id` committed the run and names the commands of
     /// the preparation; a second call with it does nothing.
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
+/// Brings back the worktree of a thread whose folder is gone, say after a cleanup
+/// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
+/// go on. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeRestore: Send + Sync {
+    /// The thread's worktree when it is gone or holds only leftovers
+    /// (`findRemovedWorktree`).
+    async fn removed(&self, thread: &Thread) -> Option<String>;
+    /// Checks the thread's branch out again where it was, if that is gone and in
+    /// a folder for worktrees. The message of an error is for the user.
+    async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// Runs the project's setup script in a restored worktree, again when it
+    /// failed before. False when nothing had to be done. The message of an error
+    /// is for the user.
+    async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
 /// Makes the worktrees of launched threads and shows clients how far each is
@@ -529,6 +580,15 @@ pub enum WorktreeEnd<'a> {
     Failed(&'a str),
 }
 
+/// What a delegated task may have missed ([`DelegationHooks::recover`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissedEnd<'a> {
+    /// This run ended.
+    Run(&'a RunId),
+    /// A restart cut this run off, and it was carried on or will not be.
+    Continuation(&'a RunId),
+}
+
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
 /// `talia-cmd-delegation`.
 #[async_trait]
@@ -570,6 +630,17 @@ pub trait DelegationHooks: Send + Sync {
         _cx: &mut Decide<'_>,
         _command: &Command,
         _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Makes up for an end that no reaction saw, or whose reaction failed: a wake
+    /// this run answered is settled, and the parent gets the thread's result if it
+    /// has none (`recoverDelegatedTask`, `Orchestrator.ts:20474`). The caller holds
+    /// no thread lock, and tries again after an error.
+    async fn recover(
+        &self,
+        _thread_id: &ThreadId,
+        _missed: MissedEnd<'_>,
     ) -> Result<(), DispatchError> {
         Ok(())
     }
@@ -1228,6 +1299,63 @@ pub trait ProjectFavicons: Send + Sync {
     async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
 }
 
+/// What a signed URL of a file on this machine names (`AssetAccess.ts`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssetSource {
+    /// One file anywhere, by its identity when the URL was issued.
+    MediaFile {
+        path: String,
+        download: bool,
+        device: String,
+        inode: String,
+    },
+    /// One file of a workspace.
+    WorkspaceFile { root: String, relative: String },
+    /// An HTML page of a workspace and the files beside it. `base` is the
+    /// page's folder, `entry` its name.
+    Preview {
+        root: String,
+        base: String,
+        entry: Option<String>,
+    },
+}
+
+/// A file that may be served, for `assets.createUrl` to sign.
+#[derive(Debug)]
+pub struct LocatedAsset {
+    pub source: AssetSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// The file as it was checked, to read an image's size from.
+    pub image: Option<std::fs::File>,
+    pub revision: Option<String>,
+}
+
+/// The file a signed URL asks for.
+#[derive(Debug)]
+pub struct ServedAsset {
+    pub path: PathBuf,
+    /// Set when the answer must come from this descriptor, not from the path.
+    pub file: Option<std::fs::File>,
+    pub mime_type: Option<&'static str>,
+    pub download: bool,
+    /// A page of a workspace or a file it loads (`file-preview`).
+    pub preview: bool,
+}
+
+/// Files of this machine as assets. `talia-files`; `talia-web` signs and
+/// serves them.
+#[async_trait]
+pub trait FileAssets: Send + Sync {
+    /// For a `media-file`, `workspace-file` or `draft-workspace-file` resource
+    /// as decoded. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value)
+    -> Result<LocatedAsset, serde_json::Value>;
+    /// The file to serve under a signed source for the name in the URL, still
+    /// percent-encoded; every check is made again.
+    async fn open(&self, source: &AssetSource, name: &str) -> Option<ServedAsset>;
+}
+
 /// A new thread and its first message, started by the server itself for a
 /// scheduled task: `ThreadLaunchService.launch` with the fields only the
 /// server sets.
@@ -1271,4 +1399,24 @@ pub struct ScheduledTaskRan {
     /// The thread that took the prompt.
     pub thread_id: Option<ThreadId>,
     pub dispatch_failed: bool,
+}
+
+/// One question to the model that writes for source control.
+#[derive(Debug, Clone)]
+pub struct ModelQuestion {
+    pub cwd: String,
+    /// Whose settings choose the model.
+    pub project_id: Option<String>,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// Upstream's `textGeneration` with the model of the source control writer:
+/// commit messages and change request texts. `talia-launch`.
+#[async_trait]
+pub trait SourceControlModel: Send + Sync {
+    /// The object the model answered with. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
 }

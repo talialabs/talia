@@ -9,8 +9,8 @@ use talia_cmd_fork::{Forks, Services};
 use talia_contracts::{ServerSettings, stored as stored_form};
 use talia_fold::MemoryOverlay;
 use talia_kernel::{
-    CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan, Reads,
-    SettingsReader,
+    Cause, CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan,
+    ProjectFolders, Reads, SettingsReader,
 };
 use talia_model::*;
 use talia_prims::{ManualClock, UuidSource};
@@ -72,8 +72,28 @@ impl SettingsReader for Settings {
     }
 }
 
+/// The rows of the projects that upstream looked at.
+struct Folders(Vec<Value>);
+
+#[async_trait::async_trait]
+impl ProjectFolders for Folders {
+    async fn workspace_root(&self, project: &ProjectId) -> Result<Option<String>, Cause> {
+        let mut rows = self.0.iter();
+        let row = rows.find(|row| row["project_id"] == project.as_str());
+        let row = row.filter(|row| row["deleted_at"].is_null());
+        Ok(row.map(|row| row["workspace_root"].as_str().unwrap().to_owned()))
+    }
+}
+
+fn command(wire: &Value) -> Command {
+    match wire["type"].as_str() {
+        Some("thread.project.adopt-folder") => Command::from(parse::<InternalCommand>(wire)),
+        _ => Command::from(parse::<ClientCommand>(wire)),
+    }
+}
+
 async fn decide(answer: &Value) -> Result<Plan, DispatchError> {
-    let command = Command::from(parse::<ClientCommand>(&answer["command"]));
+    let command = command(&answer["command"]);
     let now: Timestamp = parse(&answer["now"]);
     let env = Env {
         clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -83,10 +103,13 @@ async fn decide(answer: &Value) -> Result<Plan, DispatchError> {
         Value::Null => json!({}),
         settings => settings.clone(),
     };
+    let projects = answer["before"]["tables"]["projection_projects"].as_array();
+    let projects = projects.cloned();
     let handler = Forks::new(Services {
         settings: Want::ready(Arc::new(Settings(Arc::new(parse(&settings))))),
         holds: Want::absent(),
         outbox: Want::absent(),
+        folders: Want::ready(Arc::new(Folders(projects.unwrap_or_default()))),
     });
     let reads: Arc<dyn Reads> = Arc::new(Stored::new(answer));
     let overlay: Arc<dyn Overlay> = Arc::new(MemoryOverlay);

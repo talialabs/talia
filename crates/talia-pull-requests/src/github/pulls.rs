@@ -51,6 +51,9 @@ pub struct HeadPullRequest {
     pub is_draft: bool,
     /// Milliseconds. `None` where a lookup says nothing about it.
     pub updated_at: Option<i64>,
+    /// As GitHub writes it, for one that is no longer open.
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
     pub is_cross_repository: Option<bool>,
     pub head_repository: Option<String>,
     pub head_owner: Option<String>,
@@ -83,7 +86,7 @@ fn record(node: &Value) -> Option<HeadPullRequest> {
     }
     let is_draft = flag("isDraft")?;
     let merged_at = nullable("mergedAt")?;
-    nullable("closedAt")?;
+    let closed_at = nullable("closedAt")?;
     let updated_at = DateTimeUtc::parse(text("updatedAt")?)?;
     let cross = flag("isCrossRepository")?;
     let (repository_name, name_with_owner) = match node.get("headRepository")? {
@@ -127,6 +130,8 @@ fn record(node: &Value) -> Option<HeadPullRequest> {
         },
         is_draft,
         updated_at: Some(updated_at.millis()),
+        closed_at: closed_at.and_then(trimmed).map(str::to_owned),
+        merged_at: merged_at.and_then(trimmed).map(str::to_owned),
         is_cross_repository: Some(cross),
         head_repository,
         head_owner: head_owner.filter(|owner| !owner.is_empty()),

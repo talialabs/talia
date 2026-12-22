@@ -15,12 +15,15 @@ mod rename;
 mod rpc;
 mod server;
 mod strategy;
+mod texts;
 pub mod title;
 
 use std::sync::{Arc, OnceLock};
 
 use talia_app::{Feature, Registry};
-use talia_kernel::{CommandGate, OrchestrationRegistry, RunPreparations, ServerLaunches};
+use talia_kernel::{
+    CommandGate, OrchestrationRegistry, RunPreparations, ScratchFolders, ServerLaunches,
+};
 
 pub use error::{LaunchError, Underlying};
 pub use launch::{Launcher, Services};
@@ -55,7 +58,8 @@ impl Feature for LaunchFeature {
             claude: OnceLock::new(),
         };
         app.provides::<dyn BranchNames>(Arc::new(namer));
-        let launcher = Launcher::new(services.clone());
+        let launcher =
+            Launcher::new(services.clone()).with_scratch(app.wants::<dyn ScratchFolders>());
         app.provides::<dyn ServerLaunches>(Arc::new(launcher.clone()));
         app.provides::<dyn RunPreparations>(Arc::new(launcher.clone()));
         let gate = app.wants::<dyn CommandGate>();
@@ -68,6 +72,7 @@ impl Feature for LaunchFeature {
             rpc::launch_thread(rpc_launcher.clone(), gate.clone(), request)
         });
         title::register(app);
+        texts::register(app);
         app.on_stop(move || {
             let launcher = launcher.clone();
             async move {

@@ -101,6 +101,16 @@ impl Launcher {
             }
             WireStrategy::Worktree(worktree) => worktree,
         };
+        // The No project folder holds no repository: a worktree asked for there
+        // is a launch into the thread's own folder.
+        if let Some(scratch) = self.scratch()
+            && scratch.is_scratch_project(&input.project_id).await
+        {
+            return of(WorkspaceStrategy::Root(Root {
+                r#type: lit::Root,
+                branch: None,
+            }));
+        }
         let services = self.services();
         let Some(worktrees) = services.worktrees.get() else {
             return Err(LaunchError::Unbuilt(NO_WORKTREE));

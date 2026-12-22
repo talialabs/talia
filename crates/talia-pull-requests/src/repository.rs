@@ -49,6 +49,45 @@ fn parts(url: &str) -> (String, Vec<String>) {
     (host, parts.collect())
 }
 
+/// The URL of the remote a checkout's identity comes from: the one `gh` marks,
+/// then `upstream`, `origin` and the first by name (`pickPrimaryRemote`).
+pub(crate) fn primary_remote<'a>(listing: &'a str, resolved: &str) -> Option<&'a str> {
+    let remotes = fetch_remotes(listing);
+    let url_of = |name: &str| {
+        let found = remotes.iter().find(|(known, _)| *known == name)?;
+        Some(found.1)
+    };
+    let marks: Vec<(&str, &str, &str)> = resolved
+        .split('\n')
+        .filter_map(|line| {
+            let groups = RESOLVED.as_ref()?.captures(talia_prims::js::trim(line))?;
+            let name = groups.get(1)?.as_str();
+            Some((name, groups.get(2)?.as_str(), url_of(name)?))
+        })
+        .collect();
+    // With several marks `gh`'s choice is ambiguous, and they are ignored.
+    if let [(_, value, url)] = marks.as_slice() {
+        if *value == "base" {
+            return Some(url);
+        }
+        let (host, _) = parts(url);
+        let path = value.to_lowercase();
+        let marked = remotes.iter().find(|(_, url)| {
+            let (other, segments) = parts(url);
+            other == host && segments.join("/") == path
+        });
+        if let Some((_, url)) = marked {
+            return Some(url);
+        }
+    }
+    url_of("upstream").or_else(|| url_of("origin")).or_else(|| {
+        remotes
+            .iter()
+            .min_by_key(|(name, _)| *name)
+            .map(|(_, url)| *url)
+    })
+}
+
 /// `gh`'s pick: the marked default, then `upstream`, `github`, `origin`, or the
 /// only remote. None when that leaves it open.
 fn base_repository(listing: &str, resolved: &str, host: &str) -> Option<(String, String)> {

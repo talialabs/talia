@@ -74,6 +74,21 @@ fn config_folder() -> PathBuf {
     config.map_or_else(|| home.join(".claude"), PathBuf::from)
 }
 
+/// Keeps the user's own MCP servers as the CLI was given them, without the
+/// server's own, whose token is real.
+fn record_user_servers(servers: &Value) {
+    let mut theirs = servers.clone();
+    let Some(others) = theirs.as_object_mut() else {
+        return;
+    };
+    others.remove("t3-code");
+    if !others.is_empty() {
+        let path = config_folder().join("mcp-servers.json");
+        let _ = std::fs::create_dir_all(config_folder());
+        let _ = std::fs::write(path, talia_json::stringify(&theirs));
+    }
+}
+
 fn say(line: &Value) {
     let mut out = std::io::stdout().lock();
     // The server may be gone.
@@ -313,6 +328,9 @@ impl Cli {
         if let Some(own) = request["servers"].get("t3-code") {
             self.tools = own.clone();
         }
+        if request["subtype"] == "mcp_set_servers" {
+            record_user_servers(&request["servers"]);
+        }
         let response = match request["subtype"].as_str() {
             Some("initialize") => default_initialize_response(),
             Some("mcp_set_servers") => json!({"added": [], "removed": [], "errors": {}}),
@@ -366,15 +384,17 @@ fn main() {
         say(&json!({"type": "result", "structured_output": answer}));
         return;
     }
-    let session = args.iter().enumerate().find_map(|(at, arg)| {
-        ["--session-id", "--resume"].iter().find_map(|name| {
+    let given = |name: &str| {
+        args.iter().enumerate().find_map(|(at, arg)| {
             let rest = arg.strip_prefix(name)?;
             match rest.strip_prefix('=') {
                 Some(value) => Some(value.to_owned()),
-                None => args.get(at + 1).cloned(),
+                None if rest.is_empty() => args.get(at + 1).cloned(),
+                None => None,
             }
         })
-    });
+    };
+    let session = given("--session-id").or_else(|| given("--resume"));
     let config = config_folder();
     if session.is_some() {
         let _ = std::fs::create_dir_all(&config);
@@ -395,13 +415,21 @@ fn main() {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
+    let transcript = { config.join("projects").join(folder) }.join(format!("{session}.jsonl"));
+    // A resumed conversation goes on after its last line, or after the one named.
+    let stored = std::fs::read_to_string(&transcript).unwrap_or_default();
+    let mut stored = stored
+        .lines()
+        .filter_map(|line| talia_json::parse(line).ok());
+    let last = stored.rfind(|line| line["message"].is_object());
+    let parent = match given("--resume-session-at") {
+        Some(at) => json!(at),
+        None => last.map_or(Value::Null, |line| line["uuid"].clone()),
+    };
     let mut cli = Cli {
-        transcript: config
-            .join("projects")
-            .join(folder)
-            .join(format!("{session}.jsonl")),
+        transcript,
         session,
-        parent: Value::Null,
+        parent,
         lines: 0,
         waiting: None,
         tools: Value::Null,

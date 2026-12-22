@@ -174,7 +174,10 @@ impl Projects {
             .map_err(|error| ProjectError::operation(Operation::ReadProject, project_id, error))
     }
 
-    async fn active_by_root(&self, root: &str) -> Result<Option<ProjectRow>, talia_store::Error> {
+    pub(crate) async fn active_by_root(
+        &self,
+        root: &str,
+    ) -> Result<Option<ProjectRow>, talia_store::Error> {
         let root = root.to_owned();
         self.store()
             .read(move |conn| rows::active_by_workspace_root(conn, &root))

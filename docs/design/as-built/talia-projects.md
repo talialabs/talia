@@ -28,6 +28,15 @@ server asks about them.
 - Deleting a project with `force` deletes its threads first, one
   `thread.delete` each, with upstream's command ids.
 
+- The folders the server manages (`project/ManagedProjectFolders.ts`,
+  `src/managed.rs`): `projects.ensureScratch`, `projects.createNew`,
+  `projects.createFromThread`, `scratchWorkspaceRoot` and `newProjectsRoot` in
+  the server config, the decision of `thread.project.adopt-folder`, and
+  `dyn ScratchFolders` (new port), through which `talia-launch` gives each No
+  project thread a folder of its own.
+  `upstream/make-managed.mjs` records upstream's names, files, icons, refusals
+  and promotions; `tests/it/managed.rs` compares them.
+
 ## What others have to do
 
 - **`talia-settings`:** implement `dyn ProjectSettings` (new port in
@@ -60,7 +69,13 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
   minutes a found identity is kept.
 - `discoverTrackedFolders` and folder scanning. Folders a client lists are
   stored; the ones upstream finds inside a project folder are not.
-- Cloning, managed (scratch) folders and session import.
+- Cloning and session import.
+- `isScratchProject` is not asked yet by the scheduled tasks or the MCP project
+  tools.
+- If the first Git check of the T3 home fails, the config leaves No project off
+  until the next subscription; upstream sends a later snapshot.
+- Upstream removes a half-made folder when the client of `createNew` leaves;
+  here the call runs to its end.
 - A payload that does not decode is a defect with serde's text, not upstream's
   schema text. The contracts crate does not check upstream's monogram pattern or
   the length limits.
@@ -69,6 +84,9 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
 
 ## Surprises
 
+- `ws.ts` answers a failed call with the whole chain of errors behind it as
+  `cause`. The message and the first error are upstream's; a Git or store error
+  further down has talia's text.
 - There is no command that reorders projects: the web app keeps their order
   itself. `listShells` orders by creation time.
 - A refused command is stored with the last log sequence, so a retry is told the

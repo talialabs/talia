@@ -491,7 +491,9 @@ pub fn cap_efforts(mut models: Vec<Value>, settings: &Value) -> Vec<Value> {
             .min();
         let Some(lowest) = lowest else { continue };
         let listed = catalog::listed().iter().find(|listed| listed.slug == slug);
-        let descriptors = model["capabilities"]["optionDescriptors"].as_array_mut();
+        let descriptors = model
+            .pointer_mut("/capabilities/optionDescriptors")
+            .and_then(Value::as_array_mut);
         for descriptor in descriptors.into_iter().flatten() {
             if descriptor["id"] != "effort" || descriptor["type"] != "select" {
                 continue;

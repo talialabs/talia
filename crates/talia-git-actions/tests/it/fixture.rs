@@ -3,31 +3,64 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io::Write as _;
+use std::path::PathBuf;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Result, ensure};
-use serde_json::{Value, json};
+use async_trait::async_trait;
+use serde_json::{Map, Value, json};
 use talia_app::{App, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, assemble};
 use talia_contracts::ServerSettings;
 use talia_git_actions::GitActionsFeature;
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, ModelQuestion, SettingsReader, SourceControlModel};
 use talia_prims::SystemClock;
 use talia_store::{Options, Query, StateDir, Store};
 
-struct Settings(Arc<ServerSettings>);
+struct Settings(Mutex<Arc<ServerSettings>>);
 
 impl SettingsReader for Settings {
     fn current(&self) -> Arc<ServerSettings> {
-        Arc::clone(&self.0)
+        Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
 struct Around {
     store: Store,
     options: ServerOptions,
-    settings: Arc<ServerSettings>,
+    settings: Arc<Settings>,
+    /// Where the model below notes what it is asked, when there is one.
+    model: Option<PathBuf>,
+}
+
+/// The model as `record.mjs` scripts `claude`: it notes each question in
+/// `asked` and answers from `answer`, or with `Parity <name>` for each field.
+struct Scripted(PathBuf);
+
+#[async_trait]
+impl SourceControlModel for Scripted {
+    async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
+        let asked = format!("{}\n{}\n---\n", question.schema, question.prompt);
+        let text = |error: std::io::Error| error.to_string();
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.0.join("asked"));
+        file.and_then(|mut file| file.write_all(asked.as_bytes()))
+            .map_err(text)?;
+        if let Ok(answer) = std::fs::read_to_string(self.0.join("answer")) {
+            return serde_json::from_str(&answer).map_err(|error| error.to_string());
+        }
+        let schema: Value =
+            serde_json::from_str(question.schema).map_err(|error| error.to_string())?;
+        let fields = schema["properties"].as_object().into_iter().flatten();
+        Ok(fields
+            .map(|(name, _)| (name.clone(), json!(format!("Parity {name}"))))
+            .collect::<Map<_, _>>()
+            .into())
+    }
 }
 
 impl Feature for Around {
@@ -42,7 +75,10 @@ impl Feature for Around {
             clock: Arc::new(SystemClock::new()),
             uuids: Arc::new(CountingUuids::default()),
         }));
-        app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
+        app.provides::<dyn SettingsReader>(Arc::clone(&self.settings) as Arc<dyn SettingsReader>);
+        if let Some(root) = &self.model {
+            app.provides::<dyn SourceControlModel>(Arc::new(Scripted(root.clone())));
+        }
     }
 }
 
@@ -55,6 +91,7 @@ pub struct Server {
     pub base: String,
     pub store: Store,
     app: App,
+    settings: Arc<Settings>,
     environment: HashMap<OsString, OsString>,
 }
 
@@ -65,6 +102,15 @@ impl Server {
 
     /// With `others` beside this crate's feature.
     pub async fn with(others: &[&dyn Feature]) -> Result<Self> {
+        Self::build(others, false).await
+    }
+
+    /// As the recordings have it, with the scripted model.
+    pub async fn scripted() -> Result<Self> {
+        Self::build(&[], true).await
+    }
+
+    async fn build(others: &[&dyn Feature], model: bool) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, project, scratch] =
@@ -95,6 +141,8 @@ impl Server {
         // As `record.sh`'s sandbox has it: no `gh` of the person running this.
         environment.insert("PATH".into(), "/usr/bin:/bin".into());
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
+        let defaults: ServerSettings = serde_json::from_value(json!({}))?;
+        let settings = Arc::new(Settings(Mutex::new(Arc::new(defaults))));
         let around = Around {
             store: store.clone(),
             options: ServerOptions {
@@ -107,7 +155,8 @@ impl Server {
                 no_browser: true,
                 auto_bootstrap_project_from_cwd: false,
             },
-            settings: Arc::new(serde_json::from_value(json!({}))?),
+            settings: Arc::clone(&settings),
+            model: model.then(|| root.clone()),
         };
         let actions = GitActionsFeature::new(environment.clone());
         let mut features: Vec<&dyn Feature> = vec![&around, &actions];
@@ -115,6 +164,7 @@ impl Server {
         let app = assemble(&features)?;
         let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
+            settings,
             _directory: directory,
             root: text(root),
             base: text(base),
@@ -122,6 +172,21 @@ impl Server {
             app,
             environment,
         })
+    }
+
+    /// `server.updateSettings` with whole values.
+    pub fn set(&self, patch: &Value) -> Result<()> {
+        let mut settings = self
+            .settings
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut whole = serde_json::to_value(&**settings)?;
+        if let (Some(whole), Value::Object(patch)) = (whole.as_object_mut(), patch.clone()) {
+            whole.extend(patch);
+        }
+        *settings = Arc::new(serde_json::from_value(whole)?);
+        Ok(())
     }
 
     /// A project in `$ROOT/<folder>`, titled by its id.

@@ -123,7 +123,7 @@ rows by themselves; settings keys and MCP tools need `covers`.
 
 Payloads and flows the web app uses are in `scenarios/shared/flows.mjs`. The fake
 CLI (`fake-claude/claude.mjs`) does what a word in the prompt says: `PARITY
-HOLD`, `TOOL`, `WRITE`, `PLAN`, `WAIT`, or a plain two-paragraph reply.
+HOLD`, `TOOL`, `WRITE`, `PLAN`, `COMPACT`, `WAIT`, `/compact`, or a plain two-paragraph reply.
 
 Run a new scenario against `upstream` several times before trusting it. Upstream
 records some things in whichever order they happen to finish, so wait for what a

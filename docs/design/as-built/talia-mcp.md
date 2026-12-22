@@ -12,12 +12,13 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | Tools | State |
 | --- | --- |
 | `send_to_user` | works |
+| `t3_background_wait` | works, for a session that can (claude) |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the other 93 | not built, not listed |
+| the other 92 | not built, not listed |
 
 ## The instructions
 
@@ -48,7 +49,6 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 ## Missing
 
-- `t3_background_wait`: needs a method on the live session (`SessionRuntime`, talia-claude and `talia-sessions`' `exposed.rs`) for `awaitBackgroundTasks`, and the hold on the turn.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The `t3_thread_*` tools. Uncompiled drafts of `t3_thread_list` and `t3_thread_read` are on the local branch `wip/talia-mcp-thread-tools`.

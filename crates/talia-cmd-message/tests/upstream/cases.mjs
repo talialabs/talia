@@ -732,7 +732,84 @@ const wakes = [
   { name: "wake-of-user", prepare: [...thread, ...finished(1)], command: wake(2, { createdBy: "user" }) },
 ];
 
-export default [...start, ...queued, ...steered, ...declined, ...wakes];
+/** What the server sends to go on with a run that its restart cut off. */
+const goOn = (n, source, over = {}) =>
+  message(n, {
+    text: "Continue where you left off.",
+    notification: {
+      source: { kind: "system" },
+      outcome: "updated",
+      summary: "T3 Code restarted and resumed this turn",
+      detail: "Continue where you left off.",
+    },
+    modelSelection: opus,
+    createdBy: "agent",
+    creationSource: "server",
+    restartContinuationOfRunId: run(source),
+    ...over,
+  });
+const cut = [{ advance: 1000 }, { restart: true }, { advance: 1000 }];
+const lost = (name) => ({ kind: "subagent", label: name, id: `turn-item:${name}` });
+const continued = [
+  { name: "continue", prepare: [...thread, ...running(1), ...cut], command: goOn(2, 1) },
+  {
+    name: "continue-behind-queue",
+    prepare: [...thread, ...running(1), send(2, { dispatchMode: { type: "queue_after_active" } }), ...cut],
+    command: goOn(3, 1),
+  },
+  // The run that goes on is a delegated task's too.
+  {
+    name: "continue-task",
+    prepare: [...thread, ...running(1), { run: [threadId, run(1), { delegatedTaskId: "node:task" }] }, ...cut],
+    command: goOn(2, 1),
+  },
+  // The turn was over, but not the work it had left in the background.
+  {
+    name: "continue-lost-work",
+    prepare: [...thread, ...finished(1), { run: [threadId, run(1), { restartCancelledBackgroundWork: [lost("a")] }] }],
+    command: goOn(2, 1),
+  },
+  {
+    name: "continue-lost-server",
+    prepare: [
+      ...thread,
+      ...finished(1),
+      { run: [threadId, run(1), { restartCancelledBackgroundWork: [{ kind: "shell", label: "pnpm dev", id: "turn-item:dev" }] }] },
+    ],
+    command: goOn(2, 1),
+  },
+  { name: "continue-ended", prepare: [...thread, ...finished(1)], command: goOn(2, 1) },
+  {
+    // The agent was not there yet when it was to go on.
+    name: "continue-failed-start",
+    prepare: [
+      ...thread,
+      ...running(1),
+      ...cut,
+      { dispatch: goOn(2, 1) },
+      { run: [threadId, run(2), { status: "failed", completedAt: "1970-01-01T00:00:03.000Z" }] },
+      { advance: 1000 },
+    ],
+    command: goOn(3, 2),
+  },
+  { name: "continue-twice", prepare: [...thread, ...running(1), ...cut, { dispatch: goOn(2, 1) }], command: goOn(3, 1) },
+  { name: "continue-newer", prepare: [...thread, ...running(1), ...cut, ...finished(2)], command: goOn(3, 1) },
+  {
+    name: "continue-other-agent",
+    providers: twoProviders,
+    prepare: [...thread, ...running(1), ...cut, other("thread.model-selection.set", { modelSelection: codex })],
+    command: goOn(2, 1),
+  },
+  {
+    name: "continue-stopped",
+    prepare: [...thread, ...running(1), other("run.interrupt", { runId: run(1) }), ...cut],
+    command: goOn(2, 1),
+  },
+  { name: "continue-settled", prepare: [...thread, ...running(1), ...cut, other("thread.settle")], command: goOn(2, 1) },
+  { name: "continue-unknown", prepare: [...thread, ...running(1), ...cut], command: goOn(2, 7) },
+];
+
+export default [...start, ...queued, ...steered, ...declined, ...wakes, ...continued];
 
 /** `queued.mjs` starts from the same threads. */
 export {

@@ -6,16 +6,9 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import "../../../../parity/lib/upstream.mjs";
-
-const { openClient } = await import("../../../../parity/lib/run/client.mjs");
-const { createRoot, createSandbox, removeRoot } = await import("../../../../parity/lib/run/sandbox.mjs");
-const { freePort, startServer } = await import("../../../../parity/lib/run/server.mjs");
+import { createRoot, createSandbox, removeRoot, withServer } from "./sandbox.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const COMMAND =
-  "node {upstream}/apps/server/src/bin.ts serve --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}";
-
 /** One invocation a tool knows: its arguments as one string, and what it does. */
 const on = (args, stdout = "", exit = 0, stderr = "") => ({ args, stdout, stderr, exit });
 const version = (text, args = "--version") => on(args, `${text}\n`);
@@ -179,29 +172,17 @@ try {
         JSON.stringify({ enableProviderUpdateChecks: false, ...test.settings }),
       );
     }
-    const port = await freePort();
-    const server = await startServer({ command: COMMAND, upstream: process.env.TALIA_UPSTREAM, sandbox, port });
-    try {
-      const descriptor = await (await fetch(`${server.origin}/.well-known/t3/environment`)).json();
-      const signedIn = await fetch(`${server.origin}/api/auth/browser-session`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ credential: server.token }),
-      });
-      const cookie = signedIn.headers.getSetCookie()[0].split(";")[0];
-      const client = await openClient({ origin: server.origin, cookie, descriptor });
+    await withServer(sandbox, async (client) => {
       const { exit, clientError } = await client.call("server.discoverSourceControl", {}, { timeoutMs: 60_000 });
       if (exit?._tag !== "Success") throw new Error(`${test.name}: ${clientError ?? JSON.stringify(exit)}`);
-      const answer = JSON.parse(JSON.stringify(exit.value).replaceAll(sandbox.project, "{cwd}"));
       for (const name of Object.keys(tools)) {
         const log = join(sandbox.bin, `${name}.unexpected`);
         if (existsSync(log)) console.log(`${test.name}: ${name} was also asked: ${readFileSync(log, "utf8")}`);
       }
+      const answer = JSON.parse(JSON.stringify(exit.value).replaceAll(sandbox.project, "{cwd}"));
       recorded.push({ name: test.name, tools, settings: test.settings ?? {}, answer });
       console.log(`${test.name}: ${exit.value.sourceControlProviders.length} providers`);
-    } finally {
-      await server.stop();
-    }
+    });
   }
 } finally {
   removeRoot(root);

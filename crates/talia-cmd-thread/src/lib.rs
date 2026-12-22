@@ -7,7 +7,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
-    CommandHandler, Decide, DispatchError, OrchestrationRegistry, Sessions, SettingsReader,
+    CommandHandler, ContextHandoffs, Decide, DispatchError, OrchestrationRegistry, Sessions,
+    SettingsReader,
 };
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
@@ -34,6 +35,8 @@ pub struct Services {
     pub settings: Want<dyn SettingsReader>,
     /// Needed to change a thread's model or provider.
     pub adapters: Want<dyn AdapterCatalog>,
+    /// Also needed for that: what becomes of the session (`talia-cmd-fork`).
+    pub handoffs: Want<dyn ContextHandoffs>,
     /// Live agent processes. Without it no session is busy.
     pub sessions: Want<dyn Sessions>,
 }
@@ -44,6 +47,7 @@ impl Services {
         Self {
             settings: Want::absent(),
             adapters: Want::absent(),
+            handoffs: Want::absent(),
             sessions: Want::absent(),
         }
     }
@@ -136,6 +140,7 @@ impl Feature for CmdThread {
         let services = Services {
             settings: app.wants::<dyn SettingsReader>(),
             adapters: app.wants::<dyn AdapterCatalog>(),
+            handoffs: app.wants::<dyn ContextHandoffs>(),
             sessions: app.wants::<dyn Sessions>(),
         };
         let handler = Arc::new(ThreadCommands::new(services));

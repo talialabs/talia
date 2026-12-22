@@ -12,6 +12,7 @@ use tokio::sync::OnceCell;
 
 use crate::caller::Caller;
 use crate::tool::ToolError;
+use talia_provider::McpCapability;
 
 /// What the tools use of the server.
 pub(crate) struct Services {
@@ -95,6 +96,17 @@ impl Services {
             ));
         };
         Ok(Calling { shell })
+    }
+
+    /// `readCaller`: what a tool that only looks asks of the caller.
+    pub async fn read_caller(&self, caller: &Arc<Caller>) -> Result<Calling, ToolError> {
+        if !caller.may(McpCapability::Orchestration) {
+            return Err(ToolError::orchestrator(
+                "capability_denied",
+                "This credential cannot control threads.",
+            ));
+        }
+        self.load_caller(caller).await
     }
 
     /// `actsAsCaller`: only an agent that works may act.
