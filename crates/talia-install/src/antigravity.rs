@@ -22,7 +22,7 @@ use crate::download::{Failed, Http};
 use crate::release::{self, Asset, Format, Source};
 use crate::run;
 use crate::state::{Cell, InstallState, Phase};
-use crate::tree::{self, Scratch};
+use crate::tree::{self, Lock, Scratch};
 
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(45 * 60);
 const VALIDATION_TIMEOUT: Duration = Duration::from_secs(90);
@@ -35,6 +35,8 @@ const PUBLISH: &str =
 const ACTIVATE: &str = "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.";
 const INSTALL: &str =
     "Could not install Antigravity. Check free disk space and directory access, then try again.";
+const IN_USE: &str =
+    "Stop Antigravity sessions and sign-in flows before removing its managed runtime.";
 const UNFINISHED: &str =
     "Could not finish the Antigravity installation. Check disk space and directory access.";
 
@@ -204,6 +206,12 @@ async fn blocking<T: Send + 'static>(
         .map_err(|_| Error::new("install", UNFINISHED))?
 }
 
+/// Stops the activation when the lock is another server's by now.
+fn held(lock: &Lock) -> Result<(), Error> {
+    lock.held()
+        .map_err(|error| Error::new("activate", error.to_string()))
+}
+
 /// `work`, unless the operation is cancelled first.
 async fn unless_cancelled<T>(
     cancel: &CancellationToken,
@@ -219,9 +227,10 @@ async fn unless_cancelled<T>(
 impl Installer {
     #[must_use]
     pub fn new(setup: Setup) -> Arc<Self> {
+        let http = Http::new(setup.source.is_local());
         Arc::new(Self {
             setup,
-            http: Http::new(),
+            http,
             cell: Cell::new(InstallState::idle("antigravity")),
             gate: tokio::sync::Mutex::new(()),
             running: Mutex::default(),
@@ -233,6 +242,12 @@ impl Installer {
     #[must_use]
     pub fn state(&self) -> InstallState {
         self.cell.get()
+    }
+
+    /// The folder of the runtime.
+    #[must_use]
+    pub fn managed(&self) -> &Path {
+        &self.setup.managed
     }
 
     /// The state now and every one after it.
@@ -327,6 +342,30 @@ impl Installer {
         if loaded.is_err() {
             tracing::warn!("reading Antigravity's managed runtime failed");
         }
+        self.prune().await;
+    }
+
+    /// Removes releases that an earlier run left behind: each update lands in
+    /// a folder of its own. Left for later when the folder is busy.
+    async fn prune(self: &Arc<Self>) {
+        let managed = self.setup.managed.clone();
+        if self.state().is_running() || !managed.join(managed::VERSIONS).is_dir() {
+            return;
+        }
+        let Ok(_gate) = self.gate.try_lock() else {
+            return;
+        };
+        let Ok(lock) = tree::lock(&managed, Arc::clone(&self.setup.clock)).await else {
+            return;
+        };
+        let (runtimes, uuids) = (
+            Arc::clone(&self.setup.runtimes),
+            Arc::clone(&self.setup.uuids),
+        );
+        let _ = tokio::task::spawn_blocking(move || {
+            tree::prune(&lock, &managed, &runtimes, &*uuids);
+        })
+        .await;
     }
 
     fn load_blocking(&self) {
@@ -771,12 +810,12 @@ impl Installer {
         staging: Scratch,
     ) -> Result<Published, Error> {
         let _gate = self.gate.lock().await;
-        let _lock = tree::lock(&self.setup.managed, Arc::clone(&self.setup.clock))
+        let lock = tree::lock(&self.setup.managed, Arc::clone(&self.setup.clock))
             .await
             .map_err(|error| Error::new("activate", error.to_string()))?;
         let this = Arc::clone(self);
         blocking(move || {
-            let published = this.publish_locked(&id, &asset, &staging);
+            let published = this.publish_locked(&lock, &id, &asset, &staging);
             // Gone before anyone hears of the end.
             drop(staging);
             published
@@ -786,6 +825,7 @@ impl Installer {
 
     fn publish_locked(
         &self,
+        lock: &Lock,
         id: &str,
         asset: &Asset,
         staging: &Scratch,
@@ -797,9 +837,10 @@ impl Installer {
         let pair = staging.path.join("runtime");
         let existed = destination.exists() || is_symlink(&destination);
         if !existed {
+            held(lock)?;
             match std::fs::rename(&pair, &destination) {
                 Ok(()) => {
-                    return match self.write_and_activate(id, asset) {
+                    return match self.write_and_activate(lock, id, asset) {
                         Ok(program) => Ok(Published::Done(program)),
                         Err(error) => {
                             let _ = tree::remove_release(managed, &destination, uuids);
@@ -824,6 +865,7 @@ impl Installer {
             return Ok(Published::Existing(release));
         }
         // A broken release cannot be leased, but a session may hold it still.
+        let gate = self.setup.runtimes.gate();
         if self.setup.runtimes.is_leased(&destination) {
             return Err(Error::new(
                 "activate",
@@ -832,6 +874,7 @@ impl Installer {
         }
         // The damaged one is moved aside, so that a failure can bring it back.
         let displaced = staging.path.join("displaced");
+        held(lock)?;
         tree::unlock(managed, &destination);
         std::fs::rename(&destination, &displaced).map_err(disk(
             "activate",
@@ -849,7 +892,8 @@ impl Installer {
                 },
             ));
         }
-        self.write_and_activate(id, asset)
+        drop(gate);
+        self.write_and_activate(lock, id, asset)
             .map(Published::Done)
             .map_err(|error| {
                 tracing::warn!(%error, "could not activate the repaired runtime");
@@ -870,15 +914,15 @@ impl Installer {
     /// Puts an installed release into use and returns its program.
     async fn activate(self: &Arc<Self>, id: String, asset: Asset) -> Result<PathBuf, Error> {
         let _gate = self.gate.lock().await;
-        let _lock = tree::lock(&self.setup.managed, Arc::clone(&self.setup.clock))
+        let lock = tree::lock(&self.setup.managed, Arc::clone(&self.setup.clock))
             .await
             .map_err(|error| Error::new("activate", error.to_string()))?;
         let this = Arc::clone(self);
-        blocking(move || this.write_and_activate(&id, &asset)).await
+        blocking(move || this.write_and_activate(&lock, &id, &asset)).await
     }
 
     /// Under the lock.
-    fn write_and_activate(&self, id: &str, asset: &Asset) -> Result<PathBuf, Error> {
+    fn write_and_activate(&self, lock: &Lock, id: &str, asset: &Asset) -> Result<PathBuf, Error> {
         let managed = &self.setup.managed;
         let uuids = &*self.setup.uuids;
         ensure_real_root(managed)?;
@@ -886,16 +930,18 @@ impl Installer {
             .ok()
             .filter(|release| release.version == asset.version)
             .ok_or_else(|| Error::new("activate", ACTIVATE))?;
+        held(lock)?;
         tree::protect(managed, &release.directory, &release.executable)
             .map_err(disk("activate", ACTIVATE))?;
         let scratch = Scratch::new(managed, managed, "active.json.", uuids)
             .map_err(disk("activate", ACTIVATE))?;
         let pointer = scratch.path.join("contents.tmp");
         write_new(&pointer, &Pointer { release_id: id }).map_err(disk("activate", ACTIVATE))?;
+        held(lock)?;
         std::fs::rename(&pointer, managed.join(managed::ACTIVE))
             .map_err(disk("activate", ACTIVATE))?;
-        let runtimes = &self.setup.runtimes;
-        tree::prune(managed, id, &|it| runtimes.is_leased(it), uuids);
+        self.setup.runtimes.activated();
+        tree::prune(lock, managed, &self.setup.runtimes, uuids);
         Ok(release.executable)
     }
 
@@ -943,18 +989,23 @@ impl Installer {
         const FAILED: &str = "Could not remove the managed Antigravity runtime. Check for open processes and try again.";
         let _gate = self.gate.lock().await;
         if self.state().is_running() || self.setup.runtimes.any_leased() {
-            return Err(Error::new(
-                "remove",
-                "Stop Antigravity sessions and sign-in flows before removing its managed runtime.",
-            ));
+            return Err(Error::new("remove", IN_USE));
         }
         let managed = self.setup.managed.clone();
         if managed.exists() || is_symlink(&managed) {
-            let _lock = tree::lock(&managed, Arc::clone(&self.setup.clock))
+            let lock = tree::lock(&managed, Arc::clone(&self.setup.clock))
                 .await
                 .map_err(|error| Error::new("remove", error.to_string()))?;
             let uuids = Arc::clone(&self.setup.uuids);
+            let runtimes = Arc::clone(&self.setup.runtimes);
             blocking(move || {
+                // A session may have chosen a release since the first look.
+                let _gate = runtimes.gate();
+                if runtimes.any_leased() {
+                    return Err(Error::new("remove", IN_USE));
+                }
+                lock.held()
+                    .map_err(|error| Error::new("remove", error.to_string()))?;
                 if !is_symlink(&managed) {
                     if let Ok(real) = managed.canonicalize() {
                         let inside = |program: &PathBuf| {

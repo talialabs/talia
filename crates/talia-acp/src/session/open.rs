@@ -193,6 +193,7 @@ impl Shared {
         let flavor = &self.adapter.flavor;
         let host = &self.adapter.host;
         let start = flavor.start(&self.input, &self.cwd).await?;
+        let _keep = start.keep;
         let mcp_servers = self.mcp_servers().await?;
         let workspace = self.input.runtime_policy.workspace.as_ref();
         let launch = Launch {

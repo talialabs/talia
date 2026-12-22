@@ -123,9 +123,15 @@ impl Status {
             "showInteractionModeToggle": true,
             "reportsContextWindow": true,
             "investigatesCheckout": true,
-            // Installing is not built yet. An account that cannot be used has no
-            // sign-in either, but only with this does the app show why.
-            "setup": { "canAuthenticate": true, "canInstall": false },
+            // An account that cannot be used has no sign-in either, but only with
+            // this does the app show why.
+            "setup": {
+                "canAuthenticate": true,
+                // OpenAI's script installs the command; the private download of
+                // a managed instance is not built.
+                "canInstall": !settings.managed
+                    && matches!(settings.binary_path.trim(), "" | "codex"),
+            },
             "enabled": settings.enabled,
             "installed": found.installed,
             "version": found.version,

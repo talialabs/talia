@@ -13,6 +13,7 @@ use talia_contracts::OrchestrationV2CommandQueuedRunEdit as QueuedRunEdit;
 use talia_contracts::OrchestrationV2CommandRuntimeRequestRespond as RuntimeRequestRespond;
 use talia_contracts::OrchestrationV2RuntimeRequestResponseCapability as Capability;
 use talia_contracts::{GuestMessageId, ThreadGuestMessageStatus};
+use talia_documents::DocumentText;
 use talia_kernel::{
     Cause, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
     OrchestrationRegistry as _, Reads, SettingsReader, cause,
@@ -41,6 +42,7 @@ impl Feature for IntakeFeature {
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             settings: app.wants::<dyn SettingsReader>(),
+            documents: std::sync::OnceLock::new(),
         };
         app.provides::<dyn CommandIntake>(Arc::new(intake));
         // What claimed a file also lets it go.
@@ -59,6 +61,7 @@ struct Intake {
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Want<dyn SettingsReader>,
+    documents: std::sync::OnceLock<DocumentText>,
 }
 
 #[async_trait]
@@ -107,6 +110,22 @@ impl Intake {
         self.options.get().state_dir.join("attachments")
     }
 
+    fn documents(&self) -> &DocumentText {
+        self.documents
+            .get_or_init(|| DocumentText::new(self.env.get().clock.clone()))
+    }
+
+    /// The text of the documents whose upload left none.
+    async fn extract_text(&self, directory: &std::path::Path, attachments: &[Value]) {
+        for attachment in attachments {
+            if attachment["type"] == "file"
+                && let Some(path) = claims::path_of(directory, attachment)
+            {
+                self.documents().ensure(&path).await;
+            }
+        }
+    }
+
     /// Whether this command id was accepted or refused before.
     async fn handled(&self, command_id: &CommandId) -> bool {
         matches!(self.sink.get().receipt(command_id).await, Ok(Some(_)))
@@ -144,6 +163,7 @@ impl Intake {
         if claimed.paths.is_empty() {
             return self.send(command).await;
         }
+        self.extract_text(&directory, &claimed.attachments).await;
         if wire["context"].is_object() {
             claims::remap_context(&mut wire["context"], &sent, &claimed.attachments);
         }
@@ -305,7 +325,7 @@ impl Intake {
                 }
                 let mut lines = Vec::with_capacity(files.len());
                 for file in &files {
-                    lines.push(reference(&directory, file).await?);
+                    lines.push(reference(&directory, file, self.documents()).await?);
                 }
                 let text = lines.join("\n");
                 let answer = match answers.get(&question) {
@@ -485,7 +505,11 @@ impl Intake {
 }
 
 /// The line that names a file in an answer (`appendUserInputAttachmentPaths`).
-async fn reference(directory: &std::path::Path, file: &Value) -> Result<String, DispatchError> {
+async fn reference(
+    directory: &std::path::Path,
+    file: &Value,
+    documents: &DocumentText,
+) -> Result<String, DispatchError> {
     let name = file["name"].as_str().unwrap_or_default();
     let gone = || {
         let message = format!("Attachment '{name}' is no longer available. Attach it again.");
@@ -501,8 +525,12 @@ async fn reference(directory: &std::path::Path, file: &Value) -> Result<String, 
         }
     }
     let quoted = |text: &str| talia_json::to_string(text).map_err(unusable);
+    let text = match documents.ensure(&path).await {
+        Some(text) => format!(" (text extracted to: {})", quoted(&text.to_string_lossy())?),
+        None => String::new(),
+    };
     Ok(format!(
-        "Attached {} {}: {}",
+        "Attached {} {}: {}{text}",
         file["type"].as_str().unwrap_or_default(),
         quoted(name)?,
         quoted(&path.to_string_lossy())?,

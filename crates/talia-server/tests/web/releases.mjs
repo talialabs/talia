@@ -1,8 +1,9 @@
-// A release server on this machine in place of Google's. It offers one release
-// of Antigravity, whose program is the scripted stand-in of `agy`.
+// What the walk installs from, on this machine: a release server in place of
+// Google's, whose Antigravity is the scripted stand-in of `agy`, and a `curl`
+// in place of the vendors' websites.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -52,4 +53,17 @@ export async function antigravityReleases() {
       server.close();
     },
   };
+}
+
+/**
+ * Takes the sandbox's `claude` away and gives it a `curl` whose answer to any
+ * address is a script that puts it where Anthropic's does.
+ */
+export function replaceClaudeWithItsInstaller({ bin, dir }) {
+  const kept = join(dir, "claude-to-install");
+  renameSync(join(bin, "claude"), kept);
+  const script = `mkdir -p "$HOME/.local/bin"\ncp '${kept}' "$HOME/.local/bin/claude"`;
+  const curl = join(bin, "curl");
+  writeFileSync(curl, `#!/bin/sh\ncat <<'SCRIPT'\n${script}\nSCRIPT\n`);
+  chmodSync(curl, 0o755);
 }

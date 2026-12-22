@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
-import { antigravityReleases } from "./releases.mjs";
+import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -565,6 +565,31 @@ async function image(walk) {
   await answers.nth(1).waitFor();
   await settle();
   assert.equal(await shown(), 2, "the pictures after a reload");
+}
+
+/** A document goes with a message, and the agent is told where its text is. */
+async function attachedDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const buffer = readFileSync(new URL("../../../talia-web/tests/fixtures/documents/hello.docx", import.meta.url));
+  const mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  await page.locator("input[type=file]").first().setInputFiles({ name: "hello.docx", mimeType, buffer });
+  await settle(800);
+  await shoot("document-attached");
+  const asked = "What does this document say?";
+  await send(page, asked);
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("document-sent");
+  const prompt = readFileSync(sandbox.claudeLog, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).prompt)
+    // The composer's chip for the file stands before what was typed.
+    .findLast((text) => text?.includes(asked));
+  const [, text] = / \(text extracted to: (.+)\)\]$/.exec(prompt ?? "") ?? [];
+  assert.ok(text, `the agent is told where the text is: ${prompt}`);
+  assert.equal(readFileSync(text, "utf8"), "Hello from a document");
 }
 
 /** A file of the project is found by its name and named in the message. */
@@ -1588,6 +1613,26 @@ async function antigravityLogin(walk) {
 }
 
 /**
+ * Claude Code installed from its settings by Anthropic's script, on a machine
+ * that has no `claude`. A `curl` of the step's own hands the script out, which
+ * installs the scripted stand-in.
+ */
+async function installClaude(walk) {
+  const { open, settle, shoot, another, look } = walk;
+  const its = await another("vendor", { prepare: replaceClaudeWithItsInstaller });
+  const page = await open(undefined, its.origin);
+  await page.goto(`${its.origin}/pair#token=${its.token}`);
+  await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+  await page.goto(`${its.origin}/settings/providers`);
+  await LOOKS[look].chooseProvider(page, "Claude");
+  await page.getByRole("button", { name: /^Install Claude/ }).click();
+  await page.getByText(/^Installed(\.| on )/).first().waitFor({ timeout: 60_000 });
+  await page.getByText("parity@localhost").or(page.getByText(/^Authenticated/)).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("claude-installed", page);
+}
+
+/**
  * A fork from the first of two answers knows what was said up to there. The
  * agent's own conversation is copied, and both threads go on by themselves.
  */
@@ -2156,7 +2201,8 @@ async function everySettingsPage(walk) {
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
   await check("add-provider-sign-in");
-  await page.getByText("Signed in.").first().waitFor();
+  // An agent that can be installed from here names the account too.
+  await page.getByText(/^Signed in(\.| as)/).first().waitFor();
   await page.keyboard.press("Escape");
 
   const since = logged().slice(before);
@@ -4246,6 +4292,7 @@ const STEPS = [
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
+  { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
@@ -4303,6 +4350,7 @@ const STEPS = [
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
+  { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: these leave the app in a project of their own.
   { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },

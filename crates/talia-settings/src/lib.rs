@@ -15,6 +15,7 @@ mod mcp;
 mod migrate;
 mod patch;
 mod schema;
+mod secret_check;
 mod secret_store;
 mod service;
 mod slots;
@@ -66,6 +67,7 @@ impl Feature for Settings {
             "projectProviderInstanceOverrides",
             "environmentName",
             "environmentIcon",
+            "secretSourceCheck",
         ]);
         let service = Arc::new(Lazy {
             options: app.needs::<ServerOptions>(),
@@ -97,6 +99,17 @@ impl Feature for Settings {
                 async move { keybindings.call(method, &request.payload).await }
             });
         }
+        let checked = service.clone();
+        app.unary("server.checkSecretSource", move |request: RpcRequest| {
+            let service = checked.get().clone();
+            async move {
+                let providers = serde_json::to_value(&service.settings().secret_providers)
+                    .map_err(|error| {
+                        RpcError::Die(format!("Could not read the settings: {error}"))
+                    })?;
+                Ok(secret_check::check(&providers, &request.payload["source"]))
+            }
+        });
         let get = service.clone();
         app.unary("server.getSettings", move |request: RpcRequest| {
             let service = get.get().clone();

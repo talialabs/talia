@@ -2,6 +2,7 @@
 //!
 //! Every method has the answer of an agent without peculiarities.
 
+use std::any::Any;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -45,6 +46,8 @@ pub struct Start {
     pub authenticate_eagerly: bool,
     pub client_info: Value,
     pub client_capabilities: Value,
+    /// Kept until the agent has been started: what keeps its program there.
+    pub keep: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 /// What a permission card says beside the tool call.
