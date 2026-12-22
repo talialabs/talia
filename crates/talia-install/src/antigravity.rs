@@ -500,13 +500,19 @@ impl Installer {
         });
         let this = Arc::clone(self);
         tokio::spawn(async move {
-            // Also when the work panics, a waiting cancel goes on.
             let _done = done.drop_guard();
-            let ended = match (reuse, asset) {
-                (Some(release), _) => this.reverify(release, &cancel).await,
-                (None, Some(asset)) => this.install(asset, &cancel).await,
-                (None, None) => Ok(()),
-            };
+            let works = Arc::clone(&this);
+            let work = tokio::spawn(async move {
+                match (reuse, asset) {
+                    (Some(release), _) => works.reverify(release, &cancel).await,
+                    (None, Some(asset)) => works.install(asset, &cancel).await,
+                    (None, None) => Ok(()),
+                }
+            });
+            // A panic in the work ends the operation too.
+            let ended = work
+                .await
+                .unwrap_or_else(|_| Err(Error::new("install", INSTALL).into()));
             this.ended(&operation, ended);
         });
         Ok(next)

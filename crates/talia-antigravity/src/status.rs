@@ -47,7 +47,8 @@ pub struct Found {
 }
 
 struct Checked {
-    /// The `agy` on PATH is one that works, so there is nothing to install.
+    /// The `agy` to run is one on PATH that serves, so there is nothing to
+    /// install.
     on_path: bool,
     installed: bool,
     version: Option<String>,
@@ -193,29 +194,18 @@ impl Status {
         if let Some(issue) = self.instance.issue() {
             return failed(true, None, issue.to_owned());
         }
-        let mut program = match self.instance.executable() {
+        self.instance.probe_path(true).await;
+        let program = match self.instance.executable() {
             Ok(program) => program,
-            Err(error) => return failed(false, None, error.to_owned()),
+            Err(error) => return failed(false, None, error),
         };
-        let mut found = self.version(&program).await;
+        let found = self.version(&program).await;
         let serves = |version: &Option<String>| {
             version.as_ref().is_none_or(|version| {
                 version::is_at_least(version::parse(version), version::OPEN_MODEL_ACCESS)
             })
         };
-        let on_path = self.instance.on_path();
-        if on_path.as_ref() == Some(&program) {
-            // A PATH program that cannot be used gives way to the managed one.
-            self.runtimes.note(&program, serves(&found));
-            if !serves(&found)
-                && let Ok(other) = self.instance.executable()
-                && other != program
-            {
-                program = other;
-                found = self.version(&program).await;
-            }
-        }
-        let on_path = on_path.is_some_and(|it| self.runtimes.noted(&it) == Some(true));
+        let on_path = self.instance.serves_from_path(&program);
         if let Some(version) = &found
             && !serves(&found)
         {

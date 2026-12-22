@@ -15,9 +15,10 @@ use talia_claude::launch::expand_home;
 use talia_claude::settings::{Variable, set, var};
 use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::{Command, Env};
+use talia_prims::Clock;
 use talia_prims::js::trim;
 
-use crate::managed::{self, Runtimes};
+use crate::managed::{self, Probed, Runtimes};
 
 /// Folder below the profile; `agy` joins it to `--gemini-dir`.
 const APP_DATA: &str = "antigravity-acp";
@@ -67,6 +68,15 @@ struct Entry {
     config: Option<Config>,
 }
 
+/// The server's own runtime as an instance sees it.
+#[derive(Clone)]
+struct Runtime {
+    directory: PathBuf,
+    runtimes: Arc<Runtimes>,
+    /// What a probe of an `agy` on PATH is timed by.
+    clock: Arc<dyn Clock>,
+}
+
 /// One instance: its settings, environment and profile.
 #[derive(Clone)]
 pub struct Instance {
@@ -80,7 +90,7 @@ pub struct Instance {
     home: PathBuf,
     pub profile: PathBuf,
     /// The runtime the server installs, where it can.
-    runtime: Option<(PathBuf, Arc<Runtimes>)>,
+    runtime: Option<Runtime>,
 }
 
 impl Instance {
@@ -135,17 +145,64 @@ impl Instance {
 
     /// With the folder of the server's own runtime and what is known of it.
     #[must_use]
-    pub fn with_runtime(mut self, directory: PathBuf, runtimes: Arc<Runtimes>) -> Self {
-        self.runtime = Some((directory, runtimes));
+    pub fn with_runtime(
+        mut self,
+        directory: PathBuf,
+        runtimes: Arc<Runtimes>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        self.runtime = Some(Runtime {
+            directory,
+            runtimes,
+            clock,
+        });
         self
     }
 
-    /// The `agy` on PATH, when the settings name no program.
+    /// What a probe of the `agy`s on PATH needs, if they are to be probed: the
+    /// settings name no program.
+    pub(crate) fn probing(&self) -> Option<(&Runtimes, &dyn Clock)> {
+        let runtime = self.runtime.as_ref().filter(|_| self.binary.is_empty())?;
+        Some((&runtime.runtimes, &*runtime.clock))
+    }
+
+    /// Every `agy` on PATH that could be run, in PATH's order. None of the
+    /// server's own releases is one (`resolvePath`).
+    pub(crate) fn candidates(&self) -> Vec<PathBuf> {
+        let Some(path) = self.env.get(OsStr::new("PATH")) else {
+            return Vec::new();
+        };
+        let own = self.runtime.as_ref();
+        let own = own.and_then(|runtime| runtime.directory.canonicalize().ok());
+        let mut found = Vec::new();
+        for mut directory in std::env::split_paths(path) {
+            if directory.as_os_str().is_empty() {
+                directory.push(".");
+            }
+            let candidate = directory.join("agy");
+            let Some(candidate) = candidate
+                .to_str()
+                .and_then(|it| find_on_path(it, &self.env))
+            else {
+                continue;
+            };
+            let Ok(real) = candidate.canonicalize() else {
+                continue;
+            };
+            let is_own = own.as_ref().is_some_and(|own| real.starts_with(own));
+            if !is_own && !found.contains(&candidate) {
+                found.push(candidate);
+            }
+        }
+        found
+    }
+
+    /// Whether the program is an `agy` on PATH that serves, so that there is
+    /// nothing to install (`pathCompatible`).
     #[must_use]
-    pub fn on_path(&self) -> Option<PathBuf> {
-        (self.binary.is_empty())
-            .then(|| find_on_path("agy", &self.env))
-            .flatten()
+    pub fn serves_from_path(&self, program: &Path) -> bool {
+        self.probing()
+            .is_some_and(|(runtimes, _)| runtimes.noted(program) == Some(Probed::Serves))
     }
 
     /// What the settings lack for their way to sign in.
@@ -166,22 +223,17 @@ impl Instance {
         }
     }
 
-    /// The program to run.
-    pub fn executable(&self) -> Result<PathBuf, &'static str> {
+    /// The program to run (`resolve`): an `agy` on PATH that serves, else the
+    /// server's own, else one on PATH that is too old or did not say what it
+    /// is. What is known of those on PATH is from [`Instance::probe_path`].
+    ///
+    /// # Errors
+    /// Why there is none.
+    pub fn executable(&self) -> Result<PathBuf, String> {
         if self.binary.is_empty() {
-            let on_path = find_on_path("agy", &self.env);
-            // A PATH program that works comes first, then the server's own.
-            if let Some((directory, runtimes)) = &self.runtime
-                && on_path
-                    .as_deref()
-                    .is_none_or(|it| runtimes.noted(it) == Some(false))
-                && let Ok(Some(release)) = managed::active(directory)
-            {
-                return Ok(release.executable);
-            }
-            return on_path.ok_or(NOT_INSTALLED);
+            return self.path_or_own();
         }
-        let found = find_on_path(&self.binary, &self.env).ok_or(NOT_THERE)?;
+        let found = find_on_path(&self.binary, &self.env).ok_or_else(|| NOT_THERE.to_owned())?;
         let is_agy = |path: &Path| {
             let name = path
                 .file_name()
@@ -192,7 +244,29 @@ impl Instance {
         };
         let real = found.canonicalize();
         let known = is_agy(&found) || real.is_ok_and(|real| is_agy(&real));
-        known.then_some(found).ok_or(NOT_THERE)
+        known.then_some(found).ok_or_else(|| NOT_THERE.to_owned())
+    }
+
+    fn path_or_own(&self) -> Result<PathBuf, String> {
+        let candidates = self.candidates();
+        let noted = |program: &Path| {
+            let runtime = self.runtime.as_ref()?;
+            runtime.runtimes.noted(program)
+        };
+        let is = |probed| candidates.iter().find(|it| noted(it) == Some(probed));
+        if let Some(serves) = is(Probed::Serves) {
+            return Ok(serves.clone());
+        }
+        if let Some(runtime) = &self.runtime
+            && let Some(release) =
+                managed::active(&runtime.directory).map_err(|error| error.to_string())?
+        {
+            return Ok(release.executable);
+        }
+        is(Probed::TooOld)
+            .or(candidates.first())
+            .cloned()
+            .ok_or_else(|| NOT_INSTALLED.to_owned())
     }
 
     fn environment(&self, extra: &[(String, String)]) -> Env {

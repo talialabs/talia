@@ -16,10 +16,13 @@ use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
-use talia_prims::Clock;
+use talia_prims::{Clock, clock};
 use tokio::io::AsyncWriteExt as _;
 use url::Url;
 
+/// A connection that brings nothing for this long has broken off (the limit of
+/// Node's `fetch`).
+const SILENT: Duration = Duration::from_secs(300);
 /// Attempts that bring nothing new before a download is given up.
 const STALLED_RETRIES: u32 = 3;
 const REDIRECTS: usize = 10;
@@ -40,6 +43,12 @@ pub enum Failed {
 }
 
 pub struct Http(Client<HttpsConnector<HttpConnector>, Empty<Bytes>>);
+
+/// What `future` brings, unless the connection stays silent too long.
+async fn heard<F: Future>(clock: &dyn Clock, future: F) -> Result<F::Output, Failed> {
+    let answer = clock::timeout(clock, SILENT, future).await;
+    answer.ok_or_else(|| Failed::Interrupted("nothing arrived for five minutes".to_owned()))
+}
 
 /// Plain HTTP is spoken to this machine only, which is where the tests' server
 /// is.
@@ -152,7 +161,7 @@ impl Http {
                     Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
                     Err(error) => return Err(Failed::Disk(error)),
                 };
-                let response = self.get(url, resume_from).await?;
+                let response = heard(clock, self.get(url, resume_from)).await??;
                 let header = |name| {
                     let value = response.headers().get(name);
                     value.and_then(|it| it.to_str().ok()).map(str::to_owned)
@@ -183,8 +192,10 @@ impl Http {
                 .await?;
                 let mut body = response.into_body();
                 let ended = loop {
-                    let Some(frame) = body.frame().await else {
-                        break Ok(());
+                    let frame = match heard(clock, body.frame()).await {
+                        Ok(Some(frame)) => frame,
+                        Ok(None) => break Ok(()),
+                        Err(silent) => break Err(silent),
                     };
                     let data = match frame {
                         Ok(frame) => frame.into_data().unwrap_or_default(),
@@ -218,5 +229,41 @@ impl Http {
                 Err(other) => return Err(other),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_prims::ManualClock;
+    use tokio::io::AsyncReadExt as _;
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    /// A connection that is kept open and says nothing is given up.
+    #[tokio::test]
+    async fn a_silent_server_does_not_hold_a_download() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let mut kept = Vec::new();
+            while let Ok((mut client, _)) = listener.accept().await {
+                let _ = client.read(&mut [0; 1024]).await;
+                kept.push(client);
+            }
+        });
+        let temporary = tempfile::tempdir().unwrap();
+        let to = temporary.path().join("download");
+        let clock = ManualClock::default();
+        let timed = clock.clone();
+        let download = tokio::spawn(async move {
+            let http = Http::new().unwrap();
+            http.to_file(&url, &to, 1024, &timed, &|_, _| {}).await
+        });
+        while !download.is_finished() {
+            clock.advance(SILENT).await;
+        }
+        let failed = download.await.unwrap().unwrap_err();
+        assert!(matches!(failed, Failed::Interrupted(_)), "{failed}");
     }
 }

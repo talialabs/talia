@@ -3100,6 +3100,7 @@ dependencies = [
  "talia-acp",
  "talia-antigravity",
  "talia-app",
+ "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
  "talia-json",

@@ -22,7 +22,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   resumed session is not cancelled while a child works, a turn stays open while one does,
   and a sleeping swarm worker that wakes gets a turn.
 - `managed.rs`: the runtime that the server downloads (`talia-install.md`), used where no
-  `agy` on `PATH` works.
+  `agy` on `PATH` serves. `probe.rs` asks every `agy` on `PATH` for its version and
+  `acp --help`, up to the first that serves; one that does not say is run only when there
+  is nothing else.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 

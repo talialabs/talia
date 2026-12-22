@@ -11,6 +11,10 @@ use talia_app::{
     Feature, Need, Phase as StartPhase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions,
     Streaming, Want,
 };
+use talia_claude::launch::expand_home;
+use talia_claude::settings::{set, var};
+use talia_claude_cli::executable::find_on_path;
+use talia_claude_cli::options::process_env;
 use talia_kernel::{Env, ProviderSnapshots, SettingsReader};
 use talia_providers::config::{self, Instance};
 use tokio::sync::broadcast::error::RecvError;
@@ -28,6 +32,8 @@ const CODEX: &str = "codex";
 const RELEASES: &str = "TALIA_ANTIGRAVITY_RELEASES";
 
 const UNAVAILABLE: &str = "Installation is not available for this provider instance.";
+const NOT_REMOVED: &str =
+    "Could not remove the managed Antigravity runtime. Check for open processes and try again.";
 const CUSTOM: &str = "This instance uses a custom executable. Clear its binary path to manage installation in T3 Code.";
 
 /// What installs an instance's program.
@@ -50,6 +56,25 @@ fn binary(instance: &Instance) -> Option<&str> {
     (!path.is_empty()).then_some(path)
 }
 
+/// What an instance's `binaryPath` names: the path as written, with `~` taken
+/// for its home, and where its own `PATH` finds it.
+fn named_programs(instance: &Instance) -> Vec<PathBuf> {
+    let Some(written) = binary(instance) else {
+        return Vec::new();
+    };
+    let mut env = process_env();
+    for variable in instance.entry.environment.iter().flatten() {
+        set(&mut env, variable.name.as_str(), variable.value.as_str());
+    }
+    let home = var(&env, "HOME").filter(|home| !home.is_empty());
+    let home = home.map_or_else(|| std::env::home_dir().unwrap_or_default(), PathBuf::from);
+    let expanded = expand_home(written, &home);
+    let found = find_on_path(&expanded, &env);
+    std::iter::once(PathBuf::from(expanded))
+        .chain(found)
+        .collect()
+}
+
 /// `ProviderSetupError`.
 fn failure(instance: &str, operation: &str, detail: &str) -> RpcError {
     RpcError::Fail(json!({
@@ -58,17 +83,6 @@ fn failure(instance: &str, operation: &str, detail: &str) -> RpcError {
         "operation": operation,
         "detail": detail,
     }))
-}
-
-/// Where a program that is named without a folder is found.
-fn on_path(name: &str) -> Option<PathBuf> {
-    if name.contains(std::path::MAIN_SEPARATOR) {
-        return Some(PathBuf::from(name));
-    }
-    let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths)
-        .map(|folder| folder.join(name))
-        .find(|it| it.is_file())
 }
 
 fn wire(state: &InstallState) -> Value {
@@ -153,17 +167,23 @@ impl Installs {
     ///
     /// # Errors
     /// `ProviderSetupError` when it is in use or cannot be removed.
-    pub async fn remove(&self, id: &str) -> Result<Value, RpcError> {
+    pub async fn remove(self: &Arc<Self>, id: &str) -> Result<Value, RpcError> {
         self.built(id, "remove-install", true)?;
         // A program that an instance names keeps the runtime it lies in.
-        let protected = self
-            .instances()
-            .iter()
-            .filter_map(|instance| binary(instance).and_then(on_path))
-            .collect();
-        let removed = self.antigravity.remove(protected).await;
-        let state = removed.map_err(|error| failure(id, error.operation, &error.detail))?;
-        self.refresh_antigravity(false).await;
+        let protected: Vec<PathBuf> = self.instances().iter().flat_map(named_programs).collect();
+        // On its own task: a client that goes away does not leave it half done.
+        let this = Arc::clone(self);
+        let removal = tokio::spawn(async move {
+            let removed = this.antigravity.remove(protected).await;
+            if removed.is_ok() {
+                this.refresh_antigravity(false).await;
+            }
+            removed
+        });
+        let state = removal
+            .await
+            .map_err(|_| failure(id, "remove", NOT_REMOVED))?
+            .map_err(|error| failure(id, error.operation, &error.detail))?;
         Ok(wire(&state))
     }
 

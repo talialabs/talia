@@ -13,7 +13,9 @@ The server's own Antigravity runtime, in
 The code that fetches, runs and removes is kept in few files:
 
 - `download.rs`: all that comes from the network. HTTPS only, except from this
-  machine. No redirect is followed. Sizes are bounded as upstream bounds them.
+  machine; up to ten redirects are followed, each held to the same rule. Sizes
+  are bounded as upstream bounds them, and a connection that brings nothing for
+  five minutes has broken off.
 - `run.rs`: all that is run: `tar`, to look into the archive and take the one
   program out of it, and the program itself, asked over ACP who it is.
 - `tree.rs`: all that is removed, moved or made read-only, and the lock folder
@@ -22,7 +24,8 @@ The code that fetches, runs and removes is kept in few files:
   `state.rs`: what the settings page is told. `service.rs`: the four calls.
 
 `talia-antigravity` reads the runtime (`managed.rs`), uses it where no `agy` on
-`PATH` works, holds it while a session runs from it, and says `canInstall`.
+`PATH` serves (`probe.rs` asks each, as upstream), holds it while a session runs
+from it, and says `canInstall`.
 
 A release is accepted on its SHA-512, its size, the listing of its archive and
 what the program says of itself, as upstream. Upstream checks no signature, and
@@ -38,8 +41,7 @@ machine is ignored.
   `remove` are refused and their state is idle. `server.updateProvider` and
   upstream's installation gate are not built.
 - Upstream's vendor script, which it tries before its own download.
-- Upstream does not offer a release that its model manifest has withdrawn, and
-  asks `agy acp --help` of an `agy` it finds. Neither is done here.
+- Upstream does not offer a release that its model manifest has withdrawn.
 - Upstream looks for a newer release as the driver starts and when the settings
   change. Here it is looked for when somebody watches the installation.
 - macOS: the download has not been tried against Google, nor anywhere against

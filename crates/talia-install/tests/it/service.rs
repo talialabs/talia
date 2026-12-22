@@ -1,5 +1,7 @@
 //! Which instance has an installer, and what the calls answer.
 
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -21,13 +23,16 @@ impl SettingsReader for Settings {
 }
 
 async fn installs(base: &Base, releases: &Releases) -> Arc<Installs> {
-    let settings = serde_json::from_value(json!({
-        "providerInstances": {
-            "own": {"driver": "antigravity", "config": {"binaryPath": "/opt/agy"}},
-            "claude_work": {"driver": "claudeAgent", "displayName": "Work"},
-            "gemini": {"driver": "gemini"},
-        },
-    }));
+    let instances = json!({
+        "own": {"driver": "antigravity", "config": {"binaryPath": "/opt/agy"}},
+        "claude_work": {"driver": "claudeAgent", "displayName": "Work"},
+        "gemini": {"driver": "gemini"},
+    });
+    installs_of(base, releases, instances).await
+}
+
+async fn installs_of(base: &Base, releases: &Releases, instances: Value) -> Arc<Installs> {
+    let settings = serde_json::from_value(json!({"providerInstances": instances}));
     let settings = Settings(Arc::new(settings.unwrap()));
     let (antigravity, _) = installer(base, releases);
     Arc::new(Installs::new(antigravity, Some(Arc::new(settings)), None))
@@ -82,5 +87,33 @@ async fn a_subscriber_hears_what_upstream_says_before_anything_is_installed() {
             talia_json::stringify(&asked["items"]),
             "{id}"
         );
+    }
+}
+
+/// A custom path may lead into the server's runtime through the instance's own
+/// home or `PATH`; removing the runtime would break that instance.
+#[tokio::test]
+async fn a_runtime_that_an_instance_names_is_kept() {
+    let releases = Releases::serve(Release::new("1.6.1")).await;
+    let base = Base::new();
+    let release = base.managed().join("versions").join("b".repeat(64));
+    fs::create_dir_all(&release).unwrap();
+    let program = release.join("antigravity");
+    fs::write(&program, "#!/bin/sh\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(&program, home.path().join("agy")).unwrap();
+    let home = home.path().display().to_string();
+    for (binary, variable) in [("~/agy", "HOME"), ("agy", "PATH")] {
+        let instances = json!({"named": {
+            "driver": "antigravity",
+            "config": {"binaryPath": binary},
+            "environment": [{"name": variable, "value": home}],
+        }});
+        let installs = installs_of(&base, &releases, instances).await;
+        let (operation, detail) = refused(installs.remove("antigravity").await);
+        assert_eq!(operation, "remove", "{binary}");
+        assert!(detail.contains("custom path inside"), "{binary}: {detail}");
+        assert!(program.is_file(), "{binary}");
     }
 }

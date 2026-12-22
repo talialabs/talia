@@ -11,6 +11,7 @@ pub mod flavor;
 pub mod launch;
 pub mod managed;
 pub mod normalize;
+mod probe;
 mod profile_mcp;
 pub mod prompt;
 pub mod questions;

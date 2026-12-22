@@ -82,6 +82,7 @@ impl Driver {
             .with_runtime(
                 managed::directory(&self.options.get().base_dir),
                 Arc::clone(&self.runtimes),
+                Arc::clone(&self.host().env.clock),
             );
         let key = (id.to_string(), instance.auth_method.clone());
         let mut catalogs = self.catalogs.lock().unwrap_or_else(PoisonError::into_inner);

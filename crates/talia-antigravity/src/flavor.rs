@@ -164,6 +164,8 @@ impl Flavor for Antigravity {
             .collect();
         extra.push(("T3CODE_THREAD_ID".to_owned(), session.thread_id.to_string()));
         let log = format!("acp-server-t3-{}.log", uuid::v4(&*self.random));
+        // Which `agy` on PATH serves, before one is chosen.
+        self.instance.probe_path(false).await;
         let (instance, cwd) = (Arc::clone(&self.instance), PathBuf::from(cwd));
         let command =
             tokio::task::spawn_blocking(move || instance.command(&cwd, &extra, Some(&log)))

@@ -216,14 +216,25 @@ pub fn active(managed: &Path) -> Result<Option<Release>, Broken> {
     inspect(managed, &active.release_id).map(Some)
 }
 
+/// What a probe told of an `agy` on PATH.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Probed {
+    /// A release that serves this server.
+    Serves,
+    /// One that does not.
+    TooOld,
+    /// It did not say.
+    Unknown,
+}
+
 /// What the parts of the server that run `agy` and the part that installs it
 /// know of one another.
 #[derive(Debug, Default)]
 pub struct Runtimes {
     /// Running programs, by the folder of their release.
     leases: Mutex<HashMap<PathBuf, usize>>,
-    /// Whether an `agy` on PATH can be used, by its path and time of change.
-    checked: Mutex<HashMap<(PathBuf, Option<SystemTime>), bool>>,
+    /// What a probe told of each `agy` on PATH, by its path and time of change.
+    checked: Mutex<HashMap<(PathBuf, Option<SystemTime>), Probed>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -232,6 +243,11 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn changed(program: &Path) -> Option<SystemTime> {
     program.metadata().and_then(|info| info.modified()).ok()
+}
+
+/// The file or folder itself, when the path goes through links.
+fn real(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_owned())
 }
 
 /// A program of a release that runs. Its release is not removed while this is.
@@ -255,9 +271,10 @@ impl Drop for Lease {
 
 impl Runtimes {
     /// The lease of a program to be run, if it is one of a managed release:
-    /// `.../versions/<release>/<program>`.
+    /// `.../versions/<release>/<program>`, however the path leads there.
     #[must_use]
     pub fn lease(self: &Arc<Self>, program: &Path) -> Option<Lease> {
+        let program = real(program);
         let directory = program.parent()?;
         let versions = directory.parent()?;
         if versions.file_name()? != VERSIONS || !is_release_id(directory.file_name()?.to_str()?) {
@@ -279,17 +296,17 @@ impl Runtimes {
 
     #[must_use]
     pub fn is_leased(&self, directory: &Path) -> bool {
-        locked(&self.leases).contains_key(directory)
+        locked(&self.leases).contains_key(&real(directory))
     }
 
-    /// Notes whether an `agy` on PATH can be used.
-    pub fn note(&self, program: &Path, usable: bool) {
-        locked(&self.checked).insert((program.to_owned(), changed(program)), usable);
+    /// Notes what a probe told of an `agy` on PATH.
+    pub fn note(&self, program: &Path, probed: Probed) {
+        locked(&self.checked).insert((program.to_owned(), changed(program)), probed);
     }
 
     /// What was noted of it, unless it has changed since.
     #[must_use]
-    pub fn noted(&self, program: &Path) -> Option<bool> {
+    pub fn noted(&self, program: &Path) -> Option<Probed> {
         locked(&self.checked)
             .get(&(program.to_owned(), changed(program)))
             .copied()
@@ -312,5 +329,19 @@ mod tests {
         assert!(runtimes.is_leased(&release));
         drop(second);
         assert!(!runtimes.any_leased());
+    }
+
+    #[test]
+    fn a_release_run_through_a_link_is_leased() {
+        let temporary = tempfile::tempdir().unwrap();
+        let release = temporary.path().join(VERSIONS).join("a".repeat(64));
+        std::fs::create_dir_all(&release).unwrap();
+        std::fs::write(release.join(EXECUTABLE), "").unwrap();
+        let link = temporary.path().join("agy");
+        std::os::unix::fs::symlink(release.join(EXECUTABLE), &link).unwrap();
+        let runtimes = Arc::new(Runtimes::default());
+        let lease = runtimes.lease(&link);
+        assert!(lease.is_some());
+        assert!(runtimes.is_leased(&release));
     }
 }
