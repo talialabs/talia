@@ -5,7 +5,11 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
-export const REAL = { model: "claude-haiku-5-5", commands: ["echo talia-42", "sleep 60"] };
+export const REAL = {
+  model: "claude-haiku-5-5",
+  commands: ["echo talia-42", "sleep 60"],
+  titleModel: "claude-haiku-4-5",
+};
 
 const HELLO = "This is the second paragraph.";
 
@@ -145,6 +149,27 @@ async function restart(walk) {
   await shoot("after-restart");
   detail(before.map((line) => `  | ${line}`).join("\n"));
   assert.deepEqual(await conversation(page), before, "the conversation after the restart");
+}
+
+/** The thread is called what the agent called it, not after the first message. */
+async function title({ page, sandbox, shoot }) {
+  const log = join(sandbox.dir, "real-claude.log");
+  const given = () => readFileSync(log, "utf8").split("\n").find((line) => line.startsWith('{"title":'));
+  await waitUntil(given, "the agent gave a title");
+  const { title } = JSON.parse(given());
+  await page.getByText(title, { exact: true }).first().waitFor();
+  await shoot("title");
+}
+
+/** The agent uses a tool of the server's own: what it sends stands in the thread. */
+async function sendToUser({ page, settle, shoot }) {
+  const sentence = "The walk sends its regards.";
+  const shown = page.getByRole("region", { name: "Conversation" }).getByText(sentence, { exact: true });
+  await send(page, `Call the t3-code tool send_to_user once with exactly this message: ${sentence} Then answer with the single word: sent`);
+  await said(page, /^sent\W*$/i).waitFor({ timeout: 90_000 });
+  await shown.waitFor();
+  await settle();
+  await shoot("sent-to-user");
 }
 
 /** Only an agent that resumed the conversation can answer this. */
@@ -655,8 +680,10 @@ const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
   { name: "a tool, a stop and an answer", run: converse, needs: ["add a project"], real: true, small: true },
+  { name: "a title for the thread", run: title, needs: ["a tool, a stop and an answer"], real: "only" },
   { name: "the same after a restart", run: restart, needs: ["a tool, a stop and an answer"], real: true, small: true },
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
+  { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },

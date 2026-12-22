@@ -5,14 +5,17 @@
 // ship with the CLI, a hook, another model or another command than the walk asks for
 // turns up.
 //
-// argv: a JSON file `{ program, configDir, model, commands, log }`, then what the
-// server passes to `claude`.
-import { spawn } from "node:child_process";
+// Beside the conversations it lets one more request through: the title of a thread,
+// once, by a smaller model, with a short prompt and without tools.
+//
+// argv: a JSON file `{ program, configDir, model, commands, titleModel, log }`, then
+// what the server passes to `claude`.
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const [file, ...given] = process.argv.slice(2);
-const { program, configDir, model, commands, log } = JSON.parse(readFileSync(file, "utf8"));
+const { program, configDir, model, commands, titleModel, log } = JSON.parse(readFileSync(file, "utf8"));
 const note = (entry) => appendFileSync(log, `${JSON.stringify(entry)}\n`);
 
 const env = { ...process.env, CLAUDE_CONFIG_DIR: configDir };
@@ -28,6 +31,64 @@ for (let at = 0; at < given.length; at += 1) {
     args.push(given[at]);
   }
 }
+
+/** Whether this is the one request for a title, and nothing that could do more. */
+function asksForTitle() {
+  const value = (name) => (given.indexOf(name) < 0 ? undefined : given[given.indexOf(name) + 1]);
+  const flags = given.filter((arg) => /^--?[a-z]/.test(arg)).map((arg) => arg.split("=", 1)[0]);
+  const known = [
+    "-p", "--output-format", "--json-schema", "--model", "--effort", "--settings", "--tools",
+    "--disable-slash-commands", "--no-session-persistence", "--strict-mcp-config", "--permission-mode",
+  ];
+  try {
+    return (
+      flags.every((flag) => known.includes(flag)) &&
+      flags.includes("--no-session-persistence") &&
+      value("--output-format") === "json" &&
+      value("--model") === titleModel &&
+      value("--tools") === "" &&
+      value("--permission-mode") === "dontAsk" &&
+      JSON.parse(value("--settings")).disableAllHooks === true &&
+      "title" in JSON.parse(value("--json-schema")).properties &&
+      !readFileSync(log, "utf8").includes('{"title":')
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (given[0] === "-p" && asksForTitle()) {
+  const prompt = readFileSync(0, "utf8");
+  if (prompt.length <= 6_000) {
+    const ran = spawnSync(program, ["--strict-mcp-config", "--setting-sources=project", ...args], {
+      env, input: prompt, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"],
+    });
+    const reason = wrongTitle(ran.stdout);
+    if (reason) {
+      note({ violation: reason });
+      console.error(`stopped, not isolated: ${reason}`);
+      process.exit(1);
+    }
+    process.stdout.write(ran.stdout);
+    process.exit(ran.status ?? 1);
+  }
+}
+
+/** Notes the title in the answer; returns what is wrong with it, if anything. */
+function wrongTitle(answer) {
+  let result;
+  try {
+    result = [JSON.parse(answer)].flat().findLast((message) => message.type === "result");
+  } catch {
+    // Said below.
+  }
+  if (!result) return "a title request without a result";
+  const others = Object.keys(result.modelUsage ?? {}).filter((name) => !name.startsWith(titleModel));
+  if (others.length > 0) return `a title by ${others}`;
+  if (result.structured_output?.title) note({ title: result.structured_output.title });
+  return undefined;
+}
+
 const talks = given.some((arg) => arg.startsWith("--input-format"));
 const asks = ["--version", "-v", "auth"].includes(given[0]);
 if (!talks && !asks) {
