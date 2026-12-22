@@ -216,8 +216,9 @@ console.log(
   `\n${results.length - failed} of ${results.length} scenarios pass, ${((Date.now() - began) / 1000).toFixed(1)}s`,
 );
 for (const { scenario, step, reason, found } of notYet) {
-  if (found === "known") console.log(`known to fail: ${scenario}, "${step}" (${reason})`);
-  else if (found) console.log(`take out of known.tsv: ${scenario}, "${step}" ${found === "pass" ? "passes" : "is no step"}`);
+  if (found === "pass") console.log(`take out of known.tsv: ${scenario}, "${step}" passes`);
+  else if (found === "absent") console.log(`take out of known.tsv: ${scenario}, "${step}" is no step`);
+  else if (found) console.log(`known to fail: ${scenario}, "${step}" (${reason})`);
 }
 
 const known = new Set(list.rows.map(rowId));
