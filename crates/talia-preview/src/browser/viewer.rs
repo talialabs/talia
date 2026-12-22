@@ -632,7 +632,7 @@ impl Viewer {
     }
 
     /// One message of the viewer's socket. What it may not do is ignored.
-    pub(crate) async fn input(&self, tab: &Arc<Tab>, sessions: &Sessions, message: &Value) {
+    pub async fn input(&self, tab: &Arc<Tab>, sessions: &Sessions, message: &Value) {
         if !self.can_operate || !message.is_object() {
             return;
         }
@@ -764,6 +764,8 @@ impl Viewer {
                 if let Some(url) = message["url"].as_str()
                     && let Ok(url) = address::normalize(url)
                 {
+                    // A script that holds the page would keep it where it is.
+                    tab.leave_busy_page(Duration::MAX).await;
                     // A stalled page load must not block a corrected address.
                     let tab = Arc::clone(tab);
                     tokio::spawn(async move {

@@ -173,7 +173,8 @@ impl Tab {
                 params["promptText"] = prompt.into();
             }
             self.call("Page.handleJavaScriptDialog", params).await?;
-            self.dialog_closed();
+            // The page may have opened another meanwhile.
+            self.dialog_answered(&dialog.id);
         }
         // What the dialog held up may change the page.
         self.refs().end();

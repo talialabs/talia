@@ -213,8 +213,6 @@ fn too_late(message: String, ms: u64) -> HostError {
     HostError::timed_out(message, ms)
 }
 
-/// What the page or its engine threw, as the agent reads it
-/// (`toOperationError`).
 /// What `FILE_INPUT` asks of the input for these paths.
 async fn input_kind(paths: &[String]) -> Result<[Value; 2], HostError> {
     // The browser would attach an empty file for one that is not there.
@@ -244,6 +242,8 @@ async fn input_kind(paths: &[String]) -> Result<[Value; 2], HostError> {
     Ok([(files > 1).into(), (directories > 0).into()])
 }
 
+/// What the page or its engine threw, as the agent reads it
+/// (`toOperationError`).
 fn refused(error: CdpError) -> HostError {
     let CdpError::Refused { message, .. } = error else {
         return HostError::execution(error);

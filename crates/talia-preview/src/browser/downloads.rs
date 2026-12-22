@@ -274,12 +274,7 @@ impl Downloads {
     /// `Browser.downloadWillBegin`, for the tab that asked: whose it is is
     /// decided now, while its frame is there. A download of no tab, or one
     /// more than a tab may have, is stopped.
-    pub(crate) fn begin(
-        &self,
-        browser: &Arc<Running>,
-        event: &Value,
-        tab: Option<&Arc<Tab>>,
-    ) {
+    pub(crate) fn begin(&self, browser: &Arc<Running>, event: &Value, tab: Option<&Arc<Tab>>) {
         let Some(guid) = guid(&event["guid"]) else {
             return;
         };

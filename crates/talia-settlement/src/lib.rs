@@ -1,9 +1,11 @@
 //! What the server does by itself for the user: threads that have gone quiet
-//! are settled (`orchestration-v2/ThreadSettlementService.ts`).
+//! are settled (`orchestration-v2/ThreadSettlementService.ts`) and compacted
+//! before their prompt cache expires (`IdleCompactionService.ts`).
 
 mod candidate;
 mod command;
 mod foreground;
+mod idle;
 mod limit_worker;
 pub mod limits;
 mod links;
@@ -17,6 +19,7 @@ use std::sync::Arc;
 
 pub use candidate::{Candidate, QuietRun, candidates};
 pub use command::{AutoSettle, Waiting};
+pub use idle::{IdleCompaction, IdleServices};
 pub use limit_worker::{LimitRecovery, RecoveryServices};
 pub use links::{Chain, resolve_chains, visible};
 pub use service::{Services, Settlement, closes_a_pull_request};
@@ -49,6 +52,7 @@ impl Feature for SettlementFeature {
             imported: app.wants(),
         });
         register_recovery(app);
+        register_idle_compaction(app);
         let limits = Some(Waiting {
             store: app.needs::<talia_store::Store>(),
             settings: app.needs::<dyn SettingsReader>(),
@@ -98,6 +102,33 @@ fn register_recovery(app: &mut Registry) {
         let recovery = recovery.clone();
         async move {
             recovery.stop().await;
+            Ok(())
+        }
+    });
+}
+
+/// Compacting idle threads before their prompt cache expires.
+fn register_idle_compaction(app: &mut Registry) {
+    let idle = IdleCompaction::new(IdleServices {
+        env: app.needs::<Env>(),
+        reads: app.needs::<dyn Reads>(),
+        dispatcher: app.needs::<dyn Dispatcher>(),
+        settings: app.needs::<dyn SettingsReader>(),
+        tasks: app.wants(),
+    });
+    app.reactor(Arc::new(idle.clone()));
+    let started = idle.clone();
+    app.on_start(Phase::Background, move |_stopping| {
+        let idle = started.clone();
+        async move {
+            idle.start();
+            Ok(())
+        }
+    });
+    app.on_stop(move || {
+        let idle = idle.clone();
+        async move {
+            idle.stop().await;
             Ok(())
         }
     });

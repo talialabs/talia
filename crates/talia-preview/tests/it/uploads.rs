@@ -11,19 +11,23 @@ use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use serde_json::{Value, json};
 use talia_preview::tools::broker::Operation;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpStream;
 
 use crate::agent::World;
 use crate::support::{Server, Viewer, installed_browser};
 
-/// Two buttons over the file inputs they stand for; the page's title says
-/// what an input was given.
+/// Buttons over the file inputs they stand for, the last a folder's; the
+/// page's title says what an input was given.
 async fn site() -> anyhow::Result<String> {
     const PAGE: &str = "<!doctype html><title>pick</title>\
         <style>button { position: fixed; left: 0; width: 200px; height: 100px }\
           input { display: none }</style>\
         <input id=one type=file accept='.txt'><input id=many type=file multiple>\
+        <input id=folder type=file webkitdirectory>\
         <button style='top:0' onclick='one.click()'>one</button>\
         <button style='top:100px' onclick='many.click()'>many</button>\
+        <button style='top:200px' onclick='folder.click()'>folder</button>\
         <script>\
           for (const input of [one, many]) input.onchange = async () => {\
             const told = [];\
@@ -271,4 +275,87 @@ async fn an_agent_answers_the_picker_its_click_opened() -> anyhow::Result<()> {
     .await??;
     world.server.shutdown().await;
     Ok(())
+}
+
+/// An upload that says it is longer than what it sends.
+async fn begun(server: &Server, query: &str) -> anyhow::Result<TcpStream> {
+    let mut socket = TcpStream::connect(server.address).await?;
+    let head = format!(
+        "POST /api/preview-stream/upload?{query} HTTP/1.1\r\nHost: {}\r\n\
+         Content-Type: multipart/form-data; boundary=edge\r\nContent-Length: 1000\r\n\r\n\
+         --edge\r\n",
+        server.address
+    );
+    socket.write_all(head.as_bytes()).await?;
+    Ok(socket)
+}
+
+/// Ends one of those, and waits for the server to be done with it.
+async fn broken_off(mut socket: TcpStream) -> anyhow::Result<()> {
+    socket.shutdown().await?;
+    let mut said = Vec::new();
+    socket.read_to_end(&mut said).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_upload_that_is_not_taken_leaves_the_picker_open() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server
+        .until(|tab| tab["navStatus"]["title"] == "pick")
+        .await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| said["type"] == "control" && said["controller"] == "you")
+        .await?;
+    let mut seen = Vec::new();
+    let query = |chooser: &Value| {
+        let chooser = chooser.as_str().unwrap_or_default();
+        format!("threadId=t1&tabId={tab}&chooser={chooser}&wsTicket=operator")
+    };
+    let small = form(&[("a.txt", "text/plain", "first")]);
+    // Not read at all: a reading that would end in 413 if it were.
+    let many = form(&[("a", "text/plain", ""); 21]);
+
+    let asked = offer(&mut viewer, 50, &mut seen).await?;
+    let to = query(&asked["id"]);
+    for (megabytes, more, status) in [(50, 0, 409), (100, 1, 413)] {
+        let content = "x".repeat(megabytes * 1024 * 1024 + more);
+        let large = form(&[("big.txt", "text/plain", &content)]);
+        let answered = send(&server, "POST", &to, large).await?;
+        assert_eq!(answered.0, status, "{megabytes} MB: {}", answered.1);
+    }
+    let slow = [begun(&server, &to).await?, begun(&server, &to).await?];
+    tokio::time::timeout(crate::support::PATIENCE, async {
+        while send(&server, "POST", &to, many.clone()).await?.0 != 409 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        anyhow::Ok(())
+    })
+    .await??;
+    for socket in slow {
+        broken_off(socket).await?;
+    }
+    let answered = send(&server, "POST", &to, many).await?;
+    assert_eq!(answered.0, 413);
+    let answered = send(&server, "POST", &to, small.clone()).await?;
+    assert_eq!(answered.0, 204);
+    server
+        .until(|tab| tab["navStatus"]["title"] == "one a.txt:text/plain:first")
+        .await?;
+
+    // A folder picker takes no loose files, and may be cancelled.
+    let asked = offer(&mut viewer, 250, &mut seen).await?;
+    let to = query(&asked["id"]);
+    let answered = send(&server, "POST", &to, small).await?;
+    assert_eq!(answered.0, 409);
+    let answered = send(&server, "POST", &to, form(&[])).await?;
+    assert_eq!(answered.0, 204);
+    server.stop().await
 }

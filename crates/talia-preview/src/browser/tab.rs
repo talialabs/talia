@@ -104,6 +104,13 @@ pub struct NetworkEntry {
     pub at: i64,
 }
 
+/// What the reading of a page's events is given, in the order it came.
+enum Unread {
+    Event(Event),
+    /// Asks to be told once what came before is read.
+    Asked(oneshot::Sender<()>),
+}
+
 #[derive(Default)]
 struct State {
     setting: Viewport,
@@ -385,7 +392,9 @@ impl Tab {
             tab.close().await;
             return Err(error);
         }
-        tokio::spawn(Arc::clone(&tab).follow(events, asked));
+        let (read, unread) = mpsc::unbounded_channel();
+        tokio::spawn(Arc::clone(&tab).hear(events, asked, read));
+        tokio::spawn(Arc::clone(&tab).follow(unread));
         if popup {
             // It loads on its own, and may have done so before it was heard.
             tab.catch_up().await;
@@ -787,7 +796,7 @@ impl Tab {
     }
 
     /// Back or forward one step, if there is one.
-    pub(crate) async fn history(&self, delta: i64) -> Result<(), CdpError> {
+    pub(crate) async fn history(self: &Arc<Self>, delta: i64) -> Result<(), CdpError> {
         let history = self.call("Page.getNavigationHistory", json!({})).await?;
         let current = history["currentIndex"].as_i64().unwrap_or(0);
         if delta < 0 && !can_go_back(&history) {
@@ -798,15 +807,17 @@ impl Tab {
             .and_then(|at| history["entries"].get(at))
             .and_then(|entry| entry["id"].as_i64());
         match entry {
-            Some(entry) => self
-                .call("Page.navigateToHistoryEntry", json!({ "entryId": entry }))
-                .await
-                .map(drop),
+            Some(entry) => {
+                self.leave_busy_page(PROBE).await;
+                self.call("Page.navigateToHistoryEntry", json!({ "entryId": entry }))
+                    .await
+                    .map(drop)
+            }
             None => Ok(()),
         }
     }
 
-    pub(crate) async fn reload(&self, ignore_cache: bool) -> Result<(), CdpError> {
+    pub(crate) async fn reload(self: &Arc<Self>, ignore_cache: bool) -> Result<(), CdpError> {
         // The page that took over from a crashed one has nothing to reload.
         let crashed = match &self.lock().crash {
             Some(NavStatus::LoadFailed { url, .. }) => Some(url.clone()),
@@ -817,6 +828,7 @@ impl Tab {
             let loaded = self.unless_signing_in(self.navigate(&url)).await;
             return loaded.map_or(Ok(()), |loaded| loaded.map(drop));
         }
+        self.leave_busy_page(PROBE).await;
         self.call("Page.reload", json!({ "ignoreCache": ignore_cache }))
             .await
             .map(drop)
@@ -994,24 +1006,100 @@ impl Tab {
         }
     }
 
-    async fn follow(
+    /// Takes the page's events as they arrive. Reading some asks the page
+    /// something, which a busy one is long to answer, so what must not wait
+    /// for that is answered here and the rest is read in turn.
+    async fn hear(
         self: Arc<Self>,
         mut events: mpsc::UnboundedReceiver<Event>,
         mut asked: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
+        read: mpsc::UnboundedSender<Unread>,
     ) {
         loop {
-            let event = tokio::select! {
+            let unread = tokio::select! {
                 biased;
                 () = self.gone.cancelled() => return,
-                event = events.recv() => event,
-                // Only once nothing is left to read.
-                Some(told) = asked.recv() => {
-                    let _ = told.send(());
-                    continue;
-                }
+                event = events.recv() => match event {
+                    Some(event) if self.at_once(&event.method, &event.params) => continue,
+                    Some(event) => Unread::Event(event),
+                    None => return,
+                },
+                // Only once nothing is left to take.
+                Some(told) = asked.recv() => Unread::Asked(told),
             };
-            let Some(event) = event else { return };
-            self.receive(&event.method, &event.params).await;
+            if read.send(unread).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// What is done with an event without asking the page anything; false
+    /// for one that is left to be read. A document's request is held until it
+    /// is answered here. A sign-in is for one navigation and gives way to a
+    /// dialog of the page, so those are heard here too, in their order.
+    fn at_once(&self, method: &str, params: &Value) -> bool {
+        match method {
+            "Fetch.requestPaused" => {
+                if !self.response_paused(params) {
+                    self.request_paused(params);
+                }
+            }
+            "Fetch.authRequired" => self.sign_in_asked(params),
+            "Page.javascriptDialogOpening" => {
+                self.abandon_sign_in(None);
+                let dialog = Dialog {
+                    id: self.uuids.v4(),
+                    kind: params["type"].as_str().unwrap_or_default().to_owned(),
+                    message: params["message"].as_str().unwrap_or_default().to_owned(),
+                    default_value: params["defaultPrompt"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    auth: None,
+                };
+                self.lock().dialog = Some(dialog);
+                self.broadcast_control();
+            }
+            "Page.javascriptDialogClosed" => {
+                if self.dialog_closed() {
+                    self.broadcast_control();
+                }
+            }
+            "Network.requestWillBeSent" => {
+                if let Some(navigation) = self.navigation_of(params) {
+                    self.abandon_sign_in(Some(navigation));
+                }
+                return false;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The navigation a `Network.requestWillBeSent` begins, if it is one of
+    /// the tab's own document.
+    fn navigation_of<'a>(&self, params: &'a Value) -> Option<&'a str> {
+        let request = params["requestId"].as_str()?;
+        let main = params["type"] == "Document"
+            && self.is_main(&params["frameId"])
+            && params["loaderId"].as_str() == Some(request);
+        main.then_some(request)
+    }
+
+    async fn follow(self: Arc<Self>, mut unread: mpsc::UnboundedReceiver<Unread>) {
+        loop {
+            let next = tokio::select! {
+                biased;
+                () = self.gone.cancelled() => return,
+                next = unread.recv() => next,
+            };
+            match next {
+                Some(Unread::Event(event)) => self.receive(&event.method, &event.params).await,
+                Some(Unread::Asked(told)) => {
+                    let _ = told.send(());
+                }
+                None => return,
+            }
         }
     }
 
@@ -1126,32 +1214,6 @@ impl Tab {
                 let request = params["requestId"].as_str().unwrap_or_default();
                 self.lock().requests.remove(request);
             }
-            "Fetch.requestPaused" => {
-                if !self.response_paused(params) {
-                    self.request_paused(params);
-                }
-            }
-            "Fetch.authRequired" => self.sign_in_asked(params),
-            "Page.javascriptDialogOpening" => {
-                self.abandon_sign_in(None);
-                let dialog = Dialog {
-                    id: self.uuids.v4(),
-                    kind: params["type"].as_str().unwrap_or_default().to_owned(),
-                    message: params["message"].as_str().unwrap_or_default().to_owned(),
-                    default_value: params["defaultPrompt"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned(),
-                    auth: None,
-                };
-                self.lock().dialog = Some(dialog);
-                self.broadcast_control();
-            }
-            "Page.javascriptDialogClosed" => {
-                if self.dialog_closed() {
-                    self.broadcast_control();
-                }
-            }
             "Runtime.consoleAPICalled" => {
                 let words: Vec<String> = params["args"]
                     .as_array()
@@ -1258,16 +1320,14 @@ impl Tab {
                 .unwrap_or_default(),
         );
         let method = params["request"]["method"].as_str().unwrap_or("GET");
-        let main = {
+        let main = self.navigation_of(params).is_some();
+        {
             let mut state = self.lock();
             if state.requests.len() < 10 * ENTRY_LIMIT {
                 state
                     .requests
                     .insert(request.to_owned(), (method.to_owned(), url.clone()));
             }
-            let main = params["type"] == "Document"
-                && params["frameId"].as_str() == Some(state.main_frame.as_str())
-                && params["loaderId"].as_str() == Some(request);
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
@@ -1279,10 +1339,8 @@ impl Tab {
                 state.load_error = None;
                 state.crash = None;
             }
-            main
-        };
+        }
         if main {
-            self.abandon_sign_in(Some(request));
             self.report(NavStatus::Loading {
                 url: shown_url(&url),
                 title: String::new(),
@@ -1465,6 +1523,14 @@ impl Tab {
             state.dialog = None;
         }
         of_the_page
+    }
+
+    /// Takes down the page's dialog `id`, which was answered.
+    pub(super) fn dialog_answered(&self, id: &str) {
+        let mut state = self.lock();
+        if state.dialog.as_ref().is_some_and(|dialog| dialog.id == id) {
+            state.dialog = None;
+        }
     }
 
     /// Takes down the sign-in prompt, if one shows and is as `wanted`.
