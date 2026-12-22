@@ -34,6 +34,8 @@ does a method the contract does not have, or has as the other kind.
 The server logs, once per method, `missing`; and each `refused`, `failed` and
 `defect`, with target `methods`; and at the end one line with all missing
 methods and how often they were called. `RUST_LOG=methods=debug` adds every call.
+`talia methods` (`listing.rs`) says the same without a server: every call of the
+contract as built, placeholder or missing.
 
 `tests/it` starts the binary in a temporary home. `boot.rs` makes the web app's
 first calls with its payloads and prints a line per method; it passes while a

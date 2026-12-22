@@ -296,6 +296,13 @@ impl Registry {
         ));
     }
 
+    /// The calls of the features added, without connecting any service: enough
+    /// to list them.
+    #[must_use]
+    pub fn into_calls(self) -> RpcTable {
+        self.rpc
+    }
+
     /// Connects every need to its service.
     pub fn finish(mut self) -> Result<App, Problems> {
         for (id, slot) in self.slots {

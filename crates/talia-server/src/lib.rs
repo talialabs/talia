@@ -6,6 +6,7 @@ mod access;
 mod core;
 mod features;
 mod front;
+pub mod listing;
 mod methods;
 pub mod options;
 mod run;
