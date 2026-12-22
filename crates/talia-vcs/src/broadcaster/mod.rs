@@ -43,6 +43,10 @@ pub trait Policy: Send + Sync {
     /// Whether the project in this folder, named as a client did, is pulled
     /// when its default branch falls behind.
     async fn auto_pull(&self, folder: &str) -> bool;
+
+    /// Whether the status of this folder, named as a client did, is read again
+    /// although nobody asked for it (`shouldRunScopeWork`).
+    fn may_poll(&self, folder: &str) -> bool;
 }
 
 type Refreshed = Result<VcsRefreshStatusResult>;

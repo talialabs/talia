@@ -8,9 +8,10 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchPullRequests, Cause, Dispatcher, Env, FolderLeases, ImportedWork, ManagedCeiling, Reads,
-    ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders, ThreadWorktrees,
-    VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    BackgroundWork, BranchPullRequests, Cause, Dispatcher, Env, FolderLeases, ImportedWork,
+    ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders,
+    ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches,
+    WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -91,6 +92,7 @@ struct Needs {
     ceiling: Want<dyn ManagedCeiling>,
     imported: Want<dyn ImportedWork>,
     dispatcher: Want<dyn Dispatcher>,
+    background: Want<dyn BackgroundWork>,
     stopping: CancellationToken,
 }
 
@@ -118,6 +120,7 @@ impl Needs {
         let policy = ServerPolicy {
             settings: Arc::clone(self.settings.get()),
             store: store.clone(),
+            background: self.background,
         };
         let broadcaster = Broadcaster::new(
             workflow.clone(),
@@ -216,6 +219,7 @@ impl Feature for VcsFeature {
             ceiling: app.wants::<dyn ManagedCeiling>(),
             imported: app.wants::<dyn ImportedWork>(),
             dispatcher: app.wants::<dyn Dispatcher>(),
+            background: app.wants::<dyn BackgroundWork>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));

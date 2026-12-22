@@ -5,13 +5,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use talia_app::Want;
 use talia_contracts::{
     BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
     BranchNamingMode, ProjectScript, ServerSettings,
     ServerSettingsFullWireProjectSettingsOverridesValue,
 };
 use talia_git::BranchNaming;
-use talia_kernel::SettingsReader;
+use talia_kernel::{BackgroundWork, SettingsReader};
 use talia_store::Store;
 
 use crate::broadcaster::Policy;
@@ -118,6 +119,8 @@ pub(crate) fn project_scripts(
 pub(crate) struct ServerPolicy {
     pub settings: Arc<dyn SettingsReader>,
     pub store: Store,
+    /// Without it everything runs.
+    pub background: Want<dyn BackgroundWork>,
 }
 
 #[async_trait]
@@ -135,5 +138,11 @@ impl Policy for ServerPolicy {
                 .unwrap_or(settings.default_auto_pull),
             None => false,
         }
+    }
+
+    fn may_poll(&self, folder: &str) -> bool {
+        self.background
+            .get()
+            .is_none_or(|work| work.status_work(folder))
     }
 }
