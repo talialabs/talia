@@ -13,15 +13,23 @@ impl Worker {
             Some(Message::Defect(reason)) => Err(Ended::Lost(reason)),
             Some(Message::Chunk(id, values)) if id == link.shell => {
                 let mut changed = false;
+                let mut anew = false;
                 for value in values {
                     // An item this client cannot read must not hide the others.
-                    if let Ok(item) = serde_json::from_str::<ShellItem>(value.get()) {
-                        changed |= self.shell.apply(item);
+                    match serde_json::from_str::<ShellItem>(value.get()) {
+                        Ok(item) => changed |= self.shell.apply(item),
+                        Err(_) => anew |= self.shell.unread(),
                     }
                 }
                 if changed {
                     let shell = Arc::new(self.shell.view());
                     self.publish(|view| view.shell = shell);
+                }
+                if anew {
+                    if let Some(interrupt) = link.conversation.interrupt(link.shell) {
+                        link.send(interrupt).await?;
+                    }
+                    self.subscribe_shell(link).await?;
                 }
                 self.subscribe_vcs(link).await
             }
@@ -200,11 +208,6 @@ impl Worker {
                 cwd,
                 preview: value.as_ref().and_then(vcs::preview),
             }),
-            Origin::Config => {
-                let catalog = Arc::new(Catalog::read(&value?));
-                self.publish(|view| view.catalog = catalog);
-                None
-            }
             Origin::Branches { cwd } => {
                 let branches = Arc::new((cwd, catalog::branches(&value?)));
                 self.publish(|view| view.branches = branches);
@@ -240,7 +243,7 @@ impl Worker {
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
             // The counts of the status stay.
-            Origin::Config | Origin::Branches { .. } | Origin::Diff { .. } => {}
+            Origin::Branches { .. } | Origin::Diff { .. } => {}
         }
     }
 }

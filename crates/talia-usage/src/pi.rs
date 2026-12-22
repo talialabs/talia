@@ -125,6 +125,7 @@ pub(crate) fn parse(
         cost,
         speed: Speed::Standard,
         calls: 0,
+        unresolved: None,
     });
 }
 

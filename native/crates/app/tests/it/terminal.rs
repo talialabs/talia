@@ -1,1 +1,706 @@
-//! Terminals one can type in.
+//! A terminal in the panel: what its keys send, the question before it is closed, and one shell of
+//! the real server from the first letter to the last.
+
+use std::time::{Duration, Instant};
+
+use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, WheelEvent};
+use serde_json::{Value, json};
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Server};
+use talia_native::{SIZE, host_with, terminal_scenes};
+use talia_native_client::Store;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::terminal::Color;
+use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
+use talia_native_testing::{Home, PATIENCE, Server as Talia};
+
+use crate::{FRAME, enter, scene, settle};
+
+const SCREEN: &str = "screen:term-1";
+
+/// The payloads of the calls of one method that the app has asked for.
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let payload = |action: &Action| match action {
+        Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
+        _ => None,
+    };
+    actions.iter().filter_map(payload).collect()
+}
+
+fn typed(runtime: &Runtime<App>) -> String {
+    calls(runtime, "terminal.write")
+        .iter()
+        .filter_map(|payload| payload["data"].as_str())
+        .collect()
+}
+
+/// Answers every call that waits, so that what came after it is asked for.
+fn answer(runtime: &mut Runtime<App>) {
+    let numbers: Vec<u64> = {
+        let main = runtime.state.main().expect("the main screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        { actions.iter() }
+            .filter_map(|action| match action {
+                Action::Call { number, .. } => Some(*number),
+                _ => None,
+            })
+            .collect()
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for number in numbers {
+            let answer = Ok(Value::Null);
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+fn key(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+/// The panel is as wide as it is, so the shell is told how many letters fit.
+#[test]
+fn the_view_tells_the_shell_its_size() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let sizes = calls(&runtime, "terminal.resize");
+    let size = sizes.last().expect("the measured size");
+    let cols = size["cols"].as_u64().expect("columns");
+    let rows = size["rows"].as_u64().expect("rows");
+    assert!((40..=90).contains(&cols), "{cols} columns");
+    assert!((30..=60).contains(&rows), "{rows} rows");
+
+    // A wider panel has more columns.
+    runtime.update(|app, _| app.main_mut().expect("main").resize_panel(0.65));
+    settle(&mut runtime);
+    let wider = calls(&runtime, "terminal.resize");
+    assert!(wider.last().expect("a size")["cols"].as_u64() > Some(cols));
+}
+
+#[test]
+fn keys_go_to_the_shell_also_those_the_app_uses() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.click(SCREEN);
+    settle(&mut runtime);
+    // Off a Mac, Control comes with `cmd`, and its letter as a command.
+    let ctrl = Mods {
+        cmd: true,
+        ctrl: true,
+        ..Mods::default()
+    };
+    for letter in ['c', 'd', 'w', 'b', 'v'] {
+        key(&mut runtime, Key::Command(letter), ctrl);
+    }
+    key(&mut runtime, Key::Tab, Mods::default());
+    key(&mut runtime, Key::Escape, Mods::default());
+    key(&mut runtime, Key::Up, Mods::default());
+    key(&mut runtime, Key::Text("é".to_owned()), Mods::default());
+    key(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(typed(&runtime), "\x03\x04\x17\x02\x16\t\x1b\x1b[Aé\r");
+    let main = runtime.state.main().expect("main");
+    assert_eq!(
+        main.surface(),
+        Some(&Surface::Terminal("term-1".to_owned()))
+    );
+
+    // With ⌘ it is the app's: ⌘W asks to close the tab.
+    let command = Mods {
+        cmd: true,
+        logo: true,
+        ..Mods::default()
+    };
+    key(&mut runtime, Key::Command('w'), command);
+    assert!(runtime.find("close-confirm").is_some());
+}
+
+#[test]
+fn a_terminal_is_closed_only_after_the_question() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    assert!(calls(&runtime, "terminal.close").is_empty());
+    runtime.click("close-cancel");
+    settle(&mut runtime);
+    assert!(runtime.find("close-confirm").is_none());
+    assert!(runtime.find(SCREEN).is_some());
+
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    let closed = calls(&runtime, "terminal.close");
+    assert_eq!(closed.len(), 1);
+    assert_eq!(closed[0]["terminalId"], "term-1");
+    assert_eq!(closed[0]["deleteHistory"], true);
+    assert!(runtime.find("right-panel").is_none());
+}
+
+/// The server closes the shells of a settled thread itself and keeps what they printed.
+#[test]
+fn a_shell_the_server_closed_keeps_its_history() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let attached = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "terminal.attach" => Some(*number),
+        _ => None,
+    });
+    let number = attached.expect("the terminal is followed");
+    let closed = json!({"type": "closed", "threadId": "t1", "terminalId": "term-1"});
+    runtime.update(|app, _| {
+        let news = News::Values(vec![closed]);
+        { app.main_mut().expect("main") }.heard(Event::Streamed { number, news });
+    });
+    settle(&mut runtime);
+    assert!(runtime.find(SCREEN).is_none(), "its tab goes");
+    assert!(calls(&runtime, "terminal.close").is_empty());
+}
+
+#[test]
+fn a_close_that_is_not_answered_is_not_sent_again() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let (number, call) = { actions.iter() }
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "terminal.close" => {
+                Some((*number, call.clone()))
+            }
+            _ => None,
+        })
+        .expect("the shell is told to end");
+    assert_eq!(call, Call::change("terminal.close", call.payload.clone()));
+    runtime.update(|app, _| {
+        let refusal = Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "Not connected.".to_owned(),
+        };
+        let answer = Err(refusal);
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(
+        main.notice.as_deref(),
+        Some("The server did not answer: the terminal's shell may still be running.")
+    );
+}
+
+#[test]
+fn a_terminal_that_is_still_opening_is_closed_only_after_the_question() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "terminal.open").len(), 1);
+    let main = runtime.state.main().expect("main");
+    let tab = main.surface().map(Surface::id).expect("a tab");
+    runtime.click(&format!("tab:{tab}/close"));
+    settle(&mut runtime);
+    assert!(runtime.find("close-confirm").is_some());
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find("right-panel").is_none());
+    // The shell that opens after all is ended.
+    assert!(calls(&runtime, "terminal.close").is_empty());
+    answer(&mut runtime);
+    assert_eq!(calls(&runtime, "terminal.close").len(), 1);
+}
+
+#[test]
+fn the_question_is_about_the_terminal_it_will_close() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let metadata = { actions.iter() }
+        .find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == "subscribeTerminalMetadata" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("the list is followed");
+    runtime.update(|app, _| {
+        let news = News::Values(vec![json!({"type": "snapshot", "terminals": [{
+            "threadId": thread, "terminalId": "term-1", "label": "cargo",
+            "hasRunningSubprocess": true,
+        }]})]);
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Streamed {
+            number: metadata,
+            news,
+        });
+    });
+    settle(&mut runtime);
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t2"));
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .elements()
+            .iter()
+            .any(|one| { one.accessible_name.as_deref() == Some("Close \"cargo\"?") })
+    );
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    let closed = calls(&runtime, "terminal.close");
+    assert_eq!(closed.len(), 1);
+    assert_eq!(closed[0]["threadId"], thread.as_str());
+}
+
+#[test]
+fn a_terminal_stays_while_the_server_cannot_be_told_to_end_it() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let gone = |runtime: &mut Runtime<App>, state: Connection| {
+        runtime.update(|app, _| app.main_mut().expect("main").view.connection = state);
+        settle(runtime);
+    };
+    let away = Connection::Connecting { failures: 1 };
+
+    gone(&mut runtime, away.clone());
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    assert!(runtime.find("close-confirm").is_none());
+    assert!(runtime.find(SCREEN).is_some());
+    let main = runtime.state.main().expect("main");
+    assert_eq!(
+        main.notice.as_deref(),
+        Some("Not connected: the terminal stays open until its shell can be ended.")
+    );
+
+    // Nor when the connection is lost while the question is open.
+    gone(&mut runtime, Connection::Connected { failures: 0 });
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    gone(&mut runtime, away);
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find(SCREEN).is_some());
+    assert!(calls(&runtime, "terminal.close").is_empty());
+}
+
+/// The middle of a cell of the grid, a quarter from its left or right edge.
+fn point(runtime: &Runtime<App>, key: &str, col: u16, row: u16, right: bool) -> (f32, f32) {
+    let grid = runtime.elements();
+    let grid = { grid.iter() }
+        .find(|one| one.key.as_deref() == Some(key))
+        .expect("the grid");
+    let main = runtime.state.main().expect("main");
+    let wide = main.terminal.cell_width().expect("a letter was measured");
+    let across = f32::from(col) + if right { 0.75 } else { 0.25 };
+    let x = grid.rect[0] + 12.0 + across * wide;
+    let y = grid.rect[1] + 8.0 + (f32::from(row) + 0.5) * 17.0;
+    (x, y)
+}
+
+fn drag(runtime: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
+    runtime.pointer_down(from.0, from.1);
+    runtime.frame(FRAME);
+    runtime.pointer_move(to.0, to.1);
+    runtime.frame(FRAME);
+    runtime.pointer_up(to.0, to.1);
+    settle(runtime);
+}
+
+fn copied(runtime: &mut Runtime<App>) -> Option<String> {
+    let shift = Mods {
+        cmd: true,
+        ctrl: true,
+        shift: true,
+        ..Mods::default()
+    };
+    key(runtime, Key::Command('c'), shift);
+    runtime.take_copy_request().map(|write| write.to_string())
+}
+
+fn first_line(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("main");
+    let screen = &main.terminal("term-1").expect("a terminal").screen;
+    screen.text().lines().next().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
+    let mut runtime = scene("tools");
+    let history: String = (1..=200)
+        .map(|line| format!("line {line} of it\r\n"))
+        .collect();
+    runtime.update(|app, _| terminal_scenes::open(app, false, &history));
+    settle(&mut runtime);
+    answer(&mut runtime);
+    let end = first_line(&runtime);
+
+    let (x, y) = runtime.find(SCREEN).expect("the grid");
+    // Ten lines of 17 points; positive moves the words down, towards what scrolled away.
+    runtime.wheel_event(WheelEvent::new(0.0, 170.0).at(x, y));
+    settle(&mut runtime);
+    let number = |line: &str| {
+        let word = line.split(' ').nth(1);
+        word.and_then(|word| word.parse::<u32>().ok())
+            .unwrap_or_default()
+    };
+    assert_eq!(number(&first_line(&runtime)) + 10, number(&end));
+
+    // A drag selects, two presses a word.
+    let from = point(&runtime, SCREEN, 0, 0, false);
+    let to = point(&runtime, SCREEN, 3, 1, true);
+    drag(&mut runtime, from, to);
+    let top = number(&first_line(&runtime));
+    let selected = copied(&mut runtime).expect("copied");
+    assert_eq!(selected, format!("line {top} of it\nline"));
+    let word = point(&runtime, SCREEN, 1, 2, false);
+    for _ in 0..2 {
+        runtime.pointer_down(word.0, word.1);
+        runtime.frame(FRAME);
+        runtime.pointer_up(word.0, word.1);
+        runtime.frame(FRAME);
+    }
+    assert_eq!(copied(&mut runtime).as_deref(), Some("line"));
+    // A single click selects nothing.
+    let elsewhere = point(&runtime, SCREEN, 8, 4, false);
+    drag(&mut runtime, elsewhere, elsewhere);
+    assert_eq!(copied(&mut runtime), None);
+
+    // Paste goes to the shell, and the screen to its end.
+    let shift = Mods {
+        cmd: true,
+        ctrl: true,
+        shift: true,
+        ..Mods::default()
+    };
+    key(&mut runtime, Key::Command('v'), shift);
+    let asked = runtime.take_clipboard_read_requests();
+    let read = asked.first().expect("the clipboard is read");
+    runtime.complete_clipboard_read(read.id, ClipboardContent::new("echo one\necho two"));
+    settle(&mut runtime);
+    assert_eq!(typed(&runtime), "echo one\recho two");
+    assert_eq!(first_line(&runtime), end);
+}
+
+#[test]
+fn several_terminals_have_numbers_and_each_its_own_shell() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    runtime.click("open:terminal:");
+    settle(&mut runtime);
+    answer(&mut runtime);
+    let opened = calls(&runtime, "terminal.open");
+    assert_eq!(opened.len(), 2);
+    let second = opened[1]["terminalId"].as_str().expect("an id");
+    assert!(second.starts_with("term-2"), "{second}");
+    let main = runtime.state.main().expect("main");
+    let (tabs, shown) = main.panel_tabs().expect("the panel");
+    assert_eq!(tabs.len(), 2);
+    assert_eq!(shown, Some(&Surface::Terminal(second.to_owned())));
+    assert_eq!(main.terminal_title(second), "Terminal 2");
+    // What is typed goes to the one that is shown.
+    runtime.click(&format!("screen:{second}"));
+    settle(&mut runtime);
+    key(&mut runtime, Key::Text("a".to_owned()), Mods::default());
+    let writes = calls(&runtime, "terminal.write");
+    assert_eq!(writes.last().expect("a write")["terminalId"], second);
+    runtime.click("tab:terminal:term-1");
+    settle(&mut runtime);
+    key(&mut runtime, Key::Text("b".to_owned()), Mods::default());
+    let writes = calls(&runtime, "terminal.write");
+    assert_eq!(writes.last().expect("a write")["terminalId"], "term-1");
+}
+
+fn now() -> talia_native_client::time::Millis {
+    talia_native::clock()
+}
+
+/// Draws as a screen would until `done`.
+fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    let start = Instant::now();
+    while !done(runtime) {
+        assert!(start.elapsed() < PATIENCE, "{what} did not happen");
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A real server, the app signed in to it, and a terminal opened from the panel's list.
+struct Real {
+    tokio: tokio::runtime::Runtime,
+    home: Home,
+    server: Option<Talia>,
+    runtime: Runtime<App>,
+    id: String,
+}
+
+fn shown_surface(runtime: &Runtime<App>) -> Option<String> {
+    match runtime.state.main()?.surface()? {
+        Surface::Terminal(id) => Some(id.clone()),
+        _ => None,
+    }
+}
+
+impl Real {
+    fn new() -> Self {
+        let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+        let home = Home::new();
+        let (server, link) = tokio.block_on(async {
+            let server = Talia::start(&home, 0).await;
+            let session = server.pair().await;
+            server.create_project(&home, &session).await;
+            server.create_thread(&session, "one", "First thread").await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        });
+        let store = Store::in_home(&home.path().join("home"));
+        let host = host_with(store, now);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        runtime.click("link");
+        enter(&mut runtime, &link);
+        until(&mut runtime, "opening the thread", |runtime| {
+            let main = runtime.state.main();
+            main.is_some_and(|main| main.thread().is_some())
+        });
+
+        // The panel's list opens a terminal, which has the keyboard at once.
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            main.open_surface(Surface::Diff);
+            main.right.adding = true;
+        });
+        until(&mut runtime, "the list", |runtime| {
+            runtime.find("open:terminal:").is_some()
+        });
+        runtime.click("open:terminal:");
+        let id = shown_surface(&runtime).expect("a terminal's tab");
+        // The id has a random end until the server's list is there.
+        assert!(id.starts_with("term-1"), "{id}");
+        let mut real = Self {
+            tokio,
+            home,
+            server: Some(server),
+            runtime,
+            id,
+        };
+        real.until_shown("$");
+        real
+    }
+
+    fn shown(&self) -> String {
+        let main = self.runtime.state.main().expect("main");
+        let term = main.terminal(&self.id);
+        term.map_or_else(String::new, |term| term.screen.text())
+    }
+
+    fn until_shown(&mut self, wanted: &str) {
+        let start = Instant::now();
+        while !self.shown().contains(wanted) {
+            assert!(
+                start.elapsed() < PATIENCE,
+                "no {wanted:?} in:\n{}",
+                self.shown()
+            );
+            self.runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn run(&mut self, command: &str, wanted: &str) {
+        enter(&mut self.runtime, command);
+        self.until_shown(wanted);
+    }
+
+    fn press(&mut self, key: Key) {
+        self.runtime.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        });
+    }
+
+    fn end(mut self) {
+        drop(self.runtime);
+        if let Some(server) = self.server.take() {
+            self.tokio.block_on(server.kill());
+        }
+    }
+}
+
+#[test]
+fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
+    let mut real = Real::new();
+    // Output, Enter and colours.
+    real.run(
+        "printf 'sum-%s \\033[31mred\\033[0m\\n' $((6*7))",
+        "sum-42 red",
+    );
+    let red = {
+        let main = real.runtime.state.main().expect("main");
+        let screen = &main.terminal(&real.id).expect("a terminal").screen;
+        let mut runs = screen.rows.iter().flat_map(|row| &row.runs);
+        runs.any(|run| run.text == "red" && run.fg == Color::Indexed(1))
+    };
+    assert!(red, "{}", real.shown());
+
+    // Ctrl+C ends what runs.
+    real.run("echo go; sleep 600", "\ngo");
+    let ctrl = Mods {
+        cmd: true,
+        ctrl: true,
+        ..Mods::default()
+    };
+    real.runtime.key(KeyEvent {
+        key: Key::Command('c'),
+        mods: ctrl,
+    });
+    real.run("echo back-$((1+1))", "back-2");
+
+    // The shell knows the size of what is drawn, also after the panel is dragged.
+    let told = |real: &mut Real, mark: &str| {
+        let main = real.runtime.state.main().expect("main");
+        let size = main.terminal(&real.id).expect("a terminal").screen.size;
+        let said = format!("{mark} {} {}", size.rows, size.cols);
+        real.run(&format!("echo {mark} $(stty size)"), &said);
+        size.cols
+    };
+    let narrow = told(&mut real, "first");
+    real.runtime
+        .update(|app, _| app.main_mut().expect("main").resize_panel(0.7));
+    real.runtime.frame(FRAME);
+    real.runtime.frame(FRAME);
+    let wide = told(&mut real, "second");
+    assert!(wide > narrow, "{wide} after {narrow}");
+
+    // Closing asks, and ends the shell.
+    let id = real.id.clone();
+    real.runtime.click(&format!("tab:terminal:{id}/close"));
+    until(&mut real.runtime, "the question", |runtime| {
+        runtime.find("close-confirm").is_some()
+    });
+    real.runtime.click("close-confirm");
+    until(&mut real.runtime, "the tab to go", |runtime| {
+        shown_surface(runtime).is_none()
+    });
+    real.end();
+}
+
+#[test]
+fn full_screen_programs_take_the_screen_the_cursor_keys_and_the_mouse() {
+    let mut real = Real::new();
+    // `less` shows the beginning, follows the keys, and gives the screen back.
+    real.run("seq 1 400 > n; echo made", "\nmade");
+    enter(&mut real.runtime, "less n");
+    real.until_shown("1\n2\n3\n");
+    assert!(!real.shown().contains("made"), "{}", real.shown());
+    real.press(Key::End);
+    real.until_shown("399\n400\n");
+    real.press(Key::Up);
+    real.until_shown("\n399\n");
+    real.press(Key::Text("q".to_owned()));
+    real.until_shown("made");
+
+    // `vim` takes the cursor keys in the form it asked for.
+    enter(&mut real.runtime, "vim -u NONE -N words");
+    real.until_shown("~\n~\n~");
+    real.press(Key::Text("i".to_owned()));
+    for letter in "helo".chars() {
+        real.press(Key::Text(letter.to_string()));
+    }
+    real.press(Key::Left);
+    real.press(Key::Text("l".to_owned()));
+    real.until_shown("hello");
+    real.press(Key::Escape);
+    real.run(":wq", "made");
+    real.run("echo saved-$(cat words)", "saved-hello");
+
+    // A program that asks for the mouse gets the clicks.
+    real.run(
+        "printf '\\033[?1000h\\033[?1006h'; echo ready; cat -v",
+        "\nready",
+    );
+    let key = format!("screen:{}", real.id);
+    real.runtime.click(&key);
+    real.until_shown("^[[<0;");
+    real.runtime.key(KeyEvent {
+        key: Key::Command('c'),
+        mods: Mods {
+            cmd: true,
+            ctrl: true,
+            ..Mods::default()
+        },
+    });
+    real.run("printf '\\033[?1000l'; echo off", "\noff");
+    real.end();
+}
+
+#[test]
+fn a_terminal_is_still_there_after_the_server_was_away() {
+    let mut real = Real::new();
+    real.run("echo before-$((1+1))", "before-2");
+    // Long enough for the server to have written what was printed.
+    for _ in 0..100 {
+        real.runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let server = real.server.take().expect("a server");
+    let port = server.port();
+    real.tokio.block_on(server.kill());
+    // Narrower while nobody is there.
+    real.runtime
+        .update(|app, _| app.main_mut().expect("main").resize_panel(0.3));
+    for _ in 0..100 {
+        real.runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    real.server = Some(real.tokio.block_on(Talia::start(&real.home, port)));
+    let size = {
+        let main = real.runtime.state.main().expect("main");
+        main.terminal(&real.id).expect("a terminal").screen.size
+    };
+    // The new shell starts under what the old one printed.
+    until(&mut real.runtime, "the new shell", |runtime| {
+        let main = runtime.state.main().expect("main");
+        main.view.shell.loaded
+    });
+    real.until_shown("before-2");
+    let said = format!("after {} {}", size.rows, size.cols);
+    let start = Instant::now();
+    while !real.shown().contains(&said) {
+        assert!(
+            start.elapsed() < PATIENCE,
+            "no {said:?} in:\n{}",
+            real.shown()
+        );
+        enter(&mut real.runtime, "echo after $(stty size)");
+        for _ in 0..100 {
+            real.runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    real.end();
+}

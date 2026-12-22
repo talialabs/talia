@@ -16,7 +16,7 @@
 //!   task that throws them away. Its channel is bounded, and a process that
 //!   cannot deliver an event may not close.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -63,6 +63,7 @@ pub struct SessionDeps {
     pub sign_ins: Want<dyn SignInGate>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
     pub agent_servers: Want<dyn AgentServers>,
+    pub viewers: Want<dyn ThreadViewers>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -111,9 +112,18 @@ pub(crate) struct Entry {
     pub pinned_since: Option<i64>,
     /// The native threads of a shared process that may have to be unloaded.
     pub idle_threads: IndexMap<ProviderThreadId, IdleThread>,
+    /// Copies of threads that are being compacted right now.
+    pub preparing_compactions: usize,
+    /// The native ids of compacted copies that wait to be used or discarded.
+    pub ready_compactions: HashSet<String>,
 }
 
 impl Entry {
+    /// Releasing the session would drop its background copies.
+    pub fn holds_compaction(&self) -> bool {
+        self.preparing_compactions > 0 || !self.ready_compactions.is_empty()
+    }
+
     fn turns(&self) -> impl Iterator<Item = &TurnKey> {
         self.busy.keys().chain(self.holds.values())
     }
@@ -184,8 +194,9 @@ fn reads_its_program(driver: &ProviderDriverKind) -> bool {
 struct Closed {
     live: Arc<Live>,
     attached: Vec<ThreadId>,
-    /// The threads it may still have to archive.
-    idle: Vec<ThreadId>,
+    /// The threads it may still have to archive, each with the generation of
+    /// its idle entry.
+    idle: Vec<(ProviderThreadId, ThreadId, u64)>,
 }
 
 fn includes(own: &OwnTurns, (thread, ordinal): &TurnKey) -> bool {
@@ -541,9 +552,9 @@ impl Inner {
             None => SignInPass::default(),
         };
         // The Labs switch, read here as upstream's session manager reads it, so
-        // that every way of opening a session has it. Only Codex acts on it: it
-        // compacts beside its turn by itself. The others would need a copy of
-        // the session prepared for them, which is not built.
+        // that every way of opening a session has it. Only Codex acts on it here:
+        // it compacts beside its turn by itself. Claude's adapter reads the
+        // switch itself and prepares a copy of the session.
         let mut input = input;
         if adapter.driver().as_str() == "codex" {
             let settings = self.deps.settings.get();
@@ -601,6 +612,8 @@ impl Inner {
                         idle: None,
                         pinned_since: None,
                         idle_threads: IndexMap::new(),
+                        preparing_compactions: 0,
+                        ready_compactions: HashSet::new(),
                     },
                 );
             }
@@ -710,13 +723,14 @@ impl Inner {
                 && reads_its_program(entry.live.runtime.driver())
         });
         closed
-            .map(|entry| {
-                let idle = entry.idle_threads.values();
-                Closed {
-                    live: Arc::clone(&entry.live),
-                    attached: entry.attached.iter().cloned().collect(),
-                    idle: idle.map(|idle| idle.thread_id.clone()).collect(),
-                }
+            .map(|entry| Closed {
+                live: Arc::clone(&entry.live),
+                attached: entry.attached.iter().cloned().collect(),
+                idle: entry
+                    .idle_threads
+                    .iter()
+                    .map(|(native, idle)| (native.clone(), idle.thread_id.clone(), idle.generation))
+                    .collect(),
             })
             .collect()
     }
@@ -1076,6 +1090,13 @@ impl Sessions for SessionManager {
         self.0.find(id).is_some()
     }
 
+    async fn enter_instance(
+        &self,
+        instance: &ProviderInstanceId,
+    ) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(self.0.holds.enter(instance).await)
+    }
+
     fn hold_instances(
         &self,
         instances: &[ProviderInstanceId],
@@ -1090,14 +1111,23 @@ impl Sessions for SessionManager {
             idle,
         } in self.0.closed_by_an_update(instances)
         {
+            let threads: Vec<ThreadId> = idle.iter().map(|idle| idle.1.clone()).collect();
+            if self.0.works_on(&live, &attached, &threads).await {
+                continue;
+            }
+            // As at the idle end: closing skips the threads' own idle unloads,
+            // so delivered children are archived first.
+            for (native, _, generation) in &idle {
+                self.0.unload_idle(&live, native, *generation, true).await;
+            }
             let detail = "The provider's program is being updated.".to_owned();
             let mut release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
             let (inner, kept) = (Arc::clone(&self.0), Arc::clone(&live));
             release.only = Some(live.generation);
             release.keep_if = Some(Arc::new(move || {
                 let (inner, live) = (Arc::clone(&inner), Arc::clone(&kept));
-                let (attached, idle) = (attached.clone(), idle.clone());
-                async move { inner.works_on(&live, &attached, &idle).await }.boxed()
+                let (attached, threads) = (attached.clone(), threads.clone());
+                async move { inner.works_on(&live, &attached, &threads).await }.boxed()
             }));
             // Not one that a turn has taken since.
             release.unless_busy = Some(OwnTurns {
@@ -1120,7 +1150,8 @@ impl Sessions for SessionManager {
             return true;
         }
         for it in self.0.closed_by_an_update(instances) {
-            if self.0.works_on(&it.live, &it.attached, &it.idle).await {
+            let threads: Vec<ThreadId> = it.idle.iter().map(|idle| idle.1.clone()).collect();
+            if self.0.works_on(&it.live, &it.attached, &threads).await {
                 return true;
             }
         }

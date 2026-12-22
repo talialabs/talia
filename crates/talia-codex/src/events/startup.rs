@@ -106,8 +106,23 @@ impl Startup {
     }
 
     /// `rememberRootProviderThread`.
-    pub(super) fn knows(&mut self, native: &str, thread: &ProviderThread) {
+    pub fn knows(&mut self, native: &str, thread: &ProviderThread) {
         self.roots.insert(native.to_owned(), thread.clone());
+    }
+
+    pub fn root(&self, native: &str) -> Option<&ProviderThread> {
+        self.roots.get(native)
+    }
+
+    pub(super) fn root_mut(&mut self, native: &str) -> Option<&mut ProviderThread> {
+        self.roots.get_mut(native)
+    }
+
+    /// The run of the thread is over.
+    pub(super) fn rests(&mut self, native: &str) {
+        if let Some(root) = self.roots.get_mut(native) {
+            root.status = talia_contracts::OrchestrationV2ProviderThreadStatus::Idle;
+        }
     }
 
     /// Codex answers without the servers that are still missing.

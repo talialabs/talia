@@ -2,6 +2,7 @@
 //! one runs on, and what the web app is told about them.
 
 mod adapters;
+mod auto;
 pub mod cache;
 mod claude;
 pub mod config;
@@ -17,6 +18,7 @@ pub mod usage;
 pub use adapters::{Adapters, Drivers, Settings};
 pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
+pub use maintain::UPDATE;
 pub use registry::Providers;
 pub use rpc::{Config, REFRESH, Refresh, Source};
 
@@ -27,12 +29,15 @@ use futures_util::stream::{self, BoxStream};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_acp_registry::fetch::Https;
-use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions, Want,
+};
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    DriverList, Env, InstanceModes, InstanceUsage, ProviderSnapshot, ProviderSnapshots,
-    RateLimitReports, Sessions, SettingsReader, UsageReading, WorktreeRestore,
+    AgentDownloads, CheckpointScopes, DriverList, Env, InstanceModes, InstanceUsage,
+    ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
+    WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -175,19 +180,15 @@ impl Feature for ProvidersFeature {
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
         let models = app.wants::<ClaudeModels>();
+        let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let worktrees = app.wants::<dyn WorktreeRestore>();
-        let settings: Settings = {
-            let reader = reader.clone();
-            Arc::new(move || match reader.get() {
-                Some(reader) => reader.current(),
-                None => Arc::new(config::default_settings()),
-            })
-        };
+        let settings = settings_of(reader.clone());
         app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
             Arc::clone(&settings),
             Arc::clone(&drivers),
         )));
+        let auto_settings = Arc::clone(&settings);
         // The server's clock and folders are only there once every feature has
         // registered.
         let built = OnceLock::new();
@@ -204,7 +205,9 @@ impl Feature for ProvidersFeature {
                     Arc::clone(&env.get().clock)
                 });
                 let registry = Arc::new(Https::default());
-                providers.look_for_releases(Arc::new(Maintenance::new(registry, clock)));
+                let maintenance = Maintenance::new(registry, clock);
+                maintenance.downloads_from(Arc::new(maintain::Downloaded(downloads.clone())));
+                providers.look_for_releases(Arc::new(maintenance));
                 providers.keep_in(options.get().base_dir.join("caches"));
                 if let Some(worktrees) = worktrees.get() {
                     providers.know_worktrees(Arc::clone(worktrees));
@@ -212,32 +215,84 @@ impl Feature for ProvidersFeature {
                 providers
             }))
         });
-        app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
-        app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
-        app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
-        app.unary(REFRESH, Refresh(Arc::clone(&providers)));
-        let sessions = app.wants::<dyn Sessions>();
-        app.unary(
-            maintain::UPDATE,
-            maintain::Update {
-                providers: Arc::clone(&providers),
-                sessions,
-                runner: OnceLock::new(),
-            },
-        );
-        let mcp = app.wants::<McpSessions>();
-        app.slot::<ConfigParts>()
-            .0
-            .push(Arc::new(Config(Arc::clone(&providers), mcp)));
-        app.on_start(Phase::Background, move |stop: CancellationToken| {
-            let providers = providers();
-            // Every instance is checked from here on; turns wait for that.
-            providers.expect_probes();
-            let reader = reader.clone();
-            async move {
-                tokio::spawn(providers.run(reader.get().cloned(), stop));
-                Ok(())
-            }
-        });
+        serve(app, providers, auto_settings, reader);
     }
+}
+
+/// The methods, the list and the tasks of [`ProvidersFeature`] around
+/// providers that are built already, so that a test can give them its own
+/// machine and clock.
+pub struct Around(pub Arc<Providers>);
+
+impl Feature for Around {
+    fn name(&self) -> &'static str {
+        "providers"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let reader = app.wants::<dyn SettingsReader>();
+        let providers = Arc::clone(&self.0);
+        serve(
+            app,
+            Arc::new(move || Arc::clone(&providers)),
+            settings_of(reader.clone()),
+            reader,
+        );
+    }
+}
+
+fn settings_of(reader: Want<dyn SettingsReader>) -> Settings {
+    Arc::new(move || match reader.get() {
+        Some(reader) => reader.current(),
+        None => Arc::new(config::default_settings()),
+    })
+}
+
+fn serve(
+    app: &mut Registry,
+    providers: Source,
+    settings: Settings,
+    reader: Want<dyn SettingsReader>,
+) {
+    app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
+    app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
+    app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
+    let refresh = Refresh {
+        providers: Arc::clone(&providers),
+        checkpoints: app.wants::<dyn CheckpointScopes>(),
+    };
+    app.unary(REFRESH, refresh);
+    let updates = Arc::new(maintain::Updates {
+        sessions: app.wants::<dyn Sessions>(),
+        runner: OnceLock::new(),
+    });
+    app.unary(
+        maintain::UPDATE,
+        maintain::Update {
+            providers: Arc::clone(&providers),
+            updates: Arc::clone(&updates),
+        },
+    );
+    let stopping = Arc::clone(&updates);
+    app.on_stop(move || {
+        if let Some(runner) = stopping.runner.get() {
+            runner.stop_installers();
+        }
+        async { Ok(()) }
+    });
+    auto::register(app, Arc::clone(&providers), updates, settings);
+    let mcp = app.wants::<McpSessions>();
+    app.slot::<ConfigParts>()
+        .0
+        .push(Arc::new(Config(Arc::clone(&providers), mcp)));
+    app.on_start(Phase::Background, move |stop: CancellationToken| {
+        let providers = providers();
+        // Every instance is checked from here on; turns wait for that.
+        providers.expect_probes();
+        let reader = reader.clone();
+        async move {
+            tokio::spawn(providers.run(reader.get().cloned(), stop));
+            Ok(())
+        }
+    });
 }
