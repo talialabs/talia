@@ -27,6 +27,12 @@ pub(crate) enum Body {
         offset: u64,
         len: u64,
     },
+    /// A file that was checked as this descriptor.
+    Open {
+        file: std::fs::File,
+        offset: u64,
+        len: u64,
+    },
 }
 
 pub(crate) struct Reply {
@@ -72,7 +78,7 @@ impl Reply {
         match &self.body {
             Body::Empty => 0,
             Body::Bytes(bytes) => bytes.len() as u64,
-            Body::File { len, .. } => *len,
+            Body::File { len, .. } | Body::Open { len, .. } => *len,
         }
     }
 
@@ -92,7 +98,8 @@ impl Reply {
         self.set(header::VARY, "Accept-Encoding");
         let algorithm = compress::negotiate(accept_encoding?)?;
         let size = self.len();
-        let too_large = matches!(self.body, Body::File { .. }) && size > MAX_COMPRESSED_FILE;
+        let too_large = matches!(self.body, Body::File { .. } | Body::Open { .. })
+            && size > MAX_COMPRESSED_FILE;
         (size >= compress::MIN_SIZE && !too_large).then_some(algorithm)
     }
 
@@ -135,10 +142,19 @@ impl Reply {
         let body = match std::mem::replace(&mut self.body, Body::Empty) {
             Body::Empty => AxumBody::empty(),
             Body::Bytes(bytes) => AxumBody::from(bytes),
-            Body::File { path, offset, len } => match file_stream(path, offset, len).await {
-                Ok(body) => body,
+            Body::File { path, offset, len } => match tokio::fs::File::open(path).await {
+                Ok(file) => match file_stream(file, offset, len).await {
+                    Ok(body) => body,
+                    Err(error) => return read_failed(&error),
+                },
                 Err(error) => return read_failed(&error),
             },
+            Body::Open { file, offset, len } => {
+                match file_stream(tokio::fs::File::from_std(file), offset, len).await {
+                    Ok(body) => body,
+                    Err(error) => return read_failed(&error),
+                }
+            }
         };
         self.finish(body, length)
     }
@@ -157,11 +173,10 @@ impl Reply {
             Body::Empty => Bytes::new(),
             Body::Bytes(bytes) => bytes,
             Body::File { path, offset, len } => {
-                let mut file = tokio::fs::File::open(path).await?;
-                file.seek(std::io::SeekFrom::Start(offset)).await?;
-                let mut data = Vec::new();
-                file.take(len).read_to_end(&mut data).await?;
-                Bytes::from(data)
+                read_part(tokio::fs::File::open(path).await?, offset, len).await?
+            }
+            Body::Open { file, offset, len } => {
+                read_part(tokio::fs::File::from_std(file), offset, len).await?
             }
         };
         let bytes = tokio::task::spawn_blocking(move || algorithm.compress(&plain))
@@ -226,8 +241,18 @@ fn read_failed(error: &std::io::Error) -> Response {
     response
 }
 
-async fn file_stream(path: PathBuf, offset: u64, len: u64) -> std::io::Result<AxumBody> {
-    let mut file = tokio::fs::File::open(path).await?;
+async fn read_part(mut file: tokio::fs::File, offset: u64, len: u64) -> std::io::Result<Bytes> {
+    file.seek(std::io::SeekFrom::Start(offset)).await?;
+    let mut data = Vec::new();
+    file.take(len).read_to_end(&mut data).await?;
+    Ok(Bytes::from(data))
+}
+
+async fn file_stream(
+    mut file: tokio::fs::File,
+    offset: u64,
+    len: u64,
+) -> std::io::Result<AxumBody> {
     file.seek(std::io::SeekFrom::Start(offset)).await?;
     let chunks = futures_util::stream::try_unfold(file.take(len), |mut reader| async move {
         let mut chunk = vec![0; 64 * 1024];

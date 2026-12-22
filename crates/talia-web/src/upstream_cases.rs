@@ -5,7 +5,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
-use crate::{assets, images, store};
+use crate::{assets, images, serve, store};
 
 /// A recorded input with a lone surrogate cannot be a Rust string, so it is
 /// read as U+FFFD, which `toWellFormed` would make of it too.
@@ -92,5 +92,29 @@ fn image_dimensions() {
             Value::Null,
             |(width, height)| json!({ "width": width, "height": height }),
         )
+    });
+}
+
+#[test]
+fn tool_output_images() {
+    check("toolOutputImages", |output| {
+        assets::output_images(output)
+            .into_iter()
+            .map(|(mime_type, data)| match data {
+                Some(data) => json!({ "mimeType": mime_type, "data": data }),
+                None => json!({ "mimeType": mime_type }),
+            })
+            .collect()
+    });
+}
+
+#[test]
+fn page_scripts() {
+    check("pageScripts", |name| {
+        json!(if name == "scroll" {
+            serve::SCROLL_SCRIPT
+        } else {
+            serve::ESCAPE_SCRIPT
+        })
     });
 }

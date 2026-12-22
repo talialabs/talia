@@ -2648,6 +2648,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -3570,6 +3571,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-contracts",
+ "talia-files",
  "talia-json",
  "talia-kernel",
  "talia-model",
