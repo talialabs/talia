@@ -37,6 +37,14 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   checksums, a restart, a rollback and a version of talia's own, where the app
   sends a T3 one; `scripts/install` updates talia. No desktop app, so no commit.
 - `HostMachine`: how loaded the computer is, for `t3_environment_read`.
+- Keep awake (`keep_awake.rs`, upstream's `KeepAwake.ts` with its query): while a
+  run goes, background work is pending or a watched pull request's checks run, and
+  the setting is on, a `systemd-inhibit` (macOS `caffeinate`, WSL a PowerShell)
+  holds sleep off, and for a minute after. It runs in a group of its own, which is
+  ended on release; if the server dies it ends by itself within 5 s. A machine
+  without an inhibitor is asked ever less often, up to every 10 minutes. Tests and
+  walks have a scripted `systemd-inhibit`; no real one was run for talia, and
+  macOS and WSL are not tried. Windows is not built: talia does not run there.
 
 ## Missing
 
