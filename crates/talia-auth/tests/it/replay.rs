@@ -305,6 +305,7 @@ cases! {
     browser_session_replaced: "browser-session-replaced",
     client_metadata: "client-metadata",
     malformed_requests: "malformed-requests",
+    mcp_clients: "mcp-clients",
     missing_scope: "missing-scope",
     origins: "origins",
     pairing_codes: "pairing-codes",

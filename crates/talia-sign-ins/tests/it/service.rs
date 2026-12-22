@@ -1,0 +1,478 @@
+//! Which instances and sessions a change of credentials concerns.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::stream::BoxStream;
+use serde_json::{Value, json};
+use talia_app::{ClientSession, RpcError, RpcRequest, RpcSink, SinkClosed, Streaming, Want};
+use talia_contracts::ServerSettings;
+use talia_kernel::testing::id;
+use talia_kernel::*;
+use talia_model::*;
+use talia_prims::ManualClock;
+use talia_provider::{AdapterEvents, OpenSession, SessionRuntime};
+use talia_providers::{Host, Timeouts};
+use talia_sign_ins::service::{Deps, SignIns, Source, Subscribe, answer};
+use tokio::sync::{mpsc, watch};
+
+const LINK: &str = "https://claude.ai/oauth/authorize?abc123";
+
+/// A thread for each of these sessions: its id, instance and status.
+struct Threads(Vec<(&'static str, &'static str, &'static str)>);
+
+const AT: &str = "1970-01-01T00:00:00.000Z";
+
+#[async_trait]
+impl Reads for Threads {
+    async fn find_thread(&self, _: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        unreachable!()
+    }
+    async fn thread_records(
+        &self,
+        _: &ThreadId,
+        _: &[RecordField],
+        _: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        unreachable!()
+    }
+    async fn turn_item(&self, _: &ThreadId, _: &TurnItemId) -> Result<Option<TurnItem>, ReadError> {
+        unreachable!()
+    }
+    async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Ok(self.0.iter().map(|(session, ..)| id(session)).collect())
+    }
+    async fn recovery_records(&self, thread: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        let of_thread = |(session, ..): &&(&str, &str, &str)| *session == thread.as_str();
+        let (session, instance, status) = self.0.iter().find(of_thread).unwrap();
+        // The thread has moved on to another instance.
+        let record = serde_json::from_value(json!({
+            "createdBy": "user", "creationSource": "web", "id": thread, "projectId": "project:1",
+            "title": "A thread", "providerInstanceId": "codex",
+            "modelSelection": {"instanceId": "codex", "model": "gpt-5.4"},
+            "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+            "worktreePath": null, "activeProviderThreadId": null,
+            "lineage": {"parentThreadId": null, "relationshipToParent": null, "rootThreadId": thread},
+            "forkedFrom": null, "createdAt": AT, "updatedAt": AT, "archivedAt": null,
+            "settledOverride": null, "settledAt": null, "lastVisitedAt": null, "deletedAt": null,
+        }));
+        let mut records = ThreadRecords::of(record.unwrap());
+        let capabilities = include_str!("../../../talia-sessions/tests/upstream/capabilities.json");
+        let capabilities: Value = serde_json::from_str(capabilities).unwrap();
+        let session = json!({
+            "id": session, "driver": "claudeAgent", "providerInstanceId": instance,
+            "status": status, "cwd": "/", "model": null, "capabilities": capabilities,
+            "createdAt": AT, "updatedAt": AT, "lastError": null,
+        });
+        let session = serde_json::from_value(session).unwrap();
+        records.provider_sessions = vec![session];
+        Ok(records)
+    }
+}
+
+#[derive(Default)]
+struct Released(Mutex<Vec<String>>);
+
+#[async_trait]
+impl Sessions for Released {
+    async fn open(&self, _: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
+        unreachable!()
+    }
+    async fn get(&self, _: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
+        unreachable!()
+    }
+    async fn release(
+        &self,
+        id: &ProviderSessionId,
+        reason: ReleaseReason,
+        detail: Option<String>,
+    ) -> Result<(), SessionError> {
+        assert!(matches!(reason, ReleaseReason::ManualShutdown));
+        assert_eq!(detail.as_deref(), Some("Provider sign-in changed."));
+        self.0.lock().unwrap().push(id.to_string());
+        if id.as_str() == "stuck" {
+            return Err(SessionError::WorkspaceMissing("/secret".to_owned()));
+        }
+        Ok(())
+    }
+    async fn detach(
+        &self,
+        _: &ProviderSessionId,
+        _: &ThreadId,
+        _: Option<String>,
+    ) -> Result<(), SessionError> {
+        unreachable!()
+    }
+    async fn hold_for_turn(&self, _: &ProviderSessionId, _: &ProviderThreadId, _: u64) -> TurnHold {
+        unreachable!()
+    }
+    async fn turn_events(
+        &self,
+        _: &ProviderSessionId,
+        _: &[ProviderThreadId],
+    ) -> Result<AdapterEvents, SessionError> {
+        unreachable!()
+    }
+    async fn shutdown(&self) {
+        unreachable!()
+    }
+}
+
+struct Settings(watch::Sender<Arc<ServerSettings>>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        self.0.borrow().clone()
+    }
+    fn changes(&self) -> BoxStream<'static, ()> {
+        let changes = self.0.subscribe();
+        Box::pin(futures_util::stream::unfold(
+            changes,
+            async |mut changes| {
+                changes.changed().await.ok()?;
+                Some(((), changes))
+            },
+        ))
+    }
+}
+
+struct World {
+    clock: ManualClock,
+    folder: tempfile::TempDir,
+    settings: Arc<Settings>,
+    released: Arc<Released>,
+    sign_ins: Arc<SignIns>,
+}
+
+fn settings(instances: &Value) -> Arc<ServerSettings> {
+    Arc::new(serde_json::from_value(json!({"providerInstances": instances})).unwrap())
+}
+
+impl World {
+    /// `claudeAgent` and `twin` share a home, `apart` has its own.
+    fn new(sessions: Vec<(&'static str, &'static str, &'static str)>) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let claude = folder.path().join("claude");
+        let script = format!("#!/bin/sh\necho {LINK}\n[ \"$2\" = login ] && read -r code\n");
+        std::fs::write(&claude, script).unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let world_settings = Arc::new(Settings(watch::Sender::new(settings(&json!({})))));
+        let released = Arc::new(Released::default());
+        let env = [
+            ("PATH", "/usr/bin:/bin".into()),
+            ("HOME", folder.path().into()),
+        ];
+        let current = Arc::clone(&world_settings);
+        let clock = ManualClock::default();
+        let sign_ins = SignIns::new(Deps {
+            env: Env {
+                clock: Arc::new(clock.clone()),
+                uuids: crate::codex::random_ids(),
+            },
+            host: Host {
+                env: env.map(|(name, value)| (name.into(), value)).into(),
+                state_dir: folder.path().into(),
+                managed_dir: folder.path().join("managed"),
+                timeouts: Timeouts::default(),
+            },
+            settings: Arc::new(move || current.current()),
+            reads: Arc::new(Threads(sessions)),
+            sessions: Arc::clone(&released) as _,
+            snapshots: None,
+        });
+        let world = Self {
+            clock,
+            settings: world_settings,
+            folder,
+            released,
+            sign_ins,
+        };
+        world.configure(&world.instances());
+        world
+    }
+
+    fn claude(&self) -> PathBuf {
+        self.folder.path().join("claude")
+    }
+
+    fn instances(&self) -> Value {
+        let claude = |home: Option<&str>| {
+            let mut entry =
+                json!({"driver": "claudeAgent", "config": {"binaryPath": self.claude()}});
+            if let Some(home) = home {
+                entry["config"]["homePath"] = json!(self.folder.path().join(home));
+            }
+            entry
+        };
+        json!({
+            "claudeAgent": claude(None), "twin": claude(None), "apart": claude(Some("apart")),
+        })
+    }
+
+    fn configure(&self, instances: &Value) {
+        self.settings.0.send_replace(settings(instances));
+    }
+
+    fn source(&self) -> Source {
+        let sign_ins = Arc::clone(&self.sign_ins);
+        Source(Arc::new(move || Arc::clone(&sign_ins)))
+    }
+
+    async fn call(&self, name: &'static str, payload: Value) -> Result<Value, RpcError> {
+        answer(self.source(), name, by("me", payload)).await
+    }
+
+    /// Follows an instance as the web app does.
+    fn follow(&self, instance: &str) -> mpsc::UnboundedReceiver<Value> {
+        let (sender, states) = mpsc::unbounded_channel();
+        let subscribe = Subscribe {
+            source: self.source(),
+            settings: Want::ready(Arc::clone(&self.settings) as _),
+        };
+        let request = by("me", json!({"instanceId": instance}));
+        tokio::spawn(async move { subscribe.run(request, &mut Told(sender)).await });
+        states
+    }
+
+    fn admits(&self, instance: &str) -> Result<SignInPass, String> {
+        let admitted = self.sign_ins.admit(&id(instance));
+        admitted.map_err(|cause| cause.to_string())
+    }
+}
+
+struct Told(mpsc::UnboundedSender<Value>);
+
+#[async_trait]
+impl RpcSink for Told {
+    async fn send(&mut self, items: Vec<Value>) -> Result<(), SinkClosed> {
+        for item in items {
+            self.0.send(item).map_err(|_| SinkClosed)?;
+        }
+        Ok(())
+    }
+}
+
+fn by(session: &str, payload: Value) -> RpcRequest {
+    RpcRequest {
+        session: Arc::new(ClientSession {
+            session_id: session.to_owned(),
+            ..ClientSession::default()
+        }),
+        ..RpcRequest::local("provider.auth", payload)
+    }
+}
+
+async fn phase(states: &mut mpsc::UnboundedReceiver<Value>, phase: &str) -> Value {
+    loop {
+        let state = states.recv().await.unwrap();
+        if state["phase"] == phase {
+            return state;
+        }
+    }
+}
+
+fn detail(result: Result<Value, RpcError>) -> String {
+    match result {
+        Err(RpcError::Fail(error)) => {
+            assert_eq!(error["_tag"], "ProviderSetupError");
+            error["detail"].as_str().unwrap().to_owned()
+        }
+        other => panic!("no refusal: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn instances_with_one_login_change_together() {
+    let world = World::new(vec![
+        ("own", "claudeAgent", "ready"),
+        ("twins", "twin", "running"),
+        ("other", "apart", "ready"),
+        ("codex", "codex", "ready"),
+        ("over", "claudeAgent", "stopped"),
+        ("broken", "twin", "error"),
+    ]);
+    let passes = ["claudeAgent", "twin", "apart"].map(|one| world.admits(one).unwrap());
+    let (mut own, mut twin) = (world.follow("claudeAgent"), world.follow("twin"));
+    phase(&mut twin, "idle").await;
+    let start = |instance: &str| world.call("start", json!({"instanceId": instance}));
+    let started = start("claudeAgent").await.unwrap();
+    phase(&mut own, "waiting").await;
+
+    assert_eq!(*world.released.0.lock().unwrap(), ["own", "twins"]);
+    let told = phase(&mut twin, "idle").await;
+    assert_eq!(told["message"], "This provider's shared sign-in changed.");
+    let withdrawn = passes.map(|pass| pass.0.iter().any(|token| token.is_cancelled()));
+    assert_eq!(withdrawn, [true, true, false]);
+    for one in ["claudeAgent", "twin"] {
+        let changing = "This provider's sign-in is changing. Try again after it finishes.";
+        assert_eq!(world.admits(one).unwrap_err(), changing);
+    }
+    let shared =
+        "Another provider instance is changing this shared sign-in. Finish or cancel it first.";
+    assert_eq!(detail(start("twin").await), shared);
+    let logout = world.call("logout", json!({"instanceId": "twin"})).await;
+    assert_eq!(detail(logout), shared);
+    for one in ["apart", "codex", "nobody"] {
+        assert!(world.admits(one).is_ok(), "{one}");
+    }
+
+    // Another client only sees that it goes on.
+    let cancel = json!({"instanceId": "claudeAgent", "flowId": started["flowId"]});
+    let another = answer(world.source(), "cancel", by("another", cancel.clone())).await;
+    let inactive = "This sign-in is no longer active in this client.";
+    assert_eq!(detail(another), inactive);
+    world.call("cancel", cancel).await.unwrap();
+    assert!(world.admits("twin").is_ok());
+}
+
+/// Codex accounts share their threads, but each has a login of its own.
+#[tokio::test]
+async fn codex_accounts_are_told_apart_by_the_home_with_the_login() {
+    let world = World::new(vec![
+        ("first", "codex", "ready"),
+        ("again", "again", "ready"),
+        ("work", "work", "ready"),
+    ]);
+    let codex = world.folder.path().join("codex");
+    // Asks nothing and answers nothing.
+    std::fs::write(&codex, "#!/bin/sh\nread -r a\nread -r b\n").unwrap();
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let account = |key: &str, home: &str| {
+        let mut config = json!({"binaryPath": codex});
+        config[key] = json!(home);
+        json!({"driver": "codex", "config": config})
+    };
+    world.configure(&json!({
+        "codex": account("homePath", ""), "again": account("homePath", "~/.codex"),
+        "work": account("shadowHomePath", "~/.codex-work"),
+    }));
+    let start = |instance: &str| world.call("start", json!({"instanceId": instance}));
+    start("codex").await.unwrap();
+    while world.released.0.lock().unwrap().len() < 2 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(*world.released.0.lock().unwrap(), ["first", "again"]);
+    assert!(world.admits("again").is_err());
+    assert!(world.admits("work").is_ok());
+    start("work").await.unwrap();
+    world.sign_ins.close().await;
+}
+
+#[tokio::test]
+async fn a_session_that_does_not_stop_stops_the_change() {
+    let world = World::new(vec![("stuck", "claudeAgent", "ready")]);
+    let mut own = world.follow("claudeAgent");
+    let logout = world.call("logout", json!({"instanceId": "claudeAgent"}));
+    let failed = "Could not stop all sessions for this provider. Try again.";
+    assert_eq!(detail(logout.await), failed);
+    phase(&mut own, "failed").await;
+    let start = world.call("start", json!({"instanceId": "claudeAgent"}));
+    start.await.unwrap();
+    assert_eq!(phase(&mut own, "failed").await["message"], failed);
+}
+
+#[tokio::test]
+async fn an_instance_with_other_settings_starts_anew() {
+    let world = World::new(Vec::new());
+    let mut own = world.follow("claudeAgent");
+    let start = world.call("start", json!({"instanceId": "claudeAgent"}));
+    start.await.unwrap();
+    let waiting = phase(&mut own, "waiting").await;
+    let access = world.sign_ins.admit(&id("claudeAgent"));
+    assert!(access.is_err());
+
+    // How it is shown, and another instance, are nothing to a sign-in.
+    let mut instances = world.instances();
+    instances["claudeAgent"]["displayName"] = json!("Renamed");
+    instances["claudeAgent"]["accentColor"] = json!("#112233");
+    instances["claudeAgent"]["usageAccess"] = json!("allowed");
+    instances["apart"]["config"]["homePath"] = json!(world.folder.path().join("elsewhere"));
+    world.configure(&instances);
+    assert!(world.admits("claudeAgent").is_err(), "it is the same one");
+    let start = world.call("start", json!({"instanceId": "claudeAgent"}));
+    let still = start.await.unwrap();
+    assert_eq!(still["flowId"], waiting["flowId"]);
+
+    instances["claudeAgent"]["environment"] = json!([{"name": "A", "value": "b"}]);
+    world.configure(&instances);
+    phase(&mut own, "idle").await;
+    let cancel = json!({"instanceId": "claudeAgent", "flowId": waiting["flowId"]});
+    let inactive = "This sign-in is no longer active in this client.";
+    assert_eq!(detail(world.call("cancel", cancel).await), inactive);
+    // Once the `claude` of the one before has ended.
+    while world.admits("claudeAgent").is_err() {
+        tokio::task::yield_now().await;
+    }
+
+    instances.as_object_mut().unwrap().remove("twin");
+    let mut twin = world.follow("twin");
+    phase(&mut twin, "idle").await;
+    world.configure(&instances);
+    while twin.recv().await.is_some() {}
+    world.sign_ins.close().await;
+}
+
+/// The login of an instance that is gone may still write to its folder.
+#[tokio::test]
+async fn nothing_uses_a_login_that_still_ends() {
+    let world = World::new(Vec::new());
+    let script = format!("#!/bin/sh\ntrap '' TERM\necho {LINK}\nread -r code\n");
+    std::fs::write(world.claude(), script).unwrap();
+    let mut own = world.follow("claudeAgent");
+    let start = |instance: &str| world.call("start", json!({"instanceId": instance}));
+    start("claudeAgent").await.unwrap();
+    phase(&mut own, "waiting").await;
+
+    let mut instances = world.instances();
+    instances["claudeAgent"]["config"]["homePath"] = json!(world.folder.path().join("new"));
+    world.configure(&instances);
+    let changing = "This provider's sign-in is changing. Try again after it finishes.";
+    assert!(world.admits("claudeAgent").is_ok(), "it has another login");
+    assert_eq!(world.admits("twin").unwrap_err(), changing);
+    assert_eq!(detail(start("twin").await), changing);
+    let logout = world.call("logout", json!({"instanceId": "twin"}));
+    assert_eq!(detail(logout.await), changing);
+    // Back at the old login it is no other: that is still being written.
+    world.configure(&world.instances());
+    assert_eq!(world.admits("claudeAgent").unwrap_err(), changing);
+
+    // What does not end by itself is killed.
+    while world.admits("twin").is_err() {
+        world.clock.advance(Duration::from_secs(3)).await;
+    }
+    assert!(world.admits("claudeAgent").is_ok());
+    start("twin").await.unwrap();
+    world.sign_ins.close().await;
+}
+
+#[tokio::test]
+async fn an_instance_without_a_sign_in_says_so() {
+    let world = World::new(Vec::new());
+    // The login of this one is not `codex`'s own, which must not be changed.
+    let managed = json!({"driver": "codex", "config": {"setupMode": "managed"}});
+    world.configure(&json!({"managed": managed}));
+    let refused = |instance: &str| world.call("start", json!({"instanceId": instance}));
+    let unsupported = "This provider does not support sign-in in T3 Code.";
+    for one in ["antigravity", "managed"] {
+        let state = world.follow(one).recv().await.unwrap();
+        assert_eq!(
+            (&state["phase"], &state["methods"]),
+            (&json!("idle"), &json!([]))
+        );
+        assert_eq!(detail(refused(one).await), unsupported);
+    }
+    let unknown = "This provider instance is no longer available.";
+    assert_eq!(detail(refused("nobody").await), unknown);
+    let mut states = Vec::new();
+    let subscribe = Subscribe {
+        source: world.source(),
+        settings: Want::absent(),
+    };
+    let request = by("me", json!({"instanceId": "nobody"}));
+    let gone = subscribe.run(request, &mut states).await;
+    assert_eq!(detail(gone.map(|()| Value::Null)), unknown);
+    assert!(states.is_empty());
+}

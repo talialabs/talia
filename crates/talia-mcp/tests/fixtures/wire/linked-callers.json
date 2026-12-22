@@ -8881,6 +8881,5470 @@
       "answer": {
         "notRun": "Tool 'tool_call' not found"
       }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_dialog",
+      "label": "no link, read-only: preview_dialog",
+      "arguments": {
+        "accept": true
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_dialog' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_status",
+      "label": "no link, read-only: preview_status",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_status' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_open",
+      "label": "no link, read-only: preview_open",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_open' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_navigate",
+      "label": "no link, read-only: preview_navigate",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_navigate' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_resize",
+      "label": "no link, read-only: preview_resize",
+      "arguments": {
+        "mode": "fill"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_resize' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_set_appearance",
+      "label": "no link, read-only: preview_set_appearance",
+      "arguments": {
+        "colorScheme": "dark"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_set_appearance' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_act",
+      "label": "no link, read-only: preview_act",
+      "arguments": {
+        "action": "press",
+        "key": "a"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_act' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_evaluate",
+      "label": "no link, read-only: preview_evaluate",
+      "arguments": {
+        "expression": "1"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_evaluate' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_wait_for",
+      "label": "no link, read-only: preview_wait_for",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_wait_for' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_recording_start",
+      "label": "no link, read-only: preview_recording_start",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_recording_start' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_recording_stop",
+      "label": "no link, read-only: preview_recording_stop",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_recording_stop' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "preview_snapshot",
+      "label": "no link, read-only: preview_snapshot",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_snapshot' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "orchestrator_capabilities",
+      "label": "no link, read-only: orchestrator_capabilities",
+      "arguments": {},
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "delegate_task",
+      "label": "no link, read-only: delegate_task",
+      "arguments": {
+        "task": "Look."
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'delegate_task' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "task_status",
+      "label": "no link, read-only: task_status",
+      "arguments": {
+        "taskId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'task_status' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "task_cancel",
+      "label": "no link, read-only: task_cancel",
+      "arguments": {
+        "taskId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'task_cancel' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_workflow_stop",
+      "label": "no link, read-only: t3_workflow_stop on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_workflow_stop",
+      "label": "no link, read-only: t3_workflow_stop on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_workflow_stop",
+      "label": "no link, read-only: t3_workflow_stop on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_background_wait",
+      "label": "no link, read-only: t3_background_wait",
+      "arguments": {
+        "taskIds": [
+          "one"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_background_wait' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "schedule_task",
+      "label": "no link, read-only: schedule_task",
+      "arguments": {
+        "title": "n",
+        "prompt": "p",
+        "projectId": "project:one",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "list_scheduled_tasks",
+      "label": "no link, read-only: list_scheduled_tasks",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "delete_scheduled_task",
+      "label": "no link, read-only: delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "run_scheduled_task_now",
+      "label": "no link, read-only: run_scheduled_task_now",
+      "arguments": {
+        "taskId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "request_secret",
+      "label": "no link, read-only: request_secret",
+      "arguments": {
+        "label": "l",
+        "reason": "r"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'request_secret' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "create_threads",
+      "label": "no link, read-only: create_threads",
+      "arguments": {
+        "threads": [
+          {
+            "title": "t",
+            "message": "m"
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'create_threads' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_list",
+      "label": "no link, read-only: t3_thread_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"target_required\",\"message\":\"Pass projectId, or allProjects: true for every project. This MCP client is not running inside a T3 thread.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_read",
+      "label": "no link, read-only: t3_thread_read on its own",
+      "arguments": {
+        "threadId": "t-of-read-only"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_read",
+      "label": "no link, read-only: t3_thread_read on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_read",
+      "label": "no link, read-only: t3_thread_read on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_update",
+      "label": "no link, read-only: t3_thread_update on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_update",
+      "label": "no link, read-only: t3_thread_update on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_update",
+      "label": "no link, read-only: t3_thread_update on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_send",
+      "label": "no link, read-only: t3_thread_send on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_send",
+      "label": "no link, read-only: t3_thread_send on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_send",
+      "label": "no link, read-only: t3_thread_send on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_wait",
+      "label": "no link, read-only: t3_thread_wait on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_wait",
+      "label": "no link, read-only: t3_thread_wait on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_wait",
+      "label": "no link, read-only: t3_thread_wait on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, read-only: t3_thread_interrupt on its own",
+      "arguments": {
+        "threadId": "t-of-read-only"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, read-only: t3_thread_interrupt on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, read-only: t3_thread_interrupt on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, read-only: t3_thread_force_stop on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, read-only: t3_thread_force_stop on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, read-only: t3_thread_force_stop on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_environment_links",
+      "label": "no link, read-only: t3_environment_links",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_environment_link",
+      "label": "no link, read-only: t3_environment_link",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_environment_unlink",
+      "label": "no link, read-only: t3_environment_unlink",
+      "arguments": {
+        "environmentId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_handoff",
+      "label": "no link, read-only: t3_thread_handoff",
+      "arguments": {
+        "environmentId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_search",
+      "label": "no link, read-only: t3_thread_search",
+      "arguments": {
+        "query": "thread"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_configure",
+      "label": "no link, read-only: t3_thread_configure on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_configure",
+      "label": "no link, read-only: t3_thread_configure on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_configure",
+      "label": "no link, read-only: t3_thread_configure on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_transfer",
+      "label": "no link, read-only: t3_thread_transfer on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_transfer",
+      "label": "no link, read-only: t3_thread_transfer on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_transfer",
+      "label": "no link, read-only: t3_thread_transfer on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_organize",
+      "label": "no link, read-only: t3_thread_organize on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_organize",
+      "label": "no link, read-only: t3_thread_organize on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_organize",
+      "label": "no link, read-only: t3_thread_organize on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_group",
+      "label": "no link, read-only: t3_thread_group on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_group",
+      "label": "no link, read-only: t3_thread_group on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_group",
+      "label": "no link, read-only: t3_thread_group on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_pending_request",
+      "label": "no link, read-only: t3_pending_request on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_pending_request",
+      "label": "no link, read-only: t3_pending_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_pending_request",
+      "label": "no link, read-only: t3_pending_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_queue",
+      "label": "no link, read-only: t3_queue on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_queue",
+      "label": "no link, read-only: t3_queue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_queue",
+      "label": "no link, read-only: t3_queue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_submit_output",
+      "label": "no link, read-only: t3_submit_output",
+      "arguments": {
+        "json": "1"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_submit_output' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_workflow",
+      "label": "no link, read-only: t3_workflow",
+      "arguments": {
+        "action": "list"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_attachment_prepare_upload",
+      "label": "no link, read-only: t3_attachment_prepare_upload",
+      "arguments": {
+        "upload": {
+          "name": "a.png",
+          "mimeType": "image/png",
+          "sizeBytes": 4
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_attachment_discard",
+      "label": "no link, read-only: t3_attachment_discard",
+      "arguments": {
+        "attachmentId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, read-only: t3_thread_send_attachments on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, read-only: t3_thread_send_attachments on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, read-only: t3_thread_send_attachments on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_launch",
+      "label": "no link, read-only: t3_thread_launch",
+      "arguments": {
+        "title": "New",
+        "projectId": "project:one"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_thread_import",
+      "label": "no link, read-only: t3_thread_import",
+      "arguments": {
+        "source": {
+          "environmentId": "e",
+          "threadId": "t",
+          "handoffId": "h"
+        },
+        "title": "t",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "messages": []
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_thread_import' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_project_list",
+      "label": "no link, read-only: t3_project_list",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_project_read",
+      "label": "no link, read-only: t3_project_read",
+      "arguments": {
+        "projectId": "project:one"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_project_create",
+      "label": "no link, read-only: t3_project_create",
+      "arguments": {
+        "title": "New"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_project_update",
+      "label": "no link, read-only: t3_project_update",
+      "arguments": {
+        "projectId": "project:one",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_project_delete",
+      "label": "no link, read-only: t3_project_delete",
+      "arguments": {
+        "projectId": "project:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_project_clone",
+      "label": "no link, read-only: t3_project_clone",
+      "arguments": {
+        "destinationPath": "/work/clone",
+        "remoteUrl": "https://example.com/a.git"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_feedback",
+      "label": "no link, read-only: t3_feedback",
+      "arguments": {
+        "kind": "bug",
+        "subject": "s",
+        "expected": "e",
+        "actual": "a",
+        "workaround": "w"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_environment_read",
+      "label": "no link, read-only: t3_environment_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_environment_preferences_update",
+      "label": "no link, read-only: t3_environment_preferences_update",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_mcp_servers_read",
+      "label": "no link, read-only: t3_mcp_servers_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_mcp_server_update",
+      "label": "no link, read-only: t3_mcp_server_update",
+      "arguments": {
+        "name": "one",
+        "server": null
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_theme_read",
+      "label": "no link, read-only: t3_theme_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_theme_set",
+      "label": "no link, read-only: t3_theme_set",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_preview_list",
+      "label": "no link, read-only: t3_preview_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_preview_list' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_preview_close",
+      "label": "no link, read-only: t3_preview_close",
+      "arguments": {
+        "tabId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_preview_close' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_worktree_handoff",
+      "label": "no link, read-only: t3_worktree_handoff",
+      "arguments": {
+        "branch": "b"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_worktree_handoff' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_worktree_status",
+      "label": "no link, read-only: t3_worktree_status",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_worktree_status' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "t3_worktree_list",
+      "label": "no link, read-only: t3_worktree_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"target_required\",\"message\":\"Pass threadId: this MCP client is not running inside a T3 thread.\"}"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_pull_request",
+      "label": "no link, read-only: link_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_pull_request",
+      "label": "no link, read-only: link_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_pull_request",
+      "label": "no link, read-only: link_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_pull_requests",
+      "label": "no link, read-only: link_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_pull_requests",
+      "label": "no link, read-only: link_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_pull_requests",
+      "label": "no link, read-only: link_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_pull_request",
+      "label": "no link, read-only: unlink_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_pull_request",
+      "label": "no link, read-only: unlink_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_pull_request",
+      "label": "no link, read-only: unlink_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_pull_requests",
+      "label": "no link, read-only: unlink_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_pull_requests",
+      "label": "no link, read-only: unlink_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_pull_requests",
+      "label": "no link, read-only: unlink_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, read-only: list_thread_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-read-only"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, read-only: list_thread_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, read-only: list_thread_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "read-only",
+      "tool": "watch_pull_request",
+      "label": "no link, read-only: watch_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "watch_pull_request",
+      "label": "no link, read-only: watch_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "watch_pull_request",
+      "label": "no link, read-only: watch_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unwatch_pull_request",
+      "label": "no link, read-only: unwatch_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-read-only",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unwatch_pull_request",
+      "label": "no link, read-only: unwatch_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unwatch_pull_request",
+      "label": "no link, read-only: unwatch_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "write_pull_request_guides",
+      "label": "no link, read-only: write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/example/example/pull/1"
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "read_pull_request_guide",
+      "label": "no link, read-only: read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "read-only",
+      "tool": "pull_request_read",
+      "label": "no link, read-only: pull_request_read",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "pull_request_list",
+      "label": "no link, read-only: pull_request_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "pull_request_create",
+      "label": "no link, read-only: pull_request_create",
+      "arguments": {
+        "title": "t",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "pull_request_update",
+      "label": "no link, read-only: pull_request_update",
+      "arguments": {
+        "number": 1,
+        "title": "t"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "pull_request_respond",
+      "label": "no link, read-only: pull_request_respond",
+      "arguments": {
+        "number": 1,
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "pull_request_review",
+      "label": "no link, read-only: pull_request_review",
+      "arguments": {
+        "number": 1,
+        "verdict": "comment",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "pull_request_merge",
+      "label": "no link, read-only: pull_request_merge",
+      "arguments": {
+        "number": 1,
+        "expectedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "ci_logs",
+      "label": "no link, read-only: ci_logs",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "ci_rerun",
+      "label": "no link, read-only: ci_rerun",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "list_issues",
+      "label": "no link, read-only: list_issues",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "read_issue",
+      "label": "no link, read-only: read_issue",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "create_issue",
+      "label": "no link, read-only: create_issue",
+      "arguments": {
+        "title": "t"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "comment_on_issue",
+      "label": "no link, read-only: comment_on_issue",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "set_issue_state",
+      "label": "no link, read-only: set_issue_state",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1",
+        "state": "closed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_issue",
+      "label": "no link, read-only: link_issue on its own",
+      "arguments": {
+        "threadId": "t-of-read-only"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_issue",
+      "label": "no link, read-only: link_issue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "link_issue",
+      "label": "no link, read-only: link_issue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_issue",
+      "label": "no link, read-only: unlink_issue on its own",
+      "arguments": {
+        "threadId": "t-of-read-only"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_issue",
+      "label": "no link, read-only: unlink_issue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "unlink_issue",
+      "label": "no link, read-only: unlink_issue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool changes the environment, and this MCP client was approved for read-only access."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "list_thread_issues",
+      "label": "no link, read-only: list_thread_issues on its own",
+      "arguments": {
+        "threadId": "t-of-read-only"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "list_thread_issues",
+      "label": "no link, read-only: list_thread_issues on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "list_thread_issues",
+      "label": "no link, read-only: list_thread_issues on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "device_list",
+      "label": "no link, read-only: device_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_list' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "device_open",
+      "label": "no link, read-only: device_open",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_open' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "device_close",
+      "label": "no link, read-only: device_close",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_close' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "device_screenshot",
+      "label": "no link, read-only: device_screenshot",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_screenshot' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "send_to_user",
+      "label": "no link, read-only: send_to_user",
+      "arguments": {
+        "message": "m"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'send_to_user' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "html_render",
+      "label": "no link, read-only: html_render",
+      "arguments": {
+        "title": "t",
+        "height": 100,
+        "html": "<p>a</p>"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'html_render' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "html_preview",
+      "label": "no link, read-only: html_preview",
+      "arguments": {
+        "html": "<p>a</p>"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'html_preview' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "tool_search",
+      "label": "no link, read-only: tool_search",
+      "arguments": {
+        "query": "thread"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'tool_search' not found"
+      }
+    },
+    {
+      "as": "read-only",
+      "tool": "tool_call",
+      "label": "no link, read-only: tool_call",
+      "arguments": {
+        "name": "t3_thread_list"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'tool_call' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_dialog",
+      "label": "no link, approval-required: preview_dialog",
+      "arguments": {
+        "accept": true
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_dialog' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_status",
+      "label": "no link, approval-required: preview_status",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_status' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_open",
+      "label": "no link, approval-required: preview_open",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_open' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_navigate",
+      "label": "no link, approval-required: preview_navigate",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_navigate' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_resize",
+      "label": "no link, approval-required: preview_resize",
+      "arguments": {
+        "mode": "fill"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_resize' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_set_appearance",
+      "label": "no link, approval-required: preview_set_appearance",
+      "arguments": {
+        "colorScheme": "dark"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_set_appearance' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_act",
+      "label": "no link, approval-required: preview_act",
+      "arguments": {
+        "action": "press",
+        "key": "a"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_act' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_evaluate",
+      "label": "no link, approval-required: preview_evaluate",
+      "arguments": {
+        "expression": "1"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_evaluate' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_wait_for",
+      "label": "no link, approval-required: preview_wait_for",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_wait_for' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_recording_start",
+      "label": "no link, approval-required: preview_recording_start",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_recording_start' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_recording_stop",
+      "label": "no link, approval-required: preview_recording_stop",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_recording_stop' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "preview_snapshot",
+      "label": "no link, approval-required: preview_snapshot",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_snapshot' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "orchestrator_capabilities",
+      "label": "no link, approval-required: orchestrator_capabilities",
+      "arguments": {},
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "delegate_task",
+      "label": "no link, approval-required: delegate_task",
+      "arguments": {
+        "task": "Look."
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'delegate_task' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "task_status",
+      "label": "no link, approval-required: task_status",
+      "arguments": {
+        "taskId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'task_status' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "task_cancel",
+      "label": "no link, approval-required: task_cancel",
+      "arguments": {
+        "taskId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'task_cancel' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_workflow_stop",
+      "label": "no link, approval-required: t3_workflow_stop on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This workflow is no longer running.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_workflow_stop",
+      "label": "no link, approval-required: t3_workflow_stop on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This workflow is no longer running.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_workflow_stop",
+      "label": "no link, approval-required: t3_workflow_stop on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_background_wait",
+      "label": "no link, approval-required: t3_background_wait",
+      "arguments": {
+        "taskIds": [
+          "one"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_background_wait' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "schedule_task",
+      "label": "no link, approval-required: schedule_task",
+      "arguments": {
+        "title": "n",
+        "prompt": "p",
+        "projectId": "project:one",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Project project:one has no default model, so this caller cannot pick one for it.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_scheduled_tasks",
+      "label": "no link, approval-required: list_scheduled_tasks",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "delete_scheduled_task",
+      "label": "no link, approval-required: delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "none"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "run_scheduled_task_now",
+      "label": "no link, approval-required: run_scheduled_task_now",
+      "arguments": {
+        "taskId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "request_secret",
+      "label": "no link, approval-required: request_secret",
+      "arguments": {
+        "label": "l",
+        "reason": "r"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'request_secret' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "create_threads",
+      "label": "no link, approval-required: create_threads",
+      "arguments": {
+        "threads": [
+          {
+            "title": "t",
+            "message": "m"
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'create_threads' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_list",
+      "label": "no link, approval-required: t3_thread_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"target_required\",\"message\":\"Pass projectId, or allProjects: true for every project. This MCP client is not running inside a T3 thread.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_read",
+      "label": "no link, approval-required: t3_thread_read on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_read",
+      "label": "no link, approval-required: t3_thread_read on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_read",
+      "label": "no link, approval-required: t3_thread_read on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_update",
+      "label": "no link, approval-required: t3_thread_update on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_update",
+      "label": "no link, approval-required: t3_thread_update on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_update",
+      "label": "no link, approval-required: t3_thread_update on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_send",
+      "label": "no link, approval-required: t3_thread_send on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_send",
+      "label": "no link, approval-required: t3_thread_send on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_send",
+      "label": "no link, approval-required: t3_thread_send on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_wait",
+      "label": "no link, approval-required: t3_thread_wait on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_wait",
+      "label": "no link, approval-required: t3_thread_wait on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_wait",
+      "label": "no link, approval-required: t3_thread_wait on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, approval-required: t3_thread_interrupt on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, approval-required: t3_thread_interrupt on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, approval-required: t3_thread_interrupt on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, approval-required: t3_thread_force_stop on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_interruptible\",\"message\":\"A new turn started, so nothing was force stopped.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, approval-required: t3_thread_force_stop on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_interruptible\",\"message\":\"A new turn started, so nothing was force stopped.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, approval-required: t3_thread_force_stop on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_environment_links",
+      "label": "no link, approval-required: t3_environment_links",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_environment_link",
+      "label": "no link, approval-required: t3_environment_link",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_environment_unlink",
+      "label": "no link, approval-required: t3_environment_unlink",
+      "arguments": {
+        "environmentId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_handoff",
+      "label": "no link, approval-required: t3_thread_handoff",
+      "arguments": {
+        "environmentId": "none"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_search",
+      "label": "no link, approval-required: t3_thread_search",
+      "arguments": {
+        "query": "thread"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_configure",
+      "label": "no link, approval-required: t3_thread_configure on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_configure",
+      "label": "no link, approval-required: t3_thread_configure on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_configure",
+      "label": "no link, approval-required: t3_thread_configure on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_transfer",
+      "label": "no link, approval-required: t3_thread_transfer on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"No stable source run was found for fork source latest_stable.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_transfer",
+      "label": "no link, approval-required: t3_thread_transfer on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"No stable source run was found for fork source latest_stable.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_transfer",
+      "label": "no link, approval-required: t3_thread_transfer on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_organize",
+      "label": "no link, approval-required: t3_thread_organize on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_organize",
+      "label": "no link, approval-required: t3_thread_organize on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_organize",
+      "label": "no link, approval-required: t3_thread_organize on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_group",
+      "label": "no link, approval-required: t3_thread_group on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_group",
+      "label": "no link, approval-required: t3_thread_group on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_group",
+      "label": "no link, approval-required: t3_thread_group on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_pending_request",
+      "label": "no link, approval-required: t3_pending_request on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_pending_request",
+      "label": "no link, approval-required: t3_pending_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_pending_request",
+      "label": "no link, approval-required: t3_pending_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_queue",
+      "label": "no link, approval-required: t3_queue on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Run run:none is not queued.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_queue",
+      "label": "no link, approval-required: t3_queue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Run run:none is not queued.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_queue",
+      "label": "no link, approval-required: t3_queue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_submit_output",
+      "label": "no link, approval-required: t3_submit_output",
+      "arguments": {
+        "json": "1"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_submit_output' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_workflow",
+      "label": "no link, approval-required: t3_workflow",
+      "arguments": {
+        "action": "list"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_attachment_prepare_upload",
+      "label": "no link, approval-required: t3_attachment_prepare_upload",
+      "arguments": {
+        "upload": {
+          "name": "a.png",
+          "mimeType": "image/png",
+          "sizeBytes": 4
+        }
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_attachment_discard",
+      "label": "no link, approval-required: t3_attachment_discard",
+      "arguments": {
+        "attachmentId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Only the caller that prepared a pending upload can discard it.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, approval-required: t3_thread_send_attachments on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Attachments must be pending uploads or already belong to the target thread.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, approval-required: t3_thread_send_attachments on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Attachments must be pending uploads or already belong to the target thread.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, approval-required: t3_thread_send_attachments on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-users-broad\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_launch",
+      "label": "no link, approval-required: t3_thread_launch",
+      "arguments": {
+        "title": "New",
+        "projectId": "project:one"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_thread_import",
+      "label": "no link, approval-required: t3_thread_import",
+      "arguments": {
+        "source": {
+          "environmentId": "e",
+          "threadId": "t",
+          "handoffId": "h"
+        },
+        "title": "t",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "messages": []
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_thread_import' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_project_list",
+      "label": "no link, approval-required: t3_project_list",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_project_read",
+      "label": "no link, approval-required: t3_project_read",
+      "arguments": {
+        "projectId": "project:one"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_project_create",
+      "label": "no link, approval-required: t3_project_create",
+      "arguments": {
+        "title": "New"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_project_update",
+      "label": "no link, approval-required: t3_project_update",
+      "arguments": {
+        "projectId": "project:one",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_project_delete",
+      "label": "no link, approval-required: t3_project_delete",
+      "arguments": {
+        "projectId": "project:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_project_clone",
+      "label": "no link, approval-required: t3_project_clone",
+      "arguments": {
+        "destinationPath": "/work/clone",
+        "remoteUrl": "https://example.com/a.git"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_feedback",
+      "label": "no link, approval-required: t3_feedback",
+      "arguments": {
+        "kind": "bug",
+        "subject": "s",
+        "expected": "e",
+        "actual": "a",
+        "workaround": "w"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_environment_read",
+      "label": "no link, approval-required: t3_environment_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_environment_preferences_update",
+      "label": "no link, approval-required: t3_environment_preferences_update",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_mcp_servers_read",
+      "label": "no link, approval-required: t3_mcp_servers_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_mcp_server_update",
+      "label": "no link, approval-required: t3_mcp_server_update",
+      "arguments": {
+        "name": "one",
+        "server": null
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_theme_read",
+      "label": "no link, approval-required: t3_theme_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_theme_set",
+      "label": "no link, approval-required: t3_theme_set",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_preview_list",
+      "label": "no link, approval-required: t3_preview_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_preview_list' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_preview_close",
+      "label": "no link, approval-required: t3_preview_close",
+      "arguments": {
+        "tabId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_preview_close' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_worktree_handoff",
+      "label": "no link, approval-required: t3_worktree_handoff",
+      "arguments": {
+        "branch": "b"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_worktree_handoff' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_worktree_status",
+      "label": "no link, approval-required: t3_worktree_status",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_worktree_status' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "t3_worktree_list",
+      "label": "no link, approval-required: t3_worktree_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"target_required\",\"message\":\"Pass threadId: this MCP client is not running inside a T3 thread.\"}"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_pull_request",
+      "label": "no link, approval-required: link_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_pull_request",
+      "label": "no link, approval-required: link_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_pull_request",
+      "label": "no link, approval-required: link_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_pull_requests",
+      "label": "no link, approval-required: link_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_pull_requests",
+      "label": "no link, approval-required: link_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_pull_requests",
+      "label": "no link, approval-required: link_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_pull_request",
+      "label": "no link, approval-required: unlink_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_pull_request",
+      "label": "no link, approval-required: unlink_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_pull_request",
+      "label": "no link, approval-required: unlink_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_pull_requests",
+      "label": "no link, approval-required: unlink_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_pull_requests",
+      "label": "no link, approval-required: unlink_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_pull_requests",
+      "label": "no link, approval-required: unlink_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, approval-required: list_thread_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, approval-required: list_thread_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, approval-required: list_thread_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "approval-required",
+      "tool": "watch_pull_request",
+      "label": "no link, approval-required: watch_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "watch_pull_request",
+      "label": "no link, approval-required: watch_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "watch_pull_request",
+      "label": "no link, approval-required: watch_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "unwatch_pull_request",
+      "label": "no link, approval-required: unwatch_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "unwatch_pull_request",
+      "label": "no link, approval-required: unwatch_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "unwatch_pull_request",
+      "label": "no link, approval-required: unwatch_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "write_pull_request_guides",
+      "label": "no link, approval-required: write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/example/example/pull/1"
+          }
+        ]
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "read_pull_request_guide",
+      "label": "no link, approval-required: read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "approval-required",
+      "tool": "pull_request_read",
+      "label": "no link, approval-required: pull_request_read",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "pull_request_list",
+      "label": "no link, approval-required: pull_request_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "pull_request_create",
+      "label": "no link, approval-required: pull_request_create",
+      "arguments": {
+        "title": "t",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "pull_request_update",
+      "label": "no link, approval-required: pull_request_update",
+      "arguments": {
+        "number": 1,
+        "title": "t"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "pull_request_respond",
+      "label": "no link, approval-required: pull_request_respond",
+      "arguments": {
+        "number": 1,
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "pull_request_review",
+      "label": "no link, approval-required: pull_request_review",
+      "arguments": {
+        "number": 1,
+        "verdict": "comment",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "pull_request_merge",
+      "label": "no link, approval-required: pull_request_merge",
+      "arguments": {
+        "number": 1,
+        "expectedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "ci_logs",
+      "label": "no link, approval-required: ci_logs",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "ci_rerun",
+      "label": "no link, approval-required: ci_rerun",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_issues",
+      "label": "no link, approval-required: list_issues",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "read_issue",
+      "label": "no link, approval-required: read_issue",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "create_issue",
+      "label": "no link, approval-required: create_issue",
+      "arguments": {
+        "title": "t"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "comment_on_issue",
+      "label": "no link, approval-required: comment_on_issue",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "set_issue_state",
+      "label": "no link, approval-required: set_issue_state",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1",
+        "state": "closed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_issue",
+      "label": "no link, approval-required: link_issue on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_issue",
+      "label": "no link, approval-required: link_issue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "link_issue",
+      "label": "no link, approval-required: link_issue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_issue",
+      "label": "no link, approval-required: unlink_issue on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_issue",
+      "label": "no link, approval-required: unlink_issue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "unlink_issue",
+      "label": "no link, approval-required: unlink_issue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "Thread \"t-users-broad\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_thread_issues",
+      "label": "no link, approval-required: list_thread_issues on its own",
+      "arguments": {
+        "threadId": "t-of-approval-required"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_thread_issues",
+      "label": "no link, approval-required: list_thread_issues on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "list_thread_issues",
+      "label": "no link, approval-required: list_thread_issues on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "device_list",
+      "label": "no link, approval-required: device_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_list' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "device_open",
+      "label": "no link, approval-required: device_open",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_open' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "device_close",
+      "label": "no link, approval-required: device_close",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_close' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "device_screenshot",
+      "label": "no link, approval-required: device_screenshot",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_screenshot' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "send_to_user",
+      "label": "no link, approval-required: send_to_user",
+      "arguments": {
+        "message": "m"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'send_to_user' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "html_render",
+      "label": "no link, approval-required: html_render",
+      "arguments": {
+        "title": "t",
+        "height": 100,
+        "html": "<p>a</p>"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'html_render' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "html_preview",
+      "label": "no link, approval-required: html_preview",
+      "arguments": {
+        "html": "<p>a</p>"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'html_preview' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "tool_search",
+      "label": "no link, approval-required: tool_search",
+      "arguments": {
+        "query": "thread"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'tool_search' not found"
+      }
+    },
+    {
+      "as": "approval-required",
+      "tool": "tool_call",
+      "label": "no link, approval-required: tool_call",
+      "arguments": {
+        "name": "t3_thread_list"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'tool_call' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_dialog",
+      "label": "no link, full-access: preview_dialog",
+      "arguments": {
+        "accept": true
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_dialog' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_status",
+      "label": "no link, full-access: preview_status",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_status' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_open",
+      "label": "no link, full-access: preview_open",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_open' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_navigate",
+      "label": "no link, full-access: preview_navigate",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_navigate' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_resize",
+      "label": "no link, full-access: preview_resize",
+      "arguments": {
+        "mode": "fill"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_resize' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_set_appearance",
+      "label": "no link, full-access: preview_set_appearance",
+      "arguments": {
+        "colorScheme": "dark"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_set_appearance' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_act",
+      "label": "no link, full-access: preview_act",
+      "arguments": {
+        "action": "press",
+        "key": "a"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_act' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_evaluate",
+      "label": "no link, full-access: preview_evaluate",
+      "arguments": {
+        "expression": "1"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_evaluate' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_wait_for",
+      "label": "no link, full-access: preview_wait_for",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_wait_for' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_recording_start",
+      "label": "no link, full-access: preview_recording_start",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_recording_start' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_recording_stop",
+      "label": "no link, full-access: preview_recording_stop",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_recording_stop' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "preview_snapshot",
+      "label": "no link, full-access: preview_snapshot",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'preview_snapshot' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "orchestrator_capabilities",
+      "label": "no link, full-access: orchestrator_capabilities",
+      "arguments": {},
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "delegate_task",
+      "label": "no link, full-access: delegate_task",
+      "arguments": {
+        "task": "Look."
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'delegate_task' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "task_status",
+      "label": "no link, full-access: task_status",
+      "arguments": {
+        "taskId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'task_status' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "task_cancel",
+      "label": "no link, full-access: task_cancel",
+      "arguments": {
+        "taskId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'task_cancel' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_workflow_stop",
+      "label": "no link, full-access: t3_workflow_stop on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This workflow is no longer running.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_workflow_stop",
+      "label": "no link, full-access: t3_workflow_stop on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This workflow is no longer running.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_workflow_stop",
+      "label": "no link, full-access: t3_workflow_stop on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "subagentId": "node:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This workflow is no longer running.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_background_wait",
+      "label": "no link, full-access: t3_background_wait",
+      "arguments": {
+        "taskIds": [
+          "one"
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_background_wait' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "schedule_task",
+      "label": "no link, full-access: schedule_task",
+      "arguments": {
+        "title": "n",
+        "prompt": "p",
+        "projectId": "project:one",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Project project:one has no default model, so this caller cannot pick one for it.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "list_scheduled_tasks",
+      "label": "no link, full-access: list_scheduled_tasks",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "delete_scheduled_task",
+      "label": "no link, full-access: delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "none"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "run_scheduled_task_now",
+      "label": "no link, full-access: run_scheduled_task_now",
+      "arguments": {
+        "taskId": "none"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "request_secret",
+      "label": "no link, full-access: request_secret",
+      "arguments": {
+        "label": "l",
+        "reason": "r"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'request_secret' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "create_threads",
+      "label": "no link, full-access: create_threads",
+      "arguments": {
+        "threads": [
+          {
+            "title": "t",
+            "message": "m"
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'create_threads' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_list",
+      "label": "no link, full-access: t3_thread_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"target_required\",\"message\":\"Pass projectId, or allProjects: true for every project. This MCP client is not running inside a T3 thread.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_read",
+      "label": "no link, full-access: t3_thread_read on its own",
+      "arguments": {
+        "threadId": "t-of-full-access"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_read",
+      "label": "no link, full-access: t3_thread_read on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_read",
+      "label": "no link, full-access: t3_thread_read on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_update",
+      "label": "no link, full-access: t3_thread_update on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_update",
+      "label": "no link, full-access: t3_thread_update on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_update",
+      "label": "no link, full-access: t3_thread_update on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "rename",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_send",
+      "label": "no link, full-access: t3_thread_send on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_send",
+      "label": "no link, full-access: t3_thread_send on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_send",
+      "label": "no link, full-access: t3_thread_send on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "message": "Go on."
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_wait",
+      "label": "no link, full-access: t3_thread_wait on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_wait",
+      "label": "no link, full-access: t3_thread_wait on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_wait",
+      "label": "no link, full-access: t3_thread_wait on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "timeoutMs": 1
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, full-access: t3_thread_interrupt on its own",
+      "arguments": {
+        "threadId": "t-of-full-access"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, full-access: t3_thread_interrupt on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_interrupt",
+      "label": "no link, full-access: t3_thread_interrupt on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, full-access: t3_thread_force_stop on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_interruptible\",\"message\":\"A new turn started, so nothing was force stopped.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, full-access: t3_thread_force_stop on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_interruptible\",\"message\":\"A new turn started, so nothing was force stopped.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_force_stop",
+      "label": "no link, full-access: t3_thread_force_stop on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "runId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_interruptible\",\"message\":\"A new turn started, so nothing was force stopped.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_environment_links",
+      "label": "no link, full-access: t3_environment_links",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_environment_link",
+      "label": "no link, full-access: t3_environment_link",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_environment_unlink",
+      "label": "no link, full-access: t3_environment_unlink",
+      "arguments": {
+        "environmentId": "none"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_handoff",
+      "label": "no link, full-access: t3_thread_handoff",
+      "arguments": {
+        "environmentId": "none"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_search",
+      "label": "no link, full-access: t3_thread_search",
+      "arguments": {
+        "query": "thread"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_configure",
+      "label": "no link, full-access: t3_thread_configure on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_configure",
+      "label": "no link, full-access: t3_thread_configure on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_configure",
+      "label": "no link, full-access: t3_thread_configure on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        }
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_transfer",
+      "label": "no link, full-access: t3_thread_transfer on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"No stable source run was found for fork source latest_stable.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_transfer",
+      "label": "no link, full-access: t3_thread_transfer on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"No stable source run was found for fork source latest_stable.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_transfer",
+      "label": "no link, full-access: t3_thread_transfer on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "fork"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"No stable source run was found for fork source latest_stable.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_organize",
+      "label": "no link, full-access: t3_thread_organize on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_organize",
+      "label": "no link, full-access: t3_thread_organize on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_organize",
+      "label": "no link, full-access: t3_thread_organize on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "unpin"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_group",
+      "label": "no link, full-access: t3_thread_group on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_group",
+      "label": "no link, full-access: t3_thread_group on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_group",
+      "label": "no link, full-access: t3_thread_group on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "ungroup"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_pending_request",
+      "label": "no link, full-access: t3_pending_request on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_pending_request",
+      "label": "no link, full-access: t3_pending_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_pending_request",
+      "label": "no link, full-access: t3_pending_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "respond",
+        "requestId": "request:none",
+        "answers": {
+          "one": "yes"
+        }
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_queue",
+      "label": "no link, full-access: t3_queue on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Run run:none is not queued.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_queue",
+      "label": "no link, full-access: t3_queue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Run run:none is not queued.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_queue",
+      "label": "no link, full-access: t3_queue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "action": "cancel",
+        "queuedRunId": "run:none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Run run:none is not queued.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_submit_output",
+      "label": "no link, full-access: t3_submit_output",
+      "arguments": {
+        "json": "1"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_submit_output' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_workflow",
+      "label": "no link, full-access: t3_workflow",
+      "arguments": {
+        "action": "list"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_attachment_prepare_upload",
+      "label": "no link, full-access: t3_attachment_prepare_upload",
+      "arguments": {
+        "upload": {
+          "name": "a.png",
+          "mimeType": "image/png",
+          "sizeBytes": 4
+        }
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_attachment_discard",
+      "label": "no link, full-access: t3_attachment_discard",
+      "arguments": {
+        "attachmentId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Only the caller that prepared a pending upload can discard it.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, full-access: t3_thread_send_attachments on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Attachments must be pending uploads or already belong to the target thread.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, full-access: t3_thread_send_attachments on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Attachments must be pending uploads or already belong to the target thread.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_send_attachments",
+      "label": "no link, full-access: t3_thread_send_attachments on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "attachments": [
+          {
+            "type": "image",
+            "id": "none",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "sizeBytes": 4
+          }
+        ]
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Attachments must be pending uploads or already belong to the target thread.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_launch",
+      "label": "no link, full-access: t3_thread_launch",
+      "arguments": {
+        "title": "New",
+        "projectId": "project:one"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_thread_import",
+      "label": "no link, full-access: t3_thread_import",
+      "arguments": {
+        "source": {
+          "environmentId": "e",
+          "threadId": "t",
+          "handoffId": "h"
+        },
+        "title": "t",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "messages": []
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_thread_import' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_project_list",
+      "label": "no link, full-access: t3_project_list",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_project_read",
+      "label": "no link, full-access: t3_project_read",
+      "arguments": {
+        "projectId": "project:one"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_project_create",
+      "label": "no link, full-access: t3_project_create",
+      "arguments": {
+        "title": "New"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_project_update",
+      "label": "no link, full-access: t3_project_update",
+      "arguments": {
+        "projectId": "project:one",
+        "title": "Renamed"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_project_delete",
+      "label": "no link, full-access: t3_project_delete",
+      "arguments": {
+        "projectId": "project:none"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_project_clone",
+      "label": "no link, full-access: t3_project_clone",
+      "arguments": {
+        "destinationPath": "/work/clone",
+        "remoteUrl": "https://example.com/a.git"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_feedback",
+      "label": "no link, full-access: t3_feedback",
+      "arguments": {
+        "kind": "bug",
+        "subject": "s",
+        "expected": "e",
+        "actual": "a",
+        "workaround": "w"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_environment_read",
+      "label": "no link, full-access: t3_environment_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_environment_preferences_update",
+      "label": "no link, full-access: t3_environment_preferences_update",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_mcp_servers_read",
+      "label": "no link, full-access: t3_mcp_servers_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_mcp_server_update",
+      "label": "no link, full-access: t3_mcp_server_update",
+      "arguments": {
+        "name": "one",
+        "server": null
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_theme_read",
+      "label": "no link, full-access: t3_theme_read",
+      "arguments": {},
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_theme_set",
+      "label": "no link, full-access: t3_theme_set",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Give `themeId`, `appearance`, `sidebarRowLayout`, or several. `theme` needs a `themeId`.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_preview_list",
+      "label": "no link, full-access: t3_preview_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_preview_list' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_preview_close",
+      "label": "no link, full-access: t3_preview_close",
+      "arguments": {
+        "tabId": "none"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_preview_close' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_worktree_handoff",
+      "label": "no link, full-access: t3_worktree_handoff",
+      "arguments": {
+        "branch": "b"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_worktree_handoff' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_worktree_status",
+      "label": "no link, full-access: t3_worktree_status",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 't3_worktree_status' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "t3_worktree_list",
+      "label": "no link, full-access: t3_worktree_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"target_required\",\"message\":\"Pass threadId: this MCP client is not running inside a T3 thread.\"}"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "link_pull_request",
+      "label": "no link, full-access: link_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "link_pull_request",
+      "label": "no link, full-access: link_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "link_pull_request",
+      "label": "no link, full-access: link_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "link_pull_requests",
+      "label": "no link, full-access: link_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "link_pull_requests",
+      "label": "no link, full-access: link_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "link_pull_requests",
+      "label": "no link, full-access: link_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "urls": [
+          "https://github.com/example/example/pull/1"
+        ]
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_pull_request",
+      "label": "no link, full-access: unlink_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_pull_request",
+      "label": "no link, full-access: unlink_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_pull_request",
+      "label": "no link, full-access: unlink_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_pull_requests",
+      "label": "no link, full-access: unlink_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_pull_requests",
+      "label": "no link, full-access: unlink_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_pull_requests",
+      "label": "no link, full-access: unlink_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "states": [
+          "merged"
+        ]
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, full-access: list_thread_pull_requests on its own",
+      "arguments": {
+        "threadId": "t-of-full-access"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, full-access: list_thread_pull_requests on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "list_thread_pull_requests",
+      "label": "no link, full-access: list_thread_pull_requests on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": "ok"
+    },
+    {
+      "as": "full-access",
+      "tool": "watch_pull_request",
+      "label": "no link, full-access: watch_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "watch_pull_request",
+      "label": "no link, full-access: watch_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "watch_pull_request",
+      "label": "no link, full-access: watch_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "unwatch_pull_request",
+      "label": "no link, full-access: unwatch_pull_request on its own",
+      "arguments": {
+        "threadId": "t-of-full-access",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "unwatch_pull_request",
+      "label": "no link, full-access: unwatch_pull_request on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "unwatch_pull_request",
+      "label": "no link, full-access: unwatch_pull_request on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad",
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "write_pull_request_guides",
+      "label": "no link, full-access: write_pull_request_guides",
+      "arguments": {
+        "pullRequests": [
+          {
+            "url": "https://github.com/example/example/pull/1"
+          }
+        ]
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "read_pull_request_guide",
+      "label": "no link, full-access: read_pull_request_guide",
+      "arguments": {
+        "url": "https://github.com/example/example/pull/1"
+      },
+      "outside": true,
+      "answer": "reached a service that is only a mock"
+    },
+    {
+      "as": "full-access",
+      "tool": "pull_request_read",
+      "label": "no link, full-access: pull_request_read",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "pull_request_list",
+      "label": "no link, full-access: pull_request_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "pull_request_create",
+      "label": "no link, full-access: pull_request_create",
+      "arguments": {
+        "title": "t",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "pull_request_update",
+      "label": "no link, full-access: pull_request_update",
+      "arguments": {
+        "number": 1,
+        "title": "t"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "pull_request_respond",
+      "label": "no link, full-access: pull_request_respond",
+      "arguments": {
+        "number": 1,
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "pull_request_review",
+      "label": "no link, full-access: pull_request_review",
+      "arguments": {
+        "number": 1,
+        "verdict": "comment",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "pull_request_merge",
+      "label": "no link, full-access: pull_request_merge",
+      "arguments": {
+        "number": 1,
+        "expectedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "ci_logs",
+      "label": "no link, full-access: ci_logs",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "ci_rerun",
+      "label": "no link, full-access: ci_rerun",
+      "arguments": {
+        "number": 1
+      },
+      "outside": true,
+      "answer": {
+        "failed": "This tool requires a T3 thread: this MCP client is not running inside one."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "list_issues",
+      "label": "no link, full-access: list_issues",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "read_issue",
+      "label": "no link, full-access: read_issue",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "create_issue",
+      "label": "no link, full-access: create_issue",
+      "arguments": {
+        "title": "t"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "comment_on_issue",
+      "label": "no link, full-access: comment_on_issue",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1",
+        "body": "b"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "set_issue_state",
+      "label": "no link, full-access: set_issue_state",
+      "arguments": {
+        "url": "https://github.com/example/example/issues/1",
+        "state": "closed"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "link_issue",
+      "label": "no link, full-access: link_issue on its own",
+      "arguments": {
+        "threadId": "t-of-full-access"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "link_issue",
+      "label": "no link, full-access: link_issue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "link_issue",
+      "label": "no link, full-access: link_issue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_issue",
+      "label": "no link, full-access: unlink_issue on its own",
+      "arguments": {
+        "threadId": "t-of-full-access"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_issue",
+      "label": "no link, full-access: unlink_issue on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "unlink_issue",
+      "label": "no link, full-access: unlink_issue on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "list_thread_issues",
+      "label": "no link, full-access: list_thread_issues on its own",
+      "arguments": {
+        "threadId": "t-of-full-access"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "list_thread_issues",
+      "label": "no link, full-access: list_thread_issues on the user's",
+      "arguments": {
+        "threadId": "t-users-narrow"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "list_thread_issues",
+      "label": "no link, full-access: list_thread_issues on the user's, full access",
+      "arguments": {
+        "threadId": "t-users-broad"
+      },
+      "outside": true,
+      "answer": {
+        "failed": "MCP credential does not grant the issues capability."
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "device_list",
+      "label": "no link, full-access: device_list",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_list' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "device_open",
+      "label": "no link, full-access: device_open",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_open' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "device_close",
+      "label": "no link, full-access: device_close",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_close' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "device_screenshot",
+      "label": "no link, full-access: device_screenshot",
+      "arguments": {},
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'device_screenshot' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "send_to_user",
+      "label": "no link, full-access: send_to_user",
+      "arguments": {
+        "message": "m"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'send_to_user' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "html_render",
+      "label": "no link, full-access: html_render",
+      "arguments": {
+        "title": "t",
+        "height": 100,
+        "html": "<p>a</p>"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'html_render' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "html_preview",
+      "label": "no link, full-access: html_preview",
+      "arguments": {
+        "html": "<p>a</p>"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'html_preview' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "tool_search",
+      "label": "no link, full-access: tool_search",
+      "arguments": {
+        "query": "thread"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'tool_search' not found"
+      }
+    },
+    {
+      "as": "full-access",
+      "tool": "tool_call",
+      "label": "no link, full-access: tool_call",
+      "arguments": {
+        "name": "t3_thread_list"
+      },
+      "outside": true,
+      "answer": {
+        "notRun": "Tool 'tool_call' not found"
+      }
     }
   ]
 }

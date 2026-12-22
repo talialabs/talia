@@ -210,6 +210,8 @@ impl Feature for Stack {
         // Who reads the members of a thread group.
         app.provides::<dyn SessionCheck>(Arc::new(NoClients));
         talia_shell::ShellFeature.register(app);
+        // Who stops a workflow for an agent.
+        talia_claude::ClaudeFeature.register(app);
         *self.sink.lock().unwrap() = Some(app.needs());
     }
 }
@@ -393,6 +395,11 @@ async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
 #[tokio::test]
 async fn the_queue_tool_answers_as_upstreams_does() {
     replay("wire/thread-queue.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn the_agents_other_tools_answer_as_upstreams_do() {
+    replay("wire/agent-tools.json", json!({})).await;
 }
 
 #[tokio::test]

@@ -57,6 +57,7 @@ import {
   labelOf,
   levels,
   linkedCalls,
+  outsideTokenOf,
   tokenOf as linkTokenOf,
 } from "./TaliaMcpLinkedCalls.ts";
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
@@ -1018,13 +1019,16 @@ const record = (
         Layer.provide(
           Layer.succeed(McpHttpServer.McpClientAuthenticator, {
             authenticate: (request) => {
-              const level = levels.find(
-                (one) => request.headers.authorization === `Bearer ${linkTokenOf(one)}`,
-              );
+              const bearerOf = (token: string) =>
+                request.headers.authorization === `Bearer ${token}`;
+              const link = levels.find((one) => bearerOf(linkTokenOf(one)));
+              const outside = levels.find((one) => bearerOf(outsideTokenOf(one)));
               return Effect.succeed(
-                level === undefined
-                  ? undefined
-                  : clientScope(environmentId, level),
+                link !== undefined
+                  ? clientScope(environmentId, link)
+                  : outside === undefined
+                    ? undefined
+                    : clientScope(environmentId, outside, false),
               );
             },
           }),
@@ -1049,7 +1053,8 @@ const record = (
         });
       const recorded: Array<unknown> = [];
       for (const given of calls) {
-        const token = given.as === undefined ? undefined : linkTokenOf(given.as);
+        const tokenFor = "outside" in given ? outsideTokenOf : linkTokenOf;
+        const token = given.as === undefined ? undefined : tokenFor(given.as);
         const opened = yield* post(
           {
           jsonrpc: "2.0",
@@ -1157,4 +1162,62 @@ it.live(
       linkedSeed,
     ),
   300_000,
+);
+
+// The tools that act beside a thread's own messages. Their seed is apart, so
+// that the other recordings stay as they are.
+const toolsFrom = seed.length;
+const claudeWorkflow = (name: string, over: Record<string, unknown> = {}) =>
+  event(
+    "subagent.updated",
+    "t-running",
+    {
+      id: NodeId.make(`node:t-running:${name}`),
+      threadId: ThreadId.make("t-running"),
+      runId: RunId.make("run:t-running:1"),
+      parentNodeId: NodeId.make("node:t-running:1"),
+      origin: "provider_native",
+      createdBy: "agent",
+      driver,
+      providerInstanceId: instanceId,
+      providerThreadId: null,
+      childThreadId: null,
+      nativeTaskRef: { driver, nativeId: "task-1", strength: "strong" },
+      prompt: "Fan out.",
+      title: null,
+      model: null,
+      status: "running",
+      result: null,
+      workflow: { phases: [], agents: [] },
+      startedAt: at(8),
+      completedAt: null,
+      updatedAt: at(8),
+      ...over,
+    },
+    8,
+  );
+claudeWorkflow("orphan");
+claudeWorkflow("ours", { origin: "app_owned" });
+claudeWorkflow("claude", { driver: ProviderDriverKind.make("claudeAgent") });
+claudeWorkflow("ended", { status: "completed", completedAt: at(9) });
+const toolSeed = seed.splice(toolsFrom);
+
+const stopWorkflow = (label: string, threadId: string, subagentId: string) => ({
+  tool: "t3_workflow_stop",
+  label,
+  arguments: { threadId, subagentId },
+});
+const toolCalls = [
+  stopWorkflow("a task that is no workflow", "t-delegating", "node:t-delegating:task"),
+  stopWorkflow("another provider's workflow", "t-running", "node:t-running:orphan"),
+  stopWorkflow("a workflow with no session", "t-running", "node:t-running:claude"),
+  stopWorkflow("a workflow the server runs", "t-running", "node:t-running:ours"),
+  stopWorkflow("a workflow that ended", "t-running", "node:t-running:ended"),
+  stopWorkflow("a thread that is not there", "t-none", "node:t-running:orphan"),
+];
+
+it.live(
+  "talia: the agents' other tools",
+  () => record("wire/agent-tools.json", {}, scope, toolCalls, [...seed, ...toolSeed]),
+  120_000,
 );

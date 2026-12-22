@@ -1,0 +1,203 @@
+//! The tools of a move to a linked environment: what an agent asks of its own
+//! thread (`toolkits/thread`), and the receiving half that only arrives over a
+//! link (`toolkits/project`, `toolkits/attachment`). The move itself is
+//! `talia-handoff`'s.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{Registry, Want};
+use talia_contracts::ModelSelection;
+use talia_kernel::{InstanceModes, ProviderSnapshots, ServerLaunches, ThreadImport, ThreadMoves};
+
+use super::access::{Services, unavailable};
+use super::output;
+use super::routed::refused;
+use super::threads::{refuse_agent_mode, started_modes, step_down};
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool, add_tool};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Which {
+    Handoff,
+    Import,
+    Prepare,
+    Discard,
+}
+
+struct Handoff {
+    services: Arc<Services>,
+    moves: Want<dyn ThreadMoves>,
+    modes: Want<dyn InstanceModes>,
+    providers: Want<dyn ProviderSnapshots>,
+    launches: Want<dyn ServerLaunches>,
+    which: Which,
+}
+
+pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
+    for (name, which) in [
+        ("t3_thread_handoff", Which::Handoff),
+        ("t3_thread_import", Which::Import),
+        ("t3_attachment_prepare_upload", Which::Prepare),
+        ("t3_attachment_discard", Which::Discard),
+    ] {
+        let tool = Handoff {
+            services: Arc::clone(services),
+            moves: app.wants(),
+            modes: app.wants(),
+            providers: app.wants(),
+            launches: app.wants(),
+            which,
+        };
+        match which {
+            Which::Handoff => add_tool(app, name, tool),
+            _ => add_open_tool(app, name, tool),
+        }
+    }
+}
+
+impl Handoff {
+    fn moves(&self) -> Result<&Arc<dyn ThreadMoves>, ToolError> {
+        let moves = self.moves.get();
+        moves.ok_or_else(|| unavailable("no thread moves"))
+    }
+
+    async fn propose(&self, call: &ToolCall) -> Result<ToolOutput, ToolError> {
+        let grant = call.caller.agent()?;
+        self.services.acting_caller(&call.caller).await?;
+        let proposed = self
+            .moves()?
+            .propose(&grant.thread_id, &grant.instance_id, &call.arguments)
+            .await
+            .map_err(refused)?;
+        Ok(output("t3_thread_handoff", &proposed))
+    }
+
+    async fn import(&self, call: &ToolCall) -> Result<ToolOutput, ToolError> {
+        // The receiving half of a move, which only arrives over a link.
+        if call.caller.link().is_none() {
+            return Err(ToolError::orchestrator(
+                "capability_denied",
+                "Only a linked environment moving a thread here can import one.",
+            ));
+        }
+        let calling = self.services.acting_caller(&call.caller).await?;
+        let (runtime, interaction) = started_modes(&calling, &call.arguments)?;
+        let mut arguments = call.arguments.clone();
+        let selection = arguments.get("modelSelection").cloned();
+        let selection: ModelSelection = serde_json::from_value(selection.unwrap_or_default())
+            .map_err(|error| {
+                let why = format!("Invalid modelSelection: {error}");
+                ToolError::orchestrator("invalid_request", why)
+            })?;
+        refuse_agent_mode(&self.providers, calling.runtime_mode, None, &selection)?;
+        // A mode this provider does not offer steps down, so the thread shows
+        // what it runs in.
+        let supported = match self.modes.get() {
+            Some(modes) => modes.supported_runtime_modes(&selection.instance_id).await,
+            None => Vec::new(),
+        };
+        let runtime = step_down(runtime, &supported)?;
+        self.project_worktree(&mut arguments).await?;
+        let interaction = serde_json::from_value(json!(interaction)).map_err(unavailable)?;
+        let imported = self
+            .moves()?
+            .import(ThreadImport {
+                arguments,
+                runtime_mode: runtime,
+                interaction_mode: interaction,
+                link_origin: calling.link_origin().unwrap_or(Value::Null),
+                upload_owner: call.caller.namespace().to_owned(),
+                thread_groups: call.caller.thread_groups,
+            })
+            .await
+            .map_err(refused)?;
+        Ok(output("t3_thread_import", &imported))
+    }
+
+    /// A named worktree has to be one of the project's (`projectWorktreePath`).
+    async fn project_worktree(
+        &self,
+        arguments: &mut serde_json::Map<String, Value>,
+    ) -> Result<(), ToolError> {
+        if arguments.contains_key("bundle") {
+            return Ok(());
+        }
+        let Some(path) = arguments.get("worktreePath").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        let project = arguments.get("projectId").and_then(Value::as_str);
+        let listed = match self.services.projects.get() {
+            Some(projects) => projects.list().await.map_err(unavailable)?,
+            None => Vec::new(),
+        };
+        let found = listed
+            .into_iter()
+            .find(|it| Some(it.id.as_str()) == project);
+        // Without a project the import is refused for that.
+        let Some(found) = found else {
+            return Ok(());
+        };
+        let launches = self.launches.get();
+        let launches = launches.ok_or_else(|| unavailable("no launches"))?;
+        let registered = launches
+            .registered_worktree(found.workspace_root.as_str(), path)
+            .await;
+        let registered = registered.ok_or_else(|| {
+            ToolError::orchestrator(
+                "invalid_request",
+                "worktreePath must be one of the project's git worktrees. t3_worktree_list shows them.",
+            )
+        })?;
+        arguments.insert("worktreePath".into(), json!(registered));
+        Ok(())
+    }
+
+    /// Uploads of an agent are its thread's; those of a link, the link's.
+    fn owner(call: &ToolCall) -> String {
+        let thread = call.caller.thread_id().map(ToString::to_string);
+        thread.unwrap_or_else(|| call.caller.namespace().to_owned())
+    }
+
+    async fn prepare(&self, call: &ToolCall) -> Result<ToolOutput, ToolError> {
+        self.services.acting_caller(&call.caller).await?;
+        let upload = call.arguments.get("upload").cloned().unwrap_or_default();
+        let mut prepared = self
+            .moves()?
+            .prepare_upload(&Self::owner(call), &upload)
+            .await
+            .map_err(refused)?;
+        if let Some(origin) = &call.caller.origin
+            && let Some(relative) = prepared["relativeUrl"].as_str()
+        {
+            prepared["uploadUrl"] = json!(format!("{origin}{relative}"));
+        }
+        Ok(output("t3_attachment_prepare_upload", &prepared))
+    }
+
+    async fn discard(&self, call: &ToolCall) -> Result<ToolOutput, ToolError> {
+        self.services.acting_caller(&call.caller).await?;
+        let attachment = call.arguments.get("attachmentId").and_then(Value::as_str);
+        self.moves()?
+            .discard_upload(&Self::owner(call), attachment.unwrap_or_default())
+            .await
+            .map_err(refused)?;
+        Ok(output("t3_attachment_discard", &json!({})))
+    }
+}
+
+#[async_trait]
+impl Tool for Handoff {
+    fn is_available(&self) -> bool {
+        self.moves.get().is_some() && self.services.reads.get().is_some()
+    }
+
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        match self.which {
+            Which::Handoff => self.propose(&call).await,
+            Which::Import => self.import(&call).await,
+            Which::Prepare => self.prepare(&call).await,
+            Which::Discard => self.discard(&call).await,
+        }
+    }
+}
