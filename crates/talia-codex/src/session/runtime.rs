@@ -162,6 +162,18 @@ impl SessionRuntime for CodexSession {
         })
     }
 
+    async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
+        if let Some(native) = native_id(thread) {
+            self.0.end_load_of(native, run).await;
+        }
+    }
+
+    fn retry_restart_load(&self, thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        if let Some(native) = native_id(thread) {
+            self.0.lock().events.goal_load_retried(native, run, retry);
+        }
+    }
+
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
         match self.0.interrupt(&input).await {
             Ok(true) => Ok(()),

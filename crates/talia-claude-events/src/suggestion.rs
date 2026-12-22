@@ -69,7 +69,7 @@ fn is_pull_request_update(text: &str) -> bool {
 
 /// The trimmed suggestion to offer after the turn, or `None` when it is not
 /// worth offering (`offerablePromptSuggestion`).
-fn offerable<'a>(input: &StartTurn, suggestion: &'a str) -> Option<&'a str> {
+pub fn offerable_suggestion<'a>(input: &StartTurn, suggestion: &'a str) -> Option<&'a str> {
     let text = js::trim(suggestion);
     // `[\p{L}\p{N}]`: models asked to "reply with nothing" send a lone dash.
     static LETTER: std::sync::OnceLock<Option<regex::Regex>> = std::sync::OnceLock::new();
@@ -102,7 +102,7 @@ impl ClaudeEvents {
             .map(|turn| &turn.turn.input)
             .filter(|input| can_suggest_prompt(input))
             .and_then(|input| {
-                let text = offerable(input, suggestion)?.to_owned();
+                let text = offerable_suggestion(input, suggestion)?.to_owned();
                 Some((input.thread_id.clone(), input.run_id.clone(), text))
             });
         if let Some((thread, run, text)) = offered {

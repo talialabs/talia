@@ -86,9 +86,7 @@ export default {
       await again.close();
       const { auth, status, message, models, skills, slashCommands, usageLimits, updateRequiredModels, compatibilityAdvisory } = current.providers.find((it) => it.instanceId === "codex");
       t.record(label, {
-        auth, status, message, models, skills, usageLimits, updateRequiredModels, compatibilityAdvisory,
-        // `/goal` and `/feedback` are not built yet.
-        slashCommands: slashCommands.filter(({ name }) => name !== "goal" && name !== "feedback"),
+        auth, status, message, models, skills, slashCommands, usageLimits, updateRequiredModels, compatibilityAdvisory,
       });
     };
     const refresh = (label, more) => t.call(label, "server.refreshProviders", { instanceId: "codex", omitProviders: true, ...more });

@@ -7,10 +7,12 @@
 
 mod again;
 mod fork;
+mod goals;
 mod requests;
 mod rollback;
 mod runtime;
 mod stop;
+mod suggest;
 mod threads;
 mod turns;
 mod unload;
@@ -275,6 +277,9 @@ impl Handler for Listener {
     async fn notification(&self, method: &str, params: Value) {
         if let Some(shared) = self.0.upgrade() {
             let before = shared.turns_before(method, &params).await;
+            if method == "turn/completed" {
+                shared.goal_may_wait(&params).await;
+            }
             shared.update(|state, now| {
                 let step = state.events.notification(method, &params, before, now);
                 if method == "thread/closed" {
@@ -421,6 +426,27 @@ impl Shared {
                         tracing::warn!(%error, "Codex did not interrupt a turn that was given up");
                     }
                 });
+            }
+            Action::PauseGoal {
+                native_thread,
+                waits_for_wake,
+            } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move { shared.pause_goal(native_thread, waits_for_wake).await });
+            }
+            Action::StopGoalTurn {
+                native_thread,
+                turn,
+                how,
+            } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(
+                    async move { shared.stop_goal_turn(&native_thread, &turn, how).await },
+                );
+            }
+            Action::Suggest(suggestion) => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move { shared.suggest(*suggestion).await });
             }
             Action::ReadModel { native_thread } => {
                 let shared = Arc::clone(self);
