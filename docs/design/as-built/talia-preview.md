@@ -47,10 +47,9 @@ runs over two pipes that only this process holds (fds 3 and 4 of the child). No 
 user or agent can connect to it.
 
 `POST /api/preview/open` (`open_route.rs`) lets a session with `preview:operate` open an http(s)
-address in a new, shown tab of a thread's browser, as upstream's does; `browser open` in a
-thread's terminal calls it. talia has no desktop mode, so it always answers `{"target":"app"}`.
-As upstream, a body without a `Content-Type` is read as JSON, so a page of another port on the
-same host could post with the person's cookie.
+address in a new, shown tab of a thread's browser, as upstream's does. talia has no desktop
+mode, so it always answers `{"target":"app"}`. Its caller in upstream, `browser open` with
+`BROWSER` set in a thread's terminal, is not built yet (T94).
 
 ## What an agent reads and does
 

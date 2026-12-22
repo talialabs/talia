@@ -24,6 +24,8 @@ use crate::sessions::Open;
 
 pub(crate) const PATH: &str = "/api/preview/open";
 const SCOPE: &str = "preview:operate";
+/// What a client of an older server knows it by (`authScopeRequiredResponse`).
+const OLDER_SCOPE: &str = "orchestration:operate";
 /// Counted in UTF-16 code units, as `isMaxLength` counts.
 const URL_MOST: usize = 2048;
 const BODY_MOST: usize = 1024 * 1024;
@@ -108,7 +110,7 @@ pub(crate) async fn serve(services: &Services, request: Request) -> Response {
             &json!({
                 "_tag": "EnvironmentScopeRequiredError",
                 "code": "insufficient_scope",
-                "requiredScope": SCOPE,
+                "requiredScope": OLDER_SCOPE,
                 "requiredPermission": SCOPE,
                 "traceId": trace_id,
             }),
