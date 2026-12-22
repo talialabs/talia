@@ -6,15 +6,15 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
-  <img src="progress/calls-light.svg" width="760" alt="255 of 281 calls work on talia, over time">
+  <img src="progress/calls-light.svg" width="760" alt="talia answers 262 of 281 calls, over time">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/areas-dark.svg">
-  <img src="progress/areas-light.svg" width="760" alt="What works on talia, by area">
+  <img src="progress/areas-light.svg" width="760" alt="Calls that talia answers, by area">
 </picture>
 
-Calls differ in size and importance, and a few won’t be built, so this isn’t the share of work done. At the last full check, all 2,498 tests passed, and so did the walk through the web app in a real browser.
+An answered call isn’t always a working feature: a few only say that talia can’t do it, one won’t be built, and calls differ in size. So this isn’t the share of work done. At the last full check, all 2,644 tests passed, and so did the walk through the web app in a real browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/speed-dark.svg">
@@ -36,5 +36,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 17:00 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 255/10/2498/1243/app-a-thread-dark.png,app-a-thread-light.png/313 -->
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 17:29 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 262/3/2644/1309/app-a-thread-dark.png,app-a-thread-light.png/313 -->
