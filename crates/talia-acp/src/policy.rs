@@ -130,7 +130,10 @@ fn has_scheme(path: &str) -> bool {
 
 /// Both sets together; unknown stays unknown.
 #[must_use]
-pub fn merge_changed_paths(left: Option<&ChangedPaths>, right: Option<&ChangedPaths>) -> ChangedPaths {
+pub fn merge_changed_paths(
+    left: Option<&ChangedPaths>,
+    right: Option<&ChangedPaths>,
+) -> ChangedPaths {
     let known = |paths: Option<&ChangedPaths>| match paths {
         Some(ChangedPaths::Unknown) => None,
         Some(ChangedPaths::Known(paths)) => Some(paths.clone()),
@@ -288,7 +291,8 @@ impl Policy {
         let sandbox = self.sandbox();
         if matches!(kind, "read" | "search" | "think") {
             return match sandbox {
-                None | Some("readOnly" | "workspaceWrite" | "dangerFullAccess" | "externalSandbox") => {
+                None
+                | Some("readOnly" | "workspaceWrite" | "dangerFullAccess" | "externalSandbox") => {
                     Disposition::Allow
                 }
                 Some(_) => Disposition::Deny,
@@ -298,7 +302,8 @@ impl Policy {
             return Disposition::Ask;
         }
         let mutation = matches!(kind, "edit" | "delete" | "move");
-        let writable = object(self.sandbox_policy.as_ref()).and_then(|sandbox| sandbox.get("writableRoots"));
+        let writable =
+            object(self.sandbox_policy.as_ref()).and_then(|sandbox| sandbox.get("writableRoots"));
         match sandbox {
             Some("workspaceWrite") if mutation && self.stays_in_workspace(writable, changed) => {
                 Disposition::Allow
@@ -322,8 +327,13 @@ impl Policy {
     pub fn permission(&self, request: &Object) -> Disposition {
         let empty = Object::new();
         let call = object(request.get("toolCall")).unwrap_or(&empty);
-        let command = object(request.get("subject")).is_some_and(|subject| text(subject, "type") == Some("command"));
-        let kind = if command { Some("execute") } else { text(call, "kind") };
+        let command = object(request.get("subject"))
+            .is_some_and(|subject| text(subject, "type") == Some("command"));
+        let kind = if command {
+            Some("execute")
+        } else {
+            text(call, "kind")
+        };
         self.operation(kind, &changed_paths(call))
     }
 }

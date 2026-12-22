@@ -43,7 +43,9 @@ fn field<'a>(record: &'a Object, pascal: &str, snake: &str) -> Option<&'a Value>
 fn line_of(value: Option<&Value>) -> Option<usize> {
     let line = value?;
     let line = line.as_u64().or_else(|| {
-        let line = line.as_f64().filter(|line| line.fract() == 0.0 && *line > 0.0)?;
+        let line = line
+            .as_f64()
+            .filter(|line| line.fract() == 0.0 && *line > 0.0)?;
         format!("{line:.0}").parse().ok()
     })?;
     usize::try_from(line).ok().filter(|line| *line > 0)
@@ -67,9 +69,11 @@ fn chunk(value: &Object) -> Option<Chunk<'_>> {
 
 fn chunks(input: &Object) -> Option<Vec<Chunk<'_>>> {
     let listed = field(input, "ReplacementChunks", "replacement_chunks").and_then(Value::as_array);
-    let listed: Option<Vec<_>> = listed
-        .filter(|list| !list.is_empty())
-        .and_then(|list| list.iter().map(|entry| entry.as_object().and_then(chunk)).collect());
+    let listed: Option<Vec<_>> = listed.filter(|list| !list.is_empty()).and_then(|list| {
+        list.iter()
+            .map(|entry| entry.as_object().and_then(chunk))
+            .collect()
+    });
     listed.or_else(|| chunk(input).map(|one| vec![one]))
 }
 
@@ -110,7 +114,10 @@ fn is_change(line: &&str) -> bool {
 
 /// Moves the numbers of a hunk's first line.
 fn moved(line: &str, old: i64, new: i64) -> Option<String> {
-    let (left, right) = line.strip_prefix("@@ -")?.strip_suffix(" @@")?.split_once(" +")?;
+    let (left, right) = line
+        .strip_prefix("@@ -")?
+        .strip_suffix(" @@")?
+        .split_once(" +")?;
     let by = |side: &str, by: i64| {
         let (start, count) = side.split_once(',')?;
         Some(format!("{},{count}", start.parse::<i64>().ok()? + by))
@@ -118,12 +125,15 @@ fn moved(line: &str, old: i64, new: i64) -> Option<String> {
     Some(format!("@@ -{} +{} @@", by(left, old)?, by(right, new)?))
 }
 
+/// The text of a file, if it can be read.
+pub type ReadFile<'a> = &'a dyn Fn(&str) -> Option<String>;
+
 /// `read_file` is given only while the file still holds the old text.
 pub fn patch(
     path: &str,
     raw_input: Option<&Value>,
     locations: Option<&Value>,
-    read_file: Option<&dyn Fn(&str) -> Option<String>>,
+    read_file: Option<ReadFile<'_>>,
 ) -> Option<Patch> {
     let mut chunks = chunks(raw_input?.as_object()?)?;
     if let [one] = &mut chunks[..] {
@@ -134,7 +144,9 @@ pub fn patch(
     if chunks.iter().map(size).sum::<usize>() > TEXT_BUDGET {
         return Some(Patch::Omitted);
     }
-    let file = read_file.and_then(|read| read(path)).map(|text| text.replace("\r\n", "\n"));
+    let file = read_file
+        .and_then(|read| read(path))
+        .map(|text| text.replace("\r\n", "\n"));
     let mut budget = DIFF_BUDGET;
     let mut placed: Vec<(usize, String)> = Vec::new();
     let mut snippets = String::new();
@@ -142,7 +154,11 @@ pub fn patch(
         // What a changed end of line does depends on what follows it. Only
         // the removal of whole lines is certain.
         let ends_line = chunk.old.ends_with('\n');
-        let certain = if chunk.new.is_empty() { ends_line } else { ends_line == chunk.new.ends_with('\n') };
+        let certain = if chunk.new.is_empty() {
+            ends_line
+        } else {
+            ends_line == chunk.new.ends_with('\n')
+        };
         if !certain {
             return Some(Patch::Omitted);
         }
@@ -159,7 +175,12 @@ pub fn patch(
         }
         budget -= changed;
         let start = file.as_deref().and_then(|file| {
-            unique_line(file, &old, chunk.start.unwrap_or(1), chunk.end.unwrap_or(usize::MAX))
+            unique_line(
+                file,
+                &old,
+                chunk.start.unwrap_or(1),
+                chunk.end.unwrap_or(usize::MAX),
+            )
         });
         match start {
             Some(start) => placed.push((start, hunks)),
@@ -199,5 +220,9 @@ pub fn patch(
         return None;
     }
     let text = format!("--- {path}\n+++ {path}\n{body}");
-    Some(if snippet { Patch::Snippet(text) } else { Patch::Text(text) })
+    Some(if snippet {
+        Patch::Snippet(text)
+    } else {
+        Patch::Text(text)
+    })
 }

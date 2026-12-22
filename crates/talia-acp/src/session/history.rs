@@ -43,7 +43,12 @@ impl History {
             return;
         }
         let id = id.map(str::to_owned);
-        self.entries.push(Entry { role, id, text: text.to_owned(), at });
+        self.entries.push(Entry {
+            role,
+            id,
+            text: text.to_owned(),
+            at,
+        });
     }
 
     /// The messages, oldest first.
@@ -51,7 +56,11 @@ impl History {
         let mut messages = Vec::new();
         for (index, entry) in self.entries.iter().enumerate() {
             let user = entry.role == "user";
-            let text = if user { strip_instructions(&entry.text) } else { &entry.text };
+            let text = if user {
+                strip_instructions(&entry.text)
+            } else {
+                &entry.text
+            };
             if talia_prims::js::trim(text).is_empty() {
                 continue;
             }

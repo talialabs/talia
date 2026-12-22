@@ -17,7 +17,10 @@ pub const SKILLS_CONFIG_HOME: Version = [1, 5, 30];
 #[must_use]
 pub fn parse(text: &str) -> Option<Version> {
     let text = talia_prims::js::trim(text);
-    let text = text.strip_prefix('v').or(text.strip_prefix("agy_acp_server_")).unwrap_or(text);
+    let text = text
+        .strip_prefix('v')
+        .or(text.strip_prefix("agy_acp_server_"))
+        .unwrap_or(text);
     let mut parts = text.splitn(3, '.');
     let whole = |part: &str| part.parse::<u64>().ok().filter(|_| !part.starts_with('+'));
     let major = whole(parts.next()?)?;

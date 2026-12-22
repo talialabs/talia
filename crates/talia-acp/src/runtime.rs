@@ -117,7 +117,9 @@ pub fn choices(option: &Value) -> Vec<&Value> {
 
 #[must_use]
 pub fn offers(option: &Value, value: &str) -> bool {
-    choices(option).iter().any(|choice| choice["value"] == value)
+    choices(option)
+        .iter()
+        .any(|choice| choice["value"] == value)
 }
 
 /// The first option that picks the model.
@@ -179,7 +181,11 @@ impl Runtime {
     }
 
     async fn greet(&self) -> Result<(), AcpError> {
-        let Launch { client_info, client_capabilities, .. } = &self.launch;
+        let Launch {
+            client_info,
+            client_capabilities,
+            ..
+        } = &self.launch;
         // Both versions' names for the same things, so that either agent reads it.
         let params = json!({
             "protocolVersion": 2,
@@ -209,7 +215,9 @@ impl Runtime {
     pub async fn open(&self, id: Option<&str>, meta: Option<Value>) -> Result<String, AcpError> {
         self.within_startup("session/new", async {
             match self.open_once(id, meta.as_ref()).await {
-                Err(error) if error.code() == Some(AUTH_REQUIRED) && self.launch.auth_method.is_some() => {
+                Err(error)
+                    if error.code() == Some(AUTH_REQUIRED) && self.launch.auth_method.is_some() =>
+                {
                     self.authenticate().await?;
                     self.open_once(id, meta.as_ref()).await
                 }
@@ -245,7 +253,9 @@ impl Runtime {
 
     /// Tells the agent that its session is not used any more.
     pub async fn close_session(&self) {
-        let closed = self.wire.request("session/close", json!({"sessionId": self.session()}));
+        let closed = self
+            .wire
+            .request("session/close", json!({"sessionId": self.session()}));
         let _ = talia_prims::clock::timeout(&*self.clock, CLOSE, closed).await;
     }
 
@@ -290,7 +300,10 @@ impl Runtime {
         };
         let mut settings = self.settings();
         settings.session = Some(session.clone());
-        settings.modes = answer["modes"]["availableModes"].as_array().cloned().unwrap_or_default();
+        settings.modes = answer["modes"]["availableModes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         if settings.revision == revision {
             settings.mode = trimmed(answer["modes"].get("currentModeId")).map(str::to_owned);
             settings.read_config(&answer["configOptions"]);
@@ -359,7 +372,10 @@ impl Runtime {
     #[must_use]
     pub fn modes(&self) -> Vec<String> {
         let settings = self.settings();
-        let ids = settings.modes.iter().filter_map(|mode| trimmed(mode.get("id")));
+        let ids = settings
+            .modes
+            .iter()
+            .filter_map(|mode| trimmed(mode.get("id")));
         ids.map(str::to_owned).collect()
     }
 
@@ -367,7 +383,10 @@ impl Runtime {
     pub async fn set_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
         let (session, revision) = {
             let settings = self.settings();
-            let option = settings.config.iter().find(|option| trimmed(option.get("id")) == Some(id));
+            let option = settings
+                .config
+                .iter()
+                .find(|option| trimmed(option.get("id")) == Some(id));
             if let Some(option) = option {
                 if option.get("currentValue") == Some(value) {
                     return Ok(());
@@ -414,12 +433,15 @@ impl Runtime {
             if settings.mode.as_deref() == Some(mode) {
                 return Ok(());
             }
-            let option = settings.config.iter().find(|option| {
-                option["category"] == "mode" && option["type"] == "select"
-            });
+            let option = settings
+                .config
+                .iter()
+                .find(|option| option["category"] == "mode" && option["type"] == "select");
             let option = option.and_then(|option| option["id"].as_str());
             let has_modes = !settings.modes.is_empty();
-            let id = option.map(str::to_owned).or((!has_modes).then(|| "mode".to_owned()));
+            let id = option
+                .map(str::to_owned)
+                .or((!has_modes).then(|| "mode".to_owned()));
             (settings.session.clone(), id)
         };
         if let Some(option) = option {
@@ -436,14 +458,19 @@ impl Runtime {
     pub fn prompt(
         self: &Arc<Self>,
         prompt: Vec<Value>,
-    ) -> (i64, impl Future<Output = Result<Value, AcpError>> + Send + use<>) {
+    ) -> (
+        i64,
+        impl Future<Output = Result<Value, AcpError>> + Send + use<>,
+    ) {
         let params = json!({"sessionId": self.session(), "prompt": prompt});
         self.prompts.send_modify(|count| *count += 1);
         let (id, answer) = self.wire.numbered("session/prompt", params);
         let runtime = Arc::clone(self);
         let answer = async move {
             let answer = answer.await;
-            runtime.prompts.send_modify(|count| *count = count.saturating_sub(1));
+            runtime
+                .prompts
+                .send_modify(|count| *count = count.saturating_sub(1));
             answer
         };
         (id, answer)
@@ -465,10 +492,14 @@ impl Runtime {
     /// does not is stopped itself.
     pub async fn cancel(&self) -> Result<(), AcpError> {
         let session = self.session();
-        self.wire.notify("session/cancel", json!({"sessionId": session}));
+        self.wire
+            .notify("session/cancel", json!({"sessionId": session}));
         let mut prompts = self.prompts.subscribe();
         let done = prompts.wait_for(|count| *count == 0);
-        if talia_prims::clock::timeout(&*self.clock, CANCEL, done).await.is_some() {
+        if talia_prims::clock::timeout(&*self.clock, CANCEL, done)
+            .await
+            .is_some()
+        {
             return Ok(());
         }
         self.kill();

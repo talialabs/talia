@@ -36,11 +36,14 @@ pub struct Card {
     pub prompt: Option<String>,
 }
 
+/// Makes the agent's answer of what the user filled in, or of nothing.
+pub type Respond = Box<dyn Fn(Option<&Object>) -> Value + Send>;
+
 /// Questions to the user, and the agent's answer made of theirs. `None`
 /// stands for a user who did not answer.
 pub struct Form {
     pub questions: Vec<Value>,
-    pub respond: Box<dyn Fn(Option<&Object>) -> Value + Send>,
+    pub respond: Respond,
 }
 
 /// When messages sent into a running turn count as read.
@@ -157,7 +160,11 @@ pub trait Flavor: Send + Sync {
     }
     /// The agent's mode for the thread's permission level.
     /// `offered`: the modes of the open session.
-    fn mode_for_policy(&self, _policy: &RuntimePolicy, _offered: &[String]) -> Option<&'static str> {
+    fn mode_for_policy(
+        &self,
+        _policy: &RuntimePolicy,
+        _offered: &[String],
+    ) -> Option<&'static str> {
         None
     }
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {

@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_acp::error::{AcpError, AUTH_REQUIRED, INTERNAL_ERROR, INVALID_PARAMS};
+use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use talia_acp::flavor::{Card, Flavor, Form, Rewrite, Start, SteerBoundary};
 use talia_acp::js::{Object, object, text, trimmed};
 use talia_acp::mcp::own_tool;
@@ -59,8 +59,15 @@ pub fn client_info() -> Value {
 
 pub fn needs_sign_in(error: &AcpError) -> bool {
     match error {
-        AcpError::Request { code: AUTH_REQUIRED, .. } => true,
-        AcpError::Request { code: INTERNAL_ERROR, message, .. } => message.starts_with(NO_BROWSER),
+        AcpError::Request {
+            code: AUTH_REQUIRED,
+            ..
+        } => true,
+        AcpError::Request {
+            code: INTERNAL_ERROR,
+            message,
+            ..
+        } => message.starts_with(NO_BROWSER),
         _ => false,
     }
 }
@@ -85,7 +92,9 @@ fn is_own_tool(tool: &str, arguments: Option<&Object>) -> bool {
 /// `isAntigravityT3McpRequest`: only calls that name this server.
 fn is_own_request(request: &Object) -> bool {
     let call = object(request.get("toolCall"));
-    let title = call.and_then(|call| trimmed(call.get("title"))).unwrap_or("");
+    let title = call
+        .and_then(|call| trimmed(call.get("title")))
+        .unwrap_or("");
     let input = call.and_then(|call| object(call.get("rawInput")));
     if let Some(found) = PROXIED_TITLE.captures(title) {
         let tool = &found[1];
@@ -98,13 +107,23 @@ fn is_own_request(request: &Object) -> bool {
     if input.is_some_and(|input| text(input, "CommandLine").is_some()) {
         return false;
     }
-    OWN_TITLE.captures(title).is_some_and(|found| is_own_tool(&found[1], input))
+    OWN_TITLE
+        .captures(title)
+        .is_some_and(|found| is_own_tool(&found[1], input))
 }
 
 /// The listed model an id of an older release belongs to.
 fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
-    let of = |family: &&&str| model.strip_prefix(**family).is_some_and(|rest| rest.starts_with('-'));
-    listed.iter().filter(of).max_by_key(|family| family.len()).copied()
+    let of = |family: &&&str| {
+        model
+            .strip_prefix(**family)
+            .is_some_and(|rest| rest.starts_with('-'))
+    };
+    listed
+        .iter()
+        .filter(of)
+        .max_by_key(|family| family.len())
+        .copied()
 }
 
 #[async_trait]
@@ -120,7 +139,10 @@ impl Flavor for Antigravity {
     fn capabilities(&self) -> ProviderCapabilities {
         let mut capabilities = capabilities().clone();
         let known = self.catalog.known();
-        let goals = known.commands.iter().any(|command| command["name"] == "goal");
+        let goals = known
+            .commands
+            .iter()
+            .any(|command| command["name"] == "goal");
         capabilities.turns.supports_native_goals = Some(Some(goals));
         capabilities
     }
@@ -138,11 +160,15 @@ impl Flavor for Antigravity {
         extra.push(("T3CODE_THREAD_ID".to_owned(), session.thread_id.to_string()));
         let log = format!("acp-server-t3-{}.log", uuid::v4(&*self.random));
         let (instance, cwd) = (Arc::clone(&self.instance), PathBuf::from(cwd));
-        let command = tokio::task::spawn_blocking(move || instance.command(&cwd, &extra, Some(&log)))
-            .await
-            .map_err(|error| error.to_string())
-            .and_then(|command| command)
-            .map_err(|detail| AcpError::Spawn { command: "agy".to_owned(), detail })?;
+        let command =
+            tokio::task::spawn_blocking(move || instance.command(&cwd, &extra, Some(&log)))
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|command| command)
+                .map_err(|detail| AcpError::Spawn {
+                    command: "agy".to_owned(),
+                    detail,
+                })?;
         Ok(Start {
             command,
             auth_method: Some(self.instance.auth_method.clone()),
@@ -169,7 +195,10 @@ impl Flavor for Antigravity {
     fn session_meta(&self, initialized: &Value) -> Option<Value> {
         let mut own = Object::new();
         if appends(initialized) {
-            own.insert("systemPrompt".to_owned(), json!({"append": linking_instructions()}));
+            own.insert(
+                "systemPrompt".to_owned(),
+                json!({"append": linking_instructions()}),
+            );
         }
         if version::is_at_least(version::of_agent(initialized), version::EAGER_MCP_SERVERS) {
             own.insert("eagerMcpServers".to_owned(), json!([MCP_SERVER]));
@@ -178,7 +207,8 @@ impl Flavor for Antigravity {
     }
 
     fn opened(&self, runtime: &Runtime) {
-        self.catalog.learn(&runtime.config_options(), &runtime.modes(), false);
+        self.catalog
+            .learn(&runtime.config_options(), &runtime.modes(), false);
     }
 
     fn steers_with_prompt(&self, initialized: &Value) -> bool {
@@ -213,10 +243,17 @@ impl Flavor for Antigravity {
             return runtime.set_config_option("model", &json!(model)).await;
         }
         let listed = option.map(choices).unwrap_or_default();
-        let listed: Vec<&str> = listed.iter().filter_map(|it| it["value"].as_str()).collect();
+        let listed: Vec<&str> = listed
+            .iter()
+            .filter_map(|it| it["value"].as_str())
+            .collect();
         if family(&listed, model).is_some() {
-            let params = json!({"sessionId": runtime.session(), "configId": "model", "value": model});
-            return runtime.request("session/set_config_option", params).await.map(|_| ());
+            let params =
+                json!({"sessionId": runtime.session(), "configId": "model", "value": model});
+            return runtime
+                .request("session/set_config_option", params)
+                .await
+                .map(|_| ());
         }
         let text = format!(
             "Antigravity model '{model}' is unavailable for this Google account. Select an available model."
@@ -227,7 +264,8 @@ impl Flavor for Antigravity {
     /// `agy` refuses its modes `yolo` and `auto_edit`. It stays in the one
     /// where it asks, and gets its answers from the thread's settings.
     fn mode_for_policy(&self, policy: &RuntimePolicy, offered: &[String]) -> Option<&'static str> {
-        let auto = policy.runtime_mode == RuntimeMode::Auto && offered.iter().any(|it| it == "auto");
+        let auto =
+            policy.runtime_mode == RuntimeMode::Auto && offered.iter().any(|it| it == "auto");
         Some(if auto { "auto" } else { "default" })
     }
 
@@ -235,7 +273,10 @@ impl Flavor for Antigravity {
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
         let general = policy.permission(request);
         let auto = policy.runtime_mode == "auto";
-        let by_default = policy.approval_policy.as_ref().is_none_or(|it| it == "never");
+        let by_default = policy
+            .approval_policy
+            .as_ref()
+            .is_none_or(|it| it == "never");
         if general == Disposition::Deny {
             general
         } else if (auto || policy.runtime_mode == "auto-accept-edits")
@@ -268,7 +309,11 @@ impl Flavor for Antigravity {
     }
 
     fn read_file(&self, params: &Object, policy: &Policy) -> Option<Result<Value, AcpError>> {
-        let roots = policy.cwd.iter().chain(&policy.extra_roots).map(PathBuf::from);
+        let roots = policy
+            .cwd
+            .iter()
+            .chain(&policy.extra_roots)
+            .map(PathBuf::from);
         let roots: Vec<PathBuf> = roots.chain([self.attachments_dir.clone()]).collect();
         Some(files::read(params, policy.cwd.as_deref(), &roots))
     }

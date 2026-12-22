@@ -19,11 +19,22 @@ fn edits<'a>(old: &[&'a str], new: &[&'a str], max_edits: usize) -> Option<Vec<(
             && steps[last].kind == kind
         {
             let (count, before) = (steps[last].count + count, steps[last].before);
-            steps.push(Step { kind, count, before });
+            steps.push(Step {
+                kind,
+                count,
+                before,
+            });
         } else {
-            steps.push(Step { kind, count, before: from.last });
+            steps.push(Step {
+                kind,
+                count,
+                before: from.last,
+            });
         }
-        Path { old: from.old + moved, last: Some(steps.len() - 1) }
+        Path {
+            old: from.old + moved,
+            last: Some(steps.len() - 1),
+        }
     }
     let (old_len, new_len) = (old.len().cast_signed(), new.len().cast_signed());
     let mut steps: Vec<Step> = Vec::new();
@@ -56,14 +67,24 @@ fn edits<'a>(old: &[&'a str], new: &[&'a str], max_edits: usize) -> Option<Vec<(
         for at in order.into_iter().rev() {
             let Step { kind, count, .. } = steps[at];
             for _ in 0..count {
-                lines.push((kind, if kind == '-' { old[old_at] } else { new[new_at] }));
+                lines.push((
+                    kind,
+                    if kind == '-' {
+                        old[old_at]
+                    } else {
+                        new[new_at]
+                    },
+                ));
                 old_at += usize::from(kind != '+');
                 new_at += usize::from(kind != '-');
             }
         }
         Some(lines)
     };
-    let mut start = Path { old: -1, last: None };
+    let mut start = Path {
+        old: -1,
+        last: None,
+    };
     let at = common(&mut steps, &mut start, 0);
     if start.old + 1 >= old_len && at + 1 >= new_len {
         return finish(&steps, start.last);
@@ -145,9 +166,19 @@ pub fn hunks(old: &str, new: &str, max_edits: usize) -> Option<String> {
         new_line += count(&edits[passed..from], '-');
         let (old_count, new_count) = (count(&edits[from..to], '+'), count(&edits[from..to], '-'));
         // A side without lines names the line before it.
-        let old_shown = if old_count == 0 { old_line - 1 } else { old_line };
-        let new_shown = if new_count == 0 { new_line - 1 } else { new_line };
-        text.push_str(&format!("@@ -{old_shown},{old_count} +{new_shown},{new_count} @@\n"));
+        let old_shown = if old_count == 0 {
+            old_line - 1
+        } else {
+            old_line
+        };
+        let new_shown = if new_count == 0 {
+            new_line - 1
+        } else {
+            new_line
+        };
+        text.push_str(&format!(
+            "@@ -{old_shown},{old_count} +{new_shown},{new_count} @@\n"
+        ));
         for (kind, line) in &edits[from..to] {
             text.push(*kind);
             text.push_str(line);

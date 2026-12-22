@@ -20,7 +20,8 @@ use talia_prims::js::trim;
 const APP_DATA: &str = "antigravity-acp";
 
 const NOT_INSTALLED: &str = "Antigravity ACP runtime is not installed. Install it in this environment's provider settings or set a custom ACP executable path. The Antigravity app, IDE, and CLI are separate installations.";
-const NOT_THERE: &str = "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.";
+const NOT_THERE: &str =
+    "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.";
 
 /// Variables of this server that would change which account or profile is used.
 const REMOVED: [&str; 19] = [
@@ -85,7 +86,11 @@ impl Instance {
         home: &Path,
         state_dir: &Path,
     ) -> Result<Self, serde_json::Error> {
-        let entry = if entry.is_null() { Entry::default() } else { Entry::deserialize(entry)? };
+        let entry = if entry.is_null() {
+            Entry::default()
+        } else {
+            Entry::deserialize(entry)?
+        };
         let config = entry.config.unwrap_or_default();
         let trimmed = |text: Option<String>| trim(text.as_deref().unwrap_or("")).to_owned();
         let mut env = host.clone();
@@ -97,14 +102,22 @@ impl Instance {
                 }
             }
         }
-        let home = var(&env, "HOME").filter(|home| !home.is_empty()).map_or(home.into(), PathBuf::from);
-        let key: String =
-            Sha256::digest(id.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
+        let home = var(&env, "HOME")
+            .filter(|home| !home.is_empty())
+            .map_or(home.into(), PathBuf::from);
+        let key: String = Sha256::digest(id.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
         let method = trimmed(config.auth_method);
         Ok(Self {
             enabled: entry.enabled.unwrap_or(false),
             binary: expand_home(&trimmed(config.binary_path), &home),
-            auth_method: if method.is_empty() { "oauth-personal".to_owned() } else { method },
+            auth_method: if method.is_empty() {
+                "oauth-personal".to_owned()
+            } else {
+                method
+            },
             api_key: trimmed(config.api_key),
             gcp_project: trimmed(config.gcp_project),
             gcp_location: trimmed(config.gcp_location),
@@ -139,7 +152,11 @@ impl Instance {
         }
         let found = find_on_path(&self.binary, &self.env).ok_or(NOT_THERE)?;
         let is_agy = |path: &Path| {
-            let name = path.file_name().and_then(OsStr::to_str).unwrap_or("").to_lowercase();
+            let name = path
+                .file_name()
+                .and_then(OsStr::to_str)
+                .unwrap_or("")
+                .to_lowercase();
             matches!(name.as_str(), "agy" | "antigravity")
         };
         let real = found.canonicalize();
@@ -235,14 +252,20 @@ impl Instance {
 
     fn prepare(&self) -> std::io::Result<()> {
         let data = self.profile.join(APP_DATA);
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&data)?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&data)?;
         for directory in [&self.profile, &data] {
             std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
         }
         let mut settings = Object::new();
         settings.insert("auth".to_owned(), json!({"type": self.auth_method}));
         let mut gcp = Object::new();
-        for (key, value) in [("project", &self.gcp_project), ("location", &self.gcp_location)] {
+        for (key, value) in [
+            ("project", &self.gcp_project),
+            ("location", &self.gcp_location),
+        ] {
             if !value.is_empty() {
                 gcp.insert(key.to_owned(), json!(value));
             }
@@ -278,7 +301,8 @@ const LINKED: [(&str, bool); 6] = [
 ];
 
 fn is_link(path: &Path) -> bool {
-    path.symlink_metadata().is_ok_and(|info| info.file_type().is_symlink())
+    path.symlink_metadata()
+        .is_ok_and(|info| info.file_type().is_symlink())
 }
 
 /// `linkAntigravityUserConfig` for one entry. What the profile has itself stays.
@@ -321,10 +345,17 @@ fn refer_to_skills(profile: &Path, user: &Path) -> std::io::Result<bool> {
     if is_link(&parent) {
         return Ok(false);
     }
-    let folders = [user.join("config/skills"), user.join("antigravity-cli/skills")];
+    let folders = [
+        user.join("config/skills"),
+        user.join("antigravity-cli/skills"),
+    ];
     let own = user.join("config/skills.json");
     let path = |path: &PathBuf| json!({"path": path.display().to_string()});
-    let entries: Vec<Value> = folders.iter().filter(|folder| folder.is_dir()).map(path).collect();
+    let entries: Vec<Value> = folders
+        .iter()
+        .filter(|folder| folder.is_dir())
+        .map(path)
+        .collect();
     let mut wanted = Object::new();
     if own.is_file() {
         wanted.insert("inherits".to_owned(), json!([path(&own)]));
@@ -343,7 +374,10 @@ fn refer_to_skills(profile: &Path, user: &Path) -> std::io::Result<bool> {
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
         Err(error) => return Err(error),
     };
-    let text = format!("{}\n", talia_json::stringify(&Value::Object(wanted.clone())));
+    let text = format!(
+        "{}\n",
+        talia_json::stringify(&Value::Object(wanted.clone()))
+    );
     let known: Vec<Value> = folders.iter().chain([&own]).map(path).collect();
     // Only a list of the user's own places was written by this function.
     let is_ours = |text: &str| {
@@ -351,10 +385,14 @@ fn refer_to_skills(profile: &Path, user: &Path) -> std::io::Result<bool> {
             return false;
         };
         let places = |value: &Value| {
-            value.as_array().is_some_and(|list| list.iter().all(|place| known.contains(place)))
+            value
+                .as_array()
+                .is_some_and(|list| list.iter().all(|place| known.contains(place)))
         };
         !list.is_empty()
-            && list.iter().all(|(key, value)| matches!(key.as_str(), "inherits" | "entries") && places(value))
+            && list
+                .iter()
+                .all(|(key, value)| matches!(key.as_str(), "inherits" | "entries") && places(value))
     };
     if !present.is_empty() && present != text && !is_ours(&present) {
         return Ok(false);
@@ -380,6 +418,8 @@ fn certificates(env: &Env) -> Option<String> {
         "/etc/pki/tls/certs/ca-bundle.crt",
         "/etc/ssl/cert.pem",
     ];
-    let found = places.iter().find(|path| path.starts_with('/') && Path::new(path).exists());
+    let found = places
+        .iter()
+        .find(|path| path.starts_with('/') && Path::new(path).exists());
     found.map(|path| (*path).to_owned())
 }

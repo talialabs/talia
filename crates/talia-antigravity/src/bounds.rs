@@ -34,7 +34,10 @@ pub fn command(text: &str, limit: usize) -> String {
         return text.to_owned();
     }
     let kept = head(text, limit);
-    format!("{}{COMMAND_CUT}", kept.strip_suffix('\u{fffd}').unwrap_or(&kept))
+    format!(
+        "{}{COMMAND_CUT}",
+        kept.strip_suffix('\u{fffd}').unwrap_or(&kept)
+    )
 }
 
 /// What one payload may still take up.
@@ -46,11 +49,19 @@ pub struct Budget {
 
 impl Budget {
     pub fn payload() -> Self {
-        Self { nodes: 512, text: 64_000, images: MAX_IMAGES }
+        Self {
+            nodes: 512,
+            text: 64_000,
+            images: MAX_IMAGES,
+        }
     }
 
     pub fn content() -> Self {
-        Self { nodes: 512, text: 32_000, images: MAX_IMAGES }
+        Self {
+            nodes: 512,
+            text: 32_000,
+            images: MAX_IMAGES,
+        }
     }
 }
 
@@ -60,11 +71,18 @@ fn is_kept_image(data: &str) -> bool {
         && data.len().is_multiple_of(4)
         && data.len() - body.len() <= 2
         && !body.is_empty()
-        && body.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+        && body
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
 }
 
 /// `sanitizeToolValue`
-pub fn value(given: &Value, budget: &mut Budget, depth: usize, field: Option<&str>) -> Option<Value> {
+pub fn value(
+    given: &Value,
+    budget: &mut Budget,
+    depth: usize,
+    field: Option<&str>,
+) -> Option<Value> {
     if depth > 12 || budget.nodes == 0 {
         return None;
     }
@@ -72,15 +90,19 @@ pub fn value(given: &Value, budget: &mut Budget, depth: usize, field: Option<&st
     match given {
         Value::String(given) => {
             let start = given.get(..11);
-            if start.is_some_and(|start| start.eq_ignore_ascii_case("data:image/")) || budget.text == 0 {
+            if start.is_some_and(|start| start.eq_ignore_ascii_case("data:image/"))
+                || budget.text == 0
+            {
                 return None;
             }
             let limit = TEXT_LIMIT.min(budget.text);
             let bounded = match field {
-                Some("CommandLine" | "command_line" | "commandLine" | "command") => command(given, limit),
-                Some("aggregatedOutput" | "combinedOutput" | "combined_output" | "output" | "text") => {
-                    output(given, limit)
+                Some("CommandLine" | "command_line" | "commandLine" | "command") => {
+                    command(given, limit)
                 }
+                Some(
+                    "aggregatedOutput" | "combinedOutput" | "combined_output" | "output" | "text",
+                ) => output(given, limit),
                 _ => text(given, limit),
             };
             budget.text = budget.text.saturating_sub(utf16_len(&bounded));

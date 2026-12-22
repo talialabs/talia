@@ -70,7 +70,13 @@ fn content_uri(value: Option<&Value>) -> String {
 #[must_use]
 pub fn content_text(content: &Value) -> Option<String> {
     let of = |key: &str| content.get(key);
-    let or = |text: String, other: &str| if text.is_empty() { other.to_owned() } else { text };
+    let or = |text: String, other: &str| {
+        if text.is_empty() {
+            other.to_owned()
+        } else {
+            text
+        }
+    };
     Some(match of("type")?.as_str()? {
         "text" => head(of("text")?.as_str()?, MAX_CONTENT_TEXT),
         "resource_link" => {
@@ -78,8 +84,16 @@ pub fn content_text(content: &Value) -> Option<String> {
             let label = or(or(title, &metadata(of("name"), 512)), "resource");
             let description = metadata(of("description"), 2048);
             let uri = content_uri(of("uri"));
-            let label = if description.is_empty() { label } else { format!("{label}: {description}") };
-            if uri.is_empty() { label } else { format!("{label}\n{uri}") }
+            let label = if description.is_empty() {
+                label
+            } else {
+                format!("{label}: {description}")
+            };
+            if uri.is_empty() {
+                label
+            } else {
+                format!("{label}\n{uri}")
+            }
         }
         "resource" => {
             let resource = of("resource")?;
@@ -88,17 +102,32 @@ pub fn content_text(content: &Value) -> Option<String> {
             }
             let mime = metadata(resource.get("mimeType"), 256);
             let uri = content_uri(resource.get("uri"));
-            let mime = if mime.is_empty() { mime } else { format!(" ({mime})") };
-            let uri = if uri.is_empty() { uri } else { format!(": {uri}") };
+            let mime = if mime.is_empty() {
+                mime
+            } else {
+                format!(" ({mime})")
+            };
+            let uri = if uri.is_empty() {
+                uri
+            } else {
+                format!(": {uri}")
+            };
             format!("[ACP binary resource{mime}{uri}]")
         }
         "image" => {
             let mime = or(metadata(of("mimeType"), 256), "unknown type");
             let uri = content_uri(of("uri"));
-            let uri = if uri.is_empty() { uri } else { format!(": {uri}") };
+            let uri = if uri.is_empty() {
+                uri
+            } else {
+                format!(": {uri}")
+            };
             format!("[ACP image ({mime}){uri}]")
         }
-        "audio" => format!("[ACP audio ({})]", or(metadata(of("mimeType"), 256), "unknown type")),
+        "audio" => format!(
+            "[ACP audio ({})]",
+            or(metadata(of("mimeType"), 256), "unknown type")
+        ),
         other => {
             let name = or(metadata(Some(&json!(other)), 128), "unknown");
             format!("[Unsupported ACP content: {name}]")
@@ -116,7 +145,10 @@ fn sanitize_content(content: &[Value]) -> Value {
         };
         match entry.get("type").and_then(Value::as_str) {
             Some("content") => {
-                let text = entry.get("content").and_then(content_text).unwrap_or_default();
+                let text = entry
+                    .get("content")
+                    .and_then(content_text)
+                    .unwrap_or_default();
                 return json!({"type": "content", "content": {"type": "text", "text": text}});
             }
             Some("diff") if entry.get("changes").is_some() => keep(&["type", "changes", "patch"]),
@@ -124,7 +156,11 @@ fn sanitize_content(content: &[Value]) -> Value {
             Some("terminal") => keep(&["type", "terminalId"]),
             other => {
                 let name = metadata(other.map(|name| json!(name)).as_ref(), 128);
-                let name = if name.is_empty() { "unknown".to_owned() } else { name };
+                let name = if name.is_empty() {
+                    "unknown".to_owned()
+                } else {
+                    name
+                };
                 return json!({"type": "_t3_unknown", "originalType": name, "raw": null});
             }
         }
@@ -178,7 +214,11 @@ pub(crate) fn command_of(
     }
     let found = IN_BACKTICKS.captures(title?)?;
     let shown = filled(&found[1])?;
-    Some(if verbatim { found[1].to_owned() } else { shown.to_owned() })
+    Some(if verbatim {
+        found[1].to_owned()
+    } else {
+        shown.to_owned()
+    })
 }
 
 fn filled_path(value: Option<&Value>) -> Option<&str> {
@@ -203,7 +243,12 @@ fn locations_of(call: &Object) -> Option<Value> {
     for location in given.and_then(Value::as_array).into_iter().flatten() {
         push(filled_path(location.get("path")), Some(location));
     }
-    for entry in call.get("content").and_then(Value::as_array).into_iter().flatten() {
+    for entry in call
+        .get("content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         if entry.get("type").and_then(Value::as_str) == Some("diff") {
             push(filled_path(entry.get("path")), None);
         }
@@ -229,7 +274,11 @@ fn retained_tail(text: &str) -> Option<String> {
     {
         return None;
     }
-    Some(tail(text, OUTPUT_MAX).trim_start_matches('\u{fffd}').to_owned())
+    Some(
+        tail(text, OUTPUT_MAX)
+            .trim_start_matches('\u{fffd}')
+            .to_owned(),
+    )
 }
 
 fn bound(text: &str) -> String {
@@ -270,7 +319,12 @@ fn text_entry(text: &str) -> Value {
 fn extract_content(content: &[Value]) -> (Option<String>, Vec<Value>) {
     let shown = |entry: &Value| entry_text(entry).and_then(filled).map(str::to_owned);
     let chunks: Vec<Option<String>> = content.iter().map(shown).collect();
-    let joined = chunks.iter().flatten().cloned().collect::<Vec<_>>().join("\n");
+    let joined = chunks
+        .iter()
+        .flatten()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
     let Some(tail) = retained_tail(&joined) else {
         let bounded = content.iter().map(|entry| match entry_text(entry) {
             Some(text) if utf16_len(text) > OUTPUT_MAX => {
@@ -333,9 +387,8 @@ pub fn tool_call(call: &Object, fallback: Option<CallStatus>) -> Option<ToolCall
         }
         None => (None, None),
     };
-    let named = title.filter(|title| {
-        !matches!(to_lower_case(title).as_str(), "terminal" | "tool call")
-    });
+    let named =
+        title.filter(|title| !matches!(to_lower_case(title).as_str(), "terminal" | "tool call"));
     let mut data = Object::new();
     data.insert("toolCallId".to_owned(), json!(id));
     // A field sent as `null` is cleared; `merge_tool_call` reads these marks.
@@ -358,8 +411,16 @@ pub fn tool_call(call: &Object, fallback: Option<CallStatus>) -> Option<ToolCall
     put(&mut data, "command", command.clone());
     put(&mut data, "rawInput", call.get("rawInput").cloned());
     put(&mut data, "meta", object(call.get("_meta")).cloned());
-    put(&mut data, "rawOutput", call.get("rawOutput").map(bound_raw_output));
-    put(&mut data, "content", content.map(|content| sanitize_content(&content)));
+    put(
+        &mut data,
+        "rawOutput",
+        call.get("rawOutput").map(bound_raw_output),
+    );
+    put(
+        &mut data,
+        "content",
+        content.map(|content| sanitize_content(&content)),
+    );
     put(&mut data, "locations", locations_of(call));
     let seeded = title.is_some() || kind.is_some() || command.is_some() || content_text.is_some();
     let detail = command.as_deref().or(named).or(content_text.as_deref());
@@ -399,9 +460,16 @@ pub fn merge_tool_call(previous: Option<&ToolCall>, next: &ToolCall) -> ToolCall
     let cleared = |key: &str| next.data.get(key).is_some_and(Value::is_null);
     let of = |field: fn(&ToolCall) -> Option<String>| previous.and_then(field);
     let or_previous = |own: Option<String>, key: &str, field: fn(&ToolCall) -> Option<String>| {
-        if cleared(key) { own } else { own.or_else(|| of(field)) }
+        if cleared(key) {
+            own
+        } else {
+            own.or_else(|| of(field))
+        }
     };
-    let own_kind = next.kind.clone().or_else(|| text(&next.data, "kind").map(str::to_owned));
+    let own_kind = next
+        .kind
+        .clone()
+        .or_else(|| text(&next.data, "kind").map(str::to_owned));
     let input = next.data.get("rawInput");
     let new_input = input.is_some() && !is_empty_record(input);
     let approval = next.approval_command.clone();
@@ -412,10 +480,17 @@ pub fn merge_tool_call(previous: Option<&ToolCall>, next: &ToolCall) -> ToolCall
         status: if cleared("status") {
             next.status
         } else {
-            next.status.or_else(|| previous.and_then(|call| call.status))
+            next.status
+                .or_else(|| previous.and_then(|call| call.status))
         },
-        command: next.command.clone().or_else(|| of(|call| call.command.clone())),
-        detail: next.detail.clone().or_else(|| of(|call| call.detail.clone())),
+        command: next
+            .command
+            .clone()
+            .or_else(|| of(|call| call.command.clone())),
+        detail: next
+            .detail
+            .clone()
+            .or_else(|| of(|call| call.detail.clone())),
         approval_command: if new_input {
             approval
         } else {
@@ -433,18 +508,29 @@ pub fn merge_tool_call(previous: Option<&ToolCall>, next: &ToolCall) -> ToolCall
 #[must_use]
 pub fn progress_length(call: &ToolCall) -> usize {
     let content = call.data.get("content").and_then(Value::as_array);
-    let content = content.into_iter().flatten().filter_map(entry_text).map(utf16_len).sum();
+    let content = content
+        .into_iter()
+        .flatten()
+        .filter_map(entry_text)
+        .map(utf16_len)
+        .sum();
     let raw = object(call.data.get("rawOutput")).map_or(0, |raw| {
         let texts = RAW_OUTPUT_TEXT.iter().filter_map(|field| text(raw, field));
         texts.map(utf16_len).sum()
     });
-    call.detail.as_deref().map_or(0, utf16_len).max(content).max(raw)
+    call.detail
+        .as_deref()
+        .map_or(0, utf16_len)
+        .max(content)
+        .max(raw)
 }
 
 fn content_texts(call: &ToolCall) -> Vec<&str> {
     let content = call.data.get("content").and_then(Value::as_array);
     let content = content.into_iter().flatten();
-    content.map(|entry| entry_text(entry).unwrap_or("")).collect()
+    content
+        .map(|entry| entry_text(entry).unwrap_or(""))
+        .collect()
 }
 
 /// `toolCallVisibleOutputChanged`
@@ -521,15 +607,30 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
     let of = |record: Option<&Object>, key: &str| {
         trimmed(record.and_then(|record| record.get(key))).map(str::to_owned)
     };
-    let own = |tool: &str| McpIdentity { server: OWN.to_owned(), tool: tool.to_owned(), input: None };
+    let own = |tool: &str| McpIdentity {
+        server: OWN.to_owned(),
+        tool: tool.to_owned(),
+        input: None,
+    };
     let marked = meta.and_then(|meta| meta.get("is_mcp_tool_call")) == Some(&Value::Bool(true));
     if let (true, Some(server), Some(tool)) = (marked, of(raw, "server"), of(raw, "tool")) {
-        return Some(unwrap_proxy(McpIdentity { server, tool, input: None }, raw));
+        return Some(unwrap_proxy(
+            McpIdentity {
+                server,
+                tool,
+                input: None,
+            },
+            raw,
+        ));
     }
     // Antigravity's own way to MCP tools that it did not list to the model.
     if let (Some(server), Some(tool)) = (of(raw, "ServerName"), of(raw, "ToolName")) {
         let input = object(raw.and_then(|raw| raw.get("Arguments")));
-        let identity = McpIdentity { server, tool, input: input.cloned() };
+        let identity = McpIdentity {
+            server,
+            tool,
+            input: input.cloned(),
+        };
         return Some(unwrap_proxy(identity, input));
     }
     let server = of(meta, "serverId");
@@ -553,7 +654,11 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
             }
         }
         (Some(server), _) if !OWN_SERVER.is_match(server) => {
-            return tool.map(|tool| McpIdentity { server: server.clone(), tool, input: None });
+            return tool.map(|tool| McpIdentity {
+                server: server.clone(),
+                tool,
+                input: None,
+            });
         }
         _ => {}
     }
@@ -573,7 +678,9 @@ pub fn mcp_identity(call: &ToolCall) -> Option<McpIdentity> {
             });
         }
         let running = RUNNING_TITLE.captures(name);
-        let name = running.as_ref().map_or(name, |found| found.get(1).map_or("", |m| m.as_str()));
+        let name = running
+            .as_ref()
+            .map_or(name, |found| found.get(1).map_or("", |m| m.as_str()));
         let qualified = TITLE_CALL
             .captures(name)
             .or_else(|| TITLE_SUFFIX_CALL.captures(name));

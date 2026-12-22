@@ -12,11 +12,19 @@ use crate::js::{Object, object, text as text_of, trimmed};
 
 #[derive(Debug, Clone)]
 enum Field {
-    Text { allows_empty: bool },
-    Number { integer: bool },
+    Text {
+        allows_empty: bool,
+    },
+    Number {
+        integer: bool,
+    },
     Boolean,
     Choice(HashSet<String>),
-    Several { values: HashSet<String>, min: usize, max: usize },
+    Several {
+        values: HashSet<String>,
+        min: usize,
+        max: usize,
+    },
 }
 
 fn quoted(text: &str) -> String {
@@ -32,7 +40,10 @@ fn label(option: &Value) -> &str {
 }
 
 fn value_of(option: &Value) -> String {
-    option["value"].as_str().unwrap_or_else(|| label(option)).to_owned()
+    option["value"]
+        .as_str()
+        .unwrap_or_else(|| label(option))
+        .to_owned()
 }
 
 fn distinct(options: &[Value]) -> bool {
@@ -60,9 +71,19 @@ fn distinct_labels(options: Vec<Value>) -> Vec<Value> {
     }
     let some: Vec<Value> = options
         .iter()
-        .map(|option| if counts[label(option)] == 1 { option.clone() } else { requote(option) })
+        .map(|option| {
+            if counts[label(option)] == 1 {
+                option.clone()
+            } else {
+                requote(option)
+            }
+        })
         .collect();
-    if distinct(&some) { some } else { options.iter().map(requote).collect() }
+    if distinct(&some) {
+        some
+    } else {
+        options.iter().map(requote).collect()
+    }
 }
 
 fn enum_options(entries: Option<&Value>) -> Option<Vec<Value>> {
@@ -77,7 +98,11 @@ fn enum_options(entries: Option<&Value>) -> Option<Vec<Value>> {
         .map(|value| {
             let plain = trim(value);
             let unique = !plain.is_empty() && counts[plain] == 1;
-            let label = if unique { plain.to_owned() } else { quoted(value) };
+            let label = if unique {
+                plain.to_owned()
+            } else {
+                quoted(value)
+            };
             option(&label, &label, value)
         })
         .collect();
@@ -102,7 +127,9 @@ fn titled_options(entries: Option<&Value>) -> Option<Vec<Value>> {
 }
 
 fn count(value: Option<&Value>) -> Option<usize> {
-    value.and_then(Value::as_u64).and_then(|count| usize::try_from(count).ok())
+    value
+        .and_then(Value::as_u64)
+        .and_then(|count| usize::try_from(count).ok())
 }
 
 fn field(property: &Object) -> Option<(Field, Vec<Value>)> {
@@ -111,13 +138,21 @@ fn field(property: &Object) -> Option<(Field, Vec<Value>)> {
         "string" => {
             if set("enum").or(set("oneOf")).is_none() {
                 let needs = property.get("minLength").and_then(Value::as_f64) > Some(0.0);
-                return Some((Field::Text { allows_empty: !needs }, Vec::new()));
+                return Some((
+                    Field::Text {
+                        allows_empty: !needs,
+                    },
+                    Vec::new(),
+                ));
             }
             let options = match property.get("oneOf") {
                 Some(one_of @ Value::Array(_)) => titled_options(Some(one_of)),
                 _ => enum_options(property.get("enum")),
             }?;
-            Some((Field::Choice(options.iter().map(value_of).collect()), options))
+            Some((
+                Field::Choice(options.iter().map(value_of).collect()),
+                options,
+            ))
         }
         "array" => {
             let items = object(property.get("items"))?;
@@ -134,12 +169,19 @@ fn field(property: &Object) -> Option<(Field, Vec<Value>)> {
             }
             Some((Field::Several { values, min, max }, options))
         }
-        "boolean" => {
-            Some((Field::Boolean, vec![option("true", "Yes", "true"), option("false", "No", "false")]))
-        }
-        kind @ ("number" | "integer") => {
-            Some((Field::Number { integer: kind == "integer" }, Vec::new()))
-        }
+        "boolean" => Some((
+            Field::Boolean,
+            vec![
+                option("true", "Yes", "true"),
+                option("false", "No", "false"),
+            ],
+        )),
+        kind @ ("number" | "integer") => Some((
+            Field::Number {
+                integer: kind == "integer",
+            },
+            Vec::new(),
+        )),
         _ => None,
     }
 }
@@ -175,7 +217,9 @@ fn number(answer: &Value, integer: bool) -> Option<Value> {
     let parsed = match literal {
         Some(literal) => {
             let radix = |prefix: [&str; 2], radix| {
-                let digits = prefix.iter().find_map(|prefix| literal.strip_prefix(prefix))?;
+                let digits = prefix
+                    .iter()
+                    .find_map(|prefix| literal.strip_prefix(prefix))?;
                 i64::from_str_radix(digits, radix).ok()
             };
             let whole = radix(["0x", "0X"], 16)
@@ -184,7 +228,9 @@ fn number(answer: &Value, integer: bool) -> Option<Value> {
             if let Some(whole) = whole {
                 return Some(json!(whole));
             }
-            let plain = literal.bytes().all(|byte| byte.is_ascii_digit() || b"+-.eE".contains(&byte));
+            let plain = literal
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || b"+-.eE".contains(&byte));
             literal.parse::<f64>().ok().filter(|_| plain)?
         }
         None => answer.as_f64()?,
@@ -209,7 +255,9 @@ fn number(answer: &Value, integer: bool) -> Option<Value> {
 fn typed(field: &Field, answer: &Value) -> Option<Value> {
     match field {
         Field::Text { allows_empty } => {
-            let fits = answer.as_str().is_some_and(|text| *allows_empty || !text.is_empty());
+            let fits = answer
+                .as_str()
+                .is_some_and(|text| *allows_empty || !text.is_empty());
             fits.then(|| answer.clone())
         }
         Field::Boolean => match answer {
@@ -219,12 +267,16 @@ fn typed(field: &Field, answer: &Value) -> Option<Value> {
             _ => None,
         },
         Field::Number { integer } => number(answer, *integer),
-        Field::Choice(values) => {
-            answer.as_str().is_some_and(|text| values.contains(text)).then(|| answer.clone())
-        }
+        Field::Choice(values) => answer
+            .as_str()
+            .is_some_and(|text| values.contains(text))
+            .then(|| answer.clone()),
         Field::Several { values, min, max } => {
             let given = answer.as_array()?;
-            let known = given.iter().filter_map(Value::as_str).filter(|one| values.contains(*one));
+            let known = given
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|one| values.contains(*one));
             let known: IndexSet<&str> = known.collect();
             if known.is_empty() && !given.is_empty() {
                 return None;
@@ -236,7 +288,11 @@ fn typed(field: &Field, answer: &Value) -> Option<Value> {
 
 fn required(schema: &Value) -> HashSet<String> {
     let names = schema["required"].as_array().map_or(&[][..], Vec::as_slice);
-    names.iter().filter_map(Value::as_str).map(str::to_owned).collect()
+    names
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Lets a choice be skipped that the schema does not require
@@ -244,14 +300,23 @@ fn required(schema: &Value) -> HashSet<String> {
 #[must_use]
 pub fn with_optional_choices(form: Form, schema: &Value) -> Form {
     let required = required(schema);
-    let properties = object(schema.get("properties")).cloned().unwrap_or_default();
-    let Form { mut questions, respond } = form;
-    let ids: Vec<String> =
-        questions.iter().filter_map(|question| question["id"].as_str().map(str::to_owned)).collect();
+    let properties = object(schema.get("properties"))
+        .cloned()
+        .unwrap_or_default();
+    let Form {
+        mut questions,
+        respond,
+    } = form;
+    let ids: Vec<String> = questions
+        .iter()
+        .filter_map(|question| question["id"].as_str().map(str::to_owned))
+        .collect();
     for question in &mut questions {
         let id = question["id"].as_str().unwrap_or("").to_owned();
         let single = question["multiSelect"] != true
-            && question["options"].as_array().is_some_and(|options| !options.is_empty());
+            && question["options"]
+                .as_array()
+                .is_some_and(|options| !options.is_empty());
         if question.get("required").is_none()
             && single
             && properties.contains_key(&id)
@@ -262,20 +327,27 @@ pub fn with_optional_choices(form: Form, schema: &Value) -> Form {
     }
     let respond = move |answers: Option<&Object>| match answers {
         Some(answers)
-            if ids.iter().any(|id| required.contains(id) && !answers.contains_key(id)) =>
+            if ids
+                .iter()
+                .any(|id| required.contains(id) && !answers.contains_key(id)) =>
         {
             json!({"action": "cancel"})
         }
         answers => respond(answers),
     };
-    Form { questions, respond: Box::new(respond) }
+    Form {
+        questions,
+        respond: Box::new(respond),
+    }
 }
 
 /// Reads the form a schema describes. `None` when some of it cannot be asked
 /// (`parseElicitationForm`).
 #[must_use]
 pub fn general(schema: &Value, params: &Object) -> Option<Form> {
-    let allow_other = params.get("_meta").is_some_and(|meta| meta["cognition.ai/allowOther"] == true);
+    let allow_other = params
+        .get("_meta")
+        .is_some_and(|meta| meta["cognition.ai/allowOther"] == true);
     let message = text_of(params, "message").unwrap_or("");
     let required = required(schema);
     let mut fields: IndexMap<String, Field> = IndexMap::new();
@@ -366,5 +438,8 @@ pub fn general(schema: &Value, params: &Object) -> Option<Form> {
         Some(content) => json!({"action": "accept", "content": content}),
         None => json!({"action": "cancel"}),
     };
-    Some(Form { questions, respond: Box::new(respond) })
+    Some(Form {
+        questions,
+        respond: Box::new(respond),
+    })
 }

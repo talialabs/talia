@@ -31,10 +31,16 @@ struct Match {
 fn inline_match(line: &str, searched: Option<&str>) -> Option<Match> {
     let number = |text: &str| text.parse().unwrap_or(u64::MAX);
     if let Some(file) = searched
-        && let Some(rest) = line.strip_prefix(file).and_then(|rest| rest.strip_prefix(':'))
+        && let Some(rest) = line
+            .strip_prefix(file)
+            .and_then(|rest| rest.strip_prefix(':'))
         && let Some(found) = AFTER_NAME.captures(rest)
     {
-        return Some(Match { file: file.to_owned(), line: number(&found[1]), text: found[2].to_owned() });
+        return Some(Match {
+            file: file.to_owned(),
+            line: number(&found[1]),
+            text: found[2].to_owned(),
+        });
     }
     let inline = PATH_TEXT.captures(line)?;
     let found = if number(&inline[2]) == 0 {
@@ -42,7 +48,11 @@ fn inline_match(line: &str, searched: Option<&str>) -> Option<Match> {
     } else {
         inline
     };
-    Some(Match { file: found[1].to_owned(), line: number(&found[2]), text: found[3].to_owned() })
+    Some(Match {
+        file: found[1].to_owned(),
+        line: number(&found[2]),
+        text: found[3].to_owned(),
+    })
 }
 
 /// The matches, unless a line is something else. `root` is where was searched,
@@ -53,8 +63,10 @@ pub fn results(output: &str, root: &str, searched_file: bool) -> Option<Vec<Valu
     let mut notes: Vec<&str> = Vec::new();
     let mut file: Option<String> = None;
     let mut heading_format: Option<bool> = None;
-    let lines: Vec<&str> =
-        output.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line)).collect();
+    let lines: Vec<&str> = output
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
     let prefix = format!("{root}:");
     if searched_file
         && lines.iter().all(|line| {
@@ -79,7 +91,9 @@ pub fn results(output: &str, root: &str, searched_file: bool) -> Option<Vec<Valu
         }
         let names_searched_file = searched_file
             && (line == root
-                || line.strip_prefix(&prefix).is_some_and(|rest| RIPGREP_NUMBERED.is_match(rest)));
+                || line
+                    .strip_prefix(&prefix)
+                    .is_some_and(|rest| RIPGREP_NUMBERED.is_match(rest)));
         if let Some(found) = FILE_HEADING.captures(trimmed)
             && !names_searched_file
         {
@@ -100,7 +114,10 @@ pub fn results(output: &str, root: &str, searched_file: bool) -> Option<Vec<Valu
         }
         if let Some(file) = &file {
             if let Some(found) = NUMBERED.captures(line) {
-                let number = found.get(1).or(found.get(2)).map_or("0", |number| number.as_str());
+                let number = found
+                    .get(1)
+                    .or(found.get(2))
+                    .map_or("0", |number| number.as_str());
                 matches.push(Match {
                     file: file.clone(),
                     line: number.parse().unwrap_or(u64::MAX),
@@ -151,11 +168,15 @@ pub fn results(output: &str, root: &str, searched_file: bool) -> Option<Vec<Valu
         return None;
     }
     if matches.is_empty()
-        || matches.iter().any(|found| found.line < 1 || trim(&found.file).is_empty())
+        || matches
+            .iter()
+            .any(|found| found.line < 1 || trim(&found.file).is_empty())
     {
         return None;
     }
-    let note = head(&notes.join("\n"), NOTE_MAX).trim_end_matches('\u{fffd}').to_owned();
+    let note = head(&notes.join("\n"), NOTE_MAX)
+        .trim_end_matches('\u{fffd}')
+        .to_owned();
     let mut budget = PREVIEW_BUDGET - utf16_len(&note);
     let mut results: Vec<Value> = matches
         .into_iter()

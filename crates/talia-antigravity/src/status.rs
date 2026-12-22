@@ -54,7 +54,10 @@ struct Look(Mutex<Reports>);
 
 impl Listener for Look {
     fn update(&self, _runtime: &Arc<Runtime>, mut params: Object) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).update(&mut params);
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .update(&mut params);
     }
 
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, _params: Object) {
@@ -67,7 +70,9 @@ impl Listener for Look {
 
 impl Status {
     async fn version(&self, program: &Path) -> Option<String> {
-        let changed = std::fs::metadata(program).and_then(|info| info.modified()).ok();
+        let changed = std::fs::metadata(program)
+            .and_then(|info| info.modified())
+            .ok();
         let found = |found: &Found| {
             let (path, at, version) = found.version.as_ref()?;
             (path == program && *at == changed).then(|| version.clone())
@@ -88,9 +93,14 @@ impl Status {
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
         let text = talia_prims::js::trim(&text);
         version::parse(text)?;
-        let text = text.strip_prefix('v').or(text.strip_prefix("agy_acp_server_")).unwrap_or(text);
-        self.found.lock().unwrap_or_else(PoisonError::into_inner).version =
-            Some((program.to_owned(), changed, text.to_owned()));
+        let text = text
+            .strip_prefix('v')
+            .or(text.strip_prefix("agy_acp_server_"))
+            .unwrap_or(text);
+        self.found
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .version = Some((program.to_owned(), changed, text.to_owned()));
         Some(text.to_owned())
     }
 
@@ -111,7 +121,10 @@ impl Status {
             .await
             .map_err(|error| error.to_string())
             .and_then(|command| command)
-            .map_err(|detail| AcpError::Spawn { command: "agy".to_owned(), detail })?;
+            .map_err(|detail| AcpError::Spawn {
+                command: "agy".to_owned(),
+                detail,
+            })?;
         let launch = Launch {
             command,
             client_info: client_info(),
@@ -139,14 +152,21 @@ impl Status {
         let options = runtime.config_options();
         self.catalog.learn(&options, &runtime.modes(), true);
         // The agent says only of the selected model how it can think.
-        let model = options.iter().find(|option| option["id"] == "model").cloned();
+        let model = options
+            .iter()
+            .find(|option| option["id"] == "model")
+            .cloned();
         let model = model.unwrap_or_default();
         let current = model["currentValue"].as_str().unwrap_or("");
         for choice in choices(&model) {
             let Some(slug) = choice["value"].as_str().filter(|slug| *slug != current) else {
                 continue;
             };
-            if runtime.set_config_option("model", &json!(slug)).await.is_ok() {
+            if runtime
+                .set_config_option("model", &json!(slug))
+                .await
+                .is_ok()
+            {
                 self.catalog.learn_levels(slug, &runtime.config_options());
             }
         }
@@ -192,16 +212,28 @@ impl Status {
             if due {
                 match clock::timeout(&*self.clock, PROBE, self.look()).await {
                     Some(Err(error)) if needs_sign_in(&error) => self.catalog.signed_out(),
-                    Some(Err(error)) => tracing::warn!(%error, "Antigravity did not open a session"),
+                    Some(Err(error)) => {
+                        tracing::warn!(%error, "Antigravity did not open a session")
+                    }
                     None => tracing::warn!("Antigravity did not open a session in time"),
                     Some(Ok(())) => {}
                 }
             }
         }
-        Checked { installed: true, version: found, error: None }
+        Checked {
+            installed: true,
+            version: found,
+            error: None,
+        }
     }
 
-    fn snapshot(&self, checked: &Checked, known: Known, message: Option<String>, status: &str) -> Value {
+    fn snapshot(
+        &self,
+        checked: &Checked,
+        known: Known,
+        message: Option<String>,
+        status: &str,
+    ) -> Value {
         let mut modes = vec!["approval-required", "auto-accept-edits"];
         if known.has_auto {
             modes.push("auto");
@@ -244,7 +276,11 @@ impl Status {
 impl ProviderStatus for Status {
     fn pending(&self, _now: i64) -> Value {
         let known = self.catalog.known();
-        let checked = Checked { installed: false, version: None, error: None };
+        let checked = Checked {
+            installed: false,
+            version: None,
+            error: None,
+        };
         let (message, status) = if self.instance.enabled {
             ("Checking Antigravity availability.", "warning")
         } else {
@@ -261,20 +297,26 @@ impl ProviderStatus for Status {
         let known = self.catalog.known();
         let signed_in = known.signed_in == Some(true);
         let by_browser = self.instance.auth_method.starts_with("oauth-");
-        let message = checked.error.clone().or_else(|| match (known.signed_in, by_browser) {
-            (Some(true), _) => None,
-            (Some(false), true) => Some("Sign in with Google to use Antigravity.".to_owned()),
-            (None, true) => Some(
-                "Antigravity is installed. Google account access is not checked yet.".to_owned(),
-            ),
-            (_, false) => {
-                let label = match self.instance.auth_method.as_str() {
-                    "gemini-api-key" => "Gemini API key",
-                    _ => "Agent Platform",
-                };
-                Some(format!("Connect with {label} to use Antigravity and load models."))
-            }
-        });
+        let message = checked
+            .error
+            .clone()
+            .or_else(|| match (known.signed_in, by_browser) {
+                (Some(true), _) => None,
+                (Some(false), true) => Some("Sign in with Google to use Antigravity.".to_owned()),
+                (None, true) => Some(
+                    "Antigravity is installed. Google account access is not checked yet."
+                        .to_owned(),
+                ),
+                (_, false) => {
+                    let label = match self.instance.auth_method.as_str() {
+                        "gemini-api-key" => "Gemini API key",
+                        _ => "Agent Platform",
+                    };
+                    Some(format!(
+                        "Connect with {label} to use Antigravity and load models."
+                    ))
+                }
+            });
         let status = match (&checked.error, signed_in) {
             (Some(_), _) => "error",
             (None, true) => "ready",

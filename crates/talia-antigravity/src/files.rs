@@ -27,13 +27,21 @@ fn normal(path: &Path) -> PathBuf {
 /// checks that the file is in one of `roots`.
 fn resolve(request: &str, cwd: Option<&str>, roots: &[PathBuf]) -> Option<PathBuf> {
     let path = Path::new(request);
-    let path = if path.is_absolute() { path.to_owned() } else { Path::new(cwd?).join(path) };
+    let path = if path.is_absolute() {
+        path.to_owned()
+    } else {
+        Path::new(cwd?).join(path)
+    };
     let path = normal(&path);
     let mut candidate = path.as_path();
     let mut missing = PathBuf::new();
     let real = loop {
         if let Ok(real) = candidate.canonicalize() {
-            break if missing.as_os_str().is_empty() { real } else { real.join(&missing) };
+            break if missing.as_os_str().is_empty() {
+                real
+            } else {
+                real.join(&missing)
+            };
         }
         // Only what is missing may be passed by, not a link to nowhere.
         if candidate.symlink_metadata().is_ok() {
@@ -79,6 +87,9 @@ pub fn read(params: &Object, cwd: Option<&str>, roots: &[PathBuf]) -> Result<Val
         return Ok(json!({"content": content}));
     }
     let start = line.unwrap_or(1).saturating_sub(1);
-    let lines = content.split('\n').skip(start).take(limit.unwrap_or(usize::MAX));
+    let lines = content
+        .split('\n')
+        .skip(start)
+        .take(limit.unwrap_or(usize::MAX));
     Ok(json!({"content": lines.collect::<Vec<_>>().join("\n")}))
 }

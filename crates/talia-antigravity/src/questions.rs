@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
-use talia_acp::flavor::Form;
+use talia_acp::flavor::{Form, Respond};
 use talia_acp::form::general;
 use talia_acp::js::{Object, head, object, text, trimmed};
 use talia_prims::js::utf16_len;
@@ -16,7 +16,8 @@ const WARNING_LIMIT: usize = 512;
 /// Its questions come as permission requests, but the choices approve nothing.
 fn is_question(request: &Object) -> bool {
     let call = object(request.get("toolCall"));
-    call.and_then(|call| text(call, "toolCallId")).is_some_and(|id| id.starts_with("interaction_"))
+    call.and_then(|call| text(call, "toolCallId"))
+        .is_some_and(|id| id.starts_with("interaction_"))
 }
 
 fn bounded(text: &str, limit: usize) -> String {
@@ -27,7 +28,10 @@ fn bounded(text: &str, limit: usize) -> String {
 }
 
 fn options(request: &Object) -> &[Value] {
-    request.get("options").and_then(Value::as_array).map_or(&[], Vec::as_slice)
+    request
+        .get("options")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
 }
 
 fn name_of(option: &Value) -> String {
@@ -76,17 +80,23 @@ pub fn permission_question(request: &Object) -> Option<Form> {
             Some(Value::Array(one)) if one.len() == 1 => one[0].as_str(),
             answer => answer.and_then(Value::as_str),
         };
-        let Some(answer) = answer else { return cancelled() };
+        let Some(answer) = answer else {
+            return cancelled();
+        };
         let exact = options.iter().find(|option| option["optionId"] == answer);
         let option = exact.or_else(|| {
             let mut named = options.iter().filter(|option| name_of(option) == answer);
             named.next().filter(|_| named.next().is_none())
         });
-        option.map_or_else(cancelled, |option| {
-            json!({"outcome": {"outcome": "selected", "optionId": option["optionId"]}})
-        })
+        option.map_or_else(
+            cancelled,
+            |option| json!({"outcome": {"outcome": "selected", "optionId": option["optionId"]}}),
+        )
     };
-    Some(Form { questions: vec![question], respond: Box::new(respond) })
+    Some(Form {
+        questions: vec![question],
+        respond: Box::new(respond),
+    })
 }
 
 /// The answers of a permission card (`antigravityApprovalOptions`).
@@ -97,7 +107,10 @@ pub fn card_options(request: &Object) -> Vec<Value> {
     }
     let of = |kind: &str| {
         let filled = |option: &&Value| trimmed(option.get("optionId")).is_some();
-        options(request).iter().filter(|option| option["kind"] == kind).find(filled)
+        options(request)
+            .iter()
+            .filter(|option| option["kind"] == kind)
+            .find(filled)
     };
     let mut shown = Vec::new();
     if of("allow_once").is_some() {
@@ -140,7 +153,9 @@ fn entries(property: &Value) -> Option<Vec<Value>> {
     let entries = entries.as_array().filter(|entries| !entries.is_empty())?;
     let optional = |value: Option<&Value>| value.is_none_or(Value::is_string);
     let fits = |entry: &Value| {
-        entry["const"].is_string() && optional(entry.get("title")) && optional(entry.get("description"))
+        entry["const"].is_string()
+            && optional(entry.get("title"))
+            && optional(entry.get("description"))
     };
     entries.iter().all(fits).then(|| entries.clone())
 }
@@ -154,11 +169,18 @@ fn labelled(entries: &[Value]) -> (Vec<Value>, Labels) {
         .map(|entry| {
             let raw = entry["const"].as_str().unwrap_or("");
             let label = trimmed(entry.get("title")).or(trimmed(entry.get("const")));
-            label.map_or_else(|| talia_json::to_string(&json!(raw)).unwrap_or_default(), str::to_owned)
+            label.map_or_else(
+                || talia_json::to_string(&json!(raw)).unwrap_or_default(),
+                str::to_owned,
+            )
         })
         .collect();
     let count = |label: &str| base.iter().filter(|other| *other == label).count();
-    let mut used: HashSet<String> = base.iter().filter(|label| count(label) == 1).cloned().collect();
+    let mut used: HashSet<String> = base
+        .iter()
+        .filter(|label| count(label) == 1)
+        .cloned()
+        .collect();
     let mut options = Vec::new();
     let mut labels = Vec::new();
     for (index, (entry, base)) in entries.iter().zip(&base).enumerate() {
@@ -188,8 +210,11 @@ talia_acp::regex!(
 fn with_files<'a>(answer: &'a str, labels: &'a Labels) -> Option<(&'a str, &'a str)> {
     let mut best: Option<(&str, &str, &str)> = None;
     for (label, value) in labels {
-        let rest = answer.strip_prefix(label.as_str()).and_then(|rest| rest.strip_prefix("\n\n"));
-        let Some(rest) = rest.filter(|rest| rest.split('\n').all(|line| REFERENCE.is_match(line))) else {
+        let rest = answer
+            .strip_prefix(label.as_str())
+            .and_then(|rest| rest.strip_prefix("\n\n"));
+        let Some(rest) = rest.filter(|rest| rest.split('\n').all(|line| REFERENCE.is_match(line)))
+        else {
             continue;
         };
         if best.is_none_or(|(best, ..)| utf16_len(label) > utf16_len(best)) {
@@ -203,29 +228,45 @@ fn with_files<'a>(answer: &'a str, labels: &'a Labels) -> Option<(&'a str, &'a s
 /// and the question in the field's title.
 #[must_use]
 pub fn form(params: &Object) -> Option<Form> {
-    let schema = params.get("requestedSchema").filter(|_| text(params, "mode") == Some("form"))?;
+    let schema = params
+        .get("requestedSchema")
+        .filter(|_| text(params, "mode") == Some("form"))?;
     let properties = object(schema.get("properties"))?.clone();
     let Form { questions, respond } = general(schema, params)?;
     let id_of = |question: &Value| question["id"].as_str().unwrap_or("").to_owned();
     let several: HashMap<String, HashSet<String>> = questions
         .iter()
-        .filter(|question| question["multiSelect"] == true && is_other(&properties, &id_of(question)))
+        .filter(|question| {
+            question["multiSelect"] == true && is_other(&properties, &id_of(question))
+        })
         .map(|question| {
-            let options = question["options"].as_array().map_or(&[][..], Vec::as_slice);
+            let options = question["options"]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice);
             let values = options.iter().filter_map(|option| {
-                option.get("value").unwrap_or(&option["label"]).as_str().map(str::to_owned)
+                option
+                    .get("value")
+                    .unwrap_or(&option["label"])
+                    .as_str()
+                    .map(str::to_owned)
             });
             (id_of(question), values.collect())
         })
         .collect();
     let folded: HashSet<String> = several.keys().map(|id| format!("{id}_other")).collect();
-    let mut visible: Vec<Value> =
-        questions.into_iter().filter(|question| !folded.contains(&id_of(question))).collect();
-    let numbered = visible.iter().all(|question| question_number(&id_of(question)).is_some());
+    let mut visible: Vec<Value> = questions
+        .into_iter()
+        .filter(|question| !folded.contains(&id_of(question)))
+        .collect();
+    let numbered = visible
+        .iter()
+        .all(|question| question_number(&id_of(question)).is_some());
     let asks = !visible.is_empty()
         && numbered
         && visible.iter().all(|question| {
-            question["options"].as_array().is_some_and(|options| !options.is_empty())
+            question["options"]
+                .as_array()
+                .is_some_and(|options| !options.is_empty())
                 && is_other(&properties, &id_of(question))
         });
     if numbered {
@@ -234,7 +275,12 @@ pub fn form(params: &Object) -> Option<Form> {
     // Labels and values must not be mixed in one form.
     let built: Option<Vec<_>> = visible
         .iter()
-        .map(|question| properties.get(&id_of(question)).and_then(entries).map(|it| labelled(&it)))
+        .map(|question| {
+            properties
+                .get(&id_of(question))
+                .and_then(entries)
+                .map(|it| labelled(&it))
+        })
         .collect();
     let built = built.filter(|_| asks);
     let mut labels: HashMap<String, Labels> = HashMap::new();
@@ -249,28 +295,37 @@ pub fn form(params: &Object) -> Option<Form> {
         }
         let field = properties.get(&id);
         let described = field.is_none_or(|field| trimmed(field.get("description")).is_some());
-        if let Some(title) = field.and_then(|field| trimmed(field.get("title"))).filter(|_| !described) {
+        if let Some(title) = field
+            .and_then(|field| trimmed(field.get("title")))
+            .filter(|_| !described)
+        {
             question["header"] = json!(format!("Question {}", index + 1));
             question["question"] = json!(title);
         }
     }
-    let respond: Box<dyn Fn(Option<&Object>) -> Value + Send> = if built.is_some() {
+    let respond: Respond = if built.is_some() {
         let required: HashSet<String> = schema["required"]
             .as_array()
             .map_or(&[][..], Vec::as_slice)
             .iter()
             .filter_map(|id| id.as_str().map(str::to_owned))
             .collect();
-        let asked: Vec<(String, bool)> =
-            visible.iter().map(|question| (id_of(question), question["multiSelect"] == true)).collect();
+        let asked: Vec<(String, bool)> = visible
+            .iter()
+            .map(|question| (id_of(question), question["multiSelect"] == true))
+            .collect();
         Box::new(move |answers| match answers {
-            Some(answers) => answer_by_label(answers, &asked, &labels, &required)
-                .map_or_else(|| json!({"action": "cancel"}), |it| json!({"action": "accept", "content": it})),
+            Some(answers) => answer_by_label(answers, &asked, &labels, &required).map_or_else(
+                || json!({"action": "cancel"}),
+                |it| json!({"action": "accept", "content": it}),
+            ),
             None => json!({"action": "cancel"}),
         })
     } else {
         Box::new(move |answers| {
-            let Some(answers) = answers else { return respond(None) };
+            let Some(answers) = answers else {
+                return respond(None);
+            };
             let mut prepared = answers.clone();
             for (id, values) in &several {
                 let list = match answers.get(id) {
@@ -279,8 +334,9 @@ pub fn form(params: &Object) -> Option<Form> {
                     _ => continue,
                 };
                 let is_text = answers.get(id).is_some_and(Value::is_string);
-                let (selected, extra): (Vec<&str>, Vec<&str>) =
-                    list.into_iter().partition(|item| !is_text && values.contains(*item));
+                let (selected, extra): (Vec<&str>, Vec<&str>) = list
+                    .into_iter()
+                    .partition(|item| !is_text && values.contains(*item));
                 if extra.is_empty() {
                     continue;
                 }
@@ -294,7 +350,10 @@ pub fn form(params: &Object) -> Option<Form> {
             respond(Some(&prepared))
         })
     };
-    Some(Form { questions: visible, respond })
+    Some(Form {
+        questions: visible,
+        respond,
+    })
 }
 
 fn answer_by_label(
@@ -314,7 +373,10 @@ fn answer_by_label(
             continue;
         };
         let value_of = |label: &str| {
-            labels.iter().find(|(known, _)| known == label).map(|(_, value)| value.as_str())
+            labels
+                .iter()
+                .find(|(known, _)| known == label)
+                .map(|(_, value)| value.as_str())
         };
         match answer {
             Value::String(text) if *several => {

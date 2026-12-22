@@ -44,7 +44,9 @@ impl SteerBoundary for ReplyBoundary {
 
     fn update(&mut self, params: &Object, state: BoundaryState) -> Boundary {
         let update = object(params.get("update"));
-        let kind = update.and_then(|update| text(update, "sessionUpdate")).unwrap_or("");
+        let kind = update
+            .and_then(|update| text(update, "sessionUpdate"))
+            .unwrap_or("");
         if kind == "usage_update" {
             self.reply_open = false;
             let ended_in_text = std::mem::take(&mut self.ends_in_text);

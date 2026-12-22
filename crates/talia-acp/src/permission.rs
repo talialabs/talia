@@ -45,9 +45,9 @@ pub fn with_tracked(request: &Object, tracked: Option<&ToolCall>) -> Object {
         call.insert("kind".to_owned(), json!(kind));
     }
     if let Some(known) = tracked.data.get("rawInput") {
-        let missing = call.get("rawInput").is_none_or(|own| {
-            is_empty_record(own) && !known.is_null() && !is_empty_record(known)
-        });
+        let missing = call
+            .get("rawInput")
+            .is_none_or(|own| is_empty_record(own) && !known.is_null() && !is_empty_record(known));
         if missing {
             call.insert("rawInput".to_owned(), known.clone());
         }
@@ -108,11 +108,20 @@ pub fn with_changed_paths(request: &Object, tracked: Option<&ToolCall>) -> Objec
 }
 
 const PATH_KEYS: [&str; 8] = [
-    "path", "filePath", "file_path", "relativePath", "filename", "fileName", "newPath", "oldPath",
+    "path",
+    "filePath",
+    "file_path",
+    "relativePath",
+    "filename",
+    "fileName",
+    "newPath",
+    "oldPath",
 ];
 
 fn path_of(value: Option<&Value>) -> Option<&str> {
-    value?.as_str().filter(|path| trimmed(Some(&json!(path))).is_some())
+    value?
+        .as_str()
+        .filter(|path| trimmed(Some(&json!(path))).is_some())
 }
 
 fn key_of(path: &str) -> &str {
@@ -141,16 +150,28 @@ pub fn file_paths(call: &Object) -> Vec<String> {
                 && !self.seen.contains(key_of(from))
                 && !self.seen.contains(key_of(to))
             {
-                self.seen.extend([key_of(from).to_owned(), key_of(to).to_owned()]);
+                self.seen
+                    .extend([key_of(from).to_owned(), key_of(to).to_owned()]);
                 self.shown.push(format!("{from} -> {to}"));
             }
         }
     }
     let mut paths = Paths::default();
-    let list = |key: &str| call.get(key).and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    let diffs = || list("content").iter().filter(|entry| entry["type"] == "diff");
+    let list = |key: &str| {
+        call.get(key)
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+    };
+    let diffs = || {
+        list("content")
+            .iter()
+            .filter(|entry| entry["type"] == "diff")
+    };
     let input = object(call.get("rawInput"));
-    for change in diffs().filter_map(|diff| diff["changes"].as_array()).flatten() {
+    for change in diffs()
+        .filter_map(|diff| diff["changes"].as_array())
+        .flatten()
+    {
         if change["operation"] == "move" {
             paths.moved(change.get("oldPath"), change.get("path"));
         }
@@ -191,7 +212,11 @@ fn names_path(title: &str, path: &str) -> bool {
     let generic = talia_prims::js::trim(title).to_lowercase();
     let key = key_of(path);
     let edges = |text: &str| talia_prims::js::trim(text) != text;
-    if matches!(generic.as_str(), "read file" | "read files") || key.is_empty() || edges(path) || edges(key) {
+    if matches!(generic.as_str(), "read file" | "read files")
+        || key.is_empty()
+        || edges(path)
+        || edges(key)
+    {
         return false;
     }
     title.match_indices(key).any(|(at, _)| {
@@ -200,7 +225,13 @@ fn names_path(title: &str, path: &str) -> bool {
     })
 }
 
-const GENERIC: [&str; 5] = ["Ran command", "Changed files", "Read file", "Searched files", "Tool"];
+const GENERIC: [&str; 5] = [
+    "Ran command",
+    "Changed files",
+    "Read file",
+    "Searched files",
+    "Tool",
+];
 
 /// `parsePermissionRequest`
 #[must_use]
@@ -214,8 +245,13 @@ pub fn parse(request: &Object) -> Permission {
     } else {
         trimmed(sent.get("kind")).unwrap_or("unknown")
     };
-    let title = sent.get("title").filter(|title| !title.is_null()).or(request.get("title"));
-    let title = title.and_then(Value::as_str).filter(|title| filled(talia_prims::js::trim(title)).is_some());
+    let title = sent
+        .get("title")
+        .filter(|title| !title.is_null())
+        .or(request.get("title"));
+    let title = title
+        .and_then(Value::as_str)
+        .filter(|title| filled(talia_prims::js::trim(title)).is_some());
     let command = subject
         .and_then(|subject| path_of(subject.get("command")))
         .map(str::to_owned)
@@ -227,15 +263,29 @@ pub fn parse(request: &Object) -> Permission {
         });
     let changed = || {
         let changes = matches!(kind, "edit" | "delete" | "move");
-        let paths = if changes { file_paths(sent) } else { Vec::new() };
+        let paths = if changes {
+            file_paths(sent)
+        } else {
+            Vec::new()
+        };
         (!paths.is_empty()).then(|| paths.join("\n"))
     };
     let read = || {
-        let paths = if kind == "read" { file_paths(sent) } else { Vec::new() };
+        let paths = if kind == "read" {
+            file_paths(sent)
+        } else {
+            Vec::new()
+        };
         match (&paths[..], title) {
             ([], _) => None,
             ([path], Some(title)) if names_path(title, path) => Some(title.to_owned()),
-            _ => Some(paths.iter().map(|path| format!("Read {path}")).collect::<Vec<_>>().join("\n")),
+            _ => Some(
+                paths
+                    .iter()
+                    .map(|path| format!("Read {path}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
         }
     };
     let shown = || {
@@ -251,9 +301,15 @@ pub fn parse(request: &Object) -> Permission {
         .or_else(read)
         .or_else(shown)
         .or_else(|| title.map(str::to_owned))
-        .or_else(|| call.as_ref().and_then(|call| call.detail.clone().or(call.title.clone())))
+        .or_else(|| {
+            call.as_ref()
+                .and_then(|call| call.detail.clone().or(call.title.clone()))
+        })
         .or_else(|| text(request, "sessionId").map(|id| format!("Session {id}")));
-    Permission { kind: kind.to_owned(), detail: detail.filter(|detail| !detail.is_empty()) }
+    Permission {
+        kind: kind.to_owned(),
+        detail: detail.filter(|detail| !detail.is_empty()),
+    }
 }
 
 /// The kind of card a request is shown as (`providerRequestKind`).

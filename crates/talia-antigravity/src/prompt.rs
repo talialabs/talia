@@ -20,12 +20,27 @@ const MAX_MEDIA: u64 = 30 * MIB;
 
 const IMAGES: [&str; 4] = ["image/bmp", "image/jpeg", "image/png", "image/webp"];
 const AUDIO: [&str; 11] = [
-    "audio/aac", "audio/flac", "audio/mp3", "audio/mpeg", "audio/mp4", "audio/m4a", "audio/x-m4a",
-    "audio/ogg", "audio/wav", "audio/x-wav", "audio/webm",
+    "audio/aac",
+    "audio/flac",
+    "audio/mp3",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
+    "audio/ogg",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/webm",
 ];
 const TEXTS: [&str; 8] = [
-    "application/json", "application/ld+json", "application/javascript", "application/typescript",
-    "application/xml", "application/yaml", "application/x-yaml", "application/x-sh",
+    "application/json",
+    "application/ld+json",
+    "application/javascript",
+    "application/typescript",
+    "application/xml",
+    "application/yaml",
+    "application/x-yaml",
+    "application/x-sh",
 ];
 const TEXT_EXTENSIONS: [&str; 44] = [
     "txt", "md", "mdx", "json", "jsonl", "yaml", "yml", "toml", "xml", "csv", "tsv", "js", "jsx",
@@ -51,11 +66,10 @@ fn invalid(detail: String) -> AcpError {
 
 fn decode(bytes: &[u8]) -> Option<String> {
     let utf16 = |bytes: &[u8], read: fn([u8; 2]) -> u16| {
-        let pairs = bytes.chunks_exact(2);
-        if !pairs.remainder().is_empty() {
+        let (pairs, []) = bytes.as_chunks::<2>() else {
             return None;
-        }
-        String::from_utf16(&pairs.map(|pair| read([pair[0], pair[1]])).collect::<Vec<_>>()).ok()
+        };
+        String::from_utf16(&pairs.iter().map(|pair| read(*pair)).collect::<Vec<_>>()).ok()
     };
     let text = match bytes {
         [0xff, 0xfe, rest @ ..] => utf16(rest, u16::from_le_bytes)?,
@@ -71,7 +85,9 @@ fn describe(item: &ChatAttachment) -> (&str, String, bool, bool) {
         to_lower_case(trim(mime))
     };
     match item {
-        ChatAttachment::ChatImageAttachment(it) => (it.name.as_str(), mime(it.mime_type.as_str()), true, false),
+        ChatAttachment::ChatImageAttachment(it) => {
+            (it.name.as_str(), mime(it.mime_type.as_str()), true, false)
+        }
         ChatAttachment::ChatFileAttachment(it) => {
             let pasted = matches!(it.source, Some(Some(_)));
             (it.name.as_str(), mime(it.mime_type.as_str()), false, pasted)
@@ -97,18 +113,29 @@ pub fn build(
     let (mut total, mut media) = (0, 0);
     for (item, path) in files {
         let (name, mime, image, pasted) = describe(item);
-        let extension = Path::new(name).extension().and_then(|it| it.to_str()).map(to_lower_case);
+        let extension = Path::new(name)
+            .extension()
+            .and_then(|it| it.to_str())
+            .map(to_lower_case);
         let extension = extension.as_deref().unwrap_or("");
         let is_text = mime.starts_with("text/")
             || TEXTS.contains(&&*mime)
             || TEXT_EXTENSIONS.contains(&extension)
             || MORE_EXTENSIONS.contains(&extension);
         let kind = if image {
-            if IMAGES.contains(&&*mime) && offered("image") { Kind::Image } else { Kind::Path }
+            if IMAGES.contains(&&*mime) && offered("image") {
+                Kind::Image
+            } else {
+                Kind::Path
+            }
         } else if pasted {
             Kind::Path
         } else if AUDIO.contains(&&*mime) {
-            if offered("audio") { Kind::Audio } else { Kind::Path }
+            if offered("audio") {
+                Kind::Audio
+            } else {
+                Kind::Path
+            }
         } else if !offered("embeddedContext") {
             Kind::Path
         } else if mime == "application/pdf" {
@@ -154,7 +181,8 @@ pub fn build(
         }
         let bytes = std::fs::read(path).map_err(|_| unreadable())?;
         let length = bytes.len() as u64;
-        if length > limit || total + length > MAX_TOTAL || (is_media && media + length > MAX_MEDIA) {
+        if length > limit || total + length > MAX_TOTAL || (is_media && media + length > MAX_MEDIA)
+        {
             return Err(invalid(format!(
                 "Attachment '{name}' changed while being read and is too large."
             )));
@@ -162,10 +190,14 @@ pub fn build(
         match kind {
             Kind::Image => {
                 let mime = sniff_image(&bytes).unwrap_or(&mime);
-                blocks.push(json!({"type": "image", "data": STANDARD.encode(&bytes), "mimeType": mime}));
+                blocks.push(
+                    json!({"type": "image", "data": STANDARD.encode(&bytes), "mimeType": mime}),
+                );
             }
             Kind::Audio => {
-                blocks.push(json!({"type": "audio", "data": STANDARD.encode(&bytes), "mimeType": mime}));
+                blocks.push(
+                    json!({"type": "audio", "data": STANDARD.encode(&bytes), "mimeType": mime}),
+                );
             }
             _ => {
                 // The agent reads other encodings with tools of its own.
@@ -181,7 +213,9 @@ pub fn build(
         }
     }
     if blocks.is_empty() {
-        return Err(invalid("A turn requires text or supported attachments.".to_owned()));
+        return Err(invalid(
+            "A turn requires text or supported attachments.".to_owned(),
+        ));
     }
     Ok(blocks)
 }

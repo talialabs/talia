@@ -19,13 +19,23 @@ fn bytes_text(value: &Value) -> Option<String> {
         .map(|byte| byte.as_i64().map(|byte| byte.to_le_bytes()[0]))
         .collect();
     let text = String::from_utf8_lossy(&bytes?).into_owned();
-    let text = text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text);
+    let text = text
+        .strip_prefix('\u{feff}')
+        .map(str::to_owned)
+        .unwrap_or(text);
     (!text.is_empty()).then_some(text)
 }
 
 const TEXT_KEYS: [&str; 9] = [
-    "output_for_prompt", "stdout", "stderr", "output", "combinedOutput", "combined_output",
-    "content", "text", "message",
+    "output_for_prompt",
+    "stdout",
+    "stderr",
+    "output",
+    "combinedOutput",
+    "combined_output",
+    "content",
+    "text",
+    "message",
 ];
 
 /// The text in whatever a tool returned (`textFromUnknown`).
@@ -38,14 +48,23 @@ pub fn any_text(value: &Value) -> Option<String> {
         return Some(text);
     }
     if let Value::Array(entries) = value {
-        let parts: Vec<String> = entries.iter().filter_map(any_text).filter(|text| !text.is_empty()).collect();
+        let parts: Vec<String> = entries
+            .iter()
+            .filter_map(any_text)
+            .filter(|text| !text.is_empty())
+            .collect();
         return (!parts.is_empty()).then(|| parts.join("\n"));
     }
     let record = value.as_object()?;
     for key in TEXT_KEYS {
-        let Some(value) = record.get(key) else { continue };
+        let Some(value) = record.get(key) else {
+            continue;
+        };
         if let Some(text) = value.as_str().filter(|text| !text.is_empty()) {
-            let stderr = record.get("stderr").and_then(Value::as_str).filter(|text| !text.is_empty());
+            let stderr = record
+                .get("stderr")
+                .and_then(Value::as_str)
+                .filter(|text| !text.is_empty());
             return Some(match stderr.filter(|_| key == "stdout") {
                 Some(stderr) if text.ends_with('\n') => format!("{text}{stderr}"),
                 Some(stderr) => format!("{text}\n{stderr}"),
@@ -65,27 +84,40 @@ fn exit_code(output: Option<&Value>) -> Option<i64> {
     ["exitCode", "exit_code", "code"].iter().find_map(|key| {
         let code = record.get(*key)?;
         #[expect(clippy::cast_possible_truncation, reason = "checked to be whole")]
-        let whole = code.as_f64().filter(|code| code.fract() == 0.0).map(|code| code as i64);
+        let whole = code
+            .as_f64()
+            .filter(|code| code.fract() == 0.0)
+            .map(|code| code as i64);
         code.as_i64().or(whole)
     })
 }
 
 fn content(call: &ToolCall) -> &[Value] {
-    call.data.get("content").and_then(Value::as_array).map_or(&[], Vec::as_slice)
+    call.data
+        .get("content")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
 }
 
 fn diffs(call: &ToolCall) -> Vec<&Object> {
     let entries = content(call).iter().filter_map(Value::as_object);
-    entries.filter(|entry| text(entry, "type") == Some("diff")).collect()
+    entries
+        .filter(|entry| text(entry, "type") == Some("diff"))
+        .collect()
 }
 
 fn file_changes(call: &ToolCall) -> Vec<Value> {
-    let changes = diffs(call).into_iter().filter_map(|diff| diff.get("changes")?.as_array());
+    let changes = diffs(call)
+        .into_iter()
+        .filter_map(|diff| diff.get("changes")?.as_array());
     changes
         .flatten()
         .filter_map(|change| {
             let mut kept = Object::new();
-            kept.insert("operation".to_owned(), json!(trimmed(change.get("operation"))?));
+            kept.insert(
+                "operation".to_owned(),
+                json!(trimmed(change.get("operation"))?),
+            );
             kept.insert("path".to_owned(), json!(trimmed(change.get("path"))?));
             for key in ["oldPath", "fileType", "mimeType"] {
                 put(&mut kept, key, trimmed(change.get(key)));
@@ -101,7 +133,9 @@ fn patch_format(diff: &Object) -> Option<&str> {
 
 fn unpreviewable(call: &ToolCall) -> bool {
     let entries = content(call).iter().filter_map(Value::as_object);
-    entries.filter_map(patch_format).any(|format| matches!(format, "omitted" | "snippet"))
+    entries
+        .filter_map(patch_format)
+        .any(|format| matches!(format, "omitted" | "snippet"))
 }
 
 fn quoted(prefix: &str, path: &str) -> String {
@@ -116,7 +150,9 @@ fn diff_patch(diff: &Object) -> Option<(String, Option<&str>)> {
         && let Some(body) = text(patch, "text")
     {
         let changes = diff.get("changes").and_then(Value::as_array);
-        let change = changes.filter(|changes| changes.len() == 1).and_then(|changes| changes[0].as_object());
+        let change = changes
+            .filter(|changes| changes.len() == 1)
+            .and_then(|changes| changes[0].as_object());
         let body_start = trim_start(body);
         if let Some(change) = change
             && let Some(path) = text(change, "path")
@@ -126,8 +162,16 @@ fn diff_patch(diff: &Object) -> Option<(String, Option<&str>)> {
             let old = quoted("a", text(change, "oldPath").unwrap_or(path));
             let new = quoted("b", path);
             let operation = text(change, "operation");
-            let before = if operation == Some("add") { "/dev/null" } else { &old };
-            let after = if operation == Some("delete") { "/dev/null" } else { &new };
+            let before = if operation == Some("add") {
+                "/dev/null"
+            } else {
+                &old
+            };
+            let after = if operation == Some("delete") {
+                "/dev/null"
+            } else {
+                &new
+            };
             let whole = format!("diff --git {old} {new}\n--- {before}\n+++ {after}\n{body_start}");
             return Some((whole, None));
         }
@@ -137,14 +181,21 @@ fn diff_patch(diff: &Object) -> Option<(String, Option<&str>)> {
     let new = text(diff, "newText")?;
     let old = text(diff, "oldText");
     let bounded = old.is_some_and(|old| !old.is_empty()) && !new.is_empty();
-    let hunks = diff::hunks(old.unwrap_or(""), new, if bounded { MAX_EDITS } else { usize::MAX })?;
+    let hunks = diff::hunks(
+        old.unwrap_or(""),
+        new,
+        if bounded { MAX_EDITS } else { usize::MAX },
+    )?;
     let before = if old.is_some() { path } else { "/dev/null" };
     let patch = format!("--- {before}\n+++ {path}\n{hunks}");
     if old.is_some() {
         return Some((patch, Some(path)));
     }
     let (a, b) = (quoted("a", path), quoted("b", path));
-    Some((format!("diff --git {a} {b}\nnew file mode 100644\n{patch}"), None))
+    Some((
+        format!("diff --git {a} {b}\nnew file mode 100644\n{patch}"),
+        None,
+    ))
 }
 
 /// `acpToolCallDiffPatch`
@@ -160,7 +211,11 @@ pub fn patch(call: &ToolCall) -> Option<String> {
     let texts: Vec<String> = patches
         .into_iter()
         .map(|(text, path)| match path.filter(|_| has_header) {
-            Some(path) => format!("diff --git {} {}\n{text}", quoted("a", path), quoted("b", path)),
+            Some(path) => format!(
+                "diff --git {} {}\n{text}",
+                quoted("a", path),
+                quoted("b", path)
+            ),
             None => text,
         })
         .collect();
@@ -172,7 +227,8 @@ fn resolved_path(call: &ToolCall) -> Option<(&str, bool)> {
     let blank = |path: &&str| filled(path).is_some();
     let locations = call.data.get("locations").and_then(Value::as_array);
     let mut locations = locations.into_iter().flatten();
-    if let Some(path) = locations.find_map(|location| location.get("path")?.as_str().filter(blank)) {
+    if let Some(path) = locations.find_map(|location| location.get("path")?.as_str().filter(blank))
+    {
         return Some((path, false));
     }
     let input = object(call.data.get("rawInput"))?;
@@ -186,7 +242,10 @@ regex!(
     WEB_SEARCH_TITLE,
     r"(?i)^\s*(?:web search|search the web|(?:run(?:ning)?\s+)?(?:web_search|search_web)\s*$)"
 );
-regex!(WEB_SEARCH_NAME, r"(?i)^\s*(?:run(?:ning)?\s+)?(?:web_search|search_web)\s*$");
+regex!(
+    WEB_SEARCH_NAME,
+    r"(?i)^\s*(?:run(?:ning)?\s+)?(?:web_search|search_web)\s*$"
+);
 regex!(COLON_END, r":\s*$");
 regex!(URL, r#"https?://[^\s<>"]+"#);
 
@@ -200,7 +259,9 @@ fn trim_citation(raw: &str) -> &str {
             _ => None,
         };
         match pair {
-            Some((open, close)) if shorter.matches(open).count() < shorter.matches(close).count() => {
+            Some((open, close))
+                if shorter.matches(open).count() < shorter.matches(close).count() =>
+            {
                 url = &shorter[..shorter.len() - 1];
             }
             _ if shorter == url => return url,
@@ -210,9 +271,15 @@ fn trim_citation(raw: &str) -> &str {
 }
 
 /// A search of the web that the agent reports as a plain search.
-fn web_search(input: Option<&Object>, output: Option<&Value>, title: Option<&str>) -> Option<(Option<String>, Vec<String>)> {
+fn web_search(
+    input: Option<&Object>,
+    output: Option<&Value>,
+    title: Option<&str>,
+) -> Option<(Option<String>, Vec<String>)> {
     let of_input = |key: &str| trimmed(input.and_then(|input| input.get(key)));
-    let variant = input.and_then(|input| text(input, "variant")).map(to_lower_case);
+    let variant = input
+        .and_then(|input| text(input, "variant"))
+        .map(to_lower_case);
     let named = matches!(
         variant.as_deref(),
         Some("xsearch" | "websearch" | "web_search" | "search_web" | "web-search")
@@ -250,12 +317,17 @@ fn web_search(input: Option<&Object>, output: Option<&Value>, title: Option<&str
         }
     };
     let sources = action.and_then(|action| action.get("sources")?.as_array());
-    let sources: Vec<&str> = sources.into_iter().flatten().filter_map(|source| trimmed(source.get("url"))).collect();
+    let sources: Vec<&str> = sources
+        .into_iter()
+        .flatten()
+        .filter_map(|source| trimmed(source.get("url")))
+        .collect();
     sources.iter().copied().for_each(&mut add);
     if sources.is_empty()
         && let Some(text) = output.and_then(any_text)
     {
-        URL.find_iter(&text).for_each(|url| add(trim_citation(url.as_str())));
+        URL.find_iter(&text)
+            .for_each(|url| add(trim_citation(url.as_str())));
     }
     Some((query, urls))
 }
@@ -266,7 +338,10 @@ fn viewed_image(path: Option<&str>) -> Option<&str> {
     let path = filled(path?)?;
     let lower = to_lower_case(path);
     let remote = REMOTE.is_match(path) && !lower.starts_with("file://");
-    let image = [".apng", ".avif", ".bmp", ".gif", ".heic", ".heif", ".ico", ".jfif", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp"];
+    let image = [
+        ".apng", ".avif", ".bmp", ".gif", ".heic", ".heif", ".ico", ".jfif", ".jpeg", ".jpg",
+        ".png", ".svg", ".tif", ".tiff", ".webp",
+    ];
     (path.len() <= 4096
         && !path.contains(['\r', '\n'])
         && !remote
@@ -302,7 +377,9 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
         }
         return item;
     }
-    let variant = input.and_then(|input| trimmed(input.get("variant"))).map(to_lower_case);
+    let variant = input
+        .and_then(|input| trimmed(input.get("variant")))
+        .map(to_lower_case);
     let monitor = variant.as_deref() == Some("monitor");
     let bash_result = trimmed(object(output).and_then(|output| output.get("type")))
         .is_some_and(|kind| to_lower_case(kind) == "bash")
@@ -311,7 +388,10 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
     match kind {
         Some("read") => {
             let label = path.map(|path| read_label(path, 0));
-            set("title", json!(label.as_deref().or(title).unwrap_or("Read file")));
+            set(
+                "title",
+                json!(label.as_deref().or(title).unwrap_or("Read file")),
+            );
             set("type", json!("dynamic_tool"));
             set("toolName", json!("Read"));
             if let Some(image) = viewed_image(path) {
@@ -319,7 +399,9 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
             }
             let mut shown = input.cloned().unwrap_or_default();
             if let Some((path, _)) = resolved
-                && !["path", "filePath", "file_path"].iter().any(|key| text(&shown, key) == Some(path))
+                && !["path", "filePath", "file_path"]
+                    .iter()
+                    .any(|key| text(&shown, key) == Some(path))
             {
                 shown.insert("path".to_owned(), json!(path));
             }
@@ -333,10 +415,13 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
                 let label = own_title.and_then(filled).or(title).unwrap_or("Web search");
                 let label = COLON_END.replace(label, "");
                 let label = WEB_SEARCH_NAME.replace(&label, "Web search");
-                set("title", match &query {
-                    Some(query) => json!(format!("{label}: {query}")),
-                    None => json!(label),
-                });
+                set(
+                    "title",
+                    match &query {
+                        Some(query) => json!(format!("{label}: {query}")),
+                        None => json!(label),
+                    },
+                );
                 set("type", json!("web_search"));
                 if let Some(query) = query {
                     set("patterns", json!([query]));
@@ -364,12 +449,17 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
                 set("pattern", json!(pattern));
             }
             if let Some(path) = path.filter(|_| !is_query || output.is_some()) {
-                let found = output.as_ref().and_then(|output| grep::results(output, path, searched_file(path)));
-                set("results", match (found, output) {
-                    (Some(found), _) => Value::Array(found),
-                    (None, Some(output)) => json!([{"fileName": path, "preview": output}]),
-                    (None, None) => json!([{"fileName": path}]),
-                });
+                let found = output
+                    .as_ref()
+                    .and_then(|output| grep::results(output, path, searched_file(path)));
+                set(
+                    "results",
+                    match (found, output) {
+                        (Some(found), _) => Value::Array(found),
+                        (None, Some(output)) => json!([{"fileName": path, "preview": output}]),
+                        (None, None) => json!([{"fileName": path}]),
+                    },
+                );
             }
         }
         Some("edit" | "delete" | "move") => {
@@ -386,7 +476,13 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
                 (Some("edit"), Some(diff)) => (trimmed(diff.get("path")) == Some(file)
                     && text(diff, "newText").is_some()
                     && present(diff, "patch").is_none())
-                .then(|| if present(diff, "oldText").is_some() { "edit" } else { "create" }),
+                .then(|| {
+                    if present(diff, "oldText").is_some() {
+                        "edit"
+                    } else {
+                        "create"
+                    }
+                }),
                 (Some("edit"), None) => None,
                 (kind, _) => kind,
             };
@@ -394,9 +490,9 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
                 set("operation", json!(operation));
             }
             // A piece of a file whose place is not known is shown without lines.
-            let snippet = diff.filter(|diff| patch_format(diff) == Some("snippet")).and_then(|diff| {
-                Some((text(diff, "oldText")?, text(diff, "newText")?))
-            });
+            let snippet = diff
+                .filter(|diff| patch_format(diff) == Some("snippet"))
+                .and_then(|diff| Some((text(diff, "oldText")?, text(diff, "newText")?)));
             if let Some((old, new)) = snippet {
                 set("oldStr", json!(old));
                 set("newStr", json!(new));
@@ -410,7 +506,9 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
             set("title", json!(own_title));
             set("type", json!("web_search"));
             if let Some(path) = path {
-                let snippet = present(&call.data, "content").and_then(any_text).or_else(|| output.and_then(any_text));
+                let snippet = present(&call.data, "content")
+                    .and_then(any_text)
+                    .or_else(|| output.and_then(any_text));
                 let mut result = json!({"url": path});
                 if let Some(snippet) = snippet {
                     result["snippet"] = json!(snippet);
@@ -421,7 +519,11 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
         }
         _ if kind == Some("execute") || monitor || bash_result => {
             let of = |record: Option<&Object>| trimmed(record?.get("command")).map(str::to_owned);
-            let command = call.command.clone().or_else(|| of(input)).or_else(|| of(object(output)));
+            let command = call
+                .command
+                .clone()
+                .or_else(|| of(input))
+                .or_else(|| of(object(output)));
             set("type", json!("command_execution"));
             set("input", json!(command.unwrap_or_default()));
             let description = input.and_then(|input| text(input, "description"));
@@ -433,7 +535,9 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
             if let Some(printed) = printed {
                 set("output", json!(printed));
             }
-            if let Some(code) = exit_code(output).filter(|_| matches!(status, "completed" | "failed")) {
+            if let Some(code) =
+                exit_code(output).filter(|_| matches!(status, "completed" | "failed"))
+            {
                 set("exitCode", json!(code));
             }
             if monitor && kind != Some("execute") {
@@ -443,7 +547,10 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
         _ => {
             set("type", json!("dynamic_tool"));
             set("toolName", json!(title.or(kind)));
-            set("input", call.data.get("rawInput").cloned().unwrap_or(json!({})));
+            set(
+                "input",
+                call.data.get("rawInput").cloned().unwrap_or(json!({})),
+            );
             if let Some(output) = output {
                 set("output", output.clone());
             }
@@ -461,11 +568,12 @@ fn mcp_output(output: &Value) -> Value {
         return output.clone();
     }
     let result = object(record.get("result")).and_then(|result| {
-        let structured = present(result, "structuredContent").filter(|structured| match structured {
-            Value::Object(fields) => !fields.is_empty(),
-            Value::Array(entries) => !entries.is_empty(),
-            _ => true,
-        });
+        let structured =
+            present(result, "structuredContent").filter(|structured| match structured {
+                Value::Object(fields) => !fields.is_empty(),
+                Value::Array(entries) => !entries.is_empty(),
+                _ => true,
+            });
         let content = result.get("content");
         let blocks = content.and_then(Value::as_array).into_iter().flatten();
         let has_image = blocks.into_iter().any(|block| block["type"] == "image");
@@ -506,8 +614,14 @@ pub fn mcp_fields(call: &ToolCall, identity: &McpIdentity) -> Object {
     item.insert("title".to_owned(), Value::Null);
     item.extend(mcp::presentation(&asked));
     item.insert("type".to_owned(), json!("dynamic_tool"));
-    item.insert("toolName".to_owned(), json!(format!("{}.{}", identity.server, identity.tool)));
-    item.insert("input".to_owned(), Value::Object(input.cloned().unwrap_or_default()));
+    item.insert(
+        "toolName".to_owned(),
+        json!(format!("{}.{}", identity.server, identity.tool)),
+    );
+    item.insert(
+        "input".to_owned(),
+        Value::Object(input.cloned().unwrap_or_default()),
+    );
     put(&mut item, "output", output.map(mcp_output));
     item
 }

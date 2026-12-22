@@ -26,7 +26,11 @@ pub(super) struct Grants {
 }
 
 pub(super) enum Reply {
-    Approval { options: Vec<Value>, kind: String, offered: Option<Vec<Value>> },
+    Approval {
+        options: Vec<Value>,
+        kind: String,
+        offered: Option<Vec<Value>>,
+    },
     Form(Form),
 }
 
@@ -73,16 +77,22 @@ impl State {
     pub(super) fn cancel_requests(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
         for (_, mut request) in std::mem::take(&mut self.requests) {
             request.give_up();
-            let mut emit = super::Emit { names: &self.names, now, out };
+            let mut emit = super::Emit {
+                names: &self.names,
+                now,
+                out,
+            };
             request.record["status"] = json!("cancelled");
             request.record["resolvedAt"] = json!(now);
             emit.request(&request.thread, request.record);
             request.node["status"] = json!("cancelled");
             request.node["completedAt"] = json!(now);
             emit.node(request.node);
-            for (key, value) in
-                [("status", json!("cancelled")), ("completedAt", json!(now)), ("updatedAt", json!(now))]
-            {
+            for (key, value) in [
+                ("status", json!("cancelled")),
+                ("completedAt", json!(now)),
+                ("updatedAt", json!(now)),
+            ] {
                 request.item[key] = value;
             }
             emit.item(request.item);
@@ -117,8 +127,14 @@ impl State {
             } else {
                 (emit.names.node(&asked.item), emit.names.item(&asked.item))
             };
-            let kind = if approval { "approval_request" } else { "user_input_request" };
-            let native = emit.names.native(if approval { &asked.native } else { &asked.item }, "weak");
+            let kind = if approval {
+                "approval_request"
+            } else {
+                "user_input_request"
+            };
+            let native = emit
+                .names
+                .native(if approval { &asked.native } else { &asked.item }, "weak");
             let record = json!({
                 "id": id,
                 "nodeId": node,
@@ -190,18 +206,26 @@ impl Shared {
     fn request_id(&self, turn: &ProviderTurnId, native: &str) -> RuntimeRequestId {
         let uuid = uuid::v4(&*self.adapter.host.random);
         let driver = self.adapter.driver.as_str();
-        let id = talia_prims::ids::runtime_request(driver, Some(turn.as_str()), Some(native), &uuid);
+        let id =
+            talia_prims::ids::runtime_request(driver, Some(turn.as_str()), Some(native), &uuid);
         RuntimeRequestId::try_from(id).expect("a made id is not blank")
     }
 
     /// A request of the agent.
-    pub(super) fn asked(self: &Arc<Self>, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
+    pub(super) fn asked(
+        self: &Arc<Self>,
+        runtime: &Arc<Runtime>,
+        id: Value,
+        method: &str,
+        params: Object,
+    ) {
         match method {
             "session/request_permission" => self.permission(runtime, id, &params),
             "elicitation/create" | "session/elicitation" => self.elicitation(runtime, id, &params),
             "fs/read_text_file" => self.read_file(runtime, id, params),
             _ => {
-                let error = AcpError::request(METHOD_NOT_FOUND, format!("Method not found: {method}"));
+                let error =
+                    AcpError::request(METHOD_NOT_FOUND, format!("Method not found: {method}"));
                 runtime.respond(id, Err(error));
             }
         }
@@ -220,7 +244,9 @@ impl Shared {
             let answer = flavor.read_file(&params, &policy).unwrap_or_else(refused);
             let path = text_of(&params, "path").unwrap_or("");
             let served = answer.is_ok();
-            let report = shared.rewritten(|rewrite| rewrite.read(path, served)).flatten();
+            let report = shared
+                .rewritten(|rewrite| rewrite.read(path, served))
+                .flatten();
             if let Some(report) = report {
                 shared.receive(&runtime, &report);
             }
@@ -253,8 +279,10 @@ impl Shared {
                 state.ask(asked, |turn| self.request_id(turn, &native), out, now);
                 return;
             }
-            let disposition =
-                flavor.permission(&state.policy, &with_changed_paths(&request, tracked.as_ref()));
+            let disposition = flavor.permission(
+                &state.policy,
+                &with_changed_paths(&request, tracked.as_ref()),
+            );
             let options = request.get("options").and_then(Value::as_array);
             let options = options.cloned().unwrap_or_default();
             match disposition {
@@ -280,7 +308,11 @@ impl Shared {
             fields.insert("requestKind".to_owned(), json!(kind));
             crate::js::put(&mut fields, "prompt", card.prompt.or(shown.detail));
             crate::js::put(&mut fields, "options", offered.clone());
-            let turn = state.turn.as_ref().map(|turn| turn.native.clone()).unwrap_or_default();
+            let turn = state
+                .turn
+                .as_ref()
+                .map(|turn| turn.native.clone())
+                .unwrap_or_default();
             let asked = Asked {
                 item: format!("{turn}:approval:{native}"),
                 native: native.clone(),
@@ -288,7 +320,11 @@ impl Shared {
                 fields,
                 runtime,
                 wire: id,
-                reply: Reply::Approval { options, kind: shown.kind, offered },
+                reply: Reply::Approval {
+                    options,
+                    kind: shown.kind,
+                    offered,
+                },
             };
             state.ask(asked, |turn| self.request_id(turn, &native), out, now);
         });
@@ -296,7 +332,9 @@ impl Shared {
 
     fn elicitation(&self, runtime: &Arc<Runtime>, id: Value, params: &Object) {
         let flavor = &self.adapter.flavor;
-        let schema = params.get("requestedSchema").filter(|_| text_of(params, "mode") == Some("form"));
+        let schema = params
+            .get("requestedSchema")
+            .filter(|_| text_of(params, "mode") == Some("form"));
         let form = schema.and_then(|schema| match flavor.elicitation(params) {
             Some(form) => Some(form::with_optional_choices(form, schema)),
             None => form::general(schema, params),
@@ -309,7 +347,11 @@ impl Shared {
             state.boundary_request(out, now);
             let ordinal = state.elicitations;
             state.elicitations += 1;
-            let turn = state.turn.as_ref().map(|turn| turn.native.clone()).unwrap_or_default();
+            let turn = state
+                .turn
+                .as_ref()
+                .map(|turn| turn.native.clone())
+                .unwrap_or_default();
             let native = format!("{turn}:elicitation:{ordinal}");
             let asked = Asked {
                 item: native.clone(),
@@ -338,9 +380,15 @@ impl Shared {
             };
             let answer = match &request.reply {
                 Reply::Form(form) => (form.respond)(object(input.answers.as_ref())),
-                Reply::Approval { options, kind, offered } => {
+                Reply::Approval {
+                    options,
+                    kind,
+                    offered,
+                } => {
                     let Some(decision) = input.decision else {
-                        return Err(failed(format!("ACP approval request {id} requires a decision")));
+                        return Err(failed(format!(
+                            "ACP approval request {id} requires a decision"
+                        )));
                     };
                     let mut decision = match decision {
                         ProviderApprovalDecision::Accept => "accept",
@@ -351,7 +399,9 @@ impl Shared {
                     // A card that did not offer the whole session cannot be
                     // answered with it.
                     let offers = offered.as_ref().is_none_or(|offered| {
-                        offered.iter().any(|option| option["decision"] == "acceptForSession")
+                        offered
+                            .iter()
+                            .any(|option| option["decision"] == "acceptForSession")
                     });
                     if decision == "acceptForSession" && !offers {
                         decision = "accept";
@@ -388,7 +438,10 @@ impl State {
                 reply_complete: turn.completed_step.is_some(),
                 known_call: false,
             };
-            let action = turn.boundary.as_mut().map(|boundary| boundary.permission(state));
+            let action = turn
+                .boundary
+                .as_mut()
+                .map(|boundary| boundary.permission(state));
             if action == Some(Boundary::Release) {
                 turn.release_steers(emit);
             }

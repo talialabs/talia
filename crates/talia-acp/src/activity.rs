@@ -5,14 +5,24 @@ use talia_prims::js::{to_lower_case, trim};
 
 use crate::js::{Object, filled, object, regex, spread, trimmed};
 
-regex!(EXIT_CODE, r"(?is)^(.*?)(?:\s*<exited with exit code \d+>)\s*$");
+regex!(
+    EXIT_CODE,
+    r"(?is)^(.*?)(?:\s*<exited with exit code \d+>)\s*$"
+);
 regex!(IN_BACKTICKS, r"`([^`]+)`");
 regex!(STATE_WORD, r"(?i)\s+(?:complete|completed|started)\s*$");
 regex!(SPACES, r"\s+");
 regex!(NAME_SEPARATORS, r"[_\s-]");
 
 const PATH_KEYS: [&str; 8] = [
-    "path", "filePath", "file_path", "relativePath", "filename", "fileName", "newPath", "oldPath",
+    "path",
+    "filePath",
+    "file_path",
+    "relativePath",
+    "filename",
+    "fileName",
+    "newPath",
+    "oldPath",
 ];
 
 /// A command given as text or as a list of words.
@@ -21,7 +31,10 @@ pub fn command_text(value: Option<&Value>) -> Option<String> {
     match value? {
         Value::String(text) => filled(text).map(str::to_owned),
         Value::Array(parts) => {
-            let parts: Vec<&str> = parts.iter().filter_map(|part| trimmed(Some(part))).collect();
+            let parts: Vec<&str> = parts
+                .iter()
+                .filter_map(|part| trimmed(Some(part)))
+                .collect();
             (!parts.is_empty()).then(|| parts.join(" "))
         }
         _ => None,
@@ -70,7 +83,15 @@ fn collect(value: &Value, paths: &mut Vec<String>, depth: usize) {
                     paths.push(path.to_owned());
                 }
             }
-            for key in ["locations", "item", "input", "result", "rawInput", "data", "changes"] {
+            for key in [
+                "locations",
+                "item",
+                "input",
+                "result",
+                "rawInput",
+                "data",
+                "changes",
+            ] {
                 if let Some(nested) = record.get(key) {
                     collect(nested, paths, depth + 1);
                 }
@@ -101,8 +122,8 @@ pub fn merge_data(previous: Option<&Object>, next: &Object) -> Object {
         return merged;
     }
     let filled = |record: Option<&Object>| record.filter(|record| !record.is_empty()).cloned();
-    let input = filled(object(next.get("rawInput")))
-        .or_else(|| filled(object(previous.get("rawInput"))));
+    let input =
+        filled(object(next.get("rawInput"))).or_else(|| filled(object(previous.get("rawInput"))));
     match input {
         Some(input) => {
             merged.insert("rawInput".to_owned(), Value::Object(input));
@@ -174,16 +195,36 @@ pub fn search_label(data: &Object) -> Option<String> {
         .filter_map(object)
         .find(|record| !record.is_empty())
         .unwrap_or(data);
-    let query = first(input, &["pattern", "query", "searchTerm", "regex", "grep", "needle"]);
+    let query = first(
+        input,
+        &["pattern", "query", "searchTerm", "regex", "grep", "needle"],
+    );
     let glob = first(
         input,
-        &["glob", "globPattern", "glob_pattern", "include", "filePattern", "file_pattern"],
+        &[
+            "glob",
+            "globPattern",
+            "glob_pattern",
+            "include",
+            "filePattern",
+            "file_pattern",
+        ],
     );
     let target = first(
         input,
-        &["path", "target_directory", "targetDirectory", "directory", "cwd", "root"],
+        &[
+            "path",
+            "target_directory",
+            "targetDirectory",
+            "directory",
+            "cwd",
+            "root",
+        ],
     )
-    .and_then(|path| path.rsplit(['/', '\\']).find(|part| !part.is_empty() && *part != "."));
+    .and_then(|path| {
+        path.rsplit(['/', '\\'])
+            .find(|part| !part.is_empty() && *part != ".")
+    });
     Some(match (query, glob, target) {
         (Some(query), _, Some(target)) => format!("Searched {query} in {target}"),
         (_, Some(glob), Some(target)) => format!("Searched files {glob} in {target}"),
@@ -197,7 +238,11 @@ pub fn search_label(data: &Object) -> Option<String> {
 /// `formatReadToolLabel`
 #[must_use]
 pub fn read_label(path: &str, extra: usize) -> String {
-    let suffix = if extra > 0 { format!(" +{extra} more") } else { String::new() };
+    let suffix = if extra > 0 {
+        format!(" +{extra} more")
+    } else {
+        String::new()
+    };
     match trim(path) {
         "" => format!("Read file{suffix}"),
         path => format!("Read {path}{suffix}"),
@@ -237,12 +282,17 @@ pub fn presentation(
         Kind::Other => {
             let detail = detail.and_then(filled).and_then(|detail| {
                 let found = EXIT_CODE.captures(detail);
-                filled(found.as_ref().map_or(detail, |found| found.get(1).map_or("", |m| m.as_str())))
-                    .map(str::to_owned)
+                filled(
+                    found
+                        .as_ref()
+                        .map_or(detail, |found| found.get(1).map_or("", |m| m.as_str())),
+                )
+                .map(str::to_owned)
             });
             let fallback = filled(fallback).unwrap_or("Tool");
             let detail = detail.filter(|detail| {
-                !title.is_some_and(|title| equivalent(detail, title)) && !equivalent(detail, fallback)
+                !title.is_some_and(|title| equivalent(detail, title))
+                    && !equivalent(detail, fallback)
             });
             (title.unwrap_or(fallback).to_owned(), detail)
         }

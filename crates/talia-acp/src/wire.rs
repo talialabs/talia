@@ -59,11 +59,17 @@ pub fn start(
     command: &Command,
     peer: impl FnOnce(Wire) -> Arc<dyn Peer>,
 ) -> Result<Wire, AcpError> {
-    let connection = spawner.spawn(command, None).map_err(|error| AcpError::Spawn {
-        command: command.program.clone(),
-        detail: error.to_string(),
-    })?;
-    let Connection { mut stdin, stdout, control } = connection;
+    let connection = spawner
+        .spawn(command, None)
+        .map_err(|error| AcpError::Spawn {
+            command: command.program.clone(),
+            detail: error.to_string(),
+        })?;
+    let Connection {
+        mut stdin,
+        stdout,
+        control,
+    } = connection;
     let (out, mut lines) = mpsc::unbounded_channel::<Value>();
     tokio::spawn(async move {
         while let Some(message) = lines.recv().await {
@@ -132,10 +138,16 @@ impl Wire {
                 let Some(answer) = lock(&self.inner.pending).waiting.remove(&id) else {
                     return;
                 };
-                let result = match message.shift_remove("error").filter(|error| !error.is_null()) {
+                let result = match message
+                    .shift_remove("error")
+                    .filter(|error| !error.is_null())
+                {
                     Some(error) => Err(AcpError::Request {
                         code: error["code"].as_i64().unwrap_or(INTERNAL_ERROR),
-                        message: error["message"].as_str().unwrap_or("Internal error").to_owned(),
+                        message: error["message"]
+                            .as_str()
+                            .unwrap_or("Internal error")
+                            .to_owned(),
                         data: error.get("data").cloned(),
                     }),
                     None => Ok(message.shift_remove("result").unwrap_or(Value::Null)),
@@ -158,7 +170,11 @@ impl Wire {
             (None, None) => String::new(),
         };
         let stderr = stderr.trim();
-        let stderr = if stderr.is_empty() { String::new() } else { format!(": {stderr}") };
+        let stderr = if stderr.is_empty() {
+            String::new()
+        } else {
+            format!(": {stderr}")
+        };
         AcpError::Exited { how, stderr }
     }
 
@@ -200,7 +216,10 @@ impl Wire {
         &self,
         method: &str,
         params: Value,
-    ) -> (i64, impl Future<Output = Result<Value, AcpError>> + Send + use<>) {
+    ) -> (
+        i64,
+        impl Future<Output = Result<Value, AcpError>> + Send + use<>,
+    ) {
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (sender, answer) = oneshot::channel();
         let closed = {
@@ -233,7 +252,10 @@ impl Wire {
             Err(error) => {
                 let code = error.code().unwrap_or(INTERNAL_ERROR);
                 let mut body = json!({"code": code, "message": error.to_string()});
-                if let AcpError::Request { data: Some(data), .. } = error {
+                if let AcpError::Request {
+                    data: Some(data), ..
+                } = error
+                {
                     body["data"] = data;
                 }
                 json!({"jsonrpc": "2.0", "id": id, "error": body})

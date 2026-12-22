@@ -98,7 +98,11 @@ impl DriverFactory for Driver {
             attachments_dir: host.attachments_dir.clone(),
             random: Arc::clone(&host.random),
         };
-        Ok(Arc::new(Adapter(AcpAdapter::new(instance.clone(), Arc::new(flavor), host))))
+        Ok(Arc::new(Adapter(AcpAdapter::new(
+            instance.clone(),
+            Arc::new(flavor),
+            host,
+        ))))
     }
 
     fn status(

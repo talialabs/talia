@@ -70,9 +70,17 @@ impl State {
         let Some(mut turn) = self.turn.take() else {
             return;
         };
-        let ending = if turn.interrupted { Ending::Interrupted } else { ending };
+        let ending = if turn.interrupted {
+            Ending::Interrupted
+        } else {
+            ending
+        };
         let names = self.names.clone();
-        let mut emit = Emit { names: &names, now, out };
+        let mut emit = Emit {
+            names: &names,
+            now,
+            out,
+        };
         match ending {
             Ending::Completed => turn.end_tools(&mut emit, "completed", false),
             Ending::Interrupted | Ending::Cancelled => {
@@ -86,7 +94,10 @@ impl State {
             turn.mark_closing_replies(&mut emit);
         }
         let gemini = shared.adapter.flavor.gemini_usage();
-        emit.turn(&turn.input.thread_id, turn.record(&names, Some((ending, now)), gemini));
+        emit.turn(
+            &turn.input.thread_id,
+            turn.record(&names, Some((ending, now)), gemini),
+        );
         let thread = &turn.input.provider_thread;
         let run = turn.input.run_ordinal;
         let mut changes = self.thread_state(&turn.session, thread);
@@ -106,7 +117,10 @@ impl State {
             Ending::Failed => TerminalStatus::Failed(Box::new(TurnFailure {
                 failure: failure.unwrap_or_else(|| {
                     let class = Some(FailureClass::ProviderError);
-                    provider_failure(FailureInput { class, ..FailureInput::default() })
+                    provider_failure(FailureInput {
+                        class,
+                        ..FailureInput::default()
+                    })
                 }),
                 item_ordinal: turn.ordinal(&format!("terminal-failure:{}", turn.id)),
                 item_id: None,
@@ -145,7 +159,9 @@ impl State {
     }
 
     fn is_running(&self, turn: &ProviderTurnId) -> bool {
-        self.turn.as_ref().is_some_and(|running| &running.id == turn)
+        self.turn
+            .as_ref()
+            .is_some_and(|running| &running.id == turn)
     }
 }
 
@@ -157,7 +173,11 @@ impl Shared {
             Some(text) => text,
             None => error,
         };
-        provider_failure(FailureInput { cause: Some(cause), class, ..FailureInput::default() })
+        provider_failure(FailureInput {
+            cause: Some(cause),
+            class,
+            ..FailureInput::default()
+        })
     }
 
     /// Starts the agent again when the last turn or its process asked for it.
@@ -165,7 +185,9 @@ impl Shared {
         let live = {
             let mut state = self.lock();
             let live = !state.restart;
-            state.runtime.take_if(|runtime| !live || runtime.is_closed())
+            state
+                .runtime
+                .take_if(|runtime| !live || runtime.is_closed())
         };
         if let Some(old) = live {
             old.kill();
@@ -232,7 +254,10 @@ impl Shared {
         let text = text_with_attachments(&message.text, &message.attachments, &dir);
         let command = is_slash_command(talia_prims::js::trim_start(&message.text));
         let runtime = self.runtime();
-        let initialized = runtime.as_ref().map(|it| it.initialized()).unwrap_or_default();
+        let initialized = runtime
+            .as_ref()
+            .map(|it| it.initialized())
+            .unwrap_or_default();
         let mut told = self.lock().told.get(native).cloned().unwrap_or_default();
 
         let session = self.adapter.host.mcp.read(&self.input.thread_id);
@@ -247,17 +272,15 @@ impl Shared {
             told.wrap = Some(instructions);
         }
         let attachments = message.attachments.clone();
-        let own = flavor.prompt_with_files(
-            &wrapped,
-            &prompt::files(&attachments, &dir),
-            &initialized,
-        );
+        let own =
+            flavor.prompt_with_files(&wrapped, &prompt::files(&attachments, &dir), &initialized);
         let mut blocks = match own {
             Some(blocks) => blocks.map_err(|error| self.protocol_of(error))?,
             None => {
                 let images = tokio::task::spawn_blocking(move || images(&attachments, &dir));
                 let images = images.await.map_err(|error| {
-                    self.adapter.protocol(format!("Failed to read attachments: {error}"))
+                    self.adapter
+                        .protocol(format!("Failed to read attachments: {error}"))
                 })?;
                 let images = images.map_err(|error| AdapterError::Protocol {
                     driver: self.adapter.driver.clone(),
@@ -267,27 +290,44 @@ impl Shared {
                     payload: None,
                     cause: None,
                 })?;
-                let text = if turn.is_some() { trim_message_text(&wrapped) } else { &wrapped };
+                let text = if turn.is_some() {
+                    trim_message_text(&wrapped)
+                } else {
+                    &wrapped
+                };
                 let text = (!text.is_empty()).then(|| json!({"type": "text", "text": text}));
                 text.into_iter().chain(images).collect()
             }
         };
         if blocks.is_empty() {
-            return Err(self.adapter.protocol("ACP turn requires non-empty text or attachments"));
+            return Err(self
+                .adapter
+                .protocol("ACP turn requires non-empty text or attachments"));
         }
         if !command {
-            let unsent = notes.iter().filter(|entry| told.notes.get(&entry.key) != Some(&entry.text));
+            let unsent = notes
+                .iter()
+                .filter(|entry| told.notes.get(&entry.key) != Some(&entry.text));
             let unsent: Vec<&AppContext> = unsent.collect();
-            blocks.splice(0..0, unsent.iter().map(|entry| json!({"type": "text", "text": note(entry)})));
-            let sent = unsent.into_iter().map(|entry| (entry.key.clone(), entry.text.clone()));
+            blocks.splice(
+                0..0,
+                unsent
+                    .iter()
+                    .map(|entry| json!({"type": "text", "text": note(entry)})),
+            );
+            let sent = unsent
+                .into_iter()
+                .map(|entry| (entry.key.clone(), entry.text.clone()));
             let sent: Vec<_> = sent.collect();
             told.notes.extend(sent);
         }
         if let Some(turn) = turn.filter(|_| !command) {
-            let options = runtime.map(|runtime| runtime.config_options()).unwrap_or_default();
-            let effort = options.iter().find(|option| {
-                option["type"] == "select" && option["category"] == "thought_level"
-            });
+            let options = runtime
+                .map(|runtime| runtime.config_options())
+                .unwrap_or_default();
+            let effort = options
+                .iter()
+                .find(|option| option["type"] == "select" && option["category"] == "thought_level");
             let feedback = turn.agent_feedback.as_deref().filter(|_| session.is_some());
             let runtime = runtime_instructions(Harness {
                 name: flavor.harness(),
@@ -336,14 +376,22 @@ impl Shared {
             cause: Some(cause),
         };
         let Some(native) = native_id(&input.provider_thread).map(str::to_owned) else {
-            return Err(refused(Arc::new(self.adapter.protocol(no_native(&input.provider_thread)))));
+            return Err(refused(Arc::new(
+                self.adapter.protocol(no_native(&input.provider_thread)),
+            )));
         };
         let (selection, policy) = (&input.model_selection, &input.runtime_policy);
-        self.prepare(&native, selection, policy).await.map_err(|error| refused(self.cause(error)))?;
-        let prompt = self.compose(&native, &input.message, &input.app_context, Some(&input)).await;
+        self.prepare(&native, selection, policy)
+            .await
+            .map_err(|error| refused(self.cause(error)))?;
+        let prompt = self
+            .compose(&native, &input.message, &input.app_context, Some(&input))
+            .await;
         let prompt = prompt.map_err(|error| refused(Arc::new(error)))?;
 
-        let runtime = self.runtime().ok_or_else(|| refused(Arc::new(AcpError::Ended)))?;
+        let runtime = self
+            .runtime()
+            .ok_or_else(|| refused(Arc::new(AcpError::Ended)))?;
         let id = self.update(|state, out, now| {
             state.names.scoped = scoped(&input.provider_thread);
             state.policy = policy_of(policy);
@@ -353,7 +401,11 @@ impl Shared {
             let id = names.turn(&native_turn(&native, input.provider_turn_ordinal));
             let boundary = self.adapter.flavor.steer_boundary();
             let turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
-            let mut emit = Emit { names: &names, now, out };
+            let mut emit = Emit {
+                names: &names,
+                now,
+                out,
+            };
             emit.turn(&input.thread_id, turn.record(&names, None, false));
             let mut changes = state.thread_state(&native, &input.provider_thread);
             changes["status"] = json!("active");
@@ -373,12 +425,19 @@ impl Shared {
     }
 
     /// Sends a prompt and follows it to its answer (`followPrompt`).
-    fn send(self: &Arc<Self>, runtime: &Arc<crate::runtime::Runtime>, turn: ProviderTurnId, prompt: Prompt) {
+    fn send(
+        self: &Arc<Self>,
+        runtime: &Arc<crate::runtime::Runtime>,
+        turn: ProviderTurnId,
+        prompt: Prompt,
+    ) {
         self.rewritten(|rewrite| rewrite.prompted());
         let handled = CancellationToken::new();
         let (sequence, answer, earlier) = {
             let mut state = self.lock();
-            let Some(running) = &mut state.turn else { return };
+            let Some(running) = &mut state.turn else {
+                return;
+            };
             running.prompts += 1;
             let (id, answer) = runtime.prompt(prompt.blocks.clone());
             let earlier = running.newest.replace((id, handled.clone()));
@@ -403,7 +462,11 @@ impl Shared {
             }
             let _handled = handled.drop_guard();
             match answer {
-                Ok(answer) => shared.answered(&runtime, &turn, sequence, prompt.told, &answer).await,
+                Ok(answer) => {
+                    shared
+                        .answered(&runtime, &turn, sequence, prompt.told, &answer)
+                        .await
+                }
                 Err(error) => shared.failed(&turn, sequence, &error),
             }
         });
@@ -445,7 +508,9 @@ impl Shared {
                 return None;
             }
             if let Some(message) = unfinished(reason).filter(|_| !interrupted) {
-                state.with_turn(out, now, |_, turn, emit| turn.end_tools(emit, "failed", false));
+                state.with_turn(out, now, |_, turn, emit| {
+                    turn.end_tools(emit, "failed", false)
+                });
                 let failure = provider_failure(FailureInput {
                     message: Some(message),
                     code: Some(reason),
@@ -465,7 +530,9 @@ impl Shared {
         }
         // Nobody stopped this turn.
         let clock = &*self.adapter.host.env.clock;
-        let gone = talia_prims::clock::timeout(clock, EXIT_GRACE, runtime.gone()).await.is_some();
+        let gone = talia_prims::clock::timeout(clock, EXIT_GRACE, runtime.gone())
+            .await
+            .is_some();
         if gone {
             self.failed(id, sequence, &AcpError::Ended);
             return;
@@ -488,7 +555,9 @@ impl Shared {
                 tracing::warn!(%error, "an ACP prompt failed");
                 // An agent that answered may still finish what it started.
                 let answered = matches!(error, AcpError::Request { .. });
-                state.with_turn(out, now, |_, turn, emit| turn.end_tools(emit, "failed", answered));
+                state.with_turn(out, now, |_, turn, emit| {
+                    turn.end_tools(emit, "failed", answered)
+                });
             }
             state.finish(self, Ending::Failed, Some(self.failure(error)), out, now);
         });
@@ -499,9 +568,14 @@ impl Shared {
         let (driver, thread) = (&self.adapter.driver, &input.provider_thread.id);
         let id = &input.provider_turn_id;
         let runtime = self.runtime();
-        let steers = runtime.as_ref().filter(|it| self.adapter.flavor.steers_with_prompt(&it.initialized()));
+        let steers = runtime
+            .as_ref()
+            .filter(|it| self.adapter.flavor.steers_with_prompt(&it.initialized()));
         let Some(runtime) = steers else {
-            return Err(AdapterError::SteerUnsupported { driver: driver.clone(), thread: thread.clone() });
+            return Err(AdapterError::SteerUnsupported {
+                driver: driver.clone(),
+                thread: thread.clone(),
+            });
         };
         let failed = |cause: AdapterError| AdapterError::Steer {
             driver: driver.clone(),
@@ -516,14 +590,25 @@ impl Shared {
         let _transition = self.transitions.lock().await;
         let native = {
             let state = self.lock();
-            let running = state.turn.as_ref().filter(|turn| &turn.id == id && !turn.interrupted);
-            running.map(|turn| turn.session.clone()).ok_or_else(inactive)?
+            let running = state
+                .turn
+                .as_ref()
+                .filter(|turn| &turn.id == id && !turn.interrupted);
+            running
+                .map(|turn| turn.session.clone())
+                .ok_or_else(inactive)?
         };
-        let prompt = self.compose(&native, &input.message, &input.app_context, None).await;
+        let prompt = self
+            .compose(&native, &input.message, &input.app_context, None)
+            .await;
         let prompt = prompt.map_err(failed)?;
         let settled = !runtime.is_prompting();
         self.update(|state, out, now| {
-            if state.turn.as_ref().is_none_or(|turn| &turn.id != id || turn.interrupted) {
+            if state
+                .turn
+                .as_ref()
+                .is_none_or(|turn| &turn.id != id || turn.interrupted)
+            {
                 return Err(inactive());
             }
             if !state.requests.is_empty() {
@@ -544,7 +629,11 @@ impl Shared {
                     (Queued::FinishReply, Some(reply)) => turn.finish_reply(emit, &reply),
                     (Queued::Defer, _) => {
                         let message = input.message.message_id.clone();
-                        let steer = PendingSteer { message: message.clone(), announced: false, sent: true };
+                        let steer = PendingSteer {
+                            message: message.clone(),
+                            announced: false,
+                            sent: true,
+                        };
                         turn.steers.push(steer);
                         turn.announce_steer(emit, &message);
                     }
@@ -647,7 +736,10 @@ impl Shared {
         configured.map(|()| native)
     }
 
-    async fn ensure(self: &Arc<Self>, input: &EnsureThread) -> Result<ProviderThread, AdapterError> {
+    async fn ensure(
+        self: &Arc<Self>,
+        input: &EnsureThread,
+    ) -> Result<ProviderThread, AdapterError> {
         let _transition = self.transitions.lock().await;
         if input.force_new {
             if self.lock().turn.is_some() {
@@ -655,10 +747,14 @@ impl Shared {
                     "Cannot replace ACP session while a turn or background work is active",
                 ));
             }
-            self.fresh().await.map_err(|error| self.protocol_of(error))?;
+            self.fresh()
+                .await
+                .map_err(|error| self.protocol_of(error))?;
         }
         let Some(native) = self.lock().active.clone() else {
-            return Err(self.adapter.protocol("ACP runtime did not produce a session id"));
+            return Err(self
+                .adapter
+                .protocol("ACP runtime did not produce a session id"));
         };
         let mut thread = self.thread(&native, &input.thread_id)?;
         if input.force_new
@@ -674,19 +770,31 @@ impl Shared {
         let thread = &input.provider_thread;
         if thread.status == ProviderThreadStatus::Error {
             // A broken turn left the history unusable; the caller starts over.
-            return Err(self.adapter.protocol("The native session history is unusable."));
+            return Err(self
+                .adapter
+                .protocol("The native session history is unusable."));
         }
         let Some(native) = native_id(thread) else {
             return Err(self.adapter.protocol(no_native(thread)));
         };
         let _transition = self.transitions.lock().await;
         self.lock().names.scoped = scoped(thread);
-        self.revive().await.map_err(|error| self.protocol_of(error))?;
+        self.revive()
+            .await
+            .map_err(|error| self.protocol_of(error))?;
         let active = self.lock().active.as_deref() == Some(native);
         if !active {
-            let selection = input.model_selection.as_ref().unwrap_or(&self.input.model_selection);
-            let policy = input.runtime_policy.as_ref().unwrap_or(&self.input.runtime_policy);
-            self.prepare(native, selection, policy).await.map_err(|error| self.protocol_of(error))?;
+            let selection = input
+                .model_selection
+                .as_ref()
+                .unwrap_or(&self.input.model_selection);
+            let policy = input
+                .runtime_policy
+                .as_ref()
+                .unwrap_or(&self.input.runtime_policy);
+            self.prepare(native, selection, policy)
+                .await
+                .map_err(|error| self.protocol_of(error))?;
         }
         Ok(self.idle(thread))
     }
@@ -700,20 +808,30 @@ impl Shared {
         amended(&self.adapter.driver, thread, changes)
     }
 
-    async fn snapshot(self: &Arc<Self>, thread: &ProviderThread) -> Result<ThreadSnapshot, AdapterError> {
+    async fn snapshot(
+        self: &Arc<Self>,
+        thread: &ProviderThread,
+    ) -> Result<ThreadSnapshot, AdapterError> {
         let _transition = self.transitions.lock().await;
         let Some(native) = native_id(thread) else {
             return Err(self.adapter.protocol(no_native(thread)));
         };
         self.lock().names.scoped = scoped(thread);
-        self.revive().await.map_err(|error| self.protocol_of(error))?;
+        self.revive()
+            .await
+            .map_err(|error| self.protocol_of(error))?;
         let active = self.lock().active.as_deref() == Some(native);
         if !active {
-            self.activate(Some(native)).await.map_err(|error| self.protocol_of(error))?;
+            self.activate(Some(native))
+                .await
+                .map_err(|error| self.protocol_of(error))?;
         }
         let messages = {
             let state = self.lock();
-            let thread = thread.app_thread_id.as_ref().unwrap_or(&self.input.thread_id);
+            let thread = thread
+                .app_thread_id
+                .as_ref()
+                .unwrap_or(&self.input.thread_id);
             state.history.messages(&state.names, native, thread)
         };
         Ok(ThreadSnapshot {
@@ -727,7 +845,10 @@ impl Shared {
 
     /// An agent cannot take turns back: the thread goes on in a new session,
     /// and the caller hands it what is left (`rollbackThread`).
-    async fn rollback(self: &Arc<Self>, thread: &ProviderThread) -> Result<ThreadSnapshot, AdapterError> {
+    async fn rollback(
+        self: &Arc<Self>,
+        thread: &ProviderThread,
+    ) -> Result<ThreadSnapshot, AdapterError> {
         let _transition = self.transitions.lock().await;
         if let Some(running) = self.lock().turn.as_ref().map(|turn| turn.id.clone()) {
             return Err(self.adapter.protocol(format!(
@@ -737,7 +858,10 @@ impl Shared {
         }
         let native = match self.fresh().await {
             Ok(native) => native,
-            Err(_) => self.fresh().await.map_err(|error| self.protocol_of(error))?,
+            Err(_) => self
+                .fresh()
+                .await
+                .map_err(|error| self.protocol_of(error))?,
         };
         let mut metadata = serde_json::to_value(&thread.native_metadata).unwrap_or_default();
         if !metadata.is_object() {
@@ -765,13 +889,22 @@ impl Shared {
         let _transition = self.transitions.lock().await;
         let source = &input.source;
         self.lock().names.scoped = scoped(source);
-        self.revive().await.map_err(|error| self.protocol_of(error))?;
-        let runtime = self.runtime().ok_or_else(|| self.protocol_of(AcpError::Ended))?;
+        self.revive()
+            .await
+            .map_err(|error| self.protocol_of(error))?;
+        let runtime = self
+            .runtime()
+            .ok_or_else(|| self.protocol_of(AcpError::Ended))?;
         if !runtime.session_can("fork") {
-            return Err(self.adapter.protocol("ACP driver did not negotiate session/fork"));
+            return Err(self
+                .adapter
+                .protocol("ACP driver did not negotiate session/fork"));
         }
         if let Some(turn) = &input.turn {
-            let turns = input.source_turns.iter().filter(|it| it.provider_thread_id == source.id);
+            let turns = input
+                .source_turns
+                .iter()
+                .filter(|it| it.provider_thread_id == source.id);
             let turns: Vec<_> = turns.collect();
             let target = turns.iter().find(|it| it.id == *turn);
             if target.is_none_or(|target| turns.iter().any(|it| it.ordinal > target.ordinal)) {
@@ -783,7 +916,10 @@ impl Shared {
             return Err(self.adapter.protocol(no_native(source)));
         };
         let meta = self.adapter.flavor.session_meta(&runtime.initialized());
-        let forked = runtime.fork(native, meta).await.map_err(|error| self.protocol_of(error))?;
+        let forked = runtime
+            .fork(native, meta)
+            .await
+            .map_err(|error| self.protocol_of(error))?;
         {
             let mut state = self.lock();
             state.active = Some(forked.clone());
@@ -835,7 +971,10 @@ fn scoped(thread: &ProviderThread) -> bool {
 }
 
 fn no_native(thread: &ProviderThread) -> String {
-    format!("Provider thread {} does not have a native ACP session id", thread.id)
+    format!(
+        "Provider thread {} does not have a native ACP session id",
+        thread.id
+    )
 }
 
 /// The session as the server holds it.
@@ -904,12 +1043,15 @@ impl SessionRuntime for AcpSession {
 
     async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError> {
         let thread = input.provider_thread.id.clone();
-        self.shared.resume(input).await.map_err(|cause| AdapterError::ResumeThread {
-            driver: self.driver().clone(),
-            session: self.opened.id.clone(),
-            thread,
-            cause: Some(Arc::new(cause)),
-        })
+        self.shared
+            .resume(input)
+            .await
+            .map_err(|cause| AdapterError::ResumeThread {
+                driver: self.driver().clone(),
+                session: self.opened.id.clone(),
+                thread,
+                cause: Some(Arc::new(cause)),
+            })
     }
 
     async fn start_turn(&self, input: StartTurn) -> Result<(), AdapterError> {

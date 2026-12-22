@@ -77,7 +77,11 @@ impl Emit<'_> {
             Ok(record) => Some(Box::new(record)),
             Err(error) => {
                 let error: &dyn std::error::Error = &error;
-                tracing::error!(error, cause = error.source(), "dropped a record of an ACP turn");
+                tracing::error!(
+                    error,
+                    cause = error.source(),
+                    "dropped a record of an ACP turn"
+                );
                 None
             }
         }

@@ -20,7 +20,10 @@ regex!(
     NAMESPACED,
     r"(?i)^(?:t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|\s*·\s*)(.+)$"
 );
-regex!(PREFIXED, r"(?i)^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])(.+)$");
+regex!(
+    PREFIXED,
+    r"(?i)^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])(.+)$"
+);
 regex!(DASHES, r"[_-]+");
 regex!(SPACES, r"\s+");
 
@@ -46,17 +49,24 @@ pub fn own_tool(name: &str) -> Option<&'static str> {
         return known(&found[1]);
     }
     let prefixed = PREFIXED.captures(label);
-    let candidate = prefixed.as_ref().map_or(label, |found| found.get(1).map_or("", |tool| tool.as_str()));
+    let candidate = prefixed
+        .as_ref()
+        .map_or(label, |found| found.get(1).map_or("", |tool| tool.as_str()));
     if let Some(tool) = known(candidate) {
         return Some(tool);
     }
     // Some agents put the thread into the name: the longest known end counts.
-    if !label.get(..8).is_some_and(|start| start.eq_ignore_ascii_case("t3-code-")) {
+    if !label
+        .get(..8)
+        .is_some_and(|start| start.eq_ignore_ascii_case("t3-code-"))
+    {
         return None;
     }
     let mut longest: Option<&'static str> = None;
     for tool in OWN_TOOLS.iter() {
-        let ends = label.strip_suffix(tool).is_some_and(|rest| rest.ends_with('_'));
+        let ends = label
+            .strip_suffix(tool)
+            .is_some_and(|rest| rest.ends_with('_'));
         if ends && tool.len() > longest.map_or(0, str::len) {
             longest = Some(tool);
         }
@@ -126,13 +136,17 @@ pub fn presentation(input: &Object) -> Object {
             let mut icon = Object::new();
             icon.insert("_tag".to_owned(), json!("themed-logo"));
             icon.insert("logoUrl".to_owned(), json!(url));
-            let dark = http_url(input.get("iconUrlDark")).or_else(|| http_url(of_source("logoUrlDark")));
+            let dark =
+                http_url(input.get("iconUrlDark")).or_else(|| http_url(of_source("logoUrlDark")));
             put(&mut icon, "logoUrlDark", dark);
             icon
         });
     put(&mut shown, "toolIcon", icon.clone());
     let mut source = Object::new();
-    source.insert("key".to_owned(), json!(format!("mcp:{}", to_lower_case(&server))));
+    source.insert(
+        "key".to_owned(),
+        json!(format!("mcp:{}", to_lower_case(&server))),
+    );
     source.insert("name".to_owned(), json!(name));
     source.insert("kind".to_owned(), json!("integration"));
     put(&mut source, "icon", icon);

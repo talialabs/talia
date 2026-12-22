@@ -28,7 +28,10 @@ pub(super) async fn open(
     let now = adapter.host.env.now();
     let cwd = match &input.runtime_policy.cwd {
         Some(cwd) => cwd.clone(),
-        None => std::env::current_dir().unwrap_or_default().display().to_string(),
+        None => std::env::current_dir()
+            .unwrap_or_default()
+            .display()
+            .to_string(),
     };
     let session: ProviderSession = record(
         &adapter.driver,
@@ -120,7 +123,11 @@ pub(super) async fn open(
     let runtime = shared.runtime();
     let opened = shared.update(|state, out, now| {
         if let Some(runtime) = &runtime {
-            negotiate(&mut state.session.capabilities, runtime, &*shared.adapter.flavor);
+            negotiate(
+                &mut state.session.capabilities,
+                runtime,
+                &*shared.adapter.flavor,
+            );
         }
         let opened = state.session.clone();
         state.open = true;
@@ -138,7 +145,8 @@ pub(super) async fn open(
 fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Flavor) {
     let initialized = runtime.initialized();
     let loads = initialized["agentCapabilities"]["loadSession"] == true;
-    can.sessions.supports_model_switch_in_session = model_option(&runtime.config_options()).is_some();
+    can.sessions.supports_model_switch_in_session =
+        model_option(&runtime.config_options()).is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
     can.threads.can_fork_from_turn = false;
@@ -155,7 +163,9 @@ pub(super) fn policy_of(policy: &RuntimePolicy) -> Policy {
         cwd: policy.cwd.clone(),
         approval_policy: policy.approval_policy.clone(),
         sandbox_policy: policy.sandbox_policy.clone(),
-        extra_roots: workspace.map(|it| it.extra_roots.clone()).unwrap_or_default(),
+        extra_roots: workspace
+            .map(|it| it.extra_roots.clone())
+            .unwrap_or_default(),
     }
 }
 
@@ -164,7 +174,8 @@ fn mcp_servers(session: Option<&McpSession>, exposure: Option<&str>) -> Vec<Valu
     let Some(session) = session else {
         return Vec::new();
     };
-    let mut headers = vec![json!({"name": "Authorization", "value": session.authorization.reveal()})];
+    let mut headers =
+        vec![json!({"name": "Authorization", "value": session.authorization.reveal()})];
     headers.extend(exposure.map(|mode| json!({"name": "t3-tool-exposure", "value": mode})));
     let own = json!({
         "type": "http",
@@ -172,26 +183,32 @@ fn mcp_servers(session: Option<&McpSession>, exposure: Option<&str>) -> Vec<Valu
         "url": session.endpoint,
         "headers": headers,
     });
-    let users = session.tools.servers.iter().map(|McpServer { name, transport }| {
-        let pairs = |list: &[talia_contracts::McpServerVariable]| {
-            let pairs = list.iter().map(|pair| json!({"name": pair.name, "value": pair.value}));
-            Value::Array(pairs.collect())
-        };
-        match transport {
-            talia_contracts::McpServerTransport::McpStdioTransport(stdio) => json!({
-                "name": name,
-                "command": stdio.command,
-                "args": stdio.args,
-                "env": pairs(&stdio.env),
-            }),
-            talia_contracts::McpServerTransport::McpHttpTransport(http) => json!({
-                "type": "http",
-                "name": name,
-                "url": http.url,
-                "headers": pairs(&http.headers),
-            }),
-        }
-    });
+    let users = session
+        .tools
+        .servers
+        .iter()
+        .map(|McpServer { name, transport }| {
+            let pairs = |list: &[talia_contracts::McpServerVariable]| {
+                let pairs = list
+                    .iter()
+                    .map(|pair| json!({"name": pair.name, "value": pair.value}));
+                Value::Array(pairs.collect())
+            };
+            match transport {
+                talia_contracts::McpServerTransport::McpStdioTransport(stdio) => json!({
+                    "name": name,
+                    "command": stdio.command,
+                    "args": stdio.args,
+                    "env": pairs(&stdio.env),
+                }),
+                talia_contracts::McpServerTransport::McpHttpTransport(http) => json!({
+                    "type": "http",
+                    "name": name,
+                    "url": http.url,
+                    "headers": pairs(&http.headers),
+                }),
+            }
+        });
     [own].into_iter().chain(users).collect()
 }
 
@@ -220,7 +237,9 @@ impl Shared {
             prefer_resume: flavor.prefer_resume(),
             cwd: self.cwd.clone(),
             mcp_servers: mcp_servers(session.as_deref(), flavor.tool_exposure()),
-            additional_directories: workspace.map(|it| it.extra_roots.clone()).unwrap_or_default(),
+            additional_directories: workspace
+                .map(|it| it.extra_roots.clone())
+                .unwrap_or_default(),
         };
         let ear = Arc::new(Ear(Arc::downgrade(self)));
         let clock = Arc::clone(&host.env.clock);
@@ -281,7 +300,10 @@ impl Shared {
             ),
             _ => error,
         };
-        flavor.select_model(&runtime, selection).await.map_err(rejected)?;
+        flavor
+            .select_model(&runtime, selection)
+            .await
+            .map_err(rejected)?;
         for option in selection.options.iter().flat_map(|options| options.iter()) {
             let option = serde_json::to_value(option).unwrap_or_default();
             let (Some(id), Some(value)) = (option["id"].as_str(), option.get("value")) else {
@@ -291,8 +313,13 @@ impl Shared {
             let live = live.iter().find(|live| live["id"] == id);
             // An option of another model is left as the agent has it.
             let fits = live.is_some_and(|live| {
-                let own = matches!(live["category"].as_str(), Some("mode" | "collaboration_mode"));
-                let offered = value.as_str().is_none_or(|value| crate::runtime::offers(live, value));
+                let own = matches!(
+                    live["category"].as_str(),
+                    Some("mode" | "collaboration_mode")
+                );
+                let offered = value
+                    .as_str()
+                    .is_none_or(|value| crate::runtime::offers(live, value));
                 !own && offered
             });
             if !fits {

@@ -14,9 +14,7 @@ use super::text::Texts;
 use crate::flavor::SteerBoundary;
 use crate::item;
 use crate::js::{Object, object};
-use crate::model::{
-    CallStatus, ToolCall, mcp_identity, merge_tool_call, visible_output_changed,
-};
+use crate::model::{CallStatus, ToolCall, mcp_identity, merge_tool_call, visible_output_changed};
 use crate::update::Plan;
 
 /// How a turn ended.
@@ -227,7 +225,10 @@ impl Turn {
         status: &str,
         usage: &mut Option<Value>,
     ) -> Object {
-        let error = call.data.get("compactionError").filter(|_| status == "failed");
+        let error = call
+            .data
+            .get("compactionError")
+            .filter(|_| status == "failed");
         let summary = error
             .and_then(item::any_text)
             .filter(|text| !text.is_empty())
@@ -287,8 +288,13 @@ impl Turn {
     ) {
         let native = format!("{}:notice:{}", self.native, self.ordinals.len());
         let ordinal = self.ordinal(&native);
-        let level = if matches!(severity, "warning" | "error") { severity } else { "info" };
-        let message = description.map_or_else(|| title.to_owned(), |more| format!("{title}\n\n{more}"));
+        let level = if matches!(severity, "warning" | "error") {
+            severity
+        } else {
+            "info"
+        };
+        let message =
+            description.map_or_else(|| title.to_owned(), |more| format!("{title}\n\n{more}"));
         emit.item(json!({
             "id": emit.names.item(&native),
             "threadId": self.input.thread_id,
@@ -364,7 +370,8 @@ impl Turn {
                         json!({"id": format!("acp-step-{}", index + 1), "text": step, "status": status})
                     })
                     .collect();
-                let done = !items.is_empty() && steps.iter().all(|step| step["status"] == "completed");
+                let done =
+                    !items.is_empty() && steps.iter().all(|step| step["status"] == "completed");
                 record["status"] = json!(if done { "completed" } else { "active" });
                 record["kind"] = json!("todo_list");
                 record["steps"] = Value::Array(steps);
@@ -441,7 +448,11 @@ impl Turn {
             return;
         };
         for key in [
-            "totalTokens", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens",
+            "totalTokens",
+            "inputTokens",
+            "outputTokens",
+            "thoughtTokens",
+            "cachedReadTokens",
             "cachedWriteTokens",
         ] {
             let of = |usage: &Object| usage.get(key).and_then(Value::as_i64);
@@ -452,7 +463,12 @@ impl Turn {
     }
 
     /// `providerTurnPayload`
-    pub fn record(&self, names: &super::emit::Names, ending: Option<(Ending, Timestamp)>, gemini: bool) -> Value {
+    pub fn record(
+        &self,
+        names: &super::emit::Names,
+        ending: Option<(Ending, Timestamp)>,
+        gemini: bool,
+    ) -> Value {
         let mut turn = json!({
             "id": self.id,
             "providerThreadId": self.input.provider_thread.id,
@@ -493,7 +509,10 @@ fn token_usage(usage: Option<&Object>, partial: bool, gemini: bool) -> Value {
     for (key, tokens) in [
         ("cachedInputTokens", cached),
         ("cacheCreationTokens", written),
-        ("reasoningTokens", of("thoughtTokens").map(|tokens| tokens.min(output))),
+        (
+            "reasoningTokens",
+            of("thoughtTokens").map(|tokens| tokens.min(output)),
+        ),
     ] {
         if let Some(tokens) = tokens {
             shown[key] = json!(tokens);
@@ -505,4 +524,3 @@ fn token_usage(usage: Option<&Object>, partial: bool, gemini: bool) -> Value {
 pub(crate) fn native_turn(session: &str, ordinal: i64) -> String {
     format!("{session}:turn:{ordinal}")
 }
-

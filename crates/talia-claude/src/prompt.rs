@@ -266,7 +266,10 @@ pub fn text_with_attachments(text: &str, items: &[ChatAttachment], dir: &Path) -
 fn name_attachment(text: &mut String, item: &Attachment<'_>) {
     let Attachment { kind, id, name, .. } = item;
     let line = match &item.path {
-        Some(path) => format!("[Attached {kind} \"{name}\" is saved at: {}]", path.display()),
+        Some(path) => format!(
+            "[Attached {kind} \"{name}\" is saved at: {}]",
+            path.display()
+        ),
         None => format!(
             "[Attached {kind} \"{name}\" is unavailable: could not resolve a saved path for attachment '{id}'.]"
         ),

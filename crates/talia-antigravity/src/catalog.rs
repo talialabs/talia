@@ -42,9 +42,8 @@ fn descriptor(option: Option<&Value>, is_default: bool) -> Value {
     let Some(option) = option else {
         return json!([]);
     };
-    let bounded = |key: &str, of: &Value, limit: usize| {
-        trimmed(of.get(key)).map(|text| head(text, limit))
-    };
+    let bounded =
+        |key: &str, of: &Value, limit: usize| trimmed(of.get(key)).map(|text| head(text, limit));
     let mut seen = HashSet::new();
     let offered = choices(option).into_iter().filter_map(|choice| {
         let id = choice["value"].as_str().filter(|id| seen.insert(*id))?;
@@ -52,19 +51,34 @@ fn descriptor(option: Option<&Value>, is_default: bool) -> Value {
         shown.insert("id".to_owned(), json!(id));
         let label = bounded("name", choice, 256).unwrap_or_else(|| id.to_owned());
         shown.insert("label".to_owned(), json!(label));
-        put(&mut shown, "description", bounded("description", choice, 2048));
+        put(
+            &mut shown,
+            "description",
+            bounded("description", choice, 2048),
+        );
         Some(Value::Object(shown))
     });
     let offered: Vec<Value> = offered.collect();
     let id = option["id"].as_str().unwrap_or("");
     let mut shown = Object::new();
     shown.insert("id".to_owned(), json!(id));
-    shown.insert("label".to_owned(), json!(bounded("name", option, 256).unwrap_or_else(|| id.to_owned())));
-    put(&mut shown, "description", bounded("description", option, 2048));
+    shown.insert(
+        "label".to_owned(),
+        json!(bounded("name", option, 256).unwrap_or_else(|| id.to_owned())),
+    );
+    put(
+        &mut shown,
+        "description",
+        bounded("description", option, 2048),
+    );
     shown.insert("type".to_owned(), json!("select"));
     shown.insert("options".to_owned(), json!(offered));
     // Another session's level is that thread's choice, not the default.
-    put(&mut shown, "currentValue", option.get("currentValue").filter(|_| is_default).cloned());
+    put(
+        &mut shown,
+        "currentValue",
+        option.get("currentValue").filter(|_| is_default).cloned(),
+    );
     shown.insert("role".to_owned(), json!("reasoning"));
     json!([shown])
 }
@@ -78,7 +92,10 @@ impl Catalog {
             auth_method: auth_method.to_owned(),
             ..Known::default()
         });
-        Self { file, known: Mutex::new(known) }
+        Self {
+            file,
+            known: Mutex::new(known),
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Known> {
@@ -105,7 +122,9 @@ impl Catalog {
     /// The options and modes of an open session. `fresh`: it has the account's
     /// defaults, not a thread's choices.
     pub fn learn(&self, options: &[Value], modes: &[String], fresh: bool) {
-        let model = options.iter().find(|it| it["id"] == "model" || it["category"] == "model");
+        let model = options
+            .iter()
+            .find(|it| it["id"] == "model" || it["category"] == "model");
         let Some(model) = model.filter(|model| model["type"] == "select") else {
             return;
         };
@@ -116,15 +135,23 @@ impl Catalog {
             let (mut seen, mut names) = (HashSet::new(), HashSet::new());
             let mut models = Vec::new();
             for entry in choices(model) {
-                let Some(slug) = entry["value"].as_str().filter(|_| trimmed(entry.get("value")).is_some())
+                let Some(slug) = entry["value"]
+                    .as_str()
+                    .filter(|_| trimmed(entry.get("value")).is_some())
                 else {
                     continue;
                 };
                 if !seen.insert(slug) {
                     continue;
                 }
-                let name = trimmed(entry.get("name")).and(entry["name"].as_str()).unwrap_or(slug);
-                let shown = if names.insert(name) { name.to_owned() } else { format!("{name} ({slug})") };
+                let name = trimmed(entry.get("name"))
+                    .and(entry["name"].as_str())
+                    .unwrap_or(slug);
+                let shown = if names.insert(name) {
+                    name.to_owned()
+                } else {
+                    format!("{name} ({slug})")
+                };
                 let before = known.models.iter().find(|before| before["slug"] == slug);
                 let is_default = if fresh {
                     current == Some(slug)

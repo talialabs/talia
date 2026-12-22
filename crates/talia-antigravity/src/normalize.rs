@@ -19,19 +19,36 @@ use crate::edit::{self, Patch};
 
 const COMMAND_KEYS: [&str; 4] = ["CommandLine", "command_line", "commandLine", "command"];
 const OUTPUT_COMMAND_KEYS: [&str; 2] = ["commandLine", "command_line"];
-const EDIT_PATH_KEYS: [&str; 5] =
-    ["TargetFile", "target_file", "AbsolutePath", "absolute_path", "Path"];
-const READ_PATH_KEYS: [&str; 5] =
-    ["AbsolutePath", "absolute_path", "Path", "File", "DirectoryPath"];
+const EDIT_PATH_KEYS: [&str; 5] = [
+    "TargetFile",
+    "target_file",
+    "AbsolutePath",
+    "absolute_path",
+    "Path",
+];
+const READ_PATH_KEYS: [&str; 5] = [
+    "AbsolutePath",
+    "absolute_path",
+    "Path",
+    "File",
+    "DirectoryPath",
+];
 
-regex!(UUID, "^(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+regex!(
+    UUID,
+    "^(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+);
 regex!(SCHEME, r"^(?i)[a-z][a-z\d+.-]*:");
 regex!(DRIVE, r"^(?i)[a-z]:[\\/]");
-regex!(IMAGE, r"(?i)\.(apng|avif|bmp|gif|ico|heic|heif|jfif|jpeg|jpg|png|svg|tif|tiff|webp)$");
+regex!(
+    IMAGE,
+    r"(?i)\.(apng|avif|bmp|gif|ico|heic|heif|jfif|jpeg|jpg|png|svg|tif|tiff|webp)$"
+);
 
 fn first<'a>(record: Option<&'a Value>, keys: &[&str]) -> Option<&'a str> {
     let record = object(record)?;
-    keys.iter().find_map(|key| text(record, key).filter(|value| filled(value).is_some()))
+    keys.iter()
+        .find_map(|key| text(record, key).filter(|value| filled(value).is_some()))
 }
 
 /// Subagents' tool calls arrive on the root session as `<conversation>:<call>`.
@@ -64,7 +81,12 @@ pub struct Reports {
 
 impl Reports {
     pub fn new(catalog: Arc<Catalog>) -> Self {
-        Self { catalog, steps: HashSet::new(), reads: IndexMap::new(), early: VecDeque::new() }
+        Self {
+            catalog,
+            steps: HashSet::new(),
+            reads: IndexMap::new(),
+            early: VecDeque::new(),
+        }
     }
 
     fn repair(&mut self, update: &mut Object, session: &str) {
@@ -73,20 +95,37 @@ impl Reports {
         };
         let title = text(update, "title").unwrap_or("");
         if matches!(title, "Running client_view_file" | "Run client_view_file?") {
-            let location = update.get("locations").and_then(|list| list.get(0)?.get("path"));
-            let input = || update.get("rawInput").and_then(|input| input.get("absolute_path"));
-            let path = location.or_else(input).and_then(Value::as_str).filter(|path| !path.is_empty());
+            let location = update
+                .get("locations")
+                .and_then(|list| list.get(0)?.get("path"));
+            let input = || {
+                update
+                    .get("rawInput")
+                    .and_then(|input| input.get("absolute_path"))
+            };
+            let path = location
+                .or_else(input)
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty());
             if let Some(path) = path
                 && !self.reads.contains_key(&call)
             {
                 let early = self.early.iter().position(|(early, _)| early == path);
-                let served = early.and_then(|at| self.early.remove(at)).map(|(_, served)| served);
-                let read = OpenRead { path: path.to_owned(), session: session.to_owned(), served };
+                let served = early
+                    .and_then(|at| self.early.remove(at))
+                    .map(|(_, served)| served);
+                let read = OpenRead {
+                    path: path.to_owned(),
+                    session: session.to_owned(),
+                    served,
+                };
                 self.reads.insert(call.clone(), read);
             }
         }
         let served = |reads: &IndexMap<String, OpenRead>| {
-            reads.get(&call).is_some_and(|read| read.served == Some(true))
+            reads
+                .get(&call)
+                .is_some_and(|read| read.served == Some(true))
         };
         match text(update, "status") {
             Some("pending" | "in_progress") if served(&self.reads) => {}
@@ -110,7 +149,9 @@ impl Reports {
             return true;
         };
         let kind = update.get("kind").filter(|kind| !kind.is_null());
-        if text(update, "title") == Some("Run update_steps") && kind.is_none_or(|kind| kind == "other") {
+        if text(update, "title") == Some("Run update_steps")
+            && kind.is_none_or(|kind| kind == "other")
+        {
             self.steps.insert(call.clone());
         }
         if !self.steps.contains(&call) {
@@ -128,7 +169,9 @@ impl Reports {
                 Some("done") => "completed",
                 other => other.unwrap_or("pending"),
             };
-            Some(json!({"content": step["title"].as_str()?, "priority": "medium", "status": status}))
+            Some(
+                json!({"content": step["title"].as_str()?, "priority": "medium", "status": status}),
+            )
         });
         let entries: Vec<Value> = entries.collect();
         *update = Object::new();
@@ -192,8 +235,16 @@ fn strip_summary(update: &Object, input: &mut Object) {
         let mut data = Object::new();
         data.insert("title".to_owned(), json!(title));
         data.insert("rawInput".to_owned(), Value::Object(input.clone()));
-        put(&mut data, "meta", update.get("_meta").filter(|meta| meta.is_object()).cloned());
-        let call = ToolCall { title: Some(title.to_owned()), data, ..ToolCall::default() };
+        put(
+            &mut data,
+            "meta",
+            update.get("_meta").filter(|meta| meta.is_object()).cloned(),
+        );
+        let call = ToolCall {
+            title: Some(title.to_owned()),
+            data,
+            ..ToolCall::default()
+        };
         if !mcp_identity(&call).is_some_and(|identity| is_own_identity(&identity)) {
             return;
         }
@@ -259,7 +310,9 @@ fn paths_of(entry: Option<&Value>) -> talia_acp::policy::ChangedPaths {
 
 /// `normalizeAntigravitySessionUpdate`
 fn bound_update(update: &mut Object) {
-    let input = update.get("rawInput").map(|input| bound_input(update, input));
+    let input = update
+        .get("rawInput")
+        .map(|input| bound_input(update, input));
     if let Some(Value::String(title)) = update.get_mut("title") {
         *title = bounds::text(title, TEXT_LIMIT);
     }
@@ -275,7 +328,11 @@ fn bound_update(update: &mut Object) {
     set("rawInput", input);
     let output = update.get("rawOutput").map(bounds::payload);
     let meta = update.get("_meta").map(|meta| {
-        Some(bounds::payload(meta).filter(Value::is_object).unwrap_or(Value::Null))
+        Some(
+            bounds::payload(meta)
+                .filter(Value::is_object)
+                .unwrap_or(Value::Null),
+        )
     });
     let content = update.get("content").map(|content| {
         let mut budget = Budget::content();
@@ -324,17 +381,27 @@ fn native(value: Option<&Value>) -> Option<&Object> {
     let whole = |value: &Value| {
         value.is_i64() || value.is_u64() || value.as_f64().is_some_and(|it| it.fract() == 0.0)
     };
-    let fits = TEXTS.iter().all(|key| record.get(*key).is_none_or(Value::is_string))
-        && ["exitCode", "exit_code"].iter().all(|key| record.get(*key).is_none_or(whole));
+    let fits = TEXTS
+        .iter()
+        .all(|key| record.get(*key).is_none_or(Value::is_string))
+        && ["exitCode", "exit_code"]
+            .iter()
+            .all(|key| record.get(*key).is_none_or(whole));
     fits.then_some(record)
 }
 
 fn image_path(path: Option<&str>) -> Option<String> {
     let path = path.filter(|path| utf16_len(path) <= TEXT_LIMIT)?;
     let path = filled(path).filter(|path| IMAGE.is_match(path))?;
-    if path.get(..7).is_some_and(|start| start.eq_ignore_ascii_case("file://")) {
+    if path
+        .get(..7)
+        .is_some_and(|start| start.eq_ignore_ascii_case("file://"))
+    {
         let url = url::Url::parse(path).ok()?;
-        if url.host_str().is_some_and(|host| !host.is_empty() && host != "localhost") {
+        if url
+            .host_str()
+            .is_some_and(|host| !host.is_empty() && host != "localhost")
+        {
             return None;
         }
         return Some(url.to_file_path().ok()?.display().to_string());
@@ -366,7 +433,9 @@ fn with_patch(entry: Value, data: &Object, pending: bool) -> Value {
     }
     if let Some(patch) = entry.get("patch") {
         // The first patch stays: after the edit the old text is gone.
-        let whole = patch["text"].as_str().is_some_and(|text| !text.starts_with(TEXT_CUT));
+        let whole = patch["text"]
+            .as_str()
+            .is_some_and(|text| !text.starts_with(TEXT_CUT));
         if patch.is_object() && patch["format"] != "omitted" && !whole {
             entry.insert("patch".to_owned(), omitted());
         }
@@ -393,13 +462,22 @@ fn with_patch(entry: Value, data: &Object, pending: bool) -> Value {
 
 fn edit_content(data: &Object, status: Option<CallStatus>) -> Value {
     let failed = status == Some(CallStatus::Failed);
-    let content = data.get("content").and_then(Value::as_array).cloned().unwrap_or_default();
+    let content = data
+        .get("content")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     // A failed edit changed nothing, and the mark would hide its error.
-    let kept = content.into_iter().filter(|entry| !failed || entry["patch"]["format"] != "omitted");
+    let kept = content
+        .into_iter()
+        .filter(|entry| !failed || entry["patch"]["format"] != "omitted");
     let mut content: Vec<Value> = kept.collect();
     if content.iter().any(|entry| entry["type"] == "diff") {
         let pending = status == Some(CallStatus::Pending);
-        content = content.into_iter().map(|entry| with_patch(entry, data, pending)).collect();
+        content = content
+            .into_iter()
+            .map(|entry| with_patch(entry, data, pending))
+            .collect();
     } else if !failed {
         content.push(json!({"type": "diff", "patch": omitted()}));
     }
@@ -419,24 +497,45 @@ pub fn call(call: ToolCall) -> ToolCall {
     let raw_command = first(raw_input, &COMMAND_KEYS)
         .or_else(|| first(call.data.get("rawOutput"), &OUTPUT_COMMAND_KEYS))
         .map(str::to_owned);
-    let shown = raw_command.as_deref().or(call.command.as_deref()).and_then(filled);
+    let shown = raw_command
+        .as_deref()
+        .or(call.command.as_deref())
+        .and_then(filled);
     let command = shown.map(|command| bounds::command(command, TEXT_LIMIT));
     let of = |record: Option<&Object>, keys: &[&str]| {
-        record.and_then(|record| keys.iter().find_map(|key| text(record, key)).map(str::to_owned))
+        record.and_then(|record| {
+            keys.iter()
+                .find_map(|key| text(record, key))
+                .map(str::to_owned)
+        })
     };
-    let cwd = of(input, &["Cwd", "WorkingDirectory", "working_dir", "workingDir", "cwd"])
-        .or_else(|| of(output, &["workingDir", "working_dir"]))
-        .and_then(|cwd| filled(&cwd).map(|cwd| bounds::text(cwd, TEXT_LIMIT)));
+    let cwd = of(
+        input,
+        &[
+            "Cwd",
+            "WorkingDirectory",
+            "working_dir",
+            "workingDir",
+            "cwd",
+        ],
+    )
+    .or_else(|| of(output, &["workingDir", "working_dir"]))
+    .and_then(|cwd| filled(&cwd).map(|cwd| bounds::text(cwd, TEXT_LIMIT)));
     let printed = of(output, &["combinedOutput", "combined_output"])
         .map(|printed| bounds::output(&printed, TEXT_LIMIT));
-    let exit = output.and_then(|it| it.get("exitCode").or_else(|| it.get("exit_code"))).cloned();
+    let exit = output
+        .and_then(|it| it.get("exitCode").or_else(|| it.get("exit_code")))
+        .cloned();
     let image = image_path(output.and_then(|output| text(output, "imagePath")));
 
     let mut data = match bounds::payload(&Value::Object(call.data.clone())) {
         Some(Value::Object(data)) => data,
         _ => Object::new(),
     };
-    let kind = call.kind.clone().or_else(|| command.as_ref().map(|_| "execute".to_owned()));
+    let kind = call
+        .kind
+        .clone()
+        .or_else(|| command.as_ref().map(|_| "execute".to_owned()));
     put(&mut data, "kind", kind.clone());
     put(&mut data, "command", command.clone());
     put(&mut data, "cwd", cwd.clone());
@@ -472,8 +571,13 @@ pub fn call(call: ToolCall) -> ToolCall {
         }
     };
     ToolCall {
-        title: call.title.as_deref().map(|title| bounds::text(title, TEXT_LIMIT)),
-        detail: command.clone().or_else(|| Some(bounds::text(call.detail.as_deref()?, TEXT_LIMIT))),
+        title: call
+            .title
+            .as_deref()
+            .map(|title| bounds::text(title, TEXT_LIMIT)),
+        detail: command
+            .clone()
+            .or_else(|| Some(bounds::text(call.detail.as_deref()?, TEXT_LIMIT))),
         command: command.or(call.command),
         kind,
         status,
@@ -488,7 +592,8 @@ pub fn call(call: ToolCall) -> ToolCall {
 pub fn card(request: &Object, kind: &str, tracked: Option<&ToolCall>) -> Card {
     let empty = Object::new();
     let call = object(request.get("toolCall")).unwrap_or(&empty);
-    let of_subject = object(request.get("subject")).filter(|it| text(it, "type") == Some("command"));
+    let of_subject =
+        object(request.get("subject")).filter(|it| text(it, "type") == Some("command"));
     if of_subject.is_some_and(|subject| trimmed(subject.get("command")).is_some()) {
         return Card::default();
     }

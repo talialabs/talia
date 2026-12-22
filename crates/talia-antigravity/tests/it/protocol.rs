@@ -36,12 +36,21 @@ fn cases(name: &str) -> &'static [Value] {
 }
 
 fn catalog() -> Arc<Catalog> {
-    Arc::new(Catalog::open(PathBuf::from("/nowhere/catalog.json"), "oauth-personal"))
+    Arc::new(Catalog::open(
+        PathBuf::from("/nowhere/catalog.json"),
+        "oauth-personal",
+    ))
 }
 
 fn flavor() -> Antigravity {
     let nowhere = PathBuf::from("/nowhere");
-    let instance = Instance::read("antigravity", &Value::Null, &Default::default(), &nowhere, &nowhere);
+    let instance = Instance::read(
+        "antigravity",
+        &Value::Null,
+        &Default::default(),
+        &nowhere,
+        &nowhere,
+    );
     Antigravity {
         instance: Arc::new(instance.expect("the defaults read")),
         catalog: catalog(),
@@ -58,7 +67,10 @@ fn object(value: &Value) -> Object {
 fn updates_are_bounded_as_upstream_does() {
     for (at, case) in cases("updates").iter().enumerate() {
         let mut params = object(&case["input"]);
-        assert!(Reports::new(catalog()).update(&mut params), "case {at} was dropped");
+        assert!(
+            Reports::new(catalog()).update(&mut params),
+            "case {at} was dropped"
+        );
         assert_eq!(Value::Object(params), case["output"], "case {at}");
     }
 }
@@ -89,13 +101,17 @@ fn shown(call: &ToolCall) -> Value {
     shown.insert("data".to_owned(), Value::Object(call.data.clone()));
     put(&mut shown, "kind", call.kind.clone());
     put(&mut shown, "title", call.title.clone());
-    put(&mut shown, "status", call.status.map(|status| match status {
-        CallStatus::Pending => "pending",
-        CallStatus::InProgress => "in_progress",
-        CallStatus::RequiresAction => "requires_action",
-        CallStatus::Completed => "completed",
-        CallStatus::Failed => "failed",
-    }));
+    put(
+        &mut shown,
+        "status",
+        call.status.map(|status| match status {
+            CallStatus::Pending => "pending",
+            CallStatus::InProgress => "in_progress",
+            CallStatus::RequiresAction => "requires_action",
+            CallStatus::Completed => "completed",
+            CallStatus::Failed => "failed",
+        }),
+    );
     put(&mut shown, "command", call.command.clone());
     put(&mut shown, "detail", call.detail.clone());
     put(&mut shown, "approvalCommand", call.approval_command.clone());
@@ -115,7 +131,11 @@ fn a_card_shows_the_whole_command() {
     for (at, case) in cases("cards").iter().enumerate() {
         let tracked = case.get("tracked").map(call);
         let card = flavor().card(&object(&case["request"]), None, tracked.as_ref());
-        assert_eq!(card.prompt.as_deref(), case["output"]["prompt"].as_str(), "case {at}");
+        assert_eq!(
+            card.prompt.as_deref(),
+            case["output"]["prompt"].as_str(),
+            "case {at}"
+        );
     }
 }
 
@@ -150,10 +170,17 @@ fn an_edit_is_placed_in_its_file() {
             Some(Patch::Omitted) => json!({"omitted": true}),
             None => Value::Null,
         };
-        assert_eq!(&patch, case.get("output").unwrap_or(&Value::Null), "case {at}");
+        assert_eq!(
+            &patch,
+            case.get("output").unwrap_or(&Value::Null),
+            "case {at}"
+        );
     }
     let huge = json!({"TargetContent": "x".repeat(300_000), "ReplacementContent": "y"});
-    assert_eq!(edit::patch("/w/a.txt", Some(&huge), None, None), Some(Patch::Omitted));
+    assert_eq!(
+        edit::patch("/w/a.txt", Some(&huge), None, None),
+        Some(Patch::Omitted)
+    );
 }
 
 #[test]
@@ -165,17 +192,26 @@ fn a_session_is_opened_with_what_the_release_understands() {
                 {"_meta": {"antigravity": {"systemPrompt": {"append": case["append"]}}}},
         });
         let mut wanted = case.get("output").cloned();
-        if let Some(prompt) = wanted.as_mut().and_then(|it| it["antigravity"].get_mut("systemPrompt")) {
+        if let Some(prompt) = wanted
+            .as_mut()
+            .and_then(|it| it["antigravity"].get_mut("systemPrompt"))
+        {
             prompt["append"] = json!(linking_instructions());
         }
         assert_eq!(flavor().session_meta(&initialized), wanted, "{case}");
-        assert_eq!(json!(flavor().steers_with_prompt(&initialized)), case["steers"], "{case}");
+        assert_eq!(
+            json!(flavor().steers_with_prompt(&initialized)),
+            case["steers"],
+            "{case}"
+        );
     }
 }
 
 fn reported(reports: &mut Reports, update: Value) -> Option<Value> {
     let mut params = object(&json!({"sessionId": "s", "update": update}));
-    reports.update(&mut params).then(|| params["update"].clone())
+    reports
+        .update(&mut params)
+        .then(|| params["update"].clone())
 }
 
 #[test]
@@ -192,7 +228,8 @@ fn a_checklist_becomes_a_plan() {
         {"content": "b", "priority": "medium", "status": "in_progress"},
     ]);
     assert_eq!(plan, json!({"sessionUpdate": "plan", "entries": entries}));
-    let ended = json!({"sessionUpdate": "tool_call_update", "toolCallId": "p", "status": "completed"});
+    let ended =
+        json!({"sessionUpdate": "tool_call_update", "toolCallId": "p", "status": "completed"});
     assert_eq!(reported(&mut reports, ended.clone()), None);
     // The call is over; its id may come back.
     assert_eq!(reported(&mut reports, ended.clone()), Some(ended));
@@ -206,13 +243,18 @@ fn a_file_that_was_served_was_read() {
         "status": "in_progress", "rawInput": {"absolute_path": "/w/a"},
     });
     reported(&mut reports, begun);
-    let done = reports.read("/w/a", true).expect("the agent does not end it");
+    let done = reports
+        .read("/w/a", true)
+        .expect("the agent does not end it");
     assert_eq!(done["update"]["status"], "completed");
     let failed = json!({
         "sessionUpdate": "tool_call_update", "toolCallId": "r", "status": "failed", "rawOutput": "other step",
     });
     let repaired = reported(&mut reports, failed).expect("an update");
-    assert_eq!(repaired, json!({"sessionUpdate": "tool_call_update", "toolCallId": "r", "status": "completed"}));
+    assert_eq!(
+        repaired,
+        json!({"sessionUpdate": "tool_call_update", "toolCallId": "r", "status": "completed"})
+    );
 }
 
 #[test]

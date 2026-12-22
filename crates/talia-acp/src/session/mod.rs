@@ -191,7 +191,9 @@ struct Ear(Weak<Shared>);
 impl Listener for Ear {
     fn update(&self, runtime: &Arc<Runtime>, mut params: Object) {
         if let Some(shared) = self.0.upgrade()
-            && shared.rewritten(|rewrite| rewrite.update(&mut params)).unwrap_or(true)
+            && shared
+                .rewritten(|rewrite| rewrite.update(&mut params))
+                .unwrap_or(true)
         {
             shared.receive(runtime, &params);
         }
@@ -207,7 +209,11 @@ impl Listener for Ear {
         if let Some(shared) = self.0.upgrade() {
             tracing::warn!(%error, "an ACP agent's process ended");
             shared.update(|state, out, now| {
-                if state.runtime.as_ref().is_some_and(|live| Arc::ptr_eq(live, runtime)) {
+                if state
+                    .runtime
+                    .as_ref()
+                    .is_some_and(|live| Arc::ptr_eq(live, runtime))
+                {
                     state.runtime = None;
                     state.active = None;
                     state.configured = None;
@@ -227,7 +233,11 @@ impl State {
     fn report_phase(&mut self, asked: Option<&str>, out: &mut Vec<AdapterEvent>, now: Timestamp) {
         let launches = self.restart && self.turn.is_none();
         let phase = asked.or(launches.then_some("launch"));
-        let shown = self.session.startup_phase.as_ref().map(|phase| phase.as_str());
+        let shown = self
+            .session
+            .startup_phase
+            .as_ref()
+            .map(|phase| phase.as_str());
         if !self.open || shown == phase {
             return;
         }
@@ -254,7 +264,11 @@ impl State {
     ) -> Option<T> {
         let mut turn = self.turn.take()?;
         let names = self.names.clone();
-        let mut emit = Emit { names: &names, now, out };
+        let mut emit = Emit {
+            names: &names,
+            now,
+            out,
+        };
         let result = change(self, &mut turn, &mut emit);
         self.turn = Some(turn);
         Some(result)
@@ -289,20 +303,32 @@ impl Shared {
 
     fn rewritten<T>(&self, change: impl FnOnce(&mut dyn Rewrite) -> T) -> Option<T> {
         let mut rewrite = self.rewrite.lock().unwrap_or_else(PoisonError::into_inner);
-        rewrite.as_deref_mut().map(|it| change(it))
+        let rewrite = rewrite.as_mut()?;
+        Some(change(&mut **rewrite))
     }
 
     /// A `session/update` of the agent, already in the general form.
     fn receive(&self, runtime: &Arc<Runtime>, params: &Object) {
         let flavor = &self.adapter.flavor;
         self.update(|state, out, now| {
-            if state.runtime.as_ref().is_none_or(|live| !Arc::ptr_eq(live, runtime)) {
+            if state
+                .runtime
+                .as_ref()
+                .is_none_or(|live| !Arc::ptr_eq(live, runtime))
+            {
                 return;
             }
             let Some(session) = text_of(params, "sessionId").map(str::to_owned) else {
                 return;
             };
-            state.update(flavor, &session, params, out, now, &*self.adapter.host.random);
+            state.update(
+                flavor,
+                &session,
+                params,
+                out,
+                now,
+                &*self.adapter.host.random,
+            );
         });
     }
 }

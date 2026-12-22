@@ -10,14 +10,24 @@ pub enum Update {
     ModeChanged(String),
     ConfigOptions(Value),
     Commands(Vec<Value>),
-    Plan { id: String, plan: Plan },
+    Plan {
+        id: String,
+        plan: Plan,
+    },
     ToolCall(Box<ToolCall>),
-    Text { message_id: Option<String>, text: String },
+    Text {
+        message_id: Option<String>,
+        text: String,
+    },
     Thought(String),
     /// `usedTokens`, `maxTokens` and `cost`.
     Usage(Object),
     SessionInfo(Object),
-    Notice { severity: String, title: String, description: Option<String> },
+    Notice {
+        severity: String,
+        title: String,
+        description: Option<String>,
+    },
     Unknown(String),
 }
 
@@ -67,9 +77,10 @@ fn plan_of(plan: &Object) -> Plan {
 /// The current mode in a list of config options.
 #[must_use]
 pub fn mode_of_config(options: &Value) -> Option<String> {
-    let option = options.as_array()?.iter().find(|option| {
-        option["category"] == "mode" && option["type"] == "select"
-    })?;
+    let option = options
+        .as_array()?
+        .iter()
+        .find(|option| option["category"] == "mode" && option["type"] == "select")?;
     let listed = option["options"].as_array()?.iter().any(|entry| {
         let options = entry["options"].as_array();
         options.map_or_else(|| usable(entry), |options| options.iter().any(usable))
@@ -86,7 +97,10 @@ fn usable(option: &Value) -> bool {
 fn compaction(update: &Object, status: &str, raw_output: Option<Value>) -> Option<ToolCall> {
     let id = text(update, "compactionId")?;
     let mut call = Object::new();
-    call.insert("toolCallId".to_owned(), json!(format!("acp-compaction:{id}")));
+    call.insert(
+        "toolCallId".to_owned(),
+        json!(format!("acp-compaction:{id}")),
+    );
     call.insert("title".to_owned(), json!("Compact context"));
     call.insert("kind".to_owned(), json!("think"));
     call.insert("status".to_owned(), json!(status));
@@ -108,7 +122,9 @@ pub fn parse(params: &Object) -> Vec<Update> {
         "config_option_update" => {
             let options = update.get("configOptions").cloned().unwrap_or(json!([]));
             let mode = mode_of_config(&options).map(Update::ModeChanged);
-            mode.into_iter().chain([Update::ConfigOptions(options)]).collect()
+            mode.into_iter()
+                .chain([Update::ConfigOptions(options)])
+                .collect()
         }
         "available_commands_update" => {
             let commands = update.get("availableCommands").and_then(Value::as_array);
@@ -121,11 +137,17 @@ pub fn parse(params: &Object) -> Vec<Update> {
         "plan" => {
             let entries = update.get("entries").and_then(Value::as_array);
             let plan = plan_items(entries.map_or(&[], Vec::as_slice));
-            vec![Update::Plan { id: "legacy".to_owned(), plan }]
+            vec![Update::Plan {
+                id: "legacy".to_owned(),
+                plan,
+            }]
         }
         "plan_update" => one(object(update.get("plan")).and_then(|plan| {
             let id = trimmed(plan.get("planId"))?.to_owned();
-            Some(Update::Plan { id, plan: plan_of(plan) })
+            Some(Update::Plan {
+                id,
+                plan: plan_of(plan),
+            })
         })),
         "plan_removed" => one(trimmed(update.get("planId")).map(|id| Update::Plan {
             id: id.to_owned(),
@@ -135,12 +157,14 @@ pub fn parse(params: &Object) -> Vec<Update> {
         "tool_call_update" => one(boxed(tool_call(update, None))),
         "agent_message_chunk" => {
             let text = update.get("content").and_then(content_text);
-            one(text.filter(|text| !text.is_empty()).map(|text| Update::Text {
-                message_id: self::text(update, "messageId")
-                    .filter(|id| !id.is_empty())
-                    .map(str::to_owned),
-                text,
-            }))
+            one(text
+                .filter(|text| !text.is_empty())
+                .map(|text| Update::Text {
+                    message_id: self::text(update, "messageId")
+                        .filter(|id| !id.is_empty())
+                        .map(str::to_owned),
+                    text,
+                }))
         }
         "agent_thought_chunk" => {
             let content = object(update.get("content"));
@@ -161,16 +185,27 @@ pub fn parse(params: &Object) -> Vec<Update> {
                 let texts = blocks.iter().filter_map(content_text);
                 let texts: Vec<String> = texts.filter(|text| !text.is_empty()).collect();
                 let joined = texts.join("\n");
-                if joined.is_empty() { Value::Null } else { json!(joined) }
+                if joined.is_empty() {
+                    Value::Null
+                } else {
+                    json!(joined)
+                }
             });
             let call = compaction(update, status, summary).map(|mut call| {
-                put(&mut call.data, "compactionError", update.get("error").cloned());
+                put(
+                    &mut call.data,
+                    "compactionError",
+                    update.get("error").cloned(),
+                );
                 call
             });
             one(boxed(call))
         }
         "compaction_summary_chunk" => {
-            let text = update.get("content").and_then(content_text).map(Value::from);
+            let text = update
+                .get("content")
+                .and_then(content_text)
+                .map(Value::from);
             one(boxed(compaction(update, "inProgress", text)))
         }
         "usage_update" => {
@@ -182,7 +217,10 @@ pub fn parse(params: &Object) -> Vec<Update> {
                 let currency = head(trimmed(cost.get("currency")).unwrap_or(""), 32);
                 if !currency.is_empty() {
                     let amount = cost.get("amount").cloned().unwrap_or(Value::Null);
-                    usage.insert("cost".to_owned(), json!({"amount": amount, "currency": currency}));
+                    usage.insert(
+                        "cost".to_owned(),
+                        json!({"amount": amount, "currency": currency}),
+                    );
                 }
             }
             vec![Update::Usage(usage)]
@@ -207,8 +245,14 @@ pub fn parse(params: &Object) -> Vec<Update> {
                 description: limited("description", 4096),
             }
         })),
-        "user_message_chunk" | "agent_message" | "agent_thought" | "user_message"
-        | "tool_call_content_chunk" | "state_update" | "terminal_update" | "terminal_output_chunk"
+        "user_message_chunk"
+        | "agent_message"
+        | "agent_thought"
+        | "user_message"
+        | "tool_call_content_chunk"
+        | "state_update"
+        | "terminal_update"
+        | "terminal_output_chunk"
         | "prompt_suggestions_update" => Vec::new(),
         other => {
             let name = head(filled(other).unwrap_or("unknown"), 128);

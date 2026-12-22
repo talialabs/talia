@@ -6,10 +6,10 @@ use talia_model::*;
 use talia_prims::{Random, uuid};
 use talia_provider::{AdapterEvent, SteerStatus};
 
+use super::State;
 use super::emit::{Emit, record};
 use super::text::Kind;
 use super::turn::{PendingSteer, Turn};
-use super::State;
 use crate::flavor::{Boundary, BoundaryState, SharedFlavor};
 use crate::js::{Object, object, text as text_of};
 use crate::model::{CallStatus, ToolCall};
@@ -45,9 +45,15 @@ impl State {
         random: &dyn Random,
     ) {
         let updates = parse(params);
-        let state = updates.iter().any(|it| matches!(it, Update::Usage(_) | Update::SessionInfo(_)));
+        let state = updates
+            .iter()
+            .any(|it| matches!(it, Update::Usage(_) | Update::SessionInfo(_)));
         let active = self.active.as_deref() == Some(session);
-        if self.turn.as_ref().is_some_and(|turn| turn.session == session) {
+        if self
+            .turn
+            .as_ref()
+            .is_some_and(|turn| turn.session == session)
+        {
             self.boundary_update(params, &updates, out, now);
         }
         if state {
@@ -85,15 +91,27 @@ impl State {
                 let mut usage = state.usage.remove(session);
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
-                turn.tool(emit, &call, None, |call| flavor.normalize_call(call), &mut usage);
-                state.usage.extend(usage.map(|usage| (session.to_owned(), usage)));
+                turn.tool(
+                    emit,
+                    &call,
+                    None,
+                    |call| flavor.normalize_call(call),
+                    &mut usage,
+                );
+                state
+                    .usage
+                    .extend(usage.map(|usage| (session.to_owned(), usage)));
                 if compacted {
                     // A summary does not hold the instructions.
                     state.told.remove(session);
                 }
             }
             Update::Plan { id, plan } => {
-                let known = state.plans.entry(session.to_owned()).or_default().remove(&id);
+                let known = state
+                    .plans
+                    .entry(session.to_owned())
+                    .or_default()
+                    .remove(&id);
                 let new_id = || {
                     let turn = &turn.input;
                     let uuid = uuid::v4(random);
@@ -108,9 +126,17 @@ impl State {
                 };
                 let made = new_id();
                 let plan = turn.plan(emit, &id, &plan, known, || made);
-                state.plans.entry(session.to_owned()).or_default().extend(plan.map(|plan| (id, plan)));
+                state
+                    .plans
+                    .entry(session.to_owned())
+                    .or_default()
+                    .extend(plan.map(|plan| (id, plan)));
             }
-            Update::Notice { severity, title, description } => {
+            Update::Notice {
+                severity,
+                title,
+                description,
+            } => {
                 turn.notice(emit, &severity, &title, description.as_deref());
             }
             Update::Unknown(kind) => {
@@ -127,7 +153,13 @@ impl State {
                     changed_paths: None,
                     approval_command: None,
                 };
-                turn.tool(emit, &call, None, |call| flavor.normalize_call(call), &mut None);
+                turn.tool(
+                    emit,
+                    &call,
+                    None,
+                    |call| flavor.normalize_call(call),
+                    &mut None,
+                );
             }
             Update::ModeChanged(_)
             | Update::ConfigOptions(_)
@@ -152,7 +184,10 @@ impl State {
                     self.usage.insert(session.to_owned(), Value::Object(usage));
                 }
                 Update::SessionInfo(info) => {
-                    self.metadata.entry(session.to_owned()).or_default().extend(info);
+                    self.metadata
+                        .entry(session.to_owned())
+                        .or_default()
+                        .extend(info);
                 }
                 _ => {}
             }
@@ -173,12 +208,21 @@ impl State {
         }
         // A late report has to sort after the record that closed the turn.
         let least = known.updated_at.epoch_millis() + i64::from(!running);
-        let at = if running { now.epoch_millis() } else { now.epoch_millis().max(least) };
+        let at = if running {
+            now.epoch_millis()
+        } else {
+            now.epoch_millis().max(least)
+        };
         let at = Timestamp::from_epoch_millis(at).unwrap_or(now);
         changes.insert("updatedAt".to_owned(), json!(at));
         let thread = amended(&self.names.driver, known, Value::Object(changes));
         self.threads.insert(session.to_owned(), thread.clone());
-        Emit { names: &self.names, now, out }.thread(thread, !running);
+        Emit {
+            names: &self.names,
+            now,
+            out,
+        }
+        .thread(thread, !running);
     }
 
     /// Finds out whether the agent has come to a message sent into the turn
@@ -208,7 +252,10 @@ impl State {
                 reply_complete: turn.completed_step.is_some(),
                 known_call,
             };
-            let action = turn.boundary.as_mut().map(|boundary| boundary.update(params, state));
+            let action = turn
+                .boundary
+                .as_mut()
+                .map(|boundary| boundary.update(params, state));
             match action {
                 Some(Boundary::ReplyComplete) => turn.completed_step = Some(turn.last_reply()),
                 Some(Boundary::Release) => turn.release_steers(emit),
@@ -223,7 +270,12 @@ impl State {
     }
 }
 
-fn steer(turn: &Turn, message: &MessageId, status: SteerStatus, at_prompt_start: bool) -> AdapterEvent {
+fn steer(
+    turn: &Turn,
+    message: &MessageId,
+    status: SteerStatus,
+    at_prompt_start: bool,
+) -> AdapterEvent {
     AdapterEvent::SteerUpdated {
         thread: turn.input.thread_id.clone(),
         run: turn.input.run_id.clone(),
@@ -238,7 +290,8 @@ impl Turn {
         let steer_of = |it: &&mut PendingSteer| &it.message == message && !it.announced;
         if let Some(pending) = self.steers.iter_mut().find(steer_of) {
             pending.announced = true;
-            emit.out.push(steer(self, message, SteerStatus::Pending, false));
+            emit.out
+                .push(steer(self, message, SteerStatus::Pending, false));
         }
     }
 
@@ -248,7 +301,9 @@ impl Turn {
         let Some(reply) = self.completed_step.take() else {
             return;
         };
-        let (ready, waiting) = std::mem::take(&mut self.steers).into_iter().partition(|it| it.sent);
+        let (ready, waiting) = std::mem::take(&mut self.steers)
+            .into_iter()
+            .partition(|it| it.sent);
         self.steers = waiting;
         let ready: Vec<PendingSteer> = ready;
         if ready.is_empty() {
@@ -260,9 +315,11 @@ impl Turn {
         }
         for pending in ready {
             if !pending.announced {
-                emit.out.push(steer(self, &pending.message, SteerStatus::Pending, false));
+                emit.out
+                    .push(steer(self, &pending.message, SteerStatus::Pending, false));
             }
-            emit.out.push(steer(self, &pending.message, SteerStatus::Completed, true));
+            emit.out
+                .push(steer(self, &pending.message, SteerStatus::Completed, true));
         }
     }
 
@@ -273,11 +330,13 @@ impl Turn {
         for pending in std::mem::take(&mut self.steers) {
             if completed && pending.sent {
                 if pending.announced {
-                    emit.out.push(steer(self, &pending.message, SteerStatus::Completed, false));
+                    emit.out
+                        .push(steer(self, &pending.message, SteerStatus::Completed, false));
                 }
             } else if pending.sent && !pending.announced {
                 // Left pending: the message is sent again in a turn of its own.
-                emit.out.push(steer(self, &pending.message, SteerStatus::Pending, false));
+                emit.out
+                    .push(steer(self, &pending.message, SteerStatus::Pending, false));
             }
         }
     }
@@ -288,8 +347,12 @@ impl State {
     /// (`rememberSnapshotText`).
     fn remember_history(&mut self, params: &Object, updates: &[Update], now: Timestamp) {
         let update = object(params.get("update"));
-        let kind = update.and_then(|update| text_of(update, "sessionUpdate")).unwrap_or("");
-        let id = update.and_then(|update| text_of(update, "messageId")).filter(|id| !id.is_empty());
+        let kind = update
+            .and_then(|update| text_of(update, "sessionUpdate"))
+            .unwrap_or("");
+        let id = update
+            .and_then(|update| text_of(update, "messageId"))
+            .filter(|id| !id.is_empty());
         let content = || {
             let content = update.and_then(|update| update.get("content"))?;
             crate::model::content_text(content).filter(|text| !text.is_empty())

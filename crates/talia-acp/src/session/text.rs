@@ -147,7 +147,11 @@ impl Turn {
         let status = if completed { "completed" } else { "running" };
         let completed_at = completed.then_some(emit.now);
         if kind != Kind::User && emits_node {
-            let node_kind = if kind == Kind::Assistant { "assistant_message" } else { "reasoning" };
+            let node_kind = if kind == Kind::Assistant {
+                "assistant_message"
+            } else {
+                "reasoning"
+            };
             emit.node(json!({
                 "id": node,
                 "threadId": self.input.thread_id,
@@ -235,7 +239,9 @@ impl Turn {
             closed.insert(source.clone(), segment.clone());
         }
         if kind == Kind::Assistant {
-            self.texts.closing.retain(|closed| closed.native != segment.native);
+            self.texts
+                .closing
+                .retain(|closed| closed.native != segment.native);
             self.texts.closing.push(segment);
         }
     }
@@ -249,7 +255,11 @@ impl Turn {
     fn open_segment(&mut self, now: Timestamp, kind: Kind, source: Option<&str>) -> Segment {
         let stream = &mut self.texts.streams[kind as usize];
         if let Some(closed) = source.and_then(|source| stream.closed.get(source)) {
-            return Segment { emitted: false, due: None, ..closed.clone() };
+            return Segment {
+                emitted: false,
+                due: None,
+                ..closed.clone()
+            };
         }
         let name = kind.name();
         let native = match source {
@@ -324,12 +334,20 @@ impl Turn {
     }
 
     pub fn text_due(&self) -> Option<Timestamp> {
-        let segments = self.texts.streams.iter().filter_map(|stream| stream.current.as_ref());
+        let segments = self
+            .texts
+            .streams
+            .iter()
+            .filter_map(|stream| stream.current.as_ref());
         segments.filter_map(|segment| segment.due).min()
     }
 
     fn mark_final(&mut self, emit: &mut Emit<'_>, native: &str) {
-        let at = self.texts.closing.iter().position(|segment| segment.native == native);
+        let at = self
+            .texts
+            .closing
+            .iter()
+            .position(|segment| segment.native == native);
         let Some(at) = at.filter(|at| !self.texts.closing[*at].final_answer) else {
             return;
         };
@@ -381,14 +399,20 @@ impl Turn {
     /// The reply the agent gives or gave last (`lastAssistantReply`), if it says
     /// anything.
     pub fn last_reply(&self) -> Option<String> {
-        let current = self.texts.streams[Kind::Assistant as usize].current.as_ref();
+        let current = self.texts.streams[Kind::Assistant as usize]
+            .current
+            .as_ref();
         let segment = current.or(self.texts.closing.last())?;
         (!trim(&segment.text).is_empty()).then(|| segment.native.clone())
     }
 
     pub fn last_reply_is_final(&self) -> bool {
-        let current = self.texts.streams[Kind::Assistant as usize].current.as_ref();
-        current.or(self.texts.closing.last()).is_some_and(|segment| segment.final_answer)
+        let current = self.texts.streams[Kind::Assistant as usize]
+            .current
+            .as_ref();
+        current
+            .or(self.texts.closing.last())
+            .is_some_and(|segment| segment.final_answer)
     }
 
     /// Ends the reply before a steer; it is an answer of its own
