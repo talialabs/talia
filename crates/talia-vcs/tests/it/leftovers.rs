@@ -281,6 +281,8 @@ async fn metadata_that_somebody_may_need_stays() -> Result<()> {
             true,
             "mv wt mine; cp -a $git copy; rm -r $git; mv copy $git",
         ),
+        // The user put the worktree back, from a copy.
+        (true, "cp -a wt copy; rm -r wt; mv copy wt"),
         (
             true,
             "rm -r wt; git -C $repo worktree prune; git -C $repo worktree add -q $wt feature",
