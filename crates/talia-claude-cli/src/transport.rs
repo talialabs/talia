@@ -77,9 +77,10 @@ pub trait ProcessControl: Send + Sync {
     async fn wait(&self) -> ExitStatus;
     /// Completes when the CLI has ended and what it left in its group is
     /// killed. Holds nothing, so that a query nobody has any more still ends.
-    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(std::future::ready(()))
-    }
+    ///
+    /// What waits for it then ends the scope of the CLI: something that wraps
+    /// a control has to pass it on.
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>>;
     /// The end of stderr, at most 2048 characters. Waits briefly for stderr to
     /// close once the process has exited.
     async fn stderr_tail(&self) -> String;

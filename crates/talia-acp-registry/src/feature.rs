@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Registry as App, ServerOptions, Want};
 use talia_claude_cli::process_env;
 use talia_kernel::{
@@ -56,6 +57,7 @@ impl Feature for AcpRegistryFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            scopes: app.wants::<AgentScopes>(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             host: OnceLock::new(),
             caches,
@@ -73,6 +75,7 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    scopes: Want<AgentScopes>,
     snapshots: Want<dyn ProviderSnapshots>,
     host: OnceLock<Host>,
     caches: Caches,
@@ -88,6 +91,7 @@ impl Driver {
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),
+            scopes: AgentScopes::of(&self.scopes),
         })
     }
 

@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use indexmap::IndexMap;
 use serde_json::Value;
+use talia_agent_scope::AgentScopes;
 use talia_claude_cli::Spawner;
 use talia_model::*;
 use talia_prims::Random;
@@ -55,6 +56,8 @@ pub struct Host {
     pub attachments_dir: PathBuf,
     pub mcp: Arc<McpSessions>,
     pub continuations: Arc<Continuations>,
+    /// Where the agents run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
 }
 
 /// An instance of an agent (`makeAcpAdapter`).

@@ -89,6 +89,7 @@ impl OpenCodeFactory {
             http: self.http.clone(),
             clock: Arc::clone(&host.env.clock),
             ledger: Arc::clone(&self.ledger),
+            scopes: host.scopes.clone(),
         });
         let instance = Arc::new(Instance {
             id: id.clone(),

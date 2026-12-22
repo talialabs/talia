@@ -6,6 +6,8 @@
 
 mod process;
 mod rollback;
+#[cfg(target_os = "linux")]
+mod scope;
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;

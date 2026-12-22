@@ -145,6 +145,10 @@ impl ProcessControl for Watched {
         self.control.wait().await
     }
 
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        self.control.gone()
+    }
+
     async fn stderr_tail(&self) -> String {
         match self.asked.get() {
             Some(()) => SIGN_IN.to_owned(),

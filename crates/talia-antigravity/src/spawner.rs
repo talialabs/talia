@@ -44,6 +44,10 @@ impl ProcessControl for Leased {
         status
     }
 
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        self.control.gone()
+    }
+
     async fn stderr_tail(&self) -> String {
         self.control.stderr_tail().await
     }
@@ -56,7 +60,10 @@ impl Spawner for Leasing {
         stderr: Option<Arc<dyn StderrHandler>>,
     ) -> Result<Connection, Error> {
         // Taken first: a removal in between would run into the missing program.
-        let lease = self.runtimes.lease(Path::new(&command.program));
+        // In a scope the program is among the arguments of what starts it.
+        let lease = std::iter::once(&command.program)
+            .chain(&command.args)
+            .find_map(|word| self.runtimes.lease(Path::new(word)));
         let connection = self.inner.spawn(command, stderr)?;
         Ok(match lease {
             Some(lease) => Connection {

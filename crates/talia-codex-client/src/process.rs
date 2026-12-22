@@ -66,9 +66,7 @@ pub trait Control: Send + Sync {
     async fn wait(&self) -> ExitStatus;
     /// Completes when nothing is left of what the marker finds. Holds nothing,
     /// so that an app-server nobody has any more still ends.
-    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(std::future::ready(()))
-    }
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>>;
     /// Its last words. Waits a moment for them once the process has exited.
     async fn stderr_tail(&self) -> String;
     /// Ends the process and all it started, and waits until they are gone.

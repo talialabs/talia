@@ -18,6 +18,7 @@ futures-util.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-acp = { path = "../talia-acp" }
 talia-acp-registry = { path = "../talia-acp-registry" }
 talia-app = { path = "../talia-app" }

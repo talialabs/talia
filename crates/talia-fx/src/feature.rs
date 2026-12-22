@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_acp_registry::spawner::Marked;
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_claude_cli::process_env;
 use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus};
@@ -31,6 +32,7 @@ impl Feature for FxFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            scopes: app.wants::<AgentScopes>(),
             host: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -42,6 +44,7 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    scopes: Want<AgentScopes>,
     host: OnceLock<Host>,
 }
 
@@ -54,6 +57,7 @@ impl Driver {
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),
+            scopes: AgentScopes::of(&self.scopes),
         })
     }
 
