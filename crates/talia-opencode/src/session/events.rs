@@ -256,8 +256,7 @@ impl Shared {
             _ => None,
         };
         let uuids = &*self.instance.host.env.uuids;
-        let reconcile =
-            self.update(|state, out| state.route(event, inherited, window, uuids, out));
+        let reconcile = self.update(|state, out| state.route(event, inherited, window, uuids, out));
         if let Some(reconcile) = reconcile {
             tokio::spawn(Arc::clone(self).reconcile(reconcile));
         }
@@ -319,7 +318,10 @@ impl Shared {
             let thread = state.threads.get(native);
             thread.is_some_and(|thread| {
                 thread.turn.is_none()
-                    && thread.child.as_ref().is_some_and(|it| it.next_turn.is_none())
+                    && thread
+                        .child
+                        .as_ref()
+                        .is_some_and(|it| it.next_turn.is_none())
             })
         };
         if !unknown(&self.lock()) {

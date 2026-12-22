@@ -52,11 +52,17 @@ impl Shared {
     /// Whether a turn runs on a session of OpenCode.
     fn runs(&self, native: &str) -> bool {
         let state = self.lock();
-        state.threads.get(native).is_some_and(|it| it.turn.is_some())
+        state
+            .threads
+            .get(native)
+            .is_some_and(|it| it.turn.is_some())
     }
 
     async fn messages_of(&self, native: &str) -> Result<Vec<Value>, HistoryError> {
-        let listed = self.client.get(&format!("/session/{native}/message")).await?;
+        let listed = self
+            .client
+            .get(&format!("/session/{native}/message"))
+            .await?;
         match listed {
             Value::Array(messages) => Ok(messages),
             _ => Err(ThreadError::Empty("session.messages").into()),
@@ -140,9 +146,7 @@ impl Shared {
             let disabled = self.disabled_skills(retained.app_thread_id.as_ref());
             let permission = permissions::rules(&self.policy, &disabled);
             let body = json!({"permission": permission});
-            self.client
-                .patch(&format!("/session/{id}"), &body)
-                .await?;
+            self.client.patch(&format!("/session/{id}"), &body).await?;
             retained.native_thread_ref = Some(record(
                 self.driver(),
                 json!({"driver": self.driver(), "nativeId": id, "strength": "strong"}),
@@ -219,12 +223,11 @@ mod tests {
 
     fn turn(id: &str, ordinal: i64, native: Option<&str>) -> ProviderTurn {
         let driver = crate::adapter::driver();
-        let native = native
-            .map(|id| json!({"driver": driver, "nativeId": id, "strength": "weak"}));
+        let native = native.map(|id| json!({"driver": driver, "nativeId": id, "strength": "weak"}));
         record(
             &driver,
             json!({
-                "id": id, "providerThreadId": "thread", "nodeId": null, "runAttemptId": null,
+                "id": id, "providerThreadId": "thread", "nodeId": "node", "runAttemptId": null,
                 "nativeTurnRef": native, "ordinal": ordinal, "status": "completed",
                 "startedAt": null, "completedAt": null,
             }),

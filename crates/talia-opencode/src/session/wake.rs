@@ -247,9 +247,7 @@ impl Shared {
                 shared.upgrade().is_some_and(|shared| {
                     let state = shared.lock();
                     let held = state.wake_of(native, wake);
-                    !state.closing
-                        && state.lost.is_none()
-                        && held.is_some_and(|it| !it.cancelling)
+                    !state.closing && state.lost.is_none() && held.is_some_and(|it| !it.cancelling)
                 })
             }),
             retire: Arc::new(move || {
@@ -356,11 +354,17 @@ mod tests {
         let mut state = state();
         let user = |id: &str| {
             let info = json!({"id": id, "role": "user"});
-            event("message.updated", json!({"sessionID": "root", "info": info}))
+            event(
+                "message.updated",
+                json!({"sessionID": "root", "info": info}),
+            )
         };
         let status = |kind: &str| {
             let status = json!({"type": kind});
-            event("session.status", json!({"sessionID": "root", "status": status}))
+            event(
+                "session.status",
+                json!({"sessionID": "root", "status": status}),
+            )
         };
         // A late update of a message: the session goes idle without work.
         assert!(matches!(state.hold(&user("msg_a")), Held::Yes));

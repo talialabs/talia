@@ -60,7 +60,10 @@ pub(crate) struct ChildThread {
 /// The session a `task` call names (`taskSessionId`).
 pub(super) fn session_of_call(part: &Value) -> Option<&str> {
     let state = &part["state"];
-    if !matches!(state["status"].as_str(), Some("running" | "completed" | "error")) {
+    if !matches!(
+        state["status"].as_str(),
+        Some("running" | "completed" | "error")
+    ) {
         return None;
     }
     let metadata = &state["metadata"];
@@ -171,9 +174,10 @@ impl State {
             known.result = Some(output.to_owned());
         }
         let shown = records::tool_status(part);
-        let working = known.child.as_ref().is_some_and(|child| {
-            self.busy.contains(child) || self.unstarted.contains(child)
-        });
+        let working = known
+            .child
+            .as_ref()
+            .is_some_and(|child| self.busy.contains(child) || self.unstarted.contains(child));
         known.launch = (outcome.is_none() && shown == "completed" && working).then(|| part.clone());
         let status = match (&known.launch, outcome) {
             (Some(_), _) => "running",
@@ -191,14 +195,7 @@ impl State {
     }
 
     /// The thread of a subagent's session, made when a call first names it.
-    fn open_child(
-        &mut self,
-        owner: &str,
-        call: &str,
-        child: &str,
-        resumed: bool,
-        out: &mut Out,
-    ) {
+    fn open_child(&mut self, owner: &str, call: &str, child: &str, resumed: bool, out: &mut Out) {
         let driver = out.driver().clone();
         let now = out.now;
         let Some(subagent) = self.subagents.get(call) else {
@@ -325,7 +322,8 @@ impl State {
         let ordinal = child.next_turn.unwrap_or(1);
         child.next_turn = Some(ordinal + 1);
         let started = time(&message["time"]["created"], out.now);
-        let root_node = derive::node_from_provider_item(&driver, &format!("{native}:root:{message_id}"));
+        let root_node =
+            derive::node_from_provider_item(&driver, &format!("{native}:root:{message_id}"));
         let id = derive::provider_turn(&driver, message_id);
         let turn_record = json!({
             "id": id,
@@ -362,7 +360,8 @@ impl State {
 
     /// What a subagent was told, in its thread (`projectChildUserPart`).
     pub(super) fn child_prompt(turn: &mut Turn, part: &Value, out: &mut Out) {
-        let (Some(message), Some(text)) = (part["messageID"].as_str(), part["text"].as_str()) else {
+        let (Some(message), Some(text)) = (part["messageID"].as_str(), part["text"].as_str())
+        else {
             return;
         };
         let driver = out.driver().clone();
