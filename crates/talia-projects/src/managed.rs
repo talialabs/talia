@@ -47,6 +47,11 @@ impl Refused {
         self.0.message()
     }
 
+    /// The error itself, as the cause of another.
+    pub fn defect(self) -> Defect {
+        self.0
+    }
+
     pub fn into_wire(self) -> Value {
         let message = self.0.message().to_owned();
         json!({

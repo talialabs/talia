@@ -22,6 +22,17 @@ and needs the `Store` and the `Env`.
   reconcile after a lost process. An effect this build cannot decode is failed,
   so that it does not block its thread.
 
+- The purge of deleted threads (`purge.rs`, `ProjectionMaintenance.ts`): the
+  effect `thread-content.purge` removes a deleted thread's messages, runs, turn
+  items, other text and events, and leaves its row as a tombstone named
+  "Deleted thread". A sweep a minute after the start and every 6 hours takes
+  what was left. Content that a live fork shows, a waiting merge-back reads or
+  a live parent's open task needs stays until that ends.
+  `tests/upstream/purge.mjs` records upstream's purge on made-up rows, and
+  `tests/it/purge.rs` compares every table after every step.
+  Not built: the rest of `pruneEventStore` (old events of live threads and old
+  receipts), and reclaiming the file's free pages.
+
 ## Proof
 
 `upstream/record.mjs` runs `upstream/scenario.mjs` through upstream's sink and

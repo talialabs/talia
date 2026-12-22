@@ -1,0 +1,2376 @@
+[
+ {
+  "why": "no such thread",
+  "threads": [],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Thread is unavailable.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Thread is unavailable."
+    }
+   }
+  }
+ },
+ {
+  "why": "a deleted thread",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": "2026-09-28T23:30:00.000Z"
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Thread is unavailable.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Thread is unavailable."
+    }
+   }
+  }
+ },
+ {
+  "why": "an archived thread",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": "2026-09-28T23:30:00.000Z",
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Thread is unavailable.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Thread is unavailable."
+    }
+   }
+  }
+ },
+ {
+  "why": "a subagent",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread-parent",
+     "relationshipToParent": "subagent",
+     "rootThreadId": "thread-parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-two"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "This thread cannot change workspace.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "This thread cannot change workspace."
+    }
+   }
+  }
+ },
+ {
+  "why": "a thread on its way to another machine",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "handoff": {
+     "state": "pending",
+     "handoffId": "handoff-1",
+     "environmentId": "environment-other",
+     "label": "the laptop"
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-two"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "This thread cannot change workspace.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "This thread cannot change workspace."
+    }
+   }
+  }
+ },
+ {
+  "why": "a thread that left",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "handoff": {
+     "state": "departed",
+     "handoffId": "handoff-1",
+     "environmentId": "environment-other",
+     "label": "the laptop",
+     "threadId": "thread-there"
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-two"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "This thread cannot change workspace.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "This thread cannot change workspace."
+    }
+   }
+  }
+ },
+ {
+  "why": "a move that failed",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "handoff": {
+     "state": "failed",
+     "handoffId": "handoff-1",
+     "environmentId": "environment-other",
+     "label": "the laptop",
+     "lastError": "no"
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-two"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-two",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-two"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-two",
+    "cwd": "{base}/two"
+   }
+  }
+ },
+ {
+  "why": "a side chat to another project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread-parent",
+     "relationshipToParent": "fork",
+     "rootThreadId": "thread-parent",
+     "sideChat": true
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-two"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Side chats cannot change projects.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Side chats cannot change projects."
+    }
+   }
+  }
+ },
+ {
+  "why": "a side chat to No project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread-parent",
+     "relationshipToParent": "fork",
+     "rootThreadId": "thread-parent",
+     "sideChat": true
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "scratch"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Side chats cannot change projects.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Side chats cannot change projects."
+    }
+   }
+  }
+ },
+ {
+  "why": "a side chat to a folder",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread-parent",
+     "relationshipToParent": "fork",
+     "rootThreadId": "thread-parent",
+     "sideChat": true
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [
+   "{base}/tree"
+  ],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "directory",
+   "path": "{base}/tree"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": "{base}/tree",
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-one"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-one",
+    "cwd": "{base}/tree"
+   }
+  }
+ },
+ {
+  "why": "a busy thread",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {
+   "thread-main": [
+    {
+     "id": "run:thread-main",
+     "threadId": "thread-main",
+     "ordinal": 1,
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "providerThreadId": null,
+     "userMessageId": "message:run:thread-main",
+     "rootNodeId": null,
+     "activeAttemptId": null,
+     "status": "running",
+     "queuePosition": null,
+     "requestedAt": "2026-09-28T23:30:00.000Z",
+     "startedAt": "2026-09-28T23:30:00.000Z",
+     "completedAt": null,
+     "checkpointId": null,
+     "contextHandoffId": null
+    }
+   ]
+  },
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Finish or stop the thread's current work before moving it.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Finish or stop the thread's current work before moving it."
+    }
+   }
+  }
+ },
+ {
+  "why": "a checkpoint being saved",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [
+   "thread-main"
+  ],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "This thread is still saving a checkpoint. Try again after it finishes.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "This thread is still saving a checkpoint. Try again after it finishes."
+    }
+   }
+  }
+ },
+ {
+  "why": "no such project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-none"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "The destination project is unavailable.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "The destination project is unavailable."
+    }
+   }
+  }
+ },
+ {
+  "why": "an archived project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-archived"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "The destination project is unavailable.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "The destination project is unavailable."
+    }
+   }
+  }
+ },
+ {
+  "why": "a relative folder",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "directory",
+   "path": "tree"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Enter an absolute path on the thread's machine.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Enter an absolute path on the thread's machine."
+    }
+   }
+  }
+ },
+ {
+  "why": "a folder that is not there",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "directory",
+   "path": "{base}/missing"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "The destination directory is unavailable: {base}/missing",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "The destination directory is unavailable: {base}/missing",
+     "cause": {
+      "name": "PlatformError",
+      "message": "NotFound: FileSystem.realPath ({base}/missing)",
+      "cause": {
+       "name": "Error",
+       "message": "ENOENT: no such file or directory, lstat '{base}/missing'"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "why": "another folder",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [
+   "{base}/tree"
+  ],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "directory",
+   "path": "{base}/tree"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": "{base}/tree",
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-one"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-one",
+    "cwd": "{base}/tree"
+   }
+  }
+ },
+ {
+  "why": "a folder under the home",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [
+   "{home}/work"
+  ],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "directory",
+   "path": "~/work"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": "{home}/work",
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-one"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-one",
+    "cwd": "{home}/work"
+   }
+  }
+ },
+ {
+  "why": "a folder through a link",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [
+   "{base}/tree"
+  ],
+  "gone": [],
+  "link": [
+   "{base}/tree",
+   "{base}/link"
+  ],
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "directory",
+   "path": "{base}/link"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": "{base}/tree",
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-one"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-one",
+    "cwd": "{base}/tree"
+   }
+  }
+ },
+ {
+  "why": "back to the project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": "{base}/tree"
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-one"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-one",
+    "cwd": "{base}/one"
+   }
+  }
+ },
+ {
+  "why": "to another project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-two"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-two",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": "{base}/tree"
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-two"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-two",
+    "cwd": "{base}/two"
+   }
+  }
+ },
+ {
+  "why": "to No project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "scratch"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-scratch",
+     "worktreePath": "{base}/scratch/2026-09-28-title-of-thread-main-readmain",
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-scratch"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-scratch",
+    "cwd": "{base}/scratch/2026-09-28-title-of-thread-main-readmain"
+   }
+  }
+ },
+ {
+  "why": "No project with its folder",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-scratch",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": "{base}/scratch/work",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [
+   "{base}/scratch/work"
+  ],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "scratch"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-scratch",
+     "worktreePath": "{base}/scratch/work",
+     "expectedProjectId": "project-scratch",
+     "expectedWorktreePath": "{base}/scratch/work"
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-scratch"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-scratch",
+    "cwd": "{base}/scratch/work"
+   }
+  }
+ },
+ {
+  "why": "No project with its folder gone",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-scratch",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": "{base}/scratch/gone",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "scratch"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-scratch",
+     "worktreePath": "{base}/scratch/2026-09-28-title-of-thread-main-readmain",
+     "expectedProjectId": "project-scratch",
+     "expectedWorktreePath": "{base}/scratch/gone"
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-scratch"
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-scratch",
+    "cwd": "{base}/scratch/2026-09-28-title-of-thread-main-readmain"
+   }
+  }
+ },
+ {
+  "why": "a refusal of the orchestrator",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": "The thread's workspace changed. Try again.",
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": "{base}/tree"
+    }
+   }
+  ],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "The thread's workspace changed. Try again.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "The thread's workspace changed. Try again.",
+     "cause": {
+      "name": "OrchestratorDispatchError",
+      "message": "Failed to dispatch orchestration command thread.workspace.move (thread-workspace-move:{id}).",
+      "cause": "The thread's workspace changed. Try again."
+     }
+    }
+   }
+  }
+ },
+ {
+  "why": "another failure of the orchestrator",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": {},
+  "tasksFail": false,
+  "target": {
+   "type": "project",
+   "projectId": "project-one"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": "{base}/tree"
+    }
+   }
+  ],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "Could not change the thread's workspace.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "Could not change the thread's workspace.",
+     "cause": {
+      "name": "OrchestratorDispatchError",
+      "message": "Failed to dispatch orchestration command thread.workspace.move (thread-workspace-move:{id}).",
+      "cause": {}
+     }
+    }
+   }
+  }
+ },
+ {
+  "why": "tasks that do not move",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": true,
+  "target": {
+   "type": "project",
+   "projectId": "project-two"
+  },
+  "calls": [
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "thread-workspace-move:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-two",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": "{base}/tree"
+    }
+   },
+   {
+    "moveThreadTasks": {
+     "threadIds": [
+      "thread-main"
+     ],
+     "projectId": "project-two"
+    }
+   }
+  ],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "The thread moved, but its scheduled tasks could not be updated. Retry the move.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "The thread moved, but its scheduled tasks could not be updated. Retry the move.",
+     "cause": {
+      "name": "ScheduledTaskError",
+      "message": "no"
+     }
+    }
+   }
+  }
+ },
+ {
+  "why": "a repair of a worktree",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature",
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [
+   "{base}/two-moved"
+  ],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project-directory",
+   "path": "{base}/two-moved"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "This thread does not use the project directory.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "This thread does not use the project directory."
+    }
+   }
+  }
+ },
+ {
+  "why": "a repair of No project",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-scratch",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [],
+  "folders": [
+   "{base}/moved"
+  ],
+  "gone": [],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project-directory",
+   "path": "{base}/moved"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "This thread does not use the project directory.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "This thread does not use the project directory."
+    }
+   }
+  }
+ },
+ {
+  "why": "a repair beside a busy thread",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   },
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-busy",
+    "projectId": "project-one",
+    "title": "Title of thread-busy",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-busy"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {
+   "thread-busy": [
+    {
+     "id": "run:thread-busy",
+     "threadId": "thread-busy",
+     "ordinal": 1,
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "providerThreadId": null,
+     "userMessageId": "message:run:thread-busy",
+     "rootNodeId": null,
+     "activeAttemptId": null,
+     "status": "running",
+     "queuePosition": null,
+     "requestedAt": "2026-09-28T23:30:00.000Z",
+     "startedAt": "2026-09-28T23:30:00.000Z",
+     "completedAt": null,
+     "checkpointId": null,
+     "contextHandoffId": null
+    }
+   ]
+  },
+  "capture": [],
+  "folders": [
+   "{base}/moved"
+  ],
+  "gone": [
+   "{base}/one"
+  ],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project-directory",
+   "path": "{base}/moved"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "\"Title of thread-busy\" is still working in this project. Finish or stop it first.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "\"Title of thread-busy\" is still working in this project. Finish or stop it first."
+    }
+   }
+  }
+ },
+ {
+  "why": "a repair beside an archived thread that is saved",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   },
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-old",
+    "projectId": "project-one",
+    "title": "Title of thread-old",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-old"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": "2026-09-28T23:30:00.000Z",
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {},
+  "capture": [
+   "thread-old"
+  ],
+  "folders": [
+   "{base}/moved"
+  ],
+  "gone": [
+   "{base}/one"
+  ],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project-directory",
+   "path": "{base}/moved"
+  },
+  "calls": [],
+  "result": {
+   "failure": {
+    "_tag": "OrchestrationDispatchCommandError",
+    "message": "\"Title of thread-old\" is still saving a checkpoint. Try again after it finishes.",
+    "cause": {
+     "name": "ThreadWorkspaceError",
+     "message": "\"Title of thread-old\" is still saving a checkpoint. Try again after it finishes."
+    }
+   }
+  }
+ },
+ {
+  "why": "a repair",
+  "threads": [
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-main",
+    "projectId": "project-one",
+    "title": "Title of thread-main",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-main"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   },
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-old",
+    "projectId": "project-one",
+    "title": "Title of thread-old",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-old"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": "2026-09-28T23:30:00.000Z",
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   },
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-other",
+    "projectId": "project-one",
+    "title": "Title of thread-other",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-other"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   },
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-sub",
+    "projectId": "project-one",
+    "title": "Title of thread-sub",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": "thread-parent",
+     "relationshipToParent": "subagent",
+     "rootThreadId": "thread-parent"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   },
+   {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-tree",
+    "projectId": "project-one",
+    "title": "Title of thread-tree",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": "{base}/tree",
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread-tree"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-09-28T23:29:00.000Z",
+    "updatedAt": "2026-09-28T23:29:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  ],
+  "runs": {
+   "thread-sub": [
+    {
+     "id": "run:thread-sub",
+     "threadId": "thread-sub",
+     "ordinal": 1,
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "providerThreadId": null,
+     "userMessageId": "message:run:thread-sub",
+     "rootNodeId": null,
+     "activeAttemptId": null,
+     "status": "running",
+     "queuePosition": null,
+     "requestedAt": "2026-09-28T23:30:00.000Z",
+     "startedAt": "2026-09-28T23:30:00.000Z",
+     "completedAt": null,
+     "checkpointId": null,
+     "contextHandoffId": null
+    }
+   ],
+   "thread-tree": [
+    {
+     "id": "run:thread-tree",
+     "threadId": "thread-tree",
+     "ordinal": 1,
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "providerThreadId": null,
+     "userMessageId": "message:run:thread-tree",
+     "rootNodeId": null,
+     "activeAttemptId": null,
+     "status": "running",
+     "queuePosition": null,
+     "requestedAt": "2026-09-28T23:30:00.000Z",
+     "startedAt": "2026-09-28T23:30:00.000Z",
+     "completedAt": null,
+     "checkpointId": null,
+     "contextHandoffId": null
+    }
+   ]
+  },
+  "capture": [],
+  "folders": [
+   "{base}/moved",
+   "{base}/tree"
+  ],
+  "gone": [
+   "{base}/one"
+  ],
+  "link": null,
+  "dispatch": null,
+  "tasksFail": false,
+  "target": {
+   "type": "project-directory",
+   "path": "{base}/moved"
+  },
+  "calls": [
+   {
+    "update": {
+     "commandId": "repair-project-directory:{id}",
+     "projectId": "project-one",
+     "workspaceRoot": "{base}/moved",
+     "expectedMissingWorkspaceRoot": "{base}/one"
+    }
+   },
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "repair-project-directory-session:{id}",
+     "threadId": "thread-main",
+     "projectId": "project-one",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   },
+   {
+    "dispatch": {
+     "type": "thread.workspace.move",
+     "commandId": "repair-project-directory-session:{id}",
+     "threadId": "thread-other",
+     "projectId": "project-one",
+     "worktreePath": null,
+     "expectedProjectId": "project-one",
+     "expectedWorktreePath": null
+    }
+   }
+  ],
+  "result": {
+   "success": {
+    "projectId": "project-one",
+    "cwd": "{base}/moved"
+   }
+  }
+ }
+]

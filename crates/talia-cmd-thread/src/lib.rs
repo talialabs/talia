@@ -7,10 +7,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
-    CommandHandler, ContextHandoffs, Decide, DispatchError, OrchestrationRegistry, Sessions,
-    SettingsReader,
+    CommandHandler, ContextHandoffs, Decide, DispatchError, OrchestrationRegistry, ProjectFolders,
+    Sessions, SettingsReader,
 };
-use talia_model::{ClientCommand, Command};
+use talia_model::{ClientCommand, Command, InternalCommand};
 use talia_provider::AdapterCatalog;
 
 mod archive;
@@ -20,6 +20,7 @@ mod delete;
 mod helpers;
 mod limits;
 mod model;
+mod moves;
 mod mutation;
 mod opens;
 mod presented;
@@ -56,6 +57,8 @@ impl Services {
 /// The handler of every thread command.
 pub struct ThreadCommands {
     services: Services,
+    /// Needed to move a thread's workspace.
+    projects: Want<dyn ProjectFolders>,
 }
 
 impl ThreadCommands {
@@ -82,16 +85,33 @@ impl ThreadCommands {
         "thread.title.regeneration.complete",
         "thread.delete",
         "thread.created.record",
+        "thread.workspace.move",
     ];
 
     pub fn new(services: Services) -> Self {
-        Self { services }
+        Self {
+            services,
+            projects: Want::absent(),
+        }
+    }
+
+    /// Where `thread.workspace.move` looks the destination up.
+    #[must_use]
+    pub fn with_projects(mut self, projects: Want<dyn ProjectFolders>) -> Self {
+        self.projects = projects;
+        self
     }
 }
 
 #[async_trait]
 impl CommandHandler for ThreadCommands {
     async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        if let Command::Internal(internal) = command
+            && let InternalCommand::ThreadWorkspaceMove { .. } = internal.as_ref()
+        {
+            let projects = self.projects.get();
+            return moves::decide(&self.services, projects, cx, command, internal).await;
+        }
         let Command::Client(client) = command else {
             return Err(helpers::unbuilt(cx, command));
         };
@@ -143,7 +163,8 @@ impl Feature for CmdThread {
             handoffs: app.wants::<dyn ContextHandoffs>(),
             sessions: app.wants::<dyn Sessions>(),
         };
-        let handler = Arc::new(ThreadCommands::new(services));
+        let projects = app.wants::<dyn ProjectFolders>();
+        let handler = Arc::new(ThreadCommands::new(services).with_projects(projects));
         for kind in ThreadCommands::TYPES {
             app.command(kind, handler.clone());
         }

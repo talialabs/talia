@@ -9,5 +9,6 @@ mod discovery;
 mod fake;
 mod github;
 mod links;
+mod list;
 mod settlement;
 mod summary;

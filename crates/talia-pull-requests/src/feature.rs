@@ -12,6 +12,9 @@ use serde_json::Value;
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
 use talia_contracts_rpc::{PullRequestInvalidateInput, PullRequestRef};
 use talia_git::{GitDriver, GitSettings};
+use talia_shell::ProjectShells;
+
+use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, Env, EventSink, ForgeFailure, OpenPullRequest, OrchestrationRegistry,
@@ -36,6 +39,7 @@ struct Services {
     discovery: Discovery,
     settlement: Settlement,
     repositories: Repositories,
+    listing: Listing,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -64,6 +68,7 @@ struct Needs {
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
     projects: Want<dyn ProjectFolders>,
+    shells: Want<dyn ProjectShells>,
 }
 
 impl Needs {
@@ -116,6 +121,12 @@ impl Needs {
             self.projects,
             clock,
         ));
+        let listing = Listing::new(
+            github.clone(),
+            git.clone(),
+            self.shells,
+            Arc::clone(&env.clock),
+        );
         let settlement = Settlement::new(Arc::clone(&summaries), Arc::clone(&branches), git);
         Services {
             branches,
@@ -123,6 +134,7 @@ impl Needs {
             discovery,
             settlement,
             repositories,
+            listing,
         }
     }
 }
@@ -283,6 +295,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         async move { Ok(shared.0.discovery.discover().await) }
     });
     let shared = services.clone();
+    app.unary("pullRequests.list", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let listed = shared.0.listing.list(&request.payload).await;
+            listed.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
     app.unary("pullRequests.summary", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
@@ -298,6 +318,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             let input: PullRequestInvalidateInput = decode(request.payload)?;
             let reference = input.reference.flatten();
             shared.0.summaries.invalidate(reference.as_ref());
+            shared.0.listing.invalidate();
             shared.0.settlement.refreshed();
             Ok(Value::Null)
         }
@@ -317,6 +338,7 @@ impl Feature for PullRequestsFeature {
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
             projects: app.wants::<dyn ProjectFolders>(),
+            shells: app.wants::<dyn ProjectShells>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));

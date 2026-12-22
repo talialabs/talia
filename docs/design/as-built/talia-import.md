@@ -56,6 +56,14 @@ Whoever builds automatic worktree cleanup, moving worktrees or settle scripts ha
 - `upstream/prove <talia>`: upstream's server makes a calm and a busy home with the scripted `claude`. The
   import leaves the source as it was, the thread list and the threads answer as upstream's do on the same home,
   each thread takes a message, in a fork, and nothing else starts.
+- `upstream/prove-daily <talia>`: the same clicks on the same home, on upstream's server as it is and on talia after
+  an import: a long thread, undo to before the import, undo with files in an old worktree, a new worktree, a thread
+  whose worktree is gone, a secret entered again. What a person sees is the same.
+- `upstream/prove-settle <talia>`: that home, unused for ten days. The first sweep, right after the start, settles
+  the same threads on both, also the one that had waited for an answer; the one whose turn the import ended
+  counts as just used. (`talia-settlement/upstream/prove-first-minute` does it with many threads.) In a home that is in use the
+  two can differ only for threads that work in T3 Code holds open, since that work has ended in the copy.
+- `tests/home/make <folder> [--turns N] [--threads N]` makes the home of these; `--home <folder>` uses it again.
 
 ## Surprises
 
@@ -63,3 +71,6 @@ Whoever builds automatic worktree cleanup, moving worktrees or settle scripts ha
 - Upstream's workflow engine makes `cluster_messages` and `cluster_replies` outside its migrations.
 - Rewinding files in an imported thread changes the shared folder, as it does for two threads of one app.
 - A link to a thread names its environment, so links to the old server do not open in the copy.
+- "Undo with files" is refused outside a worktree, by both servers.
+- A comparison that passes can compare nothing: the first `prove-daily` found the same refusals and empty answers on
+  both sides. It prints the values for that reason.
