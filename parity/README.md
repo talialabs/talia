@@ -147,6 +147,10 @@ else about them is. In every scenario a text delta that carries its turn item
 along is compared as the two it could have been: which it is depends on whether
 the server read both events at once.
 
+Where talia writes a key that the pinned upstream does not have, on purpose, the scenario
+names it with the reason in `adds` (`adds: { retryOfRunId: "why" }`): the key is taken out of
+talia's side, everything else is compared as ever.
+
 A scenario on another agent spreads `scenarios/shared/antigravity.mjs`: `agent` puts
 `fake-<agent>` on the `PATH`, `settings` are added to the server's first settings, and
 `model` is what its threads use. `fake-agy/agy.mjs` lists the words it knows; it writes to
