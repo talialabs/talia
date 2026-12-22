@@ -502,6 +502,8 @@ async function route(method, path, directory, body) {
     );
     const object = Object.keys(answer).length > 0 ? answer : { title: "A title by OpenCode", branch: "parity" };
     log({ generated: asked.includes("title") ? "title" : "other" });
+    // A model takes a moment: by then either server has started the run.
+    await delay(1500);
     return {
       info: { id: nextId("msg"), sessionID: second, role: "assistant", time: { created: time() } },
       parts: [{ id: nextId("prt"), type: "text", text: JSON.stringify(object) }],
