@@ -8,6 +8,7 @@ mod environment;
 mod forge;
 mod handoff;
 mod html;
+mod issues;
 mod pending;
 mod projects;
 mod pull_requests;
@@ -16,6 +17,7 @@ mod routed;
 mod schedules;
 mod secret;
 mod tasks;
+mod themes;
 mod threads;
 mod workflows;
 mod worktrees;
@@ -100,10 +102,12 @@ impl Feature for AgentToolsFeature {
         schedules::register(app, &services);
         pull_requests::register(app, &services);
         forge::register(app, &services);
+        issues::register(app, &services);
         pending::register(app, &services);
         projects::register(app, &services);
         handoff::register(app, &services);
         environment::register(app, &services);
+        themes::register(app, &services);
         routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();

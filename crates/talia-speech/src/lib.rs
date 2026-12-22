@@ -10,12 +10,15 @@ mod cloud;
 mod feature;
 mod http;
 mod local;
+mod mp3;
 mod platform;
 mod post_process;
 mod socket;
 mod status;
 mod store;
+mod streams;
 mod text;
 mod upload;
+mod words;
 
 pub use feature::SpeechFeature;

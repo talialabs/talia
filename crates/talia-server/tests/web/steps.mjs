@@ -2035,7 +2035,6 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  "preview.reportProfiles": "the names of a client's browser profiles, which only agents' tools read",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -4105,6 +4104,25 @@ async function phone(walk) {
  * narrow as a phone's, where the list of threads is not beside the conversation.
  * `ours`: about talia's gaps, so not for upstream's server.
  */
+/** "Triage an issue": the server writes the session's files and the app opens a draft that links the playbook. */
+async function triage({ page, origin, look, sandbox, settle, shoot }) {
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await page.keyboard.press("ControlOrMeta+k");
+  await LOOKS[look].commandSearch(page).fill("triage");
+  await page.getByRole("option", { name: /^Triage an issue/ }).click();
+  await composer(page).getByText("triage-playbook.md").waitFor();
+  await settle(1_000);
+  await shoot("triage");
+  const sessions = join(sandbox.base, "userdata", "triage");
+  const [session] = readdirSync(sessions);
+  const context = readFileSync(join(sessions, session, "context.md"), "utf8");
+  assert.match(context, /^# talia triage context/);
+  assert.match(context, /## Source/);
+  await page.goto(origin);
+  await composer(page).waitFor();
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -4180,6 +4198,7 @@ const STEPS = [
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },

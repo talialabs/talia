@@ -218,6 +218,10 @@ post("clean up nothing", "/api/voice/post-process", json(CLEANUP));
 post("clean up without a draft", "/api/voice/post-process", json({ ...CLEANUP, draft: undefined }));
 post("clean up in an unknown mode", "/api/voice/post-process", json({ ...CLEANUP, options: { ...CLEANUP.options, speechPostProcessingPrompt: { mode: "other", customInstructions: "" } } }));
 post("clean up with a null cue", "/api/voice/post-process", json({ ...CLEANUP, options: { ...CLEANUP.options, speechCorrectionWord: null } }));
+post("math of nothing", "/api/voice/synthesis/math", json({ formulas: [], language: "en" }));
+post("math without a language", "/api/voice/synthesis/math", json({ formulas: [] }));
+post("math of a formula half given", "/api/voice/synthesis/math", json({ formulas: [{ tex: "x" }], language: "en" }));
+post("math read only", "/api/voice/synthesis/math", json({ formulas: [], language: "en" }), { readOnly: true });
 post("clean up read only", "/api/voice/post-process", json(CLEANUP), { readOnly: true });
 
 const { cloudSteps } = await import("./record-cloud.mjs").then((module) =>
@@ -294,8 +298,9 @@ const refused = await fetch(`${origin}/ws/voice`, {
 recorded.socketWithoutTicket = refused?.status;
 // Speech through the providers, with keys that are none, against the fake one.
 let token_ = "";
+let state_ = "";
 for (const step of cloudSteps) {
-  const fill = (text) => text?.replaceAll("<token>", token_);
+  const fill = (text) => text?.replaceAll("<token>", token_).replaceAll("<state>", state_);
   fake = step.fake ?? {};
   seen.length = 0;
   // A stream that fails part of the way breaks off.
@@ -306,6 +311,19 @@ for (const step of cloudSteps) {
     token_ = answer.body.token;
     answer.body.token = "<token>";
   }
+  // A sign-in's state and proof are random, and its label names this machine:
+  // none of the three is kept.
+  if (answer.body?.state) {
+    state_ = answer.body.state;
+    const url = new URL(answer.body.authorizationUrl);
+    answer.random = { state: state_.length, challenge: url.searchParams.get("code_challenge").length };
+    url.searchParams.set("code_challenge", "challenge");
+    url.searchParams.set("state", "state");
+    url.searchParams.set("key_label", "T3 Code (label)");
+    answer.body = { authorizationUrl: url.toString(), state: "<state>" };
+  }
+  for (const one of seen)
+    if (one.json?.code_verifier) one.json.code_verifier = `<verifier of ${one.json.code_verifier.length}>`;
   // Pieces of a long text are asked for two at a time, in no promised order.
   recorded.cloud.push({ ...step, answer, sent: [...seen] });
   fake = {};
