@@ -1183,6 +1183,9 @@ const SETTINGS = [
 const UNANSWERED = {
   "issueTrackers.list": "no issue trackers, and the page lists none",
   "mcpGateway.servers": "the gateway is off, which is what the answer says",
+  // The next two come from a thread an earlier step left open behind the settings.
+  "orchestration.subscribePromptSuggestion": "nothing suggests a next prompt",
+  "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getProcessResourceHistory": "its error field says that no history is recorded",
