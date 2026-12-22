@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 use talia_acp_registry::fetch::Fetch;
 use talia_prims::Clock;
 
-pub use install::{Action, CLAUDE, Install, Program, Source, Update};
-pub use latest::Latest;
+pub use install::{Action, CLAUDE, Download, Install, Program, Source, Update};
+pub use latest::{Downloads, Latest};
 pub use run::{Instances, Runner};
 
 const UPDATE_NOW: &str = "Install the update now or review provider settings.";
@@ -78,9 +78,22 @@ pub fn advisory(
         .is_some_and(|(package, latest)| !runs(package, latest));
     let latest = latest.filter(|_| !unusable);
     let install = install.filter(|_| !unusable);
-    let behind = current
-        .zip(latest)
-        .map(|(current, latest)| semver::compare(current, latest).is_lt());
+    // The server's download is compared with the one release it can move to.
+    let download = match install.map(|install| &install.action) {
+        Some(Action::Download { installed, newest }) => Some((installed, newest)),
+        _ => None,
+    };
+    let current = download
+        .map(|(installed, _)| installed.as_str())
+        .or(current);
+    let latest = match download {
+        Some((_, newest)) => newest.as_deref(),
+        None => latest,
+    };
+    let behind = current.zip(latest).map(|(current, latest)| match download {
+        Some(_) => current != latest,
+        None => semver::compare(current, latest).is_lt(),
+    });
     let status = match behind {
         Some(true) => "behind_latest",
         Some(false) => "current",
@@ -88,6 +101,7 @@ pub fn advisory(
     };
     let command = install.and_then(|install| match &install.action {
         Action::Run(update) => Some(update_to(update, install.package, latest).command),
+        Action::Download { .. } => None,
         Action::Manual { command, .. } => command.clone(),
     });
     // An installation talia does not know is asked no newest release for, so it
@@ -96,7 +110,7 @@ pub fn advisory(
         .then_some(install.zip(latest))
         .flatten()
         .map(|(install, latest)| match &install.action {
-            Action::Run(_) => UPDATE_NOW.to_owned(),
+            Action::Run(_) | Action::Download { .. } => UPDATE_NOW.to_owned(),
             Action::Manual { path, .. } => manual_update(latest, path.as_deref()),
         });
     json!({
@@ -104,7 +118,8 @@ pub fn advisory(
         "currentVersion": current,
         "latestVersion": latest,
         "updateCommand": command,
-        "canUpdate": install.is_some_and(|install| install.update().is_some()),
+        "canUpdate": install
+            .is_some_and(|install| !matches!(install.action, Action::Manual { .. })),
         // talia has no list of compatible versions to install one from.
         "canInstallVersion": false,
         "checkedAt": checked_at,
@@ -121,6 +136,12 @@ impl Maintenance {
         Self {
             latest: Latest::new(fetch, clock),
         }
+    }
+
+    /// Where the channel of the server's own downloads is asked, and they are
+    /// installed.
+    pub fn downloads_from(&self, downloads: Arc<dyn Downloads>) {
+        self.latest.downloads_from(downloads);
     }
 
     /// The program's installation, when talia knows how to update it.

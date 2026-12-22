@@ -59,6 +59,37 @@ const opencode = Resolver.makePackageManagedProviderMaintenanceResolver({
   mise: { tool: "opencode", upgrade: false },
 });
 
+// Antigravity's resolver is not exported: its functions are cut out of the
+// driver as it stands.
+const fromUpstream = (path) => NodeURL.pathToFileURL(NodePath.join(upstream, path)).href;
+const driver = NodeFS.readFileSync(
+  NodePath.join(server, "src/provider/Drivers/AntigravityDriver.ts"),
+  "utf8",
+);
+const cut = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "agy-"));
+NodeFS.writeFileSync(
+  NodePath.join(cut, "agy.ts"),
+  `import * as Effect from "${NodeURL.pathToFileURL(require.resolve("effect/Effect")).href}";
+import {
+  homebrewOwnershipFromCommandPath,
+  isNixStoreCommandPath,
+  makeManualOnlyProviderMaintenanceCapabilities,
+  makeProviderMaintenanceCapabilities,
+  normalizeCommandPath,
+} from "${fromUpstream("packages/provider-core/src/server/maintenanceResolver.ts")}";
+import { isLauncherExecutable } from "${fromUpstream("apps/server/src/provider/localBinaryProbe.ts")}";
+const DRIVER = "antigravity";
+${driver.slice(
+  driver.indexOf("const manualAntigravityMaintenance"),
+  driver.indexOf("interface AntigravityActiveObservation"),
+)}
+export { resolveAntigravityPathMaintenance };
+`,
+);
+const Antigravity = await load(NodePath.join(cut, "agy.ts"));
+const FileSystem = await dependency("effect/FileSystem");
+const Path = await dependency("effect/Path");
+
 const cases = JSON.parse(NodeFS.readFileSync(NodePath.join(here, "layouts.json"), "utf8"));
 const expected = {};
 for (const layout of cases) {
@@ -90,8 +121,22 @@ for (const layout of cases) {
     opencode,
     fx: Fx.makeFxMaintenance(Effect.succeed("2.0.0")),
   });
+  const agy = Effect.gen(function* () {
+    return yield* Antigravity.resolveAntigravityPathMaintenance({
+      executablePath: NodePath.join(root, layout.binary ?? ""),
+      latestVersion: null,
+      lookupLatestVersion: Effect.succeed("2.0.0"),
+      env,
+      platform: process.platform,
+      userHome: env.HOME,
+      fileSystem: yield* FileSystem.FileSystem,
+      path: yield* Path.Path,
+    });
+  });
   const resolve =
-    layout.driver === "claudeAgent"
+    layout.driver === "antigravity"
+      ? agy
+      : layout.driver === "claudeAgent"
       ? Effect.flatMap(Claude.makeClaudeMaintenanceResolution(options), (resolution) => resolution())
       : Resolver.resolveProviderMaintenanceCapabilitiesEffect(resolvers()[layout.driver], options);
   const capabilities = await Effect.runPromise(
@@ -103,6 +148,24 @@ for (const layout of cases) {
   );
   const update = capabilities.update;
   const relative = (text) => text.replaceAll(root, "ROOT");
+  if (layout.driver === "antigravity") {
+    // The note of an installed 1.0.0 when the channel names 2.0.0.
+    const advisory = Resolver.createProviderVersionAdvisory({
+      driver: "antigravity",
+      currentVersion: "1.0.0",
+      latestVersion: "2.0.0",
+      checkedAt: "1970-01-01T00:00:00.000Z",
+      maintenanceCapabilities: capabilities,
+    });
+    expected[layout.name] = JSON.parse(
+      relative(JSON.stringify({ advisory, lockKey: update?.lockKey ?? null })).replaceAll(
+        root.toLowerCase(),
+        "ROOT",
+      ),
+    );
+    NodeFS.rmSync(root, { recursive: true, force: true });
+    continue;
+  }
   if (layout.driver === "fx") {
     // The whole note, as it reads when the newest release is 2.0.0.
     const asked = update !== null || capabilities.lookupLatestVersion !== undefined;
@@ -128,6 +191,7 @@ for (const layout of cases) {
     : null;
   NodeFS.rmSync(root, { recursive: true, force: true });
 }
+NodeFS.rmSync(cut, { recursive: true, force: true });
 NodeFS.writeFileSync(
   NodePath.join(here, "expected-installs.json"),
   `${JSON.stringify(expected, null, 2)}\n`,

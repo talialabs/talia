@@ -4,9 +4,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
 use rustix::process::{Pid, Signal, kill_process_group};
@@ -210,6 +211,15 @@ fn three_numbers(text: &str) -> bool {
     text.split('.').count() == 3 && text.split('.').all(number)
 }
 
+/// The server's own download of an agent, and its vendor's channel.
+#[async_trait]
+pub trait Downloads: Send + Sync {
+    /// The newest release the channel names.
+    async fn channel_release(&self) -> Option<String>;
+    /// Installs the newest release, telling each step.
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+}
+
 #[derive(Default)]
 struct Kept {
     entries: HashMap<String, (i64, Option<String>)>,
@@ -221,6 +231,7 @@ pub struct Latest {
     fetch: Arc<dyn Fetch>,
     clock: Arc<dyn Clock>,
     kept: Mutex<Kept>,
+    downloads: OnceLock<Arc<dyn Downloads>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -230,6 +241,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn installer_key(install: &Install) -> String {
     match &install.source {
         Source::Releases { url } | Source::CodexChannel { url } | Source::Fx { url } => url.clone(),
+        Source::Antigravity => "antigravity-cli-manifest".to_owned(),
         _ => {
             let update = install.update();
             let mut key = vec![];
@@ -242,11 +254,21 @@ fn installer_key(install: &Install) -> String {
 }
 
 impl Latest {
+    pub(crate) fn downloads_from(&self, downloads: Arc<dyn Downloads>) {
+        let _ = self.downloads.set(downloads);
+    }
+
+    /// The server's own downloads, once set.
+    pub(crate) fn downloads(&self) -> Option<Arc<dyn Downloads>> {
+        self.downloads.get().cloned()
+    }
+
     pub fn new(fetch: Arc<dyn Fetch>, clock: Arc<dyn Clock>) -> Self {
         Self {
             fetch,
             clock,
             kept: Mutex::default(),
+            downloads: OnceLock::new(),
         }
     }
 
@@ -287,6 +309,10 @@ impl Latest {
         let (env, package) = (&install.env, install.package.unwrap_or_default());
         match &install.source {
             Source::Registry | Source::Unasked => None,
+            Source::Antigravity => match self.downloads.get() {
+                Some(downloads) => downloads.channel_release().await,
+                None => None,
+            },
             Source::Fx { url } => {
                 let said = self.text(url).await?;
                 let said = said.trim();

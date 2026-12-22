@@ -48,8 +48,9 @@ machine is ignored.
 ## What is missing
 
 - **Codex with `setupMode: managed`** (upstream's private download) cannot be
-  installed. `server.updateProvider` and upstream's installation gate are not
-  built.
+  installed, and upstream's installation gate is not built.
+  `server.updateProvider` replaces Antigravity's download through
+  `AgentDownloads`; for managed Codex it is not built.
 - Upstream does not offer a release that its model manifest has withdrawn.
 - Upstream looks for a newer release as the driver starts and when the settings
   change. Here it is looked for when somebody watches the installation.

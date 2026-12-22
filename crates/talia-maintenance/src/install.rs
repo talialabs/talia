@@ -14,6 +14,7 @@ pub const CLAUDE: &str = "claudeAgent";
 const CODEX: &str = "codex";
 const OPENCODE: &str = "opencode";
 const FX: &str = "fx";
+const ANTIGRAVITY: &str = "antigravity";
 /// Every Homebrew installation shares one lock.
 const HOMEBREW_LOCK: &str = "homebrew";
 const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
@@ -69,6 +70,8 @@ pub enum Source {
     Fx {
         url: String,
     },
+    /// The channel `agy` takes its releases from.
+    Antigravity,
     /// Nobody: the newest release is not looked up.
     Unasked,
 }
@@ -78,6 +81,12 @@ pub enum Source {
 pub enum Action {
     /// The server runs this.
     Run(Update),
+    /// The server replaces its own download.
+    Download {
+        installed: String,
+        /// The release an install would bring.
+        newest: Option<String>,
+    },
     /// Somebody else updates it: where it is, and the command to copy.
     Manual {
         path: Option<String>,
@@ -110,6 +119,15 @@ pub struct Program {
     pub home: PathBuf,
     /// The installed version, when the check found one.
     pub version: Option<String>,
+    /// Set when the program is the server's own download.
+    pub download: Option<Download>,
+}
+
+/// The releases of the server's own download.
+#[derive(Clone, Debug, Default)]
+pub struct Download {
+    pub installed: Option<String>,
+    pub newest: Option<String>,
 }
 
 fn lower(path: &str) -> String {
@@ -296,7 +314,7 @@ impl Install {
     pub fn update(&self) -> Option<&Update> {
         match &self.action {
             Action::Run(update) => Some(update),
-            Action::Manual { .. } => None,
+            Action::Download { .. } | Action::Manual { .. } => None,
         }
     }
 }
@@ -440,6 +458,74 @@ async fn fx(program: &Program, probe: Probe<'_>) -> Option<Install> {
     install(Action::Run(update), channel())
 }
 
+/// Whether what runs is a shim or a script that leads elsewhere
+/// (`isLauncherExecutable`).
+fn launcher(path: &str) -> bool {
+    let name = lower(path.rsplit('/').next().unwrap_or_default());
+    let mut start = [0; 2];
+    let script = std::fs::File::open(path)
+        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut start))
+        .is_ok_and(|()| start == *b"#!");
+    matches!(&*name, "volta-shim" | "mise" | "aqua-proxy") || script
+}
+
+/// `antigravityManagedMaintenanceCapabilities` and
+/// `resolveAntigravityPathMaintenance`: the server's download is replaced by
+/// the server, an `agy` that Google's installer put there updates itself, and
+/// any other is left to whoever installed it.
+fn antigravity(program: &Program) -> Option<Install> {
+    let install = |action, source| {
+        Some(Install {
+            package: None,
+            action,
+            source,
+            env: program.env.clone(),
+        })
+    };
+    if let Some(download) = &program.download {
+        let action = Action::Download {
+            installed: download.installed.clone()?,
+            newest: download.newest.clone(),
+        };
+        return install(action, Source::Unasked);
+    }
+    let manual = |path: &str| Action::Manual {
+        path: Some(path.to_owned()),
+        command: None,
+    };
+    let path = program.binary.as_str();
+    let Some(real) = std::fs::canonicalize(path).ok() else {
+        return install(manual(path), Source::Antigravity);
+    };
+    let real = real.to_str()?;
+    let home = program.env.get(OsStr::new("HOME"));
+    let home = home.filter(|home| !home.is_empty());
+    let home = home.map_or_else(|| program.home.clone(), PathBuf::from);
+    let real_home = std::fs::canonicalize(&home).unwrap_or_else(|_| home.clone());
+    let standalone = [home, real_home]
+        .iter()
+        .any(|home| home.join(".local/bin/agy") == Path::new(real));
+    let writable = |path: &Path| rustix::fs::access(path, rustix::fs::Access::WRITE_OK).is_ok();
+    let owned = [path, real]
+        .iter()
+        .any(|path| lower(path).starts_with("/nix/store/"))
+        || keg(real).is_some()
+        || launcher(real);
+    if owned
+        || !standalone
+        || !writable(Path::new(real))
+        || !Path::new(real).parent().is_some_and(writable)
+    {
+        return install(manual(real), Source::Antigravity);
+    }
+    let mut env = program.env.clone();
+    env.retain(|name, _| !name.eq_ignore_ascii_case("AGY_CLI_DISABLE_AUTO_UPDATE"));
+    let lock = format!("antigravity-path:{}", lower(real));
+    let mut update = update(real, &["update"], &lock, env);
+    update.command = "agy update".to_owned();
+    install(Action::Run(update), Source::Antigravity)
+}
+
 /// `brew upgrade` of the keg that holds the program.
 fn homebrew(
     package: Option<&'static str>,
@@ -469,8 +555,10 @@ fn homebrew(
 
 /// The installation of `program`, when talia can say something about it.
 pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Install> {
-    if program.driver == FX {
-        return fx(program, probe).await;
+    match program.driver.as_str() {
+        FX => return fx(program, probe).await,
+        ANTIGRAVITY => return antigravity(program),
+        _ => {}
     }
     let package = package(&program.driver, program.version.as_deref())?;
     let env = &program.env;

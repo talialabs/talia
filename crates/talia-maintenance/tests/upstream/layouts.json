@@ -193,5 +193,62 @@
       "opt/bin/port": "#!/bin/sh\nexit 1\n"
     },
     "path": ["opt/bin"]
+  },
+  {
+    "name": "agy from Google's installer",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "home/.local/bin/agy": "not a script\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "a script in agy's place",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "home/.local/bin/agy": "#!/bin/sh\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "an agy somewhere else",
+    "driver": "antigravity",
+    "binary": "opt/agy/agy",
+    "files": {
+      "opt/agy/agy": "not a script\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "agy from homebrew",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "brew/Cellar/agy/1.0.0/bin/agy": "not a script\n"
+    },
+    "links": { "home/.local/bin/agy": "brew/Cellar/agy/1.0.0/bin/agy" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "agy that is a link to another file",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "home/tools/agy-1": "not a script\n"
+    },
+    "links": { "home/.local/bin/agy": "home/tools/agy-1" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "agy that is mise",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "opt/mise": "not a script\n"
+    },
+    "links": { "home/.local/bin/agy": "opt/mise" },
+    "path": ["home/.local/bin"]
   }
 ]
