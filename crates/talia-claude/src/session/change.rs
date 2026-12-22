@@ -67,8 +67,7 @@ impl Shared {
         }
     }
 
-    /// The model that [`Self::select`] kept back, once the turn is over
-    /// (`applySelectionBeforeWake`).
+    /// The model that [`Self::select`] kept back, once the turn is over.
     pub(super) async fn select_pending(&self, process: ProcessId) {
         let _turns = self.turns.lock().await;
         let (query, current, next) = {
@@ -86,8 +85,21 @@ impl Shared {
             };
             (live.query.clone(), live.selection.clone(), next)
         };
+        self.apply_before_wake(process, &query, &current, &next)
+            .await;
+    }
+
+    /// `applySelectionBeforeWake`: Claude may go on by itself at any moment, and
+    /// a change it refuses or does not answer must not cost that.
+    pub(super) async fn apply_before_wake(
+        &self,
+        process: ProcessId,
+        query: &Query,
+        current: &Selection,
+        next: &Selection,
+    ) {
         let clock = &self.adapter.host.env.clock;
-        let applying = self.apply_selection(process, &query, &current, &next);
+        let applying = self.apply_selection(process, query, current, next);
         match talia_prims::clock::timeout(&**clock, TEN_SECONDS, applying).await {
             Some(Ok(())) => {}
             Some(Err(error)) => tracing::warn!(%error, "Claude refused the new model selection"),

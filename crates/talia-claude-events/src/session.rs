@@ -6,6 +6,7 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use talia_claude_cli::Message;
+use talia_contracts::OrchestrationV2ProviderThreadStatus as ThreadStatus;
 use talia_contracts::{
     OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget, TrimmedNonEmptyString,
 };
@@ -13,6 +14,7 @@ use talia_model::*;
 use talia_provider::{AdapterEvent, SteerStatus};
 
 use crate::api::*;
+use crate::background::{Background, task_id, typed};
 use crate::failure;
 use crate::frames;
 use crate::items::{Common, Status, Weak, driver, item, native_ref, non_blank};
@@ -103,6 +105,9 @@ pub struct ClaudeEvents {
     pub(crate) latest_plans: HashMap<(ThreadId, bool), Plan>,
     pub(crate) task_lists: HashMap<String, Option<Vec<ListedTask>>>,
     pub(crate) held_plans: HashMap<String, String>,
+    pub(crate) background: Background,
+    /// The token of the next [`Action::OfferWake`].
+    pub(crate) next_wake: u64,
 }
 
 /// Keeps a set of announcements from growing for ever.
@@ -150,6 +155,8 @@ impl ClaudeEvents {
             latest_plans: HashMap::new(),
             task_lists: HashMap::new(),
             held_plans: HashMap::new(),
+            background: Background::default(),
+            next_wake: 1,
         }
     }
 
@@ -171,8 +178,9 @@ impl ClaudeEvents {
     }
 
     /// A CLI was started, before its first line is read. It takes the place of
-    /// the one before.
-    pub fn process_opened(&mut self, opened: OpenedProcess) -> ProcessId {
+    /// the one before, whose background work ends with it.
+    pub fn process_opened(&mut self, opened: OpenedProcess, now: Timestamp) -> (ProcessId, Step) {
+        self.now = now;
         self.processes += 1;
         let id = ProcessId(self.processes);
         let running: HashSet<String> = self.subagents.running().map(str::to_owned).collect();
@@ -181,8 +189,16 @@ impl ClaudeEvents {
                 .difference(&replaced.earlier_subagents)
                 .cloned()
                 .collect();
+            if replaced.native_thread_id != opened.native_thread_id {
+                let native = &replaced.native_thread_id;
+                self.clear_wake(native);
+                self.reset_background(native, Some(ThreadStatus::Idle), false);
+            }
             self.old_processes.push(replaced);
         }
+        // The CLI does not say at its start that nothing runs.
+        let native = &opened.native_thread_id;
+        self.reset_background(native, Some(ThreadStatus::Active), false);
         self.process = Some(Process {
             id,
             ledger: if opened.resumed {
@@ -203,7 +219,7 @@ impl ClaudeEvents {
             earlier_subagents: running,
             handed_off: HashSet::new(),
         });
-        id
+        (id, self.take())
     }
 
     /// The process side is closing this CLI on purpose: its exit is not a
@@ -275,6 +291,8 @@ impl ClaudeEvents {
 
     /// Attaches a turn to the live process. Call it before the prompt is
     /// written: the CLI can answer at once.
+    /// A turn that resumes a stopped one can end here, with lines that waited:
+    /// then [`Self::active_turn`] is `None` and there is no prompt to write.
     pub fn start_turn(&mut self, turn: Turn, now: Timestamp) -> Result<Step, TurnError> {
         if let Some(active) = &self.active {
             return Err(TurnError::PreviousTurnActive(active.id.clone()));
@@ -293,7 +311,20 @@ impl ClaudeEvents {
             .as_ref()
             .and_then(|native| native.native_id.as_ref())
             .map(|native| native.as_str().to_owned());
-        self.remember_thread(turn.input.provider_thread.clone());
+        let mut thread = turn.input.provider_thread.clone();
+        self.work(&native)
+            .wakes
+            .set_route(turn.input.thread_id.clone(), thread.id.clone());
+        // The thread of a queued turn can be older than the end of a task.
+        for task in typed(self.owed(&native)) {
+            let known = &mut thread.pending_background_tasks;
+            if !known.iter().any(|known| task_id(known) == task_id(&task)) {
+                let mut tasks = known.to_vec();
+                tasks.push(task);
+                *known = tasks.into();
+            }
+        }
+        self.remember_thread(thread);
         self.recall_metadata(&native, &turn.input.provider_thread);
         let mut state = Box::new(TurnState::new(
             turn,
@@ -324,12 +355,19 @@ impl ClaudeEvents {
             turn: Box::new(state.record(Status::Running, None)),
             retained_requests: None,
         });
-        if state.turn.prompt_uuid.is_none() && !state.input().resume {
-            // A continuation answers lines that waited for it; none are kept
-            // yet, so it has nothing to do.
-            self.finalize(&mut state, crate::finish::Ending::new(Status::Completed));
+        let prompted = state.turn.prompt_uuid.is_some();
+        let mut active = Some(state);
+        if !prompted || active.as_ref().is_some_and(|turn| turn.input().resume) {
+            self.drain_wake(&mut active);
         }
-        self.put_back(Some(state));
+        if prompted && active.as_ref().is_some_and(|turn| !turn.ended) {
+            self.work(&native).wakes.start_user_turn();
+        }
+        self.put_back(active);
+        if !prompted {
+            // As after a prompt, though this one weighs nothing.
+            self.publish_thread(&native);
+        }
         Ok(self.take())
     }
 
@@ -493,6 +531,21 @@ impl ClaudeEvents {
         self.take()
     }
 
+    /// A turn that did not get as far as [`Self::start_turn`] shows its thread
+    /// too, like the ones that do.
+    pub fn start_failed(&mut self, thread: &ProviderThread, now: Timestamp) -> Step {
+        let known = thread.native_thread_ref.as_ref();
+        let Some(native) = known.and_then(|native| native.native_id.as_ref()) else {
+            return Step::default();
+        };
+        self.now = now;
+        let native = self.native_thread_id(native.as_str()).to_owned();
+        self.remember_thread(thread.clone());
+        self.recall_metadata(&native, thread);
+        self.publish_thread(&native);
+        self.take()
+    }
+
     /// The model the account's extra weekly limit is for, for its notice.
     pub fn set_overage_included(&mut self, model: Option<String>) {
         self.overage_included = model;
@@ -529,6 +582,8 @@ impl ClaudeEvents {
             turn.and_then(|turn| turn.unanswered_since).map(after),
             turn.and_then(|turn| turn.retry.as_ref())
                 .map(|retry| after(retry.last_attempt_at)),
+            turn.and_then(|turn| turn.wake_deadline)
+                .map(Timestamp::epoch_millis),
         ]
         .into_iter()
         .flatten()
@@ -559,6 +614,7 @@ impl ClaudeEvents {
                 }
             }
             self.fail_if_silent(turn);
+            self.end_if_never_opened(turn);
         } else {
             // Text of a turn that ended was sent with its end.
             if is_due(self.text.due()) {
@@ -907,6 +963,8 @@ impl ClaudeEvents {
             message: Arc::new(message.clone()),
             growth: None,
             new_window: false,
+            buffered_at: None,
+            applied: false,
         };
         if frames::is_system(message, "init") {
             let session_id = message.session_id().unwrap_or("");
@@ -1013,6 +1071,7 @@ impl ClaudeEvents {
         move_key(&mut self.titles, &from, to);
         move_key(&mut self.ledgers, &from, to);
         move_key(&mut self.task_lists, &from, to);
+        self.background.adopt(&from, to);
         self.act(Action::NativeThreadMoved {
             from: from.clone(),
             to: to.to_owned(),

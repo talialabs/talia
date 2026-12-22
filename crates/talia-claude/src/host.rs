@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
 use talia_prims::Random;
-use talia_provider::McpSessions;
+use talia_provider::{Continuations, McpSessions};
 
 use crate::settings::Places;
 
@@ -27,6 +27,8 @@ pub struct Host {
     /// How each thread's CLI reaches this server's MCP endpoint. A thread that
     /// is not in it gets no tools of the server.
     pub mcp: Arc<McpSessions>,
+    /// Where a CLI that goes on by itself asks for a turn.
+    pub continuations: Arc<Continuations>,
 }
 
 impl Host {
@@ -37,6 +39,7 @@ impl Host {
         places: Places,
         attachments_dir: PathBuf,
         mcp: Arc<McpSessions>,
+        continuations: Arc<Continuations>,
     ) -> Self {
         Self {
             env,
@@ -46,6 +49,7 @@ impl Host {
             places,
             attachments_dir,
             mcp,
+            continuations,
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {
                     marker: Some(marker),
