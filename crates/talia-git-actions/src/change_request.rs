@@ -99,6 +99,11 @@ impl Forge {
         self.kind == "github"
     }
 
+    /// `github`, `gitlab` and so on; `unknown`.
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+
     pub fn terms(&self) -> Terms {
         let (short, with_article, singular) = match self.kind.as_str() {
             "gitlab" => ("MR", "an MR", "merge request"),

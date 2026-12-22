@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use talia_git::GitDriver;
-use talia_kernel::PublishedHead;
+use talia_kernel::{CloneUrls, PublishedHead};
 use talia_prims::{Clock, DateTimeUtc};
 use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
@@ -97,7 +97,7 @@ fn branch_of(selector: &str) -> (Option<&str>, &str) {
     }
 }
 
-fn encoded(path: &str) -> String {
+pub(crate) fn encoded(path: &str) -> String {
     url::form_urlencoded::byte_serialize(path.as_bytes()).collect::<String>()
 }
 
@@ -174,8 +174,9 @@ impl Glab {
         Self { env, git, clock }
     }
 
-    /// Whether the environment's token would reach another host than its own.
-    async fn withholds_token(&self, cwd: &str) -> bool {
+    /// Whether the environment's token would reach another host than its own:
+    /// the one named, else one of the checkout's remotes.
+    async fn withholds_token(&self, cwd: &str, named: Option<&str>) -> bool {
         let set = |name: &str| {
             self.env
                 .get(name)
@@ -192,6 +193,9 @@ impl Glab {
             .unwrap_or("gitlab.com");
         let default = host_of(default);
         let default = default.split(':').next().unwrap_or_default();
+        if let Some(named) = named {
+            return host_of(named).split(':').next() != Some(default);
+        }
         match self.git.list_remotes(Path::new(cwd)).await {
             Ok(remotes) => remotes
                 .iter()
@@ -205,6 +209,17 @@ impl Glab {
     async fn run(
         &self,
         cwd: &str,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<String, GlabError> {
+        self.run_on(cwd, None, args, stdin).await
+    }
+
+    /// The same of `host`, when the caller knows which it means.
+    async fn run_on(
+        &self,
+        cwd: &str,
+        host: Option<&str>,
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<String, GlabError> {
@@ -225,7 +240,10 @@ impl Glab {
         if let Some(path) = self.env.get("PATH") {
             command.env("PATH", OsString::from(path));
         }
-        if self.withholds_token(cwd).await {
+        if let Some(host) = host {
+            command.env("GITLAB_HOST", host);
+        }
+        if self.withholds_token(cwd, host).await {
             for name in TOKEN_VARIABLES {
                 command.env(name, "");
             }
@@ -258,6 +276,79 @@ impl Glab {
     async fn json(&self, cwd: &str, args: &[&str]) -> Result<Value, GlabError> {
         let printed = self.run(cwd, args, None).await?;
         serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
+    }
+
+    /// What GitLab says at `path` of `host`'s API.
+    pub(crate) async fn api(&self, cwd: &str, host: &str, path: &str) -> Result<Value, GlabError> {
+        let printed = self.run_on(cwd, Some(host), &["api", path], None).await?;
+        serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
+    }
+
+    /// What `host`'s GraphQL answers `query`. The document goes over standard
+    /// input, which keeps it out of the process list.
+    pub(crate) async fn graphql(
+        &self,
+        cwd: &str,
+        host: &str,
+        query: &str,
+        variables: Value,
+    ) -> Result<Value, GlabError> {
+        let args = [
+            "api",
+            "graphql",
+            "--method",
+            "POST",
+            "--input",
+            "-",
+            "--header",
+            "Content-Type: application/json",
+        ];
+        let body = serde_json::json!({ "query": query, "variables": variables }).to_string();
+        let printed = self.run_on(cwd, Some(host), &args, Some(&body)).await?;
+        serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
+    }
+
+    /// The merge request `reference` names, a number or its URL
+    /// (`getMergeRequest`).
+    pub(crate) async fn merge_request_named(
+        &self,
+        cwd: &str,
+        reference: &str,
+    ) -> Result<HeadPullRequest, GlabError> {
+        let args = ["mr", "view", "--output", "json", "--", reference];
+        let raw = self.json(cwd, &args).await?;
+        let (mut request, source) = merge_request(&raw).ok_or(GlabError::Unreadable)?;
+        if let Some(id) = source {
+            let project = self.json(cwd, &["api", &format!("projects/{id}")]).await;
+            if let Some(path) = project.ok().as_ref().and_then(project_path) {
+                request.head_owner = path.split('/').next().map(str::to_owned);
+                request.head_repository = Some(path);
+            }
+        }
+        Ok(request)
+    }
+
+    /// Where a project is cloned from (`getRepositoryCloneUrls`).
+    pub(crate) async fn clone_urls(
+        &self,
+        cwd: &str,
+        repository: &str,
+    ) -> Result<CloneUrls, GlabError> {
+        let path = format!("projects/{}", encoded(repository));
+        let project = self.json(cwd, &["api", &path]).await?;
+        let url = |key: &str| non_empty(&project[key]).map(str::to_owned);
+        let https = url("http_url_to_repo").or_else(|| url("web_url"));
+        Ok(CloneUrls {
+            https: https.ok_or(GlabError::Unreadable)?,
+            ssh: url("ssh_url_to_repo").ok_or(GlabError::Unreadable)?,
+        })
+    }
+
+    /// Checks a merge request's branch out in `cwd` (`checkoutMergeRequest`).
+    pub(crate) async fn check_out(&self, cwd: &str, reference: &str) -> Result<(), GlabError> {
+        self.run(cwd, &["mr", "checkout", "--", reference], None)
+            .await
+            .map(drop)
     }
 
     /// The merge requests whose source branch is `selector`'s

@@ -322,6 +322,7 @@ impl Needs {
         )
         .with_clock(Arc::clone(&env.clock));
         let sign_in = SignIn::new(github.clone());
+        let glab_env = variables.clone();
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
             git.clone(),
@@ -334,7 +335,8 @@ impl Needs {
             git.clone(),
             self.shells,
             Arc::clone(&env.clock),
-        );
+        )
+        .with_gitlab(glab_env);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let settlement = Settlement::new(
             Arc::clone(&summaries),

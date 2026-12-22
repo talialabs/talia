@@ -1,4 +1,5 @@
-//! Merge requests of a checkout on GitLab, over a scripted `glab`.
+//! Merge requests of a checkout on GitLab, and the pages that show them, over a
+//! scripted `glab`.
 
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt as _;
@@ -6,12 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::PullRequestCreation as _;
 use talia_prims::{SystemClock, SystemRandom, Uuids};
-use talia_pull_requests::BranchLookup;
+use talia_pull_requests::{BranchLookup, Listing};
+use talia_shell::ProjectShells;
 
 use crate::fake::Fake;
+use crate::list::Projects;
 
 /// Writes what it was run with, and lists one merge request once one was
 /// opened. A fork's merge request names its project only by id.
@@ -153,5 +157,141 @@ async fn a_token_does_not_reach_another_host() -> anyhow::Result<()> {
     checkout.lookup.default_branch(&cwd).await.unwrap();
     // An empty token, so `glab` uses that host's own login.
     assert_eq!(calls(&checkout), ["api projects/:fullpath", "token=none"]);
+    Ok(())
+}
+
+/// A `glab` that answers what upstream's was answered when the expectations
+/// were recorded (`upstream/gitlab.mjs`), by the command; the GraphQL reads by
+/// what they ask for.
+fn replay(home: &Path, cases: &[Value]) -> anyhow::Result<()> {
+    let mut plain = String::new();
+    let asked = cases.iter().flat_map(|case| case["asked"].as_array());
+    for (at, one) in asked.flatten().enumerate() {
+        let args = one["args"].as_array().unwrap();
+        let reply = one["reply"].to_string();
+        if args[1] == "graphql" {
+            let body = one["stdin"].as_str().unwrap();
+            let file = ["headPipeline", "diffStatsSummary", "userPermissions"]
+                .into_iter()
+                .find(|marker| body.contains(marker));
+            if let Some(file) = file {
+                std::fs::write(home.join(file), reply)?;
+            }
+            continue;
+        }
+        let path = args[1].as_str().unwrap();
+        std::fs::write(home.join(format!("reply-{at}")), reply)?;
+        plain.push_str(&format!("  \"api {path}\") cat \"$here/reply-{at}\" ;;\n"));
+    }
+    let script = format!(
+        r#"#!/bin/sh
+here=$(dirname "$0")
+case "$*" in
+  "api graphql"*)
+    body=$(cat)
+    case "$body" in
+      *headPipeline*) cat "$here/headPipeline" ;;
+      *diffStatsSummary*) cat "$here/diffStatsSummary" ;;
+      *userPermissions*) cat "$here/userPermissions" ;;
+      *) echo '{{"data":{{}}}}' ;;
+    esac ;;
+{plain}  *) echo "404 Not Found: $*" >&2; exit 1 ;;
+esac
+"#
+    );
+    let glab = home.join("glab");
+    std::fs::write(&glab, script)?;
+    std::fs::set_permissions(&glab, std::fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
+/// What differs from one run to the next, or because these pages only read.
+fn comparable(method: &str, mut answer: Value) -> Value {
+    let ok = &mut answer["ok"];
+    match method {
+        "list" => {
+            ok["providers"][0]["actions"] = json!([]);
+            for entry in ok["entries"].as_array_mut().into_iter().flatten() {
+                entry["observedAt"] = json!(0);
+            }
+        }
+        "detail" => {
+            for key in ["capabilities", "mergeCapabilities", "viewerPermissions"] {
+                ok[key] = Value::Null;
+            }
+            ok["observedAt"] = json!(0);
+            ok["workspaceRoot"] = Value::Null;
+        }
+        "diff" => ok["withheldFilesReadable"] = Value::Null,
+        _ => {}
+    }
+    answer
+}
+
+#[tokio::test]
+async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Result<()> {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../upstream/expected/gitlab.json"))?;
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().to_owned();
+    replay(&home, &cases)?;
+    let project = serde_json::from_value(json!({
+        "id": "app",
+        "title": "app",
+        "workspaceRoot": home,
+        "repositoryIdentity": {
+            "canonicalKey": "gitlab.com/acme/group/app",
+            "locator": {
+                "source": "git-remote",
+                "remoteName": "origin",
+                "remoteUrl": "git@gitlab.com:acme/group/app.git",
+            },
+            "provider": "gitlab",
+            "owner": "acme/group",
+            "name": "app",
+            "displayName": "acme/group/app",
+        },
+        "defaultModelSelection": null,
+        "scripts": [],
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+    }))?;
+    let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project]));
+    let env = HashMap::from([
+        (
+            "PATH".to_owned(),
+            format!("{}:/usr/bin:/bin", home.display()),
+        ),
+        ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+    ]);
+    let listing = Listing::new(
+        fake.github(),
+        driver(&env),
+        Want::ready(shells),
+        Arc::new(SystemClock::new()),
+    )
+    .with_gitlab(env);
+
+    for case in &cases {
+        let method = case["method"].as_str().unwrap();
+        let input = &case["input"];
+        let said = match method {
+            "list" => listing.list(input).await,
+            "detail" => listing.detail(input).await,
+            "activity" => listing.activity(input).await,
+            _ => listing.diff(input).await,
+        };
+        let said = match said {
+            Ok(found) => json!({ "ok": found }),
+            Err(error) => json!({ "error": error }),
+        };
+        if method == "detail" {
+            assert_eq!(said["ok"]["capabilities"]["actions"], json!([]));
+        }
+        assert_eq!(
+            comparable(method, said),
+            comparable(method, case["answer"].clone()),
+            "{method}"
+        );
+    }
     Ok(())
 }

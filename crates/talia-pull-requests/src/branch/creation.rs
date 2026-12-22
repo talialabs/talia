@@ -112,7 +112,11 @@ pub(super) fn failure(
     }
 }
 
-fn of_gitlab(operation: &'static str, reference: Option<&str>, error: GlabError) -> ForgeFailure {
+pub(super) fn of_gitlab(
+    operation: &'static str,
+    reference: Option<&str>,
+    error: GlabError,
+) -> ForgeFailure {
     ForgeFailure {
         operation,
         reference: reference.map(str::to_owned),

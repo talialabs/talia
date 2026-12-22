@@ -14,7 +14,7 @@ use talia_git::Invoke;
 use talia_kernel::{CloneUrls, ForgeFailure, NamedPullRequest, PullRequestCheckout};
 use url::Url;
 
-use super::creation::{failure, nowhere, unreadable};
+use super::creation::{failure, nowhere, of_gitlab, unreadable};
 use super::repo::Repo;
 use super::{BranchLookup, HeadPullRequest, Wanted};
 use crate::github::{Context, GitHubError, RestRequest};
@@ -147,6 +147,19 @@ impl BranchLookup {
         found
             .map(|(_, locator)| locator)
             .map_err(|host| nowhere(at.operation, Some(at.reference), &host))
+    }
+
+    /// Whether GitLab is asked about `reference` in the checkout at `cwd`: a
+    /// merge request's URL, or else what the checkout is on.
+    async fn of_a_gitlab(&self, cwd: &str, repo: &Repo<'_>, reference: &str) -> bool {
+        if reference.contains("/-/merge_requests/") {
+            return true;
+        }
+        if matches!(parse(reference), Reference::Url(..)) {
+            return false;
+        }
+        let forge = self.forge(cwd, repo, None).await;
+        forge.is_some_and(|forge| forge.kind == "gitlab")
     }
 
     async fn read_pull_request(
@@ -389,7 +402,12 @@ impl PullRequestCheckout for BranchLookup {
             operation: "getChangeRequest",
             reference,
         };
-        let found = self.read_pull_request(cwd, &repo, at).await?;
+        let found = if self.of_a_gitlab(cwd, &repo, reference).await {
+            let found = self.glab.merge_request_named(cwd, reference).await;
+            found.map_err(|error| of_gitlab(at.operation, Some(reference), error))?
+        } else {
+            self.read_pull_request(cwd, &repo, at).await?
+        };
         Ok(NamedPullRequest {
             number: found.number,
             title: found.title,
@@ -410,6 +428,10 @@ impl PullRequestCheckout for BranchLookup {
             operation: "checkoutChangeRequest",
             reference,
         };
+        if self.of_a_gitlab(cwd, &repo, reference).await {
+            let done = self.glab.check_out(cwd, reference).await;
+            return done.map_err(|error| of_gitlab(at.operation, Some(reference), error));
+        }
         let pull = self.read_pull_request(cwd, &repo, at).await?;
         let base = match parse(reference) {
             Reference::Url(locator, _) => locator,
@@ -468,11 +490,17 @@ impl PullRequestCheckout for BranchLookup {
 
     async fn clone_urls(
         &self,
-        _cwd: &str,
+        cwd: &str,
         host: &str,
         repository: &str,
     ) -> Result<CloneUrls, ForgeFailure> {
         const OPERATION: &str = "getRepositoryCloneUrls";
+        let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        // A URL of another forge's public host names that forge's repository.
+        if !remote::is_github_name(host) && self.of_a_gitlab(cwd, &repo, "").await {
+            let found = self.glab.clone_urls(cwd, repository).await;
+            return found.map_err(|error| of_gitlab(OPERATION, None, error));
+        }
         let Some(locator) = repository::parse_selector(repository, &host.to_lowercase()) else {
             let detail = "Repositories are named owner/name.";
             return Err(failed(OPERATION, None, detail, None));
