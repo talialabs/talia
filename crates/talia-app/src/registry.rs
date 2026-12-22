@@ -296,6 +296,13 @@ impl Registry {
         ));
     }
 
+    /// The calls of the features added, without connecting any service: enough
+    /// to list them.
+    #[must_use]
+    pub fn into_calls(self) -> RpcTable {
+        self.rpc
+    }
+
     /// Connects every need to its service.
     pub fn finish(mut self) -> Result<App, Problems> {
         for (id, slot) in self.slots {
@@ -356,7 +363,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::rpc::{RpcError, RpcRequest};
+    use crate::rpc::{Items, RpcError, RpcRequest};
 
     struct Named(&'static str, fn(&mut Registry));
     impl Feature for Named {
@@ -435,17 +442,15 @@ mod tests {
     #[tokio::test]
     async fn an_unbuilt_stream_can_depend_on_what_was_asked() {
         let feature = Named("f", |app| {
-            app.placeholder(
-                "s",
-                Placeholder::ThenOpenBy {
-                    field: "id",
-                    items: vec![("a", vec![json!(1)]), ("b", vec![json!(2)])],
-                },
-            );
+            let items = Items::new(|payload| match &payload["id"] {
+                Value::String(id) => vec![json!(id)],
+                _ => Vec::new(),
+            });
+            app.placeholder("s", Placeholder::ThenOpenWith(items));
         });
         let app = assemble(&[&feature]).expect("fits");
         assert_eq!(app.rpc.kind("s"), Some(MethodKind::Stream));
-        for (id, expected) in [("b", vec![json!(2)]), ("c", vec![])] {
+        for (id, expected) in [("b", vec![json!("b")]), ("c", vec![json!("c")])] {
             let request = RpcRequest::local("s", json!({ "id": id }));
             request.cancelled.cancel();
             let mut items = Vec::new();

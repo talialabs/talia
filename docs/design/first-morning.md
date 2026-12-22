@@ -45,7 +45,7 @@ Left out:
 
 | Capability | Why |
 |---|---|
-| `triage`, `agentFeedback`, `hostPressure`, `issues` and its kin, `issueTrackerAccounts`, `serverBrowser`, `htmlPreviewTheme`, `localServerStop`, `previewTunnelSetting`, `projectCloneTracking`, `npmReleaseLookup`, `secretSourceCheck`, `otlpEndpointCheck`, `voice…`, `cloudVoiceTranscription`, `environmentThemes`, `usageLimitSources`, `serverSelfUpdate…`, `storageCleanup…`, `databaseStorage`, `peerLinks` and its kin, `threadHandoffBlocked`, `linkThreadStream` and the other `link…`, `threadImport`, `mcp…` | the method or the work behind it is not built |
+| `triage`, `agentFeedback`, `hostPressure`, `issues` and its kin, `issueTrackerAccounts`, `serverBrowser`, `htmlPreviewTheme`, `localServerStop`, `previewTunnelSetting`, `projectCloneTracking`, `npmReleaseLookup`, `secretSourceCheck`, `otlpEndpointCheck`, `voice…`, `cloudVoiceTranscription`, `environmentThemes`, `usageLimitSources`, `serverSelfUpdate…`, `storageCleanup…`, `peerLinks` and its kin, `threadHandoffBlocked`, `linkThreadStream` and the other `link…`, `threadImport`, `mcp…` | the method or the work behind it is not built |
 | `pullRequestChecks`, `threadPullRequests`, `threadPullRequestLinking`, `threadPullRequestWatch`, `pullRequestStackActions`, `linkedThreadRefreshes` | `talia-pull-requests` is being built and announces them itself |
 | `threadRestartContinuation` | belongs to talia-recovery, whose work on it goes on; no web app reads it |
 | `ignoredFileListing`, `ignoredFileSearch` | built, but only used by "Add project to another machine", which needs a second linked server |

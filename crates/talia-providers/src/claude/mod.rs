@@ -450,20 +450,14 @@ fn slash_commands(commands: &[Value]) -> Vec<Value> {
 
 fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found) -> Value {
     let enabled = instance.enabled();
-    let binary = js::trim(
-        instance
-            .config("binaryPath")
-            .and_then(Value::as_str)
-            .unwrap_or(""),
-    );
     let mut out = json!({
         "displayName": "Claude",
         "continuation": {"groupKey": claude.continuation_key()},
         "showInteractionModeToggle": true,
         "reportsContextWindow": true,
         "investigatesCheckout": true,
-        // Claude's install script puts `claude` where the default finds it.
-        "setup": {"canAuthenticate": true, "canInstall": matches!(binary, "" | "claude")},
+        // Neither sign-in nor install is built, so the app must offer neither.
+        "setup": {"canAuthenticate": false, "canInstall": false},
         "enabled": enabled,
         "installed": found.installed,
         "version": found.version,
