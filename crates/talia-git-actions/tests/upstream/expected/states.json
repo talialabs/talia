@@ -1,0 +1,738 @@
+[
+ null,
+ null,
+ null,
+ null,
+ null,
+ null,
+ null,
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/unborn",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/loose.txt b/loose.txt\nnew file mode 100644\nindex 0000000..b658666\n--- /dev/null\n+++ b/loose.txt\n@@ -0,0 +1 @@\n+loose\ndiff --git a/staged.txt b/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "87767590c1937362a5af7c8775b880f6c579302aa360ba7961ce68e990c5970b",
+     "truncated": false,
+     "files": [
+      {
+       "path": "loose.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "diff --git a/loose.txt b/loose.txt\nnew file mode 100644\nindex 0000000..b658666\n--- /dev/null\n+++ b/loose.txt\n@@ -0,0 +1 @@\n+loose\ndiff --git a/staged.txt b/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "87767590c1937362a5af7c8775b880f6c579302aa360ba7961ce68e990c5970b",
+     "truncated": false,
+     "files": [
+      {
+       "path": "loose.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/unborn",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/loose.txt b/loose.txt\nnew file mode 100644\nindex 0000000..b658666\n--- /dev/null\n+++ b/loose.txt\n@@ -0,0 +1 @@\n+loose\ndiff --git a/staged.txt b/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "586428afeb725c6fa455323872f9c2321a91b6b2c65c9ad033b1e4947a57121c",
+     "truncated": false,
+     "files": [
+      {
+       "path": "loose.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-d4134b4a14ff05f1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "diff --git a/loose.txt b/loose.txt\nnew file mode 100644\nindex 0000000..b658666\n--- /dev/null\n+++ b/loose.txt\n@@ -0,0 +1 @@\n+loose\ndiff --git a/staged.txt b/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "586428afeb725c6fa455323872f9c2321a91b6b2c65c9ad033b1e4947a57121c",
+     "truncated": false,
+     "files": [
+      {
+       "path": "loose.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-d4134b4a14ff05f1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/unborn",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/staged.txt b/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "0135a692b8c2a9001a892639c92178d41adc4805cb7cef7312175945ca37c3de",
+     "truncated": false,
+     "files": [
+      {
+       "path": "staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "diff --git a/staged.txt b/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "0135a692b8c2a9001a892639c92178d41adc4805cb7cef7312175945ca37c3de",
+     "truncated": false,
+     "files": [
+      {
+       "path": "staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ],
+   "incomplete": true,
+   "completionToken": "some"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/unborn",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/staged.txt b/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "0135a692b8c2a9001a892639c92178d41adc4805cb7cef7312175945ca37c3de",
+     "truncated": false,
+     "files": [
+      {
+       "path": "staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "",
+   "newContents": "loose\n"
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.revision",
+     "command": "git",
+     "cwd": "$ROOT/unborn",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 35,
+     "detail": "Git command exited with a non-zero status."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/detached",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/a.txt b/a.txt\nindex 422c2b7..de98044 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,3 @@\n a\n b\n+c\n",
+     "diffHash": "d4d5776b02893dfb596d99494476b991bbb5d4398506d6da70586e1af0870f24",
+     "truncated": false,
+     "files": [
+      {
+       "path": "a.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "mergeBase": "HEAD",
+     "diff": "diff --git a/a.txt b/a.txt\nindex 422c2b7..de98044 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,3 @@\n a\n b\n+c\n",
+     "diffHash": "d4d5776b02893dfb596d99494476b991bbb5d4398506d6da70586e1af0870f24",
+     "truncated": false,
+     "files": [
+      {
+       "path": "a.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [
+    {
+     "sha": "df3c1780506e0e0b4f0e3b7fcab7dafc4ef2ad87",
+     "subject": "Side",
+     "committedAt": "2026-01-01T00:00:00+00:00"
+    }
+   ],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/plain",
+   "generatedAt": "some",
+   "sources": []
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsUnsupportedOperationError",
+     "operation": "ReviewService.getDiffFileContents",
+     "kind": "unknown",
+     "detail": "Unchanged diff expansion currently requires a Git repository."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/bare.git",
+   "generatedAt": "some",
+   "sources": []
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/cloned",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs origin/main",
+     "baseRef": "origin/main",
+     "headRef": "topic",
+     "mergeBase": "09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591",
+     "diff": "diff --git a/a.txt b/a.txt\nindex 7898192..422c2b7 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n a\n+b\n",
+     "diffHash": "36f8f925bba091e534b153ab418ef1eb83292d000175192e02a8ecd812bea3df",
+     "truncated": false,
+     "files": [
+      {
+       "path": "a.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [
+    {
+     "sha": "dec0512a96345ef9cb3d3ffb257a513c36b627f9",
+     "subject": "Topic",
+     "committedAt": "2026-01-01T00:00:00+00:00"
+    }
+   ],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/cloned",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs origin/main",
+     "baseRef": "origin/main",
+     "headRef": "topic",
+     "mergeBase": "09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591",
+     "diff": "diff --git a/a.txt b/a.txt\nindex 7898192..422c2b7 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n a\n+b\n",
+     "diffHash": "36f8f925bba091e534b153ab418ef1eb83292d000175192e02a8ecd812bea3df",
+     "truncated": false,
+     "files": [
+      {
+       "path": "a.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.resolveReviewMergeBase",
+     "command": "git",
+     "cwd": "$ROOT/orphan",
+     "argumentCount": 4,
+     "exitCode": 1,
+     "detail": "Could not find a common commit between 'main' and HEAD."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.resolveReviewMergeBase",
+     "command": "git",
+     "cwd": "$ROOT/orphan",
+     "argumentCount": 4,
+     "exitCode": 1,
+     "detail": "Could not find a common commit between 'main' and HEAD."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.resolveReviewMergeBase",
+     "command": "git",
+     "cwd": "$ROOT/orphan",
+     "argumentCount": 4,
+     "exitCode": 1,
+     "detail": "Could not find a common commit between 'main' and HEAD."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.resolveReviewMergeBase",
+     "command": "git",
+     "cwd": "$ROOT/orphan",
+     "argumentCount": 4,
+     "exitCode": 128,
+     "detail": "Could not find a common commit between 'gone' and HEAD."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/based",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs release",
+     "baseRef": "release",
+     "headRef": "fix",
+     "mergeBase": "2e5d1ac6746fa1b494a70cc2848f3a15941a7b0b",
+     "diff": "diff --git a/f.txt b/f.txt\nnew file mode 100644\nindex 0000000..6a69f92\n--- /dev/null\n+++ b/f.txt\n@@ -0,0 +1 @@\n+f\n",
+     "diffHash": "d28c4c38d208b290511225f16196286bba0be017400b1e2419fff554bbc6ee84",
+     "truncated": false,
+     "files": [
+      {
+       "path": "f.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [
+    {
+     "sha": "6d5f3c75128aebcc517dc2b5097194f98f0c0b9a",
+     "subject": "Fix",
+     "committedAt": "2026-01-01T00:00:00+00:00"
+    }
+   ],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/odd",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/é.txt b/ü.txt\nsimilarity index 76%\nrename from é.txt\nrename to ü.txt\nindex 0719398..4c5701d 100644\n--- a/é.txt\n+++ b/ü.txt\n@@ -5 +5 @@\n-5\n+five\n",
+     "diffHash": "d11819a46231c9ec38a081b6632017cb2b4f9e0615dd2bd9656f31abed6f188c",
+     "truncated": false,
+     "files": [
+      {
+       "path": "ü.txt",
+       "previousPath": "é.txt",
+       "changeType": "rename-changed",
+       "additions": 1,
+       "deletions": 1
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "diff --git a/é.txt b/ü.txt\nsimilarity index 76%\nrename from é.txt\nrename to ü.txt\nindex 0719398..4c5701d 100644\n--- a/é.txt\n+++ b/ü.txt\n@@ -5 +5 @@\n-5\n+five\n",
+     "diffHash": "d11819a46231c9ec38a081b6632017cb2b4f9e0615dd2bd9656f31abed6f188c",
+     "truncated": false,
+     "files": [
+      {
+       "path": "ü.txt",
+       "previousPath": "é.txt",
+       "changeType": "rename-changed",
+       "additions": 1,
+       "deletions": 1
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/odd",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/é.txt b/ü.txt\nsimilarity index 76%\nrename from é.txt\nrename to ü.txt\nindex 0719398..4c5701d 100644\n--- a/é.txt\n+++ b/ü.txt\n@@ -5 +5 @@\n-5\n+five\n",
+     "diffHash": "a52a509ed3ec5f5d8a7c0bc62d70deed83fda876a6613260a88efbcefe36ee15",
+     "truncated": false,
+     "files": [
+      {
+       "path": "ü.txt",
+       "previousPath": "é.txt",
+       "changeType": "rename-changed",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:07193989308c972f:4c5701d775286e43-7349f6275b4899e8:R076"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "diff --git a/é.txt b/ü.txt\nsimilarity index 76%\nrename from é.txt\nrename to ü.txt\nindex 0719398..4c5701d 100644\n--- a/é.txt\n+++ b/ü.txt\n@@ -5 +5 @@\n-5\n+five\n",
+     "diffHash": "a52a509ed3ec5f5d8a7c0bc62d70deed83fda876a6613260a88efbcefe36ee15",
+     "truncated": false,
+     "files": [
+      {
+       "path": "ü.txt",
+       "previousPath": "é.txt",
+       "changeType": "rename-changed",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:07193989308c972f:4c5701d775286e43-7349f6275b4899e8:R076"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/unborn/nothing",
+   "generatedAt": "some",
+   "sources": []
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getDiffPreview",
+     "cwd": "$ROOT/elsewhere/secret",
+     "detail": "Review diff preview cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getBranchCommits",
+     "cwd": "$ROOT/elsewhere/secret",
+     "detail": "Review commit list cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getDiffFileContents",
+     "cwd": "$ROOT/elsewhere/secret",
+     "detail": "Review diff file contents cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/unborn/.git",
+   "generatedAt": "some",
+   "sources": []
+  }
+ }
+]

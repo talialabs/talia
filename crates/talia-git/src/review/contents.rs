@@ -249,10 +249,10 @@ impl GitDriver {
                 self.file_at_revision(input, &commit.sha, &input.new_path)
                     .await
             };
-            let (old_contents, new_contents) = tokio::try_join!(old(&commit.parent), new)?;
+            let (old, new) = tokio::join!(old(&commit.parent), new);
             return Ok(ReviewDiffFileContentsResult {
-                old_contents,
-                new_contents,
+                old_contents: old?,
+                new_contents: new?,
             });
         }
 
@@ -269,9 +269,12 @@ impl GitDriver {
             }
             self.work_tree_file(input, &root, is_internal).await
         };
-        let (old_contents, new_contents) = tokio::try_join!(old(&revision), new)?;
+        // When both fail, upstream reports the file system's answer, which
+        // comes before git has started.
+        let (old, new) = tokio::join!(old(&revision), new);
+        let new_contents = new?;
         Ok(ReviewDiffFileContentsResult {
-            old_contents,
+            old_contents: old?,
             new_contents,
         })
     }
