@@ -291,3 +291,80 @@ async fn an_adapter_is_built_with_the_secrets_its_instance_names() {
     assert!(!Arc::ptr_eq(&first, &rebuilt));
     assert_eq!(built(1), value("two"));
 }
+
+/// The entry as it is written, so that a change of any of it can be seen; a
+/// built-in instance that is not written has one too.
+#[tokio::test]
+async fn an_instances_settings_are_its_entry() {
+    let current = settings(json!({"providerInstances": {
+        "work": {"driver": "claudeAgent", "enabled": false, "config": {"homePath": "/h"}},
+    }}));
+    let catalog = Adapters::new(
+        Arc::new(move || Arc::clone(&current)),
+        Arc::new(DriverList::default),
+        Want::absent(),
+    );
+    assert_eq!(
+        catalog.instance_settings(&id("work")).await,
+        Some(json!({"driver": "claudeAgent", "enabled": false, "config": {"homePath": "/h"}}))
+    );
+    assert_eq!(
+        catalog.instance_settings(&id("codex")).await,
+        Some(json!({"driver": "codex"}))
+    );
+    assert_eq!(catalog.instance_settings(&id("nobody")).await, None);
+}
+
+/// A vault that holds a value, is locked (`None`), or has not answered yet,
+/// and then never does.
+struct Turning(Mutex<(Option<&'static str>, bool)>);
+
+#[async_trait]
+impl SecretReader for Turning {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        let (value, answers) = *self.0.lock().unwrap();
+        if !answers {
+            std::future::pending::<()>().await;
+        }
+        references.iter().map(|_| value.map(Secret::new)).collect()
+    }
+
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+
+    fn holds(&self, _: &[SecretReference]) -> bool {
+        self.0.lock().unwrap().1
+    }
+
+    fn label(&self, provider: &str) -> String {
+        provider.to_owned()
+    }
+}
+
+/// What a session is compared with: the entry with its secrets in, which a
+/// locked or slow vault leaves as it was.
+#[tokio::test]
+async fn a_locked_or_slow_vault_is_no_change_of_an_instances_settings() {
+    let current = settings(json!({"providerInstances": {"work": {
+        "driver": "claudeAgent",
+        "environment": [{"name": "KEY", "value": "", "sensitive": true,
+                         "secret": {"provider": "vault", "reference": "key"}}],
+    }}}));
+    let vault = Arc::new(Turning(Mutex::new((Some("one"), true))));
+    let turn = |value, answers| *vault.0.lock().unwrap() = (value, answers);
+    let catalog = Adapters::new(
+        Arc::new(move || Arc::clone(&current)),
+        Arc::new(DriverList::default),
+        Want::ready(Arc::clone(&vault) as Arc<dyn SecretReader>),
+    );
+
+    let first = catalog.instance_settings(&id("work")).await.unwrap();
+    assert_eq!(first["environment"][0]["value"], "one");
+    for (value, answers) in [(None, true), (None, false), (Some("one"), true)] {
+        turn(value, answers);
+        let now = catalog.instance_settings(&id("work")).now_or_never();
+        assert_eq!(now.expect("no wait"), Some(first.clone()), "{value:?}");
+    }
+    turn(Some("two"), true);
+    let rotated = catalog.instance_settings(&id("work")).await.unwrap();
+    assert_eq!(rotated["environment"][0]["value"], "two");
+}

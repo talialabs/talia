@@ -1206,10 +1206,10 @@ pub trait Sessions: Send + Sync {
     }
     /// Releases the sessions of these instances that no turn runs on.
     async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
-    /// Releases every session of these instances, a running turn's too: what
-    /// they were started with has changed (`releaseWhenRetired`). One that is
-    /// opening meanwhile fails.
-    async fn release_reconfigured(&self, _instances: &[ProviderInstanceId]) {}
+    /// Looks again at what each agent was started with and deals with those
+    /// whose instance has other settings by now. A change of the settings does
+    /// this by itself; a rotated secret is none, so whoever reads it says so.
+    async fn release_reconfigured(&self) {}
     /// Whether a turn runs on an agent of one of these instances.
     async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
         false

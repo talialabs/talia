@@ -576,9 +576,9 @@ impl Usage {
             let entry = serde_json::to_value(instance).unwrap_or_default();
             let env = self.environment(&entry, |_| true);
             let command = muse::binary(&entry["config"], &self.machine.home);
-            let now = self.env.get().clock.now_millis();
+            let clock = &*self.env.get().clock;
             let cwd = &self.options.get().cwd;
-            if let Some(home) = self.muse_homes.home(&command, &env, cwd, now).await {
+            if let Some(home) = self.muse_homes.home(&command, &env, cwd, clock).await {
                 found.insert(id.as_str().to_owned(), home.join("sessions"));
             }
         }

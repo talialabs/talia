@@ -9,6 +9,7 @@
   "home/codex/sessions/2026/12/11/a.jsonl": "{\"timestamp\":\"2026-12-11T09:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-a\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T09:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1,\"cached_input_tokens\":0,\"output_tokens\":1,\"reasoning_output_tokens\":0,\"total_tokens\":2},\"total_token_usage\":{\"input_tokens\":1,\"cached_input_tokens\":0,\"output_tokens\":1,\"reasoning_output_tokens\":0,\"total_tokens\":2}}}}\n{\"timestamp\":\"2026-12-11T09:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T09:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100}}}}\n{\"timestamp\":\"2026-12-11T09:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100}}}}\n{\"timestamp\":\"2026-12-11T09:00:04.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"priority\"}}}\n{\"timestamp\":\"2026-12-11T09:00:05.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":500,\"cached_input_tokens\":0,\"output_tokens\":50,\"reasoning_output_tokens\":0,\"total_tokens\":550},\"total_token_usage\":{\"input_tokens\":1500,\"cached_input_tokens\":600,\"output_tokens\":150,\"reasoning_output_tokens\":40,\"total_tokens\":1650}}}}\n{\"timestamp\":\"2026-12-11T09:00:06.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"default\"}}}\n{\"timestamp\":\"2026-12-11T09:00:07.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":0,\"cached_input_tokens\":0,\"output_tokens\":0,\"reasoning_output_tokens\":0,\"total_tokens\":0},\"total_token_usage\":{\"input_tokens\":1500,\"cached_input_tokens\":600,\"output_tokens\":150,\"reasoning_output_tokens\":40,\"total_tokens\":1650}}}}\n{\"timestamp\":\"2026-12-11T09:00:08.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":10,\"cached_input_tokens\":0,\"output_tokens\":10,\"reasoning_output_tokens\":0,\"total_tokens\":20},\"total_token_usage\":{\"input_tokens\":9000,\"cached_input_tokens\":0,\"output_tokens\":900,\"reasoning_output_tokens\":0,\"total_tokens\":9900}}}}\n{\"timestamp\":\"2026-12-11T09:00:09.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":5,\"output_tokens\":5,\"total_tokens\":99},\"total_token_usage\":{\"input_tokens\":9005,\"cached_input_tokens\":0,\"output_tokens\":905,\"reasoning_output_tokens\":0,\"total_tokens\":9910}}}}\n{\"timestamp\":\"2026-12-11T09:00:10.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":70,\"cached_input_tokens\":0,\"output_tokens\":7,\"reasoning_output_tokens\":0,\"total_tokens\":77}}}}\n{\"timestamp\":\"2026-12-11T09:00:11.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":70,\"cached_input_tokens\":0,\"output_tokens\":7,\"reasoning_output_tokens\":0,\"total_tokens\":77}}}}\n{\"timestamp\":\"2026-12-11T09:00:12.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88},\"total_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88}}}}\n{\"timestamp\":\"2026-12-11T09:00:12.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88},\"total_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88}}}}\n",
   "home/codex/sessions/2026/12/11/ledger.jsonl": "{\"timestamp\":\"2026-12-11T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-l\"}}\n{\"timestamp\":\"2026-12-11T10:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T10:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":100,\"cached_input_tokens\":0,\"output_tokens\":10,\"reasoning_output_tokens\":0,\"total_tokens\":110},\"total_token_usage\":{\"input_tokens\":100,\"cached_input_tokens\":0,\"output_tokens\":10,\"reasoning_output_tokens\":0,\"total_tokens\":110}}}}\n{\"timestamp\":\"2026-12-11T10:00:03.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":200,\"cached_input_tokens\":0,\"output_tokens\":20,\"reasoning_output_tokens\":0,\"total_tokens\":220}}}\n{\"timestamp\":\"2026-12-11T10:00:04.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":300,\"cached_input_tokens\":0,\"output_tokens\":30,\"reasoning_output_tokens\":0,\"total_tokens\":330}}}\n{\"timestamp\":\"2026-12-11T10:00:05.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":300,\"cached_input_tokens\":0,\"output_tokens\":30,\"reasoning_output_tokens\":0,\"total_tokens\":330},\"total_token_usage\":{\"input_tokens\":600,\"cached_input_tokens\":0,\"output_tokens\":60,\"reasoning_output_tokens\":0,\"total_tokens\":660}}}}\n{\"timestamp\":\"2026-12-11T10:00:06.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":11,\"cached_input_tokens\":0,\"output_tokens\":1,\"reasoning_output_tokens\":0,\"total_tokens\":12}}}\n{\"timestamp\":\"2026-12-11T10:00:07.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":13,\"cached_input_tokens\":0,\"output_tokens\":3,\"reasoning_output_tokens\":0,\"total_tokens\":16},\"response_id\":\"resp-1\"}}\n{\"timestamp\":\"2026-12-11T10:00:08.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":13,\"cached_input_tokens\":0,\"output_tokens\":3,\"reasoning_output_tokens\":0,\"total_tokens\":16},\"total_token_usage\":{\"input_tokens\":624,\"cached_input_tokens\":0,\"output_tokens\":64,\"reasoning_output_tokens\":0,\"total_tokens\":688}}}}\n{\"timestamp\":\"2026-12-11T10:00:09.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-other\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T10:00:10.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":17,\"cached_input_tokens\":0,\"output_tokens\":7,\"reasoning_output_tokens\":0,\"total_tokens\":24},\"total_token_usage\":{\"input_tokens\":641,\"cached_input_tokens\":0,\"output_tokens\":71,\"reasoning_output_tokens\":0,\"total_tokens\":712}}}}\n",
   "home/codex/sessions/2026/12/11/fork.jsonl": "{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-f\",\"forked_from_id\":\"c-a\"}}\n{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":0,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":0,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100}}}}\n{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":500,\"cached_input_tokens\":0,\"output_tokens\":50,\"reasoning_output_tokens\":0,\"total_tokens\":550},\"total_token_usage\":{\"input_tokens\":1500,\"cached_input_tokens\":0,\"output_tokens\":150,\"reasoning_output_tokens\":0,\"total_tokens\":1650}}}}\n{\"timestamp\":\"2026-12-11T11:00:09.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":21,\"cached_input_tokens\":0,\"output_tokens\":2,\"reasoning_output_tokens\":0,\"total_tokens\":23},\"total_token_usage\":{\"input_tokens\":1521,\"cached_input_tokens\":0,\"output_tokens\":152,\"reasoning_output_tokens\":0,\"total_tokens\":1673}}}}\n",
+  "home/codex/sessions/2026/12/11/speeds.jsonl": "{\"timestamp\":\"2026-12-11T11:30:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-s\"}}\n{\"timestamp\":\"2026-12-11T11:30:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-speedy\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T11:30:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"ultrafast\"}}}\n{\"timestamp\":\"2026-12-11T11:30:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":100,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":100,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100}}}}\n{\"timestamp\":\"2026-12-11T11:30:04.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":300000,\"cached_input_tokens\":0,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":300100},\"total_token_usage\":{\"input_tokens\":301000,\"cached_input_tokens\":100,\"output_tokens\":200,\"reasoning_output_tokens\":0,\"total_tokens\":301200}}}}\n{\"timestamp\":\"2026-12-11T11:30:05.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"fast\"}}}\n{\"timestamp\":\"2026-12-11T11:30:06.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":2000,\"cached_input_tokens\":0,\"output_tokens\":200,\"reasoning_output_tokens\":0,\"total_tokens\":2200},\"total_token_usage\":{\"input_tokens\":303000,\"cached_input_tokens\":100,\"output_tokens\":400,\"reasoning_output_tokens\":0,\"total_tokens\":303400}}}}\n{\"timestamp\":\"2026-12-11T11:30:07.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"flex\"}}}\n{\"timestamp\":\"2026-12-11T11:30:08.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":10,\"cached_input_tokens\":0,\"output_tokens\":1,\"reasoning_output_tokens\":0,\"total_tokens\":11},\"total_token_usage\":{\"input_tokens\":303010,\"cached_input_tokens\":100,\"output_tokens\":401,\"reasoning_output_tokens\":0,\"total_tokens\":303411}}}}\n{\"timestamp\":\"2026-12-11T11:30:09.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-renamed\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T11:30:10.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":20,\"cached_input_tokens\":0,\"output_tokens\":2,\"reasoning_output_tokens\":0,\"total_tokens\":22},\"total_token_usage\":{\"input_tokens\":303030,\"cached_input_tokens\":100,\"output_tokens\":403,\"reasoning_output_tokens\":0,\"total_tokens\":303433}}}}\n{\"timestamp\":\"2026-12-11T11:30:11.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-resold\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T11:30:12.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":30,\"cached_input_tokens\":0,\"output_tokens\":3,\"reasoning_output_tokens\":0,\"total_tokens\":33},\"total_token_usage\":{\"input_tokens\":303060,\"cached_input_tokens\":100,\"output_tokens\":406,\"reasoning_output_tokens\":0,\"total_tokens\":303466}}}}\n{\"timestamp\":\"2026-12-11T11:30:13.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-circle\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T11:30:14.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44},\"total_token_usage\":{\"input_tokens\":303100,\"cached_input_tokens\":100,\"output_tokens\":410,\"reasoning_output_tokens\":0,\"total_tokens\":303510}}}}\n",
   "home/codex/sessions/2026/12/11/moved.jsonl": "{\"timestamp\":\"2026-12-11T08:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-moved\"}}\n{\"timestamp\":\"2026-12-11T08:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44},\"total_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n",
   "home/codex/archived_sessions/moved.jsonl": "{\"timestamp\":\"2026-12-11T08:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-moved\"}}\n{\"timestamp\":\"2026-12-11T08:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44},\"total_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n",
   "home/.pi/agent/sessions/x/a.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"p-a\",\"timestamp\":\"2026-12-11T12:00:00.000Z\"}\n{\"type\":\"message\",\"id\":\"m1\",\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":20,\"cacheWrite\":30,\"cacheWrite1h\":40,\"reasoning\":99,\"cost\":{\"total\":0.02}}}}\n{\"type\":\"message\",\"id\":\"m2\",\"timestamp\":\"2026-12-11T12:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"asked\",\"responseModel\":\"claude-opus-4-8\",\"usage\":{\"input\":1000.7,\"output\":-1,\"cost\":{\"total\":0}}}}\n{\"type\":\"message\",\"id\":\"m3\",\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"message\":{\"role\":\"toolResult\",\"usage\":{\"input\":5,\"output\":5}}}\n{\"type\":\"usage\",\"id\":\"m4\",\"timestamp\":\"2026-12-11T12:00:04.000Z\",\"provider\":\"nobody\",\"model\":\"unknown\",\"usage\":{\"output\":3}}\n{\"type\":\"compaction\",\"id\":\"m5\",\"timestamp\":\"2026-12-11T12:00:05.000Z\",\"usage\":{\"input\":7,\"cost\":{\"total\":0.5}}}\n{\"type\":\"message\",\"id\":\"m6\",\"timestamp\":\"2026-12-11T12:00:06.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{}}}\n{\"type\":\"message\",\"id\":\"m7\",\"timestamp\":\"2026-12-11T12:00:07.000Z\",\"message\":{\"role\":\"user\",\"usage\":{\"input\":1}}}\n",
@@ -207,6 +208,44 @@
    "input_cost_per_token": 0.000001,
    "output_cost_per_token": 0.000001,
    "cache_read_input_token_cost": 0.000001
+  },
+  "gpt-speedy": {
+   "input_cost_per_token": 0.000001,
+   "output_cost_per_token": 0.000004,
+   "input_cost_per_token_priority": 0.000002,
+   "output_cost_per_token_priority": 0.000008,
+   "input_cost_per_token_ultrafast": 0.000003,
+   "output_cost_per_token_ultrafast": 0.000012,
+   "cache_read_input_token_cost_ultrafast": 3e-7,
+   "input_cost_per_token_above_200k_tokens": 0.0000015,
+   "output_cost_per_token_above_200k_tokens": 0.000006
+  },
+  "cloud/gpt-renamed": {
+   "input_cost_per_token": 0.00009,
+   "output_cost_per_token": 0.00009
+  },
+  "openai/gpt-renamed": {
+   "alias_of": "gpt-speedy"
+  },
+  "cloud/gpt-resold": {
+   "input_cost_per_token": 0.00009,
+   "output_cost_per_token": 0.00009
+  },
+  "openai/gpt-resold": {
+   "alias_of": "gpt-speedy"
+  },
+  "xai/gpt-resold": {
+   "alias_of": "gpt-test"
+  },
+  "cloud/gpt-circle": {
+   "input_cost_per_token": 0.00009,
+   "output_cost_per_token": 0.00009
+  },
+  "openai/gpt-circle": {
+   "alias_of": "openai/gpt-loop"
+  },
+  "openai/gpt-loop": {
+   "alias_of": "gpt-circle"
   },
   "no-output": {
    "input_cost_per_token": 1
@@ -1272,6 +1311,32 @@
       {
        "day": "2026-12-11",
        "provider": "codex",
+       "model": "gpt-circle",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00396,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0036,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
        "model": "gpt-other",
        "sourcePath": "{root}/home/codex/sessions",
        "totals": {
@@ -1287,6 +1352,88 @@
        "records": 1,
        "unpricedRecords": 1,
        "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-renamed",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000027999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00002,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-resold",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 30,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00297,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0027,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-speedy",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 302910,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 0,
+        "outputTokens": 401,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.910744,
+       "cacheSavingsUsd": 0.00027,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.90671,
+        "cacheRead": 0.00003,
+        "cacheWrite": 0,
+        "output": 0.004004
+       },
+       "fastCostUsd": 0.0056,
+       "ultrafastCostUsd": 0.90513,
+       "speedPremiumUsd": 0.45593,
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
        "sessions": 1
       },
       {
@@ -1858,7 +2005,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -1911,10 +2058,10 @@
         "volumeId": ""
        },
        "status": "partial",
-       "scannedFiles": 5,
+       "scannedFiles": 6,
        "skippedFiles": 0,
        "malformedRecords": 1,
-       "distinctSessions": 4,
+       "distinctSessions": 5,
        "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
       },
       {
@@ -2876,6 +3023,32 @@
       {
        "day": "2026-12-11",
        "provider": "codex",
+       "model": "gpt-circle",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00396,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0036,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
        "model": "gpt-other",
        "sourcePath": "{root}/home/codex/sessions",
        "totals": {
@@ -2891,6 +3064,88 @@
        "records": 1,
        "unpricedRecords": 1,
        "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-renamed",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000027999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00002,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-resold",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 30,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00297,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0027,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-speedy",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 302910,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 0,
+        "outputTokens": 401,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.910744,
+       "cacheSavingsUsd": 0.00027,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.90671,
+        "cacheRead": 0.00003,
+        "cacheWrite": 0,
+        "output": 0.004004
+       },
+       "fastCostUsd": 0.0056,
+       "ultrafastCostUsd": 0.90513,
+       "speedPremiumUsd": 0.45593,
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
        "sessions": 1
       },
       {
@@ -3410,7 +3665,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -3463,10 +3718,10 @@
         "volumeId": ""
        },
        "status": "partial",
-       "scannedFiles": 5,
+       "scannedFiles": 6,
        "skippedFiles": 0,
        "malformedRecords": 1,
-       "distinctSessions": 4,
+       "distinctSessions": 5,
        "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
       },
       {
@@ -4512,6 +4767,32 @@
       {
        "day": "2026-12-11",
        "provider": "codex",
+       "model": "gpt-circle",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00396,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0036,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
        "model": "gpt-other",
        "sourcePath": "{root}/home/codex/sessions",
        "totals": {
@@ -4527,6 +4808,88 @@
        "records": 1,
        "unpricedRecords": 1,
        "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-renamed",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000027999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00002,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-resold",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 30,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00297,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0027,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-speedy",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 302910,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 0,
+        "outputTokens": 401,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.910744,
+       "cacheSavingsUsd": 0.00027,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.90671,
+        "cacheRead": 0.00003,
+        "cacheWrite": 0,
+        "output": 0.004004
+       },
+       "fastCostUsd": 0.0056,
+       "ultrafastCostUsd": 0.90513,
+       "speedPremiumUsd": 0.45593,
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
        "sessions": 1
       },
       {
@@ -5098,7 +5461,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -5151,10 +5514,10 @@
         "volumeId": ""
        },
        "status": "partial",
-       "scannedFiles": 5,
+       "scannedFiles": 6,
        "skippedFiles": 0,
        "malformedRecords": 1,
-       "distinctSessions": 4,
+       "distinctSessions": 5,
        "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
       },
       {
@@ -5844,7 +6207,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -6347,7 +6710,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -6400,7 +6763,7 @@
         "volumeId": ""
        },
        "status": "partial",
-       "scannedFiles": 5,
+       "scannedFiles": 6,
        "skippedFiles": 0,
        "malformedRecords": 1,
        "distinctSessions": 0,
@@ -7408,6 +7771,32 @@
       {
        "day": "2026-12-11",
        "provider": "codex",
+       "model": "gpt-circle",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00396,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0036,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
        "model": "gpt-other",
        "sourcePath": "{root}/home/codex/sessions",
        "totals": {
@@ -7423,6 +7812,88 @@
        "records": 1,
        "unpricedRecords": 1,
        "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-renamed",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000027999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00002,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-resold",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 30,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00297,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0027,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-speedy",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 302910,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 0,
+        "outputTokens": 401,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.910744,
+       "cacheSavingsUsd": 0.00027,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.90671,
+        "cacheRead": 0.00003,
+        "cacheWrite": 0,
+        "output": 0.004004
+       },
+       "fastCostUsd": 0.0056,
+       "ultrafastCostUsd": 0.90513,
+       "speedPremiumUsd": 0.45593,
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
        "sessions": 1
       },
       {
@@ -7954,7 +8425,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -8007,10 +8478,10 @@
         "volumeId": ""
        },
        "status": "partial",
-       "scannedFiles": 5,
+       "scannedFiles": 6,
        "skippedFiles": 0,
        "malformedRecords": 1,
-       "distinctSessions": 4,
+       "distinctSessions": 5,
        "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
       },
       {
@@ -9064,6 +9535,32 @@
       {
        "day": "2026-12-11",
        "provider": "codex",
+       "model": "gpt-circle",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00396,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0036,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
        "model": "gpt-other",
        "sourcePath": "{root}/home/codex/sessions",
        "totals": {
@@ -9079,6 +9576,88 @@
        "records": 1,
        "unpricedRecords": 1,
        "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-renamed",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000027999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00002,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-resold",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 30,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00297,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0027,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-speedy",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 302910,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 0,
+        "outputTokens": 401,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.910744,
+       "cacheSavingsUsd": 0.00027,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.90671,
+        "cacheRead": 0.00003,
+        "cacheWrite": 0,
+        "output": 0.004004
+       },
+       "fastCostUsd": 0.0056,
+       "ultrafastCostUsd": 0.90513,
+       "speedPremiumUsd": 0.45593,
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
        "sessions": 1
       },
       {
@@ -9629,7 +10208,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -9682,10 +10261,10 @@
         "volumeId": ""
        },
        "status": "partial",
-       "scannedFiles": 5,
+       "scannedFiles": 6,
        "skippedFiles": 0,
        "malformedRecords": 1,
-       "distinctSessions": 1,
+       "distinctSessions": 2,
        "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
       },
       {
@@ -10003,7 +10582,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -10514,7 +11093,7 @@
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 35
+      "knownModels": 48
      },
      "sources": [
       {
@@ -10567,7 +11146,7 @@
         "volumeId": ""
        },
        "status": "partial",
-       "scannedFiles": 5,
+       "scannedFiles": 6,
        "skippedFiles": 0,
        "malformedRecords": 1,
        "distinctSessions": 0,

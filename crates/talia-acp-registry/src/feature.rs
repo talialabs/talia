@@ -50,6 +50,7 @@ impl Feature for AcpRegistryFeature {
             caches: Arc::clone(&caches),
         };
         app.provides::<Accounts>(Arc::new(accounts));
+        talia_acp::remember_program();
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),

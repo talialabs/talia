@@ -37,6 +37,7 @@ use crate::holds::Holds;
 use crate::idle::{IdleThread, Timer};
 use crate::pump;
 use crate::released::Released;
+use crate::retired::Launch;
 use crate::subscribers::{Ending, Subscribers};
 use crate::suggestions::{Subscribe, Suggestions};
 
@@ -83,6 +84,8 @@ pub(crate) struct Live {
     pub requests: tokio::sync::Mutex<()>,
     /// `close` returned.
     pub closed: CancellationToken,
+    /// What it was started with.
+    pub launch: Launch,
 }
 
 pub(crate) struct Entry {
@@ -147,8 +150,6 @@ struct State {
     /// The generation that may write the status of an id. It outlives the
     /// entry until that status is written.
     latest_open: HashMap<ProviderSessionId, u64>,
-    /// How often each instance was reconfigured, for an open that began before.
-    reconfigured: HashMap<ProviderInstanceId, u64>,
 }
 
 pub(crate) struct Inner {
@@ -231,6 +232,16 @@ fn failed(action: &'static str, id: &ProviderSessionId, why: Cause) -> SessionEr
 }
 
 impl Inner {
+    /// Every process there is.
+    pub(crate) fn all(&self) -> Vec<Arc<Live>> {
+        let state = self.state();
+        state
+            .sessions
+            .values()
+            .map(|entry| Arc::clone(&entry.live))
+            .collect()
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -239,7 +250,7 @@ impl Inner {
         self.deps.env.get()
     }
 
-    fn find(&self, id: &ProviderSessionId) -> Option<(Arc<Live>, Arc<Exposed>)> {
+    pub(crate) fn find(&self, id: &ProviderSessionId) -> Option<(Arc<Live>, Arc<Exposed>)> {
         let state = self.state();
         let entry = state.sessions.get(id)?;
         Some((Arc::clone(&entry.live), Arc::clone(&entry.exposed)))
@@ -457,6 +468,8 @@ impl Inner {
                 "This thread's workspace folder no longer exists or is not a directory: {cwd}"
             )));
         }
+        // Not one that was started with other settings.
+        self.retire_before_use(&id).await;
         let existing = self.state().sessions.get(&id).map(|entry| {
             let attached = entry.attached.contains(&input.thread_id);
             (
@@ -482,8 +495,9 @@ impl Inner {
         }
 
         let instance = input.model_selection.instance_id.clone();
-        // Read before the adapter is taken, to know whether it still holds.
-        let configured = self.state().reconfigured.get(&instance).copied();
+        // Read before the adapter: a change in between only ends the new
+        // process once more than needed.
+        let launched = self.instance_settings(&instance).await;
         let Some(adapter) = self.deps.catalog.get().get(&instance).await else {
             return Err(fail(format!(
                 "No orchestration provider adapter is registered for {instance}."
@@ -532,21 +546,16 @@ impl Inner {
             subscribers: Subscribers::new(Arc::clone(&self.env().clock)),
             requests: tokio::sync::Mutex::default(),
             closed: CancellationToken::new(),
+            launch: Launch::new(launched),
             runtime,
         });
         let exposed = Arc::new(Exposed::new(Arc::clone(&self), Arc::clone(&live)));
-        let kept_out = {
+        let published = {
             let mut state = self.state();
-            // Checked here, so that a shutdown or a reconfiguration either sees
-            // this entry or keeps it out.
-            let kept_out = if self.stopping.is_cancelled() {
-                Some(fail(STOPPING.into()))
-            } else if state.reconfigured.get(&instance).copied() != configured {
-                Some(refused(cause(RECONFIGURED)).into())
-            } else {
-                None
-            };
-            if kept_out.is_none() {
+            // Checked here, so that a shutdown either sees this entry or keeps
+            // it out.
+            let publish = !self.stopping.is_cancelled();
+            if publish {
                 state.latest_open.insert(id.clone(), live.generation);
                 state.sessions.insert(
                     id.clone(),
@@ -568,12 +577,12 @@ impl Inner {
                     },
                 );
             }
-            kept_out
+            publish
         };
-        if let Some(error) = kept_out {
+        if !published {
             pump::discard(events, &live);
             self.close(&live, false).await;
-            return Err(error);
+            return Err(fail(STOPPING.into()));
         }
 
         let stored = tokio::select! {
@@ -587,6 +596,7 @@ impl Inner {
         let Err(error) = stored else {
             pump::start(Arc::clone(&self), Arc::clone(&live), events);
             self.touch(&live);
+            self.retire_opened(&live).await;
             return Ok(exposed);
         };
         // Nothing else would end this process.
@@ -816,7 +826,6 @@ impl Inner {
 }
 
 const INTERRUPTED: &str = "The provider session start was interrupted.";
-const RECONFIGURED: &str = "Provider configuration changed before session start.";
 const STOPPING: &str = "The server is shutting down.";
 const SIGNING_IN: &str = "Provider sign-in is changing. Try again after it finishes.";
 
@@ -1046,28 +1055,8 @@ impl Sessions for SessionManager {
         }
     }
 
-    async fn release_reconfigured(&self, instances: &[ProviderInstanceId]) {
-        let retired: Vec<(Arc<Live>, ProviderInstanceId)> = {
-            let mut state = self.0.state();
-            for instance in instances {
-                *state.reconfigured.entry(instance.clone()).or_default() += 1;
-            }
-            let of_these = state.sessions.values().filter_map(|entry| {
-                let instance = entry.live.runtime.instance_id();
-                let retired = instances.contains(instance);
-                retired.then(|| (Arc::clone(&entry.live), instance.clone()))
-            });
-            of_these.collect()
-        };
-        for (live, instance) in retired {
-            let instance = instance.as_str();
-            let detail = format!("Provider instance {instance} was reconfigured.");
-            let release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
-            // Not a replacement, which has what is configured now.
-            if let Err(error) = self.0.release(&live.id, release.only(&live)).await {
-                tracing::warn!(%error, "an agent was not stopped for its new configuration");
-            }
-        }
+    async fn release_reconfigured(&self) {
+        SessionManager::release_reconfigured(self).await;
     }
 
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {

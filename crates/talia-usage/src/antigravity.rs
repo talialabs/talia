@@ -14,7 +14,7 @@ use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use talia_prims::collate::locale_compare;
 use talia_prims::js;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 use crate::scan::{Folder, Transcript};
 
 const UNREAD: &str = "Some Antigravity history could not be read.";
@@ -557,7 +557,7 @@ fn read_database(
                         session: names.of(session),
                         totals,
                         cost: None,
-                        fast: false,
+                        speed: Speed::Standard,
                         calls: 0,
                         key: Some(key.into()),
                     },

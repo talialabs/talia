@@ -12,7 +12,7 @@ A setting can name a secret in a password manager (`{provider, reference}`) inst
 - Who reads: provider instances (environment and `apiKey`, `serverPassword`), the check button, secret requests and pasted references, device hosts, text generators (settings page and the writers of titles), cloud speech keys, saved GitHub tokens, ACP session lists.
 - `server.refreshProviders {reloadSecrets}` reads again; so does a change of a secret provider's kind or config. A working provider instance keeps what it holds when a re-read fails; a value the check button just read reaches it also then.
 - A vault that waits to be unlocked holds up only the instances that name it: the others are checked and take turns, and the catalog lists a named one once its secrets are read.
-- When what an instance is started with changes this way, its agent sessions are released, a running turn's too, as upstream retires the instance.
+- A rotated secret is a changed variable: `AdapterCatalog::instance_settings` gives the entry with its secrets in, and once an instance that names some has read them the sessions compare it (`talia-sessions/src/retired.rs`, the one mechanism for every change). A vault that is locked or slow changes nothing: a reference it cannot answer stands as the catalog last read it (`talia-providers/src/secrets.rs`, `Remembered`). A settings save that gives a running instance a new reference reads it before it compares, so a locked vault can delay that comparison by the 45 seconds of a read; upstream ends those sessions first.
 
 ## Where a secret is seen
 
@@ -21,7 +21,6 @@ A setting can name a secret in a password manager (`{provider, reference}`) inst
 ## What is missing
 
 - Only ACP sign-ins read an instance's secrets. Other sign-ins, installs, the provider updater and the MCP list of the host take a variable that names one out of the environment, and signing in or out of Claude or Codex is refused when one names the CLI's home. Upstream reads it and signs in there.
-- A change of an instance's entry itself (another reference, another key typed in) ends its sessions only if it names secrets before or after. Upstream ends them for every instance. The same holds for removing an instance.
 - Usage limit sources with a `managementKey` are not built in talia, so nothing reads one.
 - Source control tokens other than GitHub's are not read in talia.
 

@@ -134,6 +134,10 @@ fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
 
 #[async_trait]
 impl Flavor for Antigravity {
+    fn background_tasks_end_with_process(&self) -> bool {
+        true
+    }
+
     fn driver(&self) -> &'static str {
         DRIVER
     }
@@ -211,6 +215,9 @@ impl Flavor for Antigravity {
             .then(|| AcpError::request(INVALID_PARAMS, text))
     }
 
+    fn mcp_over_http(&self) -> bool {
+        true
+    }
     fn accepts_http_mcp(&self) -> bool {
         true
     }

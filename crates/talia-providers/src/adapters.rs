@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
+use serde_json::Value;
 use talia_app::Want;
 use talia_contracts::{ProviderInstanceId, ServerSettings};
 use talia_kernel::{DriverList, SecretReader};
 use talia_provider::{AdapterCatalog, InstanceMetadata, ProviderAdapter};
 
 use crate::config::{self, Instance};
-use crate::secrets::{self, Carried};
+use crate::secrets::{self, Carried, LastRead, Remembered};
 
 /// Where the server settings come from.
 pub type Settings = Arc<dyn Fn() -> Arc<ServerSettings> + Send + Sync>;
@@ -35,6 +36,7 @@ pub struct Adapters {
     secrets: Want<dyn SecretReader>,
     carried: Carried,
     built: Mutex<HashMap<ProviderInstanceId, Built>>,
+    last: LastRead,
 }
 
 impl Adapters {
@@ -45,6 +47,7 @@ impl Adapters {
             secrets,
             carried: Carried::default(),
             built: Mutex::new(HashMap::new()),
+            last: LastRead::default(),
         }
     }
 
@@ -59,6 +62,18 @@ impl Adapters {
     fn configured(&self, id: &ProviderInstanceId) -> Option<Instance> {
         let instances = config::instances(&(self.settings)());
         instances.into_iter().find(|found| &found.id == id)
+    }
+
+    /// `instance` with its secrets in, a vault that cannot answer standing as
+    /// it did, else as the registry read it.
+    async fn read(&self, instance: &Instance) -> Result<Instance, Vec<String>> {
+        let reader = self.secrets.get().map(|reader| Remembered {
+            reader: &**reader,
+            last: &self.last,
+        });
+        let reader = reader.as_ref().map(|one| one as &dyn SecretReader);
+        let read = secrets::hydrate(reader, instance).await;
+        read.or_else(|names| self.carried.of(instance).ok_or(names))
     }
 
     /// Whether reading what `instance` names could wait for its vault.
@@ -94,8 +109,7 @@ impl Adapters {
             if secrets::references(&instance).is_empty() {
                 break Ok(instance.clone());
             }
-            let reader = self.secrets.get().map(Arc::as_ref);
-            let hydrated = secrets::hydrate(reader, &instance).await;
+            let hydrated = self.read(&instance).await;
             // The settings may have changed while a vault was waited for.
             let now = self.configured(&instance.id)?;
             if now == instance {
@@ -103,7 +117,6 @@ impl Adapters {
             }
             instance = now;
         };
-        let hydrated = hydrated.or_else(|names| self.carried.of(&instance).ok_or(names));
         let drivers = (self.drivers)();
         let factory = drivers
             .0
@@ -155,6 +168,20 @@ impl AdapterCatalog for Adapters {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
         let instance = self.configured(instance)?;
         self.adapter(&instance).await
+    }
+
+    /// With its secrets in, so that a rotated one is a change like any other.
+    async fn instance_settings(&self, id: &ProviderInstanceId) -> Option<Value> {
+        let instance = self.configured(id)?;
+        // One whose secrets never read stands as it is written.
+        let entry = match secrets::references(&instance).is_empty() {
+            true => instance.entry,
+            false => {
+                let read = self.read(&instance).await;
+                read.map_or(instance.entry, |read| read.entry)
+            }
+        };
+        serde_json::to_value(&entry).ok()
     }
 
     async fn metadata(&self, id: &ProviderInstanceId) -> Option<InstanceMetadata> {

@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use async_trait::async_trait;
 use serde_json::Value;
 use talia_contracts::{
     ProviderInstanceConfig, ProviderInstanceId, SecretReference, ServerSettings,
@@ -15,6 +16,63 @@ use talia_kernel::{
 use talia_provider::Secret;
 
 use crate::config::Instance;
+
+/// What each reference read as last, by provider and name.
+pub(crate) type LastRead = Mutex<HashMap<(String, String), Secret>>;
+
+/// The vault as the catalog reads it: one that is locked or slow changes
+/// nothing, so a reference it cannot answer stands as it last read, and one
+/// that was read is not waited for. Upstream likewise leaves a working instance
+/// alone while its secret cannot be read.
+pub(crate) struct Remembered<'a> {
+    pub(crate) reader: &'a dyn SecretReader,
+    pub(crate) last: &'a LastRead,
+}
+
+fn named(reference: &SecretReference) -> (String, String) {
+    let provider = reference.provider.as_ref().to_owned();
+    (provider, reference.reference.as_ref().to_owned())
+}
+
+impl Remembered<'_> {
+    fn held(&self) -> MutexGuard<'_, HashMap<(String, String), Secret>> {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[async_trait]
+impl SecretReader for Remembered<'_> {
+    async fn read(&self, references: &[SecretReference], fresh: bool) -> Vec<Option<Secret>> {
+        let ask: Vec<SecretReference> = {
+            let last = self.held();
+            let ask = references.iter().filter(|one| {
+                !last.contains_key(&named(one)) || self.reader.holds(std::slice::from_ref(*one))
+            });
+            ask.cloned().collect()
+        };
+        let answers = match ask.is_empty() {
+            true => Vec::new(),
+            false => self.reader.read(&ask, fresh).await,
+        };
+        let mut last = self.held();
+        for (reference, answer) in ask.iter().zip(answers) {
+            let said = |one: &Secret| !talia_prims::js::trim(one.reveal()).is_empty();
+            if let Some(answer) = answer.filter(said) {
+                last.insert(named(reference), answer);
+            }
+        }
+        let stands = |one| last.get(&named(one)).cloned();
+        references.iter().map(stands).collect()
+    }
+
+    async fn invalidate(&self, references: Option<&[SecretReference]>) {
+        self.reader.invalidate(references).await;
+    }
+
+    fn label(&self, provider: &str) -> String {
+        self.reader.label(provider)
+    }
+}
 
 /// The secrets `instance` names.
 pub(crate) fn references(instance: &Instance) -> Vec<SecretReference> {

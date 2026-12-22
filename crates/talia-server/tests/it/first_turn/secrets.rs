@@ -1,7 +1,7 @@
 //! A variable that names a secret, all the way from 1Password's command line
 //! (a stand-in for it) into the agent's own process.
 
-use talia_contracts_rpc::ServerRefreshProvidersRpc;
+use talia_contracts_rpc::{ServerRefreshProvidersRpc, ServerUpdateSettingsRpc};
 
 use super::*;
 
@@ -176,4 +176,94 @@ async fn an_agent_reads_the_secret_its_variable_names() {
             assert!(!found, "{name}");
         }
     }
+}
+
+/// Waits until the turn of `run` is in a command that only an interrupt ends.
+async fn waiting(watch: &mut Watch<'_>, client: &mut Client, run: &str) {
+    let what = format!("a command of {run}");
+    watch
+        .until(client, &what, |items| {
+            items.iter().any(|item| {
+                let payload = &item["event"]["payload"];
+                payload["type"] == "command_execution"
+                    && payload["status"] == "running"
+                    && payload["runId"] == run
+            })
+        })
+        .await;
+}
+
+/// A vault that locks in the middle of a turn changes nothing, nor does it
+/// once it opens again with the same value. Another value ends the turn, as any
+/// other change of a variable does.
+#[tokio::test]
+async fn a_vault_that_locks_ends_no_turn_and_a_rotated_secret_does() {
+    let home = Home::new();
+    let config = home.path().join("claude-config");
+    use_claude_with_a_secret(&home, &config);
+    let store = home.path().join("op-store");
+    std::fs::create_dir_all(store.join("secrets")).expect("a folder");
+    let secret = store.join("secrets/op:__walk_item_field");
+    std::fs::write(&secret, SECRET_VALUE).expect("a secret");
+
+    let mut program = command(&home);
+    program
+        .env("PATH", format!("{STAND_IN}:{}", crate::server::path()))
+        .env("FAKE_OP", &store);
+    let server = Server::spawn(program).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let reload = json!({"instanceId": "claudeAgent", "reloadSecrets": true});
+
+    let first = path.send("first", "wait").await;
+    waiting(&mut watch, &mut path.client, &first).await;
+    std::fs::write(store.join("locked"), "").expect("a lock");
+    path.client
+        .call::<ServerRefreshProvidersRpc>(reload.clone())
+        .await
+        .expect("checked while locked");
+    // A save of the settings looks at every agent's process.
+    let patch = json!({"patch": {"enableProviderUpdateChecks": false}});
+    path.client
+        .call::<ServerUpdateSettingsRpc>(patch)
+        .await
+        .expect("saved");
+    std::fs::remove_file(store.join("locked")).expect("the lock");
+    path.client
+        .call::<ServerRefreshProvidersRpc>(reload.clone())
+        .await
+        .expect("read again");
+    // Had either ended its agent, the run would have failed by now.
+    path.dispatch(json!({
+        "type": "run.interrupt", "commandId": "command-stop",
+        "threadId": THREAD, "runId": first,
+    }))
+    .await;
+    let end = watch.ended(&mut path.client, &first).await;
+    assert_eq!(end, "interrupted", "{}", path.trouble());
+
+    let second = path.send("second", "wait again").await;
+    waiting(&mut watch, &mut path.client, &second).await;
+    std::fs::write(&secret, ROTATED).expect("a secret");
+    path.client
+        .call::<ServerRefreshProvidersRpc>(reload)
+        .await
+        .expect("read again");
+    let end = watch.ended(&mut path.client, &second).await;
+    assert_eq!(end, "failed", "{}", path.trouble());
+    let told = watch.items.iter().map(talia_json::stringify);
+    let why = "Provider instance claudeAgent was reconfigured.";
+    assert!(
+        told.into_iter().any(|item| item.contains(why)),
+        "{}",
+        path.trouble()
+    );
+
+    drop(path);
+    server.stop().await;
 }
