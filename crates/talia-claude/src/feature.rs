@@ -9,7 +9,7 @@ use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
     Cause, ClaudeWorkflows, Dispatcher, DriverFactory, DriverList, Env, ImportedWork,
-    ProviderSnapshots, RateLimitReports, Reads, Sessions, SettingsReader,
+    RateLimitReports, Reads, Sessions, SettingsReader,
 };
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
@@ -41,7 +41,6 @@ impl Feature for ClaudeFeature {
             continuations: app.wants::<Continuations>(),
             imported: app.wants::<dyn ImportedWork>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
-            snapshots: app.wants::<dyn ProviderSnapshots>(),
             settings: app.wants::<dyn SettingsReader>(),
             reads: app.wants::<dyn Reads>(),
             factory: OnceLock::new(),
@@ -90,7 +89,6 @@ struct Driver {
     continuations: Want<Continuations>,
     imported: Want<dyn ImportedWork>,
     rate_limits: Want<dyn RateLimitReports>,
-    snapshots: Want<dyn ProviderSnapshots>,
     settings: Want<dyn SettingsReader>,
     reads: Want<dyn Reads>,
     factory: OnceLock<ClaudeFactory>,
@@ -114,7 +112,6 @@ impl Driver {
             ClaudeFactory::new(Host {
                 imported: self.imported.get().cloned(),
                 rate_limits: self.rate_limits.get().cloned(),
-                snapshots: self.snapshots.get().cloned(),
                 settings: self.settings.get().cloned(),
                 reads: self.reads.get().cloned(),
                 models: Arc::clone(&self.models),

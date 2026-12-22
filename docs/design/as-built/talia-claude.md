@@ -130,10 +130,6 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
-- **A folder read again** (`onSessionInit`). When a CLI has started
-  (`system/init`), a folder that the provider list had read for this instance is
-  read again, so that what a session-start hook brought is there. Nobody waits
-  for it.
 - **MCP apps** (`apps.rs`, `session/apps.rs`). With a CLI that names the three app capabilities, the result of a successful call of a user's MCP tool in the main conversation is held until the tool's `ui://` document is read and stored as an `-html` attachment, 20 s at most; `talia-claude-events` puts the reference in the result (`app_captured`). The session serves `McpApps`: listing, calling (never past a deny rule) and reading, on the live CLI only. `tests/oracle/apps.mjs` compares the rules, the stored file and the reference with upstream.
 - **The models** (`manifest.rs`, `models.rs`, `online.rs`, `catalog.rs`). The list
   comes from upstream's manifest: a copy ships with the build

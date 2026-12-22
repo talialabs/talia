@@ -587,13 +587,10 @@ impl Shared {
             _ => None,
         };
         let wanted = suggested.is_some() && self.adapter.host.suggests_prompts();
-        let mut started_in = None;
         self.update(|state, now| {
             let live = state.live.as_mut().filter(|live| live.process == process);
             let asked = live.is_some_and(|live| {
-                if live.observe(message) {
-                    started_in.clone_from(&live.cwd);
-                }
+                live.observe(message);
                 live.prompt_suggestions
             });
             match suggested {
@@ -605,38 +602,15 @@ impl Shared {
                 _ => state.events.message(process, message, now),
             }
         });
-        if let Some(cwd) = started_in {
-            self.reread_folder(cwd);
-        }
-    }
-
-    /// `onSessionInit` (`ClaudeDriver.ts`): what hooks and plugins bring as a
-    /// session starts is not in a folder that was read before, so that one is
-    /// read again. Nobody waits for it.
-    fn reread_folder(&self, cwd: String) {
-        let Some(snapshots) = self.adapter.host.snapshots.clone() else {
-            return;
-        };
-        let instance = self.adapter.id.clone();
-        tokio::spawn(async move {
-            let read = snapshots.current().iter().any(|snapshot| {
-                let mut folders = snapshot.workspace_snapshots.iter().flatten();
-                snapshot.instance_id == instance && folders.any(|folder| folder.cwd.as_str() == cwd)
-            });
-            if read {
-                snapshots.rescan_folder(&instance, &cwd).await;
-            }
-        });
     }
 }
 
 impl Live {
-    /// `true` for the line that says the process has started.
-    fn observe(&mut self, message: &Message) -> bool {
+    fn observe(&mut self, message: &Message) {
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {
-            return false;
+            return;
         }
         if let Some(capabilities) = message.raw.get("capabilities").and_then(Value::as_array) {
             self.serves_apps = crate::apps::supported(capabilities);
@@ -645,11 +619,12 @@ impl Live {
         if let Some(mode) = mode {
             self.mode = mode.to_owned();
         }
-        let first = subtype == Some("init") && !std::mem::replace(&mut self.initialized, true);
-        if first && let Some(mode) = mode {
+        if subtype == Some("init")
+            && !std::mem::replace(&mut self.initialized, true)
+            && let Some(mode) = mode
+        {
             self.opened_mode = mode.to_owned();
         }
-        first
     }
 }
 
