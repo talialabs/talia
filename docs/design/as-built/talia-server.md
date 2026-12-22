@@ -31,6 +31,10 @@ does a method the contract does not have, or has as the other kind.
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
   again. Decoding twice does no harm (tried on the 1207 recorded payloads that
   decode).
+- **The public tunnel** (`tunnel.rs`, `talia-tunnel`): what arrives through it is
+  told apart from this machine's own requests, and every route that is not on its
+  list asks for a session first. Who gets in without one, and why:
+  `talia-tunnel.md`.
 - **`--lan`** (`private_network.rs`, upstream's `startupAccess.ts`): without a
   `--host` of one's own the server listens on 0.0.0.0 and closes, before a byte is
   read, each connection whose near or far end is not loopback or a private range of
