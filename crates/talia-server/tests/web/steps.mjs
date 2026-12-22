@@ -2145,6 +2145,46 @@ async function diagnostics(walk) {
   assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
 }
 
+/**
+ * A machine short of memory: the sidebar warns, names the agent that uses the
+ * most and marks its thread. The server reads the machine's load from made-up
+ * files; the agent's processes are its real ones.
+ */
+async function memoryWarning(walk) {
+  const { page, settle, shoot, sandbox } = walk;
+  const machine = join(sandbox.dir, "short-of-memory");
+  mkdirSync(join(machine, "proc/pressure"), { recursive: true });
+  const stalls = (full) => `some avg10=${full} avg60=${full}\nfull avg10=${full} avg60=${full}\n`;
+  writeFileSync(join(machine, "proc/meminfo"), "MemTotal: 16777216 kB\nMemAvailable: 524288 kB\n");
+  writeFileSync(join(machine, "proc/pressure/memory"), stalls("50.00"));
+  writeFileSync(join(machine, "proc/pressure/cpu"), stalls("0.00"));
+  writeFileSync(join(machine, "proc/pressure/io"), stalls("0.00"));
+  await newThread(walk);
+  sandbox.env.TALIA_PRESSURE_ROOT = machine;
+  try {
+    await walk.restart();
+    await page.reload();
+    await settle();
+    await send(page, "A thread on a machine short of memory");
+    await said(page, HELLO).waitFor();
+    // The thread's row: its agent uses the most.
+    const mark = page.getByRole("img", { name: /^Using .+ while this machine is low on memory/ });
+    await mark.first().waitFor({ timeout: 30_000 });
+    // The redesigned look keeps a second sidebar footer out of sight.
+    const warning = page.getByRole("button", { name: / is low on memory$/ });
+    await warning.filter({ visible: true }).first().click();
+    await page.getByText("Agents keep waiting while the system frees up memory").waitFor();
+    await page.getByRole("listitem").filter({ hasText: /\d (KB|MB|GB)/ }).first().waitFor();
+    await settle(500, 1_000);
+    await shoot("memory-warning");
+    await page.getByRole("button", { name: "For 1 hour" }).click();
+    await waitUntil(async () => (await warning.count()) === 0, "the warning is dismissed");
+  } finally {
+    delete sandbox.env.TALIA_PRESSURE_ROOT;
+    await walk.restart();
+  }
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -3853,6 +3893,7 @@ const IMPORTED = [
   { name: "undo in a worktree that T3 Code uses too", run: undoInOldWorktree, needs: ["an old long thread"] },
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
   { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];
@@ -4730,6 +4771,7 @@ const STEPS = [
   { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "publishing a project", run: publishProject, needs: ["add a project"] },

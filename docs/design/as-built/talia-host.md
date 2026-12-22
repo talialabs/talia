@@ -33,7 +33,18 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
   a binary); the relay client is `missing` and is not installed, for only T3
   Connect would run it.
-- `HostMachine`: how loaded the computer is, for `t3_environment_read`.
+- `hostPressureUpdated` of `subscribeServerConfig` with the `hostPressure`
+  capability (`pressure/`, a port of the pressure half of `HostResources.ts`):
+  one sampler every five seconds while somebody listens, none otherwise.
+  Upstream reads each agent from its systemd scope; talia starts no scopes, so
+  `pressure/agents.rs` follows the processes below the server and tells an agent
+  by what talia put in its environment (`/proc/<pid>/task/*/children`, `stat`,
+  `environ`; no command line). Memory is the sum of resident sets, without the
+  page cache a cgroup counts; a shared Codex app-server has no thread.
+  `tests/upstream/make-pressure.mjs` records upstream's stream for made-up
+  machines. `TALIA_PRESSURE_ROOT` puts a folder in place of `/` for the walk.
+- `HostMachine`: how loaded the computer is, for `t3_environment_read`, with
+  the levels of the same sampler.
 
 ## Missing
 
@@ -42,7 +53,9 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - Trace records hold one span for each call and no log lines, so the page's
   warnings and errors stay empty; upstream also traces what happens inside a call.
 - Linux only: elsewhere process diagnostics say so and host resources fail.
-- Only one disk is named.
+- `server.getHostResources` names only one disk and ignores the cgroup's
+  limits.
+- The warning is for Linux: macOS has upstream's own path through its monitor.
 
 - Icons of servers with an address: upstream fetches them from the network.
 - A broken JSON file names no server; upstream's parser takes what it can read of one.
