@@ -42,7 +42,7 @@ pub(crate) fn address(host: Option<&str>, port: u16, lan: bool) -> String {
 
 /// [`beyond_this_machine`] for `talia service`.
 pub(crate) fn exposure(host: &str, lan: bool) -> Option<String> {
-    beyond_this_machine(Reach::of(Some(host), lan))
+    beyond_this_machine(Reach::of(Some(host), lan), false)
 }
 
 /// The address another device uses.
