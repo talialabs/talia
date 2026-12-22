@@ -15,7 +15,11 @@
 //!   server and answers when it has the result; `ask TASK` has the call wait for
 //!   the task, `branch off TASK` gives it a worktree of its own. `hand over TASK`
 //!   goes on after the call with a command that ends only when interrupted.
+//!   `hand out A; B; C` calls it for each.
 //! - A prompt or task `write FILE` adds a line to that file and then answers.
+//! - One of `until FILE` answers once there is that file, one of `wonder X` asks the
+//!   user X first, `need a permission` asks before it runs a command, `break down`
+//!   fails, and `run out` fails because the account has nothing left.
 //! - What comes before the user's own message, such as history from another
 //!   agent, is stored and changes nothing.
 //! - Any other prompt `X` is answered with `You said: X`.
@@ -34,6 +38,8 @@ struct Cli {
     lines: u64,
     /// The command that the turn waits for, until an interrupt or a message.
     waiting: Option<String>,
+    /// The tool call that a person has to allow or answer.
+    asked: Option<String>,
     /// The server's own MCP server, as `mcp_set_servers` told.
     tools: Value,
 }
@@ -262,6 +268,48 @@ impl Cli {
         }
     }
 
+    /// Has a person decide about a tool call.
+    fn ask(&mut self, name: &str, input: Value) {
+        let id = format!("toolu_{}_{}", std::process::id(), self.lines);
+        self.assistant(json!({"type": "tool_use", "id": id, "name": name, "input": input}));
+        say(
+            &json!({"type": "control_request", "request_id": format!("ask-{id}"), "request": {
+            "subtype": "can_use_tool", "tool_name": name, "input": input, "tool_use_id": id}}),
+        );
+        self.asked = Some(id);
+    }
+
+    fn decided(&mut self, message: &Value) {
+        let Some(call) = self.asked.take() else {
+            return;
+        };
+        let decision = &message["response"]["response"];
+        let answers = &decision["updatedInput"]["answers"];
+        let text = match decision["behavior"] == "allow" {
+            true if answers.is_object() => format!("They said: {}", talia_json::stringify(answers)),
+            true => "I was allowed to.".to_owned(),
+            false => "I was not allowed to.".to_owned(),
+        };
+        self.printed(&call, &text);
+        self.answer(&text);
+    }
+
+    /// A turn that ends in an error.
+    fn fail(&mut self, text: &str, limited: bool) {
+        if limited {
+            self.send(json!({"type": "rate_limit_event", "rate_limit_info": {
+                "status": "rejected", "rateLimitType": "five_hour",
+                "utilization": 1, "resetsAt": 4_102_444_800_u64,
+            }}));
+        }
+        self.send(
+            json!({"type": "result", "subtype": "error_during_execution", "is_error": true,
+            "duration_ms": 10, "duration_api_ms": 8, "num_turns": 1, "stop_reason": null,
+            "total_cost_usd": 0.01, "usage": {"input_tokens": 10, "output_tokens": 5},
+            "modelUsage": {}, "permission_denials": [], "errors": [text]}),
+        );
+    }
+
     /// A message into the turn that waits for `command`.
     fn steer(&mut self, command: &str, message: &Value) {
         let read = |state| json!({"type": "command_lifecycle", "command_uuid": message["uuid"], "state": state});
@@ -283,13 +331,39 @@ impl Cli {
         }
         self.record(&stored);
         let prompt = prompt.rsplit("User message:\n").next().unwrap_or_default();
+        // A task comes with a line about its sender before it. A wake only quotes one.
+        let task = { prompt.strip_prefix("[T3 Code: ") }
+            .and_then(|rest| rest.split_once("]\n\n"))
+            .map_or(prompt, |(_, task)| task);
         self.init();
         if let Some((tool, arguments)) =
             { prompt.strip_prefix("call ") }.and_then(|rest| rest.split_once(' '))
         {
             let arguments = talia_json::parse(arguments).expect("the arguments of a call");
             self.call_server(tool, arguments);
-        } else if let Some(task) = prompt.strip_prefix("delegate ") {
+        } else if let Some(tasks) = prompt.strip_prefix("hand out ") {
+            for task in tasks.split("; ") {
+                self.use_server("delegate_task", json!({"task": task}));
+            }
+            self.answer("All are handed out.");
+        } else if let Some(file) = task.strip_prefix("until ") {
+            while !PathBuf::from(file).exists() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            self.answer(&format!("There is {file}."));
+        } else if let Some(question) = task.strip_prefix("wonder ") {
+            let options = json!([{"label": "Red", "description": "Like a rose"},
+                {"label": "Blue", "description": "Like the sky"}]);
+            let questions = json!([{"question": question, "header": "Choice",
+                "multiSelect": false, "options": options}]);
+            self.ask("AskUserQuestion", json!({"questions": questions}));
+        } else if task == "need a permission" {
+            self.ask("Bash", json!({"command": "make", "description": "Build"}));
+        } else if task == "break down" {
+            self.fail("It broke down.", false);
+        } else if task == "run out" {
+            self.fail("You've hit your session limit · resets 3pm", true);
+        } else if let Some(task) = task.strip_prefix("delegate ") {
             self.call_server("delegate_task", json!({"task": task}));
         } else if let Some(task) = prompt.strip_prefix("branch off ") {
             let input = json!({"task": task, "isolation": "worktree"});
@@ -314,11 +388,6 @@ impl Cli {
             self.printed(&id, "hi");
             self.answer("It said hi.");
         } else {
-            // A task comes with a line about its sender before it. A wake
-            // only quotes one.
-            let task = { prompt.strip_prefix("[T3 Code: ") }
-                .and_then(|rest| rest.split_once("]\n\n"))
-                .map_or(prompt, |(_, task)| task);
             if let Some(name) = task.strip_prefix("write ") {
                 let file = std::fs::File::options()
                     .create(true)
@@ -440,6 +509,7 @@ fn main() {
         parent,
         lines: 0,
         waiting: None,
+        asked: None,
         tools: Value::Null,
     };
     for line in std::io::stdin().lock().lines() {
@@ -449,6 +519,7 @@ fn main() {
         };
         match message["type"].as_str() {
             Some("control_request") if cli.control(&message) => std::process::exit(1),
+            Some("control_response") => cli.decided(&message),
             Some("user") => cli.prompt(message),
             _ => {}
         }
