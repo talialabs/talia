@@ -8,6 +8,8 @@ mod elicitation;
 mod encode;
 mod imported;
 mod launch;
+mod manifest;
+mod routes;
 mod selections;
 mod session;
 mod skills;

@@ -3,15 +3,14 @@
 //! `instanceEnvironment.ts`, `ClaudeModeAvailability.ts` and the settings
 //! readers of `ClaudeAdapter.ts:6646-6830`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use talia_claude_cli::Env;
-use talia_model::ModelSelection;
 use talia_prims::js;
 
-use crate::catalog::Catalog;
 use crate::launch;
 
 /// `ClaudeSettings`, decoded.
@@ -276,11 +275,12 @@ impl Instance {
     }
 
     /// `resolveAutoCompactWindow`: the tokens Claude compacts at, or `""`.
+    /// `api_model` is the id the turn sends.
     pub fn auto_compact_window(
         &self,
         cwd: Option<&str>,
         launch: Option<&Map<String, Value>>,
-        selection: &ModelSelection,
+        api_model: &str,
     ) -> String {
         let off = String::new();
         let snapshot = self.snapshot(cwd, launch);
@@ -313,7 +313,6 @@ impl Instance {
         if let Some(window) = from_env {
             return window;
         }
-        let api_model = Catalog::bundled().compile(selection).api_model_id;
         let model = match api_model.len().checked_sub("[1m]".len()) {
             Some(at)
                 if api_model.is_char_boundary(at)
@@ -321,7 +320,7 @@ impl Instance {
             {
                 &api_model[..at]
             }
-            _ => &api_model,
+            _ => api_model,
         };
         let window = sources().find_map(|settings| {
             let per_model = settings
@@ -342,6 +341,37 @@ impl Instance {
                 })
         });
         window.unwrap_or_default()
+    }
+
+    /// `resolveClaudeModelSettingsKey`: what in the settings of `cwd` decides
+    /// which id a model name stands for. Equal keys resolve model ids alike.
+    /// `None` when the CLI may read them from elsewhere than talia can tell:
+    /// a worktree whose main checkout has local settings about models.
+    pub fn model_settings_key(&self, cwd: Option<&str>) -> Option<String> {
+        let mut files = Vec::new();
+        if !self.custom_home {
+            files.push(self.config_dir.join("settings.json"));
+        }
+        if let Some(cwd) = cwd {
+            let cwd = Path::new(cwd);
+            // The SDK reads the local file from `cwd`, the CLI from the main
+            // checkout's root.
+            let root = local_settings_directory(cwd, &self.places.home);
+            if root != cwd {
+                let local = read_object(&root.join(".claude/settings.local.json"));
+                if local.is_some_and(|local| names_a_model(&local)) {
+                    return None;
+                }
+            }
+            files.push(cwd.join(".claude/settings.json"));
+            files.push(cwd.join(".claude/settings.local.json"));
+        }
+        files.push(self.places.managed.join("managed-settings.json"));
+        let mut settings = ModelSettings::default();
+        for file in files.iter().filter_map(|path| read_object(path)) {
+            settings.add(&file);
+        }
+        Some(settings.key())
     }
 
     /// One value of `readClaudeSettingsEnv`.
@@ -517,6 +547,59 @@ fn read_object(path: &Path) -> Option<Map<String, Value>> {
         Ok(Value::Object(object)) => Some(object),
         _ => None,
     }
+}
+
+/// Variables that pick the backend, its region, or the model a family alias
+/// stands for.
+const MODEL_ENV: [&str; 5] = [
+    "ANTHROPIC_",
+    "CLAUDE_CODE_USE_",
+    "AWS_",
+    "CLOUD_ML_",
+    "VERTEX_",
+];
+
+/// What of the settings decides how a model name is read, merged as Claude
+/// Code merges files: maps key by key, lists joined.
+#[derive(Default)]
+struct ModelSettings {
+    available: Option<Vec<Value>>,
+    overrides: BTreeMap<String, Value>,
+    env: BTreeMap<String, Value>,
+}
+
+impl ModelSettings {
+    /// Lays a stronger file over what was read.
+    fn add(&mut self, settings: &Map<String, Value>) {
+        if let Some(Value::Array(models)) = settings.get("availableModels") {
+            let available = self.available.get_or_insert_default();
+            for model in models {
+                if !available.contains(model) {
+                    available.push(model.clone());
+                }
+            }
+        }
+        let entries = |key: &str| settings.get(key).and_then(Value::as_object);
+        for (name, value) in entries("modelOverrides").into_iter().flatten() {
+            self.overrides.insert(name.clone(), value.clone());
+        }
+        for (name, value) in entries("env").into_iter().flatten() {
+            if MODEL_ENV.iter().any(|prefix| name.starts_with(prefix)) {
+                self.env.insert(name.clone(), value.clone());
+            }
+        }
+    }
+
+    fn key(&self) -> String {
+        serde_json::json!([self.available, self.overrides, self.env]).to_string()
+    }
+}
+
+/// Whether these settings have a say in what a model name stands for.
+pub fn names_a_model(settings: &Map<String, Value>) -> bool {
+    let mut read = ModelSettings::default();
+    read.add(settings);
+    read.key() != ModelSettings::default().key()
 }
 
 /// `readClaudeSettingsEnv(…).CLAUDE_CODE_ENTRYPOINT`.

@@ -8,6 +8,7 @@ mod broker;
 mod calls;
 mod install;
 mod lifetimes;
+mod recording;
 mod reported;
 mod sessions;
 mod stream;
