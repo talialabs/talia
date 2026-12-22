@@ -82,6 +82,8 @@ and checks work, without another switch:
   its instance from `Host::ready`: with the kept login, or not at all. A new caller has
   to do the same, or the person's own login pays.
 - The program is held while something runs from it.
+- A sign-in or sign-out ends a title that is being written (`Ready::pass`), as it ends
+  the sessions. Checks only start with the login, as upstream's do.
 - Upstream also marks the first state of such an account in its cache. talia does not.
 
 `tests/oracle/managed.mjs` records what upstream's provider list says of such

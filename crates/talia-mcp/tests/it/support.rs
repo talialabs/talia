@@ -24,6 +24,7 @@ use talia_provider::{
     AdapterCatalog, AdapterError, McpSession, McpSessions, OpenAdapterSession, OpenSession,
     ProviderAdapter, SelectionTransition,
 };
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::linked::Links;
@@ -110,7 +111,14 @@ impl AdapterCatalog for Catalog {
     }
 }
 
-pub struct Settings(Mutex<Value>);
+pub struct Settings(Mutex<Value>, Mutex<Option<Arc<Gate>>>);
+
+/// Holds up one change of the settings.
+#[derive(Default)]
+pub struct Gate {
+    pub reached: Notify,
+    pub open: Notify,
+}
 
 impl SettingsReader for Settings {
     fn current(&self) -> Arc<ServerSettings> {
@@ -121,11 +129,28 @@ impl SettingsReader for Settings {
 
 #[async_trait]
 impl SettingsWriter for Settings {
-    /// The patch, field by field.
+    /// The patch, field by field; servers one by one, `null` removing one.
     async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        let gate = self.1.lock().unwrap().take();
+        if let Some(gate) = gate {
+            gate.reached.notify_one();
+            gate.open.notified().await;
+        }
         let mut value = self.0.lock().unwrap();
         for (key, held) in patch.as_object().cloned().unwrap_or_default() {
-            value[key] = held;
+            if key != "mcpServers" {
+                value[key] = held;
+                continue;
+            }
+            for (name, server) in held.as_object().cloned().unwrap_or_default() {
+                match server {
+                    Value::Null => {
+                        let servers = value[&key].as_object_mut();
+                        servers.map(|servers| servers.shift_remove(&name));
+                    }
+                    server => value[&key][name] = server,
+                }
+            }
         }
         drop(value);
         Ok(self.current())
@@ -141,6 +166,8 @@ struct Surroundings {
     bare: bool,
     /// The threads come from a real store, not from the fakes here.
     stored: bool,
+    /// `services` bring the settings.
+    own_settings: bool,
     state_dir: PathBuf,
 }
 
@@ -211,8 +238,10 @@ impl Feature for Surroundings {
             app.provides::<dyn Reads>(Arc::new(reads));
         }
         app.provides::<dyn AdapterCatalog>(Arc::new(Catalog));
-        app.provides::<dyn SettingsReader>(self.settings.clone());
-        app.provides::<dyn SettingsWriter>(self.settings.clone());
+        if !self.own_settings {
+            app.provides::<dyn SettingsReader>(self.settings.clone());
+            app.provides::<dyn SettingsWriter>(self.settings.clone());
+        }
         *self.needs.lock().unwrap() = Some(Needs {
             credentials: app.needs::<dyn McpCredentials>(),
             sessions: app.needs::<McpSessions>(),
@@ -260,22 +289,40 @@ pub struct Answer {
 
 impl World {
     pub fn new() -> Self {
-        Self::of(false, false, Path::new("/nowhere"), &[])
+        Self::of(false, false, Path::new("/nowhere"), false, &[])
     }
 
     /// The fakes, and `services` besides.
     pub fn beside(services: &dyn Feature) -> Self {
-        Self::of(false, false, Path::new("/nowhere"), &[services])
+        Self::of(false, false, Path::new("/nowhere"), false, &[services])
     }
 
     /// The server's own tools over these services, without fakes.
     pub fn with_tools(state_dir: &Path, services: &dyn Feature) -> Self {
-        Self::of(true, false, state_dir, &[services, &AgentToolsFeature])
+        Self::of(
+            true,
+            false,
+            state_dir,
+            false,
+            &[services, &AgentToolsFeature],
+        )
+    }
+
+    /// [`Self::with_tools`] with `services` bringing the settings too.
+    pub fn with_settings(state_dir: &Path, services: &[&dyn Feature]) -> Self {
+        let tools = &[services, &[&AgentToolsFeature as &dyn Feature]].concat();
+        Self::of(true, false, state_dir, true, tools)
     }
 
     /// The same, with `services` bringing the threads from a real store.
     pub fn stored(state_dir: &Path, services: &dyn Feature) -> Self {
-        Self::of(true, true, state_dir, &[services, &AgentToolsFeature])
+        Self::of(
+            true,
+            true,
+            state_dir,
+            false,
+            &[services, &AgentToolsFeature],
+        )
     }
 
     /// What the web app would get back.
@@ -284,13 +331,20 @@ impl World {
         self.app.rpc.call(request).await
     }
 
-    fn of(bare: bool, stored: bool, state_dir: &Path, more: &[&dyn Feature]) -> Self {
+    fn of(
+        bare: bool,
+        stored: bool,
+        state_dir: &Path,
+        own_settings: bool,
+        more: &[&dyn Feature],
+    ) -> Self {
         let around = Surroundings {
             clock: ManualClock::at(0),
-            settings: Arc::new(Settings(Mutex::new(json!({})))),
+            settings: Arc::new(Settings(Mutex::new(json!({})), Mutex::default())),
             needs: Mutex::default(),
             bare,
             stored,
+            own_settings,
             state_dir: state_dir.to_owned(),
         };
         let feature = McpFeature {
@@ -321,10 +375,21 @@ impl World {
         *self.settings.0.lock().unwrap() = settings;
     }
 
+    /// The next change of the fake settings waits at the gate.
+    pub fn hold_next_change(&self) -> Arc<Gate> {
+        let gate = Arc::new(Gate::default());
+        *self.settings.1.lock().unwrap() = Some(Arc::clone(&gate));
+        gate
+    }
+
     /// What the server runs once it is up.
     pub async fn start_background(&self) {
+        self.start(Phase::Background).await;
+    }
+
+    pub async fn start(&self, only: Phase) {
         for (phase, _, hook) in &self.app.start {
-            if *phase == Phase::Background {
+            if *phase == only {
                 hook(CancellationToken::new()).await.expect("it starts");
             }
         }

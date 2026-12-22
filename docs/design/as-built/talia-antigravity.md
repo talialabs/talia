@@ -18,7 +18,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   that a session of another folder is not resumed. `spawner.rs`: each launch has a mark of
   its own, so that what `agy` starts in process groups of its own ends with it.
 - `links.rs`: Google's link in what `agy` prints or opens in `$BROWSER`. Without a sign-in
-  that shows it (`talia-sign-ins`), `agy` is ended and the thread says to sign in.
+  that shows it (`talia-sign-ins`), `agy` is ended and the thread says to sign in. What it
+  opens in `$BROWSER` may also be the sign-in of a tool, such as an MCP server or `gcloud`:
+  only a link that `authorization.rs` takes for `agy`'s own ends it.
 - `records.rs`, `at_work.rs`: what `agy` writes about its subagents, and who of them still
   works, sleeps or was killed by it, and whether a reply of `agy` is still to come. A
   resumed session is not cancelled while a child works, a turn stays open while one does,

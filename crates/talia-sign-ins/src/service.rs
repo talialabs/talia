@@ -481,6 +481,24 @@ impl SignIns {
         })
     }
 
+    /// Only Antigravity has a sign-out that is typed (`isLogoutPrompt`).
+    fn has_typed_sign_out(&self, id: &ProviderInstanceId) -> bool {
+        let mut live = self.controllers().into_iter();
+        live.any(|own| &own.instance.id == id && own.instance.driver() == ANTIGRAVITY)
+    }
+
+    /// Whether `id` still had one when its turn came.
+    async fn log_out_as_typed(self: Arc<Self>, id: ProviderInstanceId) -> Result<bool, Refused> {
+        let _changing = self.changing.lock().await;
+        let controller = self.controller(&id, "logout")?;
+        if !self.has_typed_sign_out(&id) {
+            return Ok(false);
+        }
+        self.check_shared(&controller, "logout")?;
+        controller.flow.logout(self.stopping(&controller)).await?;
+        Ok(true)
+    }
+
     /// `server.logoutAcpRegistry`: the sign-out of `provider.auth.logout` for an
     /// agent that says it has one.
     pub async fn log_out_acp(
@@ -820,12 +838,11 @@ impl Logins for SignIns {
         })
     }
 
-    async fn login(&self, id: &ProviderInstanceId) -> Result<Login, String> {
+    async fn login(&self, id: &ProviderInstanceId) -> Result<(Login, SignInPass), String> {
         // Not in the middle of a sign-in or out.
         let pass = self.admit(id).map_err(|error| error.to_string())?;
-        let login = self.codex_login(id).await.map_err(|error| error.detail);
-        drop(pass);
-        login
+        let login = self.codex_login(id).await.map_err(|error| error.detail)?;
+        Ok((login, pass))
     }
 
     async fn catalog(&self, id: &ProviderInstanceId, key: &str) -> Option<Value> {
@@ -873,33 +890,19 @@ impl SignInGate for SignIns {
         sent_by_person: bool,
     ) -> BoxFuture<'a, Result<bool, String>> {
         Box::pin(async move {
-            // Only Antigravity has a sign-out that is typed (`isLogoutPrompt`).
-            let is_asked = || {
-                let mut live = self.controllers().into_iter();
-                js::trim(text) == "/logout"
-                    && live
-                        .any(|own| &own.instance.id == id && own.instance.driver() == ANTIGRAVITY)
-            };
-            if !is_asked() {
+            if js::trim(text) != "/logout" || !self.has_typed_sign_out(id) {
                 return Ok(false);
             }
             if !sent_by_person {
                 return Err(ONLY_A_PERSON.to_owned());
             }
-            let _changing = self.changing.lock().await;
-            let signed_out = async {
-                let controller = self.controller(id, "logout")?;
-                if !is_asked() {
-                    return Ok(false);
-                }
-                self.check_shared(&controller, "logout")?;
-                let Some(this) = self.this.upgrade() else {
-                    return Ok(false);
-                };
-                controller.flow.logout(this.stopping(&controller)).await?;
-                Ok(true)
+            let Some(this) = self.this.upgrade() else {
+                return Ok(false);
             };
-            signed_out.await.map_err(|error: Refused| error.detail)
+            // On its own: a turn that is stopped does not stop a change halfway.
+            let done = tokio::spawn(this.log_out_as_typed(id.clone())).await;
+            done.map_err(|_| "The sign-out ended unexpectedly.".to_owned())?
+                .map_err(|error| error.detail)
         })
     }
 }

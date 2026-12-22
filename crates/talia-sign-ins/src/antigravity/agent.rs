@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_acp::runtime::Runtime;
+use talia_antigravity::authorization::{Authorization, Redirect};
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::launch::Instance;
 use talia_antigravity::links::{GOOGLE, Heard, Printed};
@@ -25,7 +26,6 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::flow::{Attempt, Driver, Failure};
-use super::link::Redirect;
 use crate::OnChanged;
 use crate::flow::{Refused, refused};
 use crate::process;
@@ -249,7 +249,7 @@ impl Agy {
 }
 
 fn is_google(url: &str) -> bool {
-    super::link::Authorization::parse(url, Redirect::Loopback).is_some()
+    Authorization::parse(url, Redirect::Loopback).is_some()
 }
 
 #[async_trait]

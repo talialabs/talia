@@ -42,3 +42,49 @@ The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_st
 The browser has **no debugging port**. It is started with `--remote-debugging-pipe`: the protocol
 runs over two pipes that only this process holds (fds 3 and 4 of the child). No web page, other
 user or agent can connect to it.
+
+## What an agent reads and does
+
+`preview_snapshot`, `preview_act` and `preview_wait_for` read and address the page with
+Playwright's own page-side engine (`data/playwright/`, copied from the pinned playwright-core by
+`tests/upstream/assets.sh`), in a world of its own in each frame, so the refs, the accessibility
+tree and the selector language are upstream's. Passwords and hidden values are masked in what is
+read (`browser/masking.rs`, `browser/snapshot.rs`). Keys are pressed from Playwright's US layout.
+
+As Playwright does, a click waits for the page it asks for, looks again once the pointer is over
+its target, and a target is looked for again after a navigation. A click that opens a dialog
+returns at once and ends when the dialog is answered; anything else waits out its time, as
+upstream. What covers a target is never told: it can be a password field with its value.
+
+Less than upstream:
+
+- A frame of another site (out of process) is left empty in a snapshot and cannot be acted in.
+- An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
+- `upload` needs the file input's locator: no file picker is intercepted, so `preview_status`
+  never reports one.
+- The covering element is checked for in the main frame only.
+
+## The download
+
+The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
+upstream's 15 minutes for it all, the server has 30 s to be reached and the download may stand
+still for 60 s. After an install, other versions go, but for the newest of them.
+
+## Missing
+
+Not built:
+
+- Recordings (`preview_recording_start`, `_stop`).
+- Downloads and uploads by the person, with their two HTTP routes; an address that is a download
+  ends as `Idle`, where upstream says `LoadFailed` (-3, `ERR_ABORTED`).
+- HTTP sign-in, `<select>` menus, copying to the person's clipboard, PDF pages.
+- `preview.clearProfile` (the settings button has no handler) and `subscribeHtmlPreviewTheme`.
+
+Less than upstream:
+
+- A viewer's mouse moves are not merged when they pile up.
+- Cookies that last a session go with the last tab of a profile; upstream keeps a profile's
+  context until the server stops, and closes only the incognito browser after 5 idle minutes.
+- A crashed page is not noticed.
+- Closing has no time limit (upstream: 5 s).
+- No smaller pictures during motion, no close code 4503, no badge for service workers.
