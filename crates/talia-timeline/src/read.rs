@@ -189,6 +189,7 @@ fn thread_with_history(
     thread_id: &ThreadId,
     seen: &HashSet<ThreadId>,
     window: Option<&Window>,
+    rows_only: bool,
 ) -> Result<Projection> {
     let local_window = window.map(|window| {
         let mut local = window.clone();
@@ -204,6 +205,10 @@ fn thread_with_history(
         local
     });
     let mut projection = match &local_window {
+        None if rows_only => records::selected(conn, thread_id, |field| {
+            use RecordField::{Attempts, Runs, TurnItems};
+            matches!(field, TurnItems | Runs | Attempts)
+        })?,
         None => records::all(conn, thread_id)?,
         Some(window) if seen.is_empty() => records::windowed(conn, thread_id, window)?,
         Some(window) => records::window_source(conn, thread_id, window)?,
@@ -296,7 +301,13 @@ fn thread_with_history(
     });
     let mut seen = seen.clone();
     seen.insert(thread_id.clone());
-    let source = thread_with_history(conn, &fork.thread_id, &seen, source_window.as_ref())?;
+    let source = thread_with_history(
+        conn,
+        &fork.thread_id,
+        &seen,
+        source_window.as_ref(),
+        rows_only,
+    )?;
     projection.visible_turn_items = visibility::visible_rows(
         &projection,
         Some(Inherited::Source {
@@ -457,7 +468,13 @@ pub struct Snapshot {
 /// The whole thread, without the window (`getThreadProjection`). A deleted
 /// thread is still readable here.
 pub fn projection(conn: &Connection, thread_id: &ThreadId) -> Result<Projection> {
-    thread_with_history(conn, thread_id, &HashSet::new(), None)
+    thread_with_history(conn, thread_id, &HashSet::new(), None, false)
+}
+
+/// What a history page reads of a thread: its items, the inherited ones
+/// included, and what decides which of them show.
+pub fn history_projection(conn: &Connection, thread_id: &ThreadId) -> Result<Projection> {
+    thread_with_history(conn, thread_id, &HashSet::new(), None, true)
 }
 
 /// The thread's own record and the named lists of it (`getThreadRecords`): no
@@ -518,7 +535,7 @@ pub fn snapshot_window(
         prune_off_window_messages: options.prune_off_window_messages,
         ..Window::default()
     };
-    let projection = thread_with_history(conn, thread_id, &HashSet::new(), Some(&window))?;
+    let projection = thread_with_history(conn, thread_id, &HashSet::new(), Some(&window), false)?;
     let mut projection = not_deleted(projection, thread_id)?;
     let detached_prompt = detached_prompt(conn, thread_id, &projection, options)?;
     let retained: HashSet<&str> = projection

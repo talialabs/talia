@@ -15,6 +15,11 @@ server asks about them.
   and once for every project when the server starts, as upstream's startup does.
   `upstream/identity.mjs` records upstream's answer for 28 made-up
   repositories.
+- `agentSessions.scan` (`src/history/`), the welcome page's "Find my
+  projects": the folders in which Claude, Codex or Pi have sessions, from every
+  account that is on, a linked worktree counted to its checkout, the server's
+  own folders and temporary ones left out. `upstream/sessions.sh` records
+  upstream's server scanning a made-up home; a test plants the same home.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
   `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.
@@ -51,6 +56,12 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
 `upstream/make-monogram-fixtures.mjs` records 1,526 monogram lengths.
 
 ## What is missing
+
+- `agentSessions.import`: the welcome page adds the chosen projects and then
+  says "Could not import thread history." The scan reads git's small files
+  itself where upstream runs `cat` with two seconds to answer, so a network
+  folder that hangs holds one blocking thread. It does not know which sessions
+  an import has taken over, so it reads their folder again.
 
 - Favicons are not looked for. Identities are not refined by the forge's API
   (upstream's `refine`: forks and canonical names), not refreshed after a turn
