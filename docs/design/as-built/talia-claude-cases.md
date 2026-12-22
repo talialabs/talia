@@ -32,8 +32,8 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 73 | API error redaction and failure classes | same (api_error_result); redaction read |
 | 74 | expired login named | same (signed_out); with its own config folder read |
 | 75 | `/compact` stopped by the limit | read |
-| 76 | retried terminal failures: limit or not | read |
-| 77 | cooldowns from 503 and 429 | read |
+| 76 | retried terminal failures: limit or not | same (limit_then_api_error, limit_then_answer_then_api_error); the other variants read |
+| 77 | cooldowns from 503 and 429 | same (seven gateway_* fixtures); the other variants read |
 | 78 | a resumed process charges its own growth | was different, repaired: `a_later_provider_session_knows_what_the_last_one_was_told` (the ledger and the windows were per session, not per adapter, as were the notices of auto mode and bypass given once) |
 | 79 | prompt suggestions only when the query can resume | read (`same_launch`) |
 | 80 | suggestions on user-driven threads | same ("suggestion", "suggestion switched off") |
@@ -41,9 +41,9 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 85 | TodoWrite, ExitPlanMode, Task plans | same (plans, task_list, proposed_plan) |
 | 86 | stored tasks on the first TaskUpdate after a restart | read |
 | 87 | API retry resolves, budget cancelled | same (api_error_result and the retry scenario) |
-| 88 | retries outlast the budget | read (`fail_if_silent`, `stop`) |
-| 89 | actively retrying turn lives, fails when silent | read |
-| 90 | `blocking_limit` by rate-limit evidence | read |
+| 88 | retries outlast the budget | same (retries_outlast_the_budget); an interrupt that hangs read |
+| 89 | actively retrying turn lives, fails when silent | same (retries_go_silent) |
+| 90 | `blocking_limit` by rate-limit evidence | same (blocking_limit_allowed, blocking_limit_rejected) |
 | 94 | resume after a stop | same ("resume turn", "resume turn in the same session"); buffered wake read |
 | 95 | resumes the session `/clear` selected | read; adoption: other_session |
 | 96 | roster fallback, sleep timers | same (timers_and_monitors) |
@@ -53,47 +53,47 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 100 | Monitor wake tagged | same (timers_and_monitors); absorbed forms read |
 | 101 | session cron keeps the session | same (`what_claude_scheduled_keeps_the_process`, scheduled_jobs) |
 | 102 | ScheduleWakeup across turns | same (wakeup_scheduled, wakeup_taken_back); fired read |
-| 103 | early wakeup with an empty result | read |
+| 103 | early wakeup with an empty result | same (wakeup_that_came_early) |
 | 104 | wake owed after the last model request | same (notified_in_the_turn) |
-| 105 | both notices pending | read |
+| 105 | both notices pending | same (two_notices_together, two_notices_the_second_later) |
 | 106 | exit clears tasks; API failure then wake | same (stopped_with_work, failed_with_work) |
 | 107 | `stop:true` and Stop release the wakeup | same (wakeup_taken_back; "stop ends a command in the background") |
 | 108 | Stop acknowledged before close, bounded | same ("interrupt during a tool", `an_interrupt_that_is_not_answered`) |
 | 109 | background work blocks replacement until Stop | same ("a change that would end a command in the background") |
 | 110 | conversation gone stays gone | was different, repaired: `a_conversation_claude_lost_stays_lost_for_the_next_session` |
 | 111 | exit before init: prompt dropped, fresh | same ("dies before the first line") |
-| 112 | completed without started fails | read |
+| 112 | completed without started fails | same (completed_without_starting; a started one: fixture steers) |
 | 113 | a quiet Claude surfaces | same (silence) |
-| 114 | a focused mod pane fails the turn | read (`ui_panes`) |
+| 114 | a focused mod pane fails the turn | same (mod_pane_that_wants_focus, mod_pane_beside) |
 | 115 | wake run on wake init, empty continuation | same (wake_command, wake_never_told) |
 | 116 | cancelled wake not offered again | same (wake_retired, wake_retired_before_it_opened) |
 | 117 | exited command stays listed until its wake | same (wake_command) |
-| 118 | rejected wake limit carried into the failure | read |
+| 118 | rejected wake limit carried into the failure | same (rejected_wake_limit) |
 | 119 | wake behind a user turn | same (wake_taken_in); late suggestion read |
 | 120 | wake a user turn absorbed | same (wake_taken_in) |
 | 121 | zero-turn notification result ignored | same (lifecycle_results) |
-| 122 | empty wake result, then the wake turn | read |
-| 123 | subagent of a process a Stop closed | read (`end_subagents_of_replaced`) |
+| 122 | empty wake result, then the wake turn | same (empty_wake_result_then_the_wake) |
+| 123 | subagent of a process a Stop closed | was different, repaired: `a_stop_overtaken_by_a_turn_leaves_that_turns_background_work` (the Stop dropped the new turn's background commands from the thread) |
 | 124 | background subagent streams while idle | same (subagents_that_go_on) |
 | 125 | completed subagent resumes while idle | same (resumed_subagent) |
 | 126 | nested launch in order while idle | same (tape_claude_nested_subagent_model) |
 | 127 | plain background subagent settles | same (tape_claude_background_subagent_after_root) |
-| 128 | late progress naming its tool use | read |
-| 129 | frames before `task_started` held | read |
-| 130 | stop one native subagent | missing (T86) |
+| 128 | late progress naming its tool use | same (late_progress_names_the_call_before, …_between) |
+| 129 | frames before `task_started` held | same (frames_before_the_subagent_starts) |
+| 130 | stop one native subagent | same (parity 49-stop-subagent, T86) |
 | 131 | subagent model, not the parent's | same (subagent_effort, tape_claude_nested_subagent_model) |
 | 132 | forked skill in its subagent thread | same (forked_skill) |
 | 133 | forked skill's result from the Skill call | same (forked_skill) |
 | 134 | thinking change that would kill a subagent | read ("…end a command in the background" shows the refusal) |
 | 135 | stop a live workflow | same (workflow_stopped, workflow_stop_reported); the request itself read |
 | 136 | workflow members as subagent threads | same (workflow) |
-| 137 | live workflow stopped after the root result | read |
+| 137 | live workflow stopped after the root result | same (workflow_after_root_api_error, …_aborted_streaming; the stop sent to Claude too) |
 | 138 | settled members from transcript or excerpt | same (workflow_transcripts) |
 | 139 | running member's transcript streams | same (workflow_transcripts) |
 | 140 | resumed run's reused answer | read |
 | 141 | transcript past 512 KB, across a restart | read |
 | 142 | answers a Stop hook continued past | same (goals) |
 | 143 | `/goal` through unmet checks and clear | same (goals) |
-| 144 | `/goal` stays at the block cap | read |
+| 144 | `/goal` stays at the block cap | same (goal_at_the_stop_hook_block_cap) |
 
 No case of the file is about delegated tasks: that rule is above the adapter.
