@@ -6,6 +6,8 @@
 //   PARITY HOLD    say something, then wait to be interrupted
 //   PARITY DEAF    say something, start a process outside its own group, then
 //                  answer nothing any more, neither Stop nor a signal
+//   PARITY SERVE   start a server that listens on a port in a process group of
+//                  its own, as a dev server a tool left running
 //   PARITY TOOL    ask permission to run a command, then report the answer
 //   PARITY WRITE   write parity.txt in the working directory; with `PARITY
 //                  HOLD` as well, then wait to be interrupted
@@ -507,7 +509,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -558,6 +560,16 @@ async function turn(prompt) {
     // Set first: a server can stop the turn as soon as it sees the text.
     held = true;
     await text("Holding until interrupted.");
+  } else if (word === "SERVE") {
+    // Its port is beside the log. It ends by itself should nobody end it.
+    const file = JSON.stringify(`${process.env.PARITY_CLAUDE_LOG}.port`);
+    const code = `const server = require("node:net").createServer((socket) => socket.end());
+      server.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(${file}, String(server.address().port)));
+      setTimeout(() => process.exit(0), 600_000);`;
+    spawn(process.execPath, ["-e", code], { detached: true, stdio: "ignore" }).unref();
+    while (!existsSync(`${process.env.PARITY_CLAUDE_LOG}.port`)) await delay(20);
+    await text("The server is up.");
+    await finish("The server is up.");
   } else if (word === "DEAF") {
     const child = spawn("sleep", ["600"], { detached: true, stdio: "ignore" });
     log({ child: true, pid: child.pid });
