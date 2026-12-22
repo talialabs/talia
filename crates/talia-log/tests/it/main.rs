@@ -8,5 +8,6 @@ mod harness;
 mod outbox;
 mod parity;
 mod publish;
+mod purge;
 mod records;
 mod rewrite;
