@@ -221,7 +221,11 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
 
     // Every time: the snapshot stays.
     std::fs::write(&broken, ":").unwrap();
-    checkpoints.restore(&scope, &checkpoint).await.unwrap_err();
+    let done = checkpoints.restore(&scope, &checkpoint).await;
+    let RestoreFailure::NotPutBack { before, .. } = done.unwrap_err().source else {
+        panic!("it is only half put back")
+    };
+    assert_eq!(before, snapshot);
     let kept = format!(
         "git rev-parse -q --verify {snapshot}
          test \"$(git -C sub show {snapshot}:mine.txt)\" = mine"
@@ -238,10 +242,60 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
 #[tokio::test]
 async fn a_submodule_that_cannot_be_saved_first_is_not_touched() {
     let (place, scope, checkpoint) = with_submodule().await;
-    place.sh("repo", "echo 'by hand' > sub/x.txt; echo 'by hand' > a.txt");
+    // With this git takes the submodule along with the root.
+    let work = "git config submodule.recurse true
+        echo mine > sub/x.txt; git -C sub commit -qam mine
+        echo 'by hand' > sub/x.txt; echo 'by hand' > a.txt";
+    place.sh("repo", work);
     let script = "case \"$* \" in */sub\\ *\" write-tree \"*) exit 1;; esac";
     let git = git_that(&place, script);
     let checkpoints = place.checkpoints(&env().0, Some(git));
     checkpoints.restore(&scope, &checkpoint).await.unwrap_err();
     place.sh("repo", "test \"$(cat a.txt sub/x.txt | uniq)\" = 'by hand'");
+}
+
+/// Git lists no submodules then, but the checkpoint has this one.
+#[tokio::test]
+async fn a_submodule_that_the_turn_unlisted_is_saved_and_put_back_too() {
+    for unlist in ["rm .gitmodules", "git rm -qf .gitmodules"] {
+        let (place, scope, checkpoint) = with_submodule().await;
+        let work = format!("echo 'by hand' > sub/x.txt; {unlist}");
+        place.sh("repo", &work);
+        // An older one of the submodule is not how it is now.
+        let snapshot = snapshot_of(&checkpoint);
+        place.sh("repo", &format!("git -C sub update-ref {snapshot} HEAD"));
+        let read = || std::fs::read_to_string(place.repo().join("sub/x.txt")).unwrap();
+
+        let broken = place.root.join("broken");
+        std::fs::write(&broken, "").unwrap();
+        let at = broken.display();
+        let script = format!(
+            "case \"$* \" in *\"/sub clean \"*) if [ -e {at} ]; then rm {at}; exit 1; fi;; esac"
+        );
+        let git = git_that(&place, &script);
+        let checkpoints = place.checkpoints(&env().0, Some(git));
+        let done = checkpoints.restore(&scope, &checkpoint).await;
+        assert!(matches!(done.unwrap_err().source, RestoreFailure::Git(_)));
+        assert_eq!(read(), "by hand\n", "{unlist}");
+        assert!(!place.repo().join(".gitmodules").exists());
+
+        checkpoints.restore(&scope, &checkpoint).await.unwrap();
+        assert_eq!(read(), "by the turn\n", "{unlist}");
+        assert!(place.repo().join(".gitmodules").exists());
+        place.sh(
+            "repo",
+            &format!("! git -C sub rev-parse -q --verify {snapshot}"),
+        );
+    }
+}
+
+#[tokio::test]
+async fn submodules_that_git_cannot_list_are_put_back_all_the_same() {
+    let (place, scope, checkpoint) = with_submodule().await;
+    place.sh("repo", "echo 'by hand' > sub/x.txt");
+    let script = "case \"$*\" in *\"submodule foreach\"*) exit 1;; esac";
+    let git = git_that(&place, script);
+    let checkpoints = place.checkpoints(&env().0, Some(git));
+    checkpoints.restore(&scope, &checkpoint).await.unwrap();
+    place.sh("repo", "test \"$(cat sub/x.txt)\" = 'by the turn'");
 }

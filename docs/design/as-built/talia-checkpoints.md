@@ -46,9 +46,14 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   and this attempt saves to `pre-rewind-2` and so on. Upstream puts the old one
   back and deletes it, with everything since. The log names a snapshot that
   stayed, for finding it by hand. All go when an undo succeeds, as upstream.
+- When putting back fails too, the undo is not tried again: another try would take
+  the half restored folder for the person's work. The person is told the ref that
+  has it. Not when nothing changed at all, as with a locked index.
 - A submodule that fails makes the undo fail, and all of it is put back. Upstream
-  says nothing and deletes the snapshot. A submodule whose files could not be
-  saved is not touched.
+  says nothing and deletes the snapshot. `GitDriver::save_files` says which
+  submodules it saved, also those that only the checkpoint has (a turn deleted
+  `.gitmodules`); another one is not touched, and the undo fails. The user's
+  `submodule.recurse` is off for these commands.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.
