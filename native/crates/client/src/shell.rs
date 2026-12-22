@@ -109,6 +109,8 @@ pub struct ThreadRow {
     /// The project's actions.
     pub actions: Arc<Vec<ProjectAction>>,
     pub state: ThreadState,
+    /// Why its last run failed (`lastError`).
+    pub error: Option<String>,
     pub section: Section,
     /// The newest thing the user or a run did (`resolveThreadActivityTimestamp`).
     pub at: Millis,
@@ -141,6 +143,7 @@ impl ThreadRow {
             root: String::new(),
             actions: Arc::default(),
             state,
+            error: None,
             section: Section::of(state, false),
             at,
             since: (state == ThreadState::Working).then_some(at),
@@ -293,6 +296,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             )
         }),
         state,
+        error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,
         at,
         since: (section == Section::Working)
