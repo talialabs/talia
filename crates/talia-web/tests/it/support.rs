@@ -102,7 +102,7 @@ pub struct Server {
     pub app: App,
     pub clock: ManualClock,
     pub state_dir: PathBuf,
-    address: SocketAddr,
+    pub address: SocketAddr,
     serving: tokio::task::JoinHandle<()>,
     _home: Option<tempfile::TempDir>,
 }

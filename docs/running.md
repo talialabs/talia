@@ -132,7 +132,9 @@ is enough to report a problem**; the times in the log are UTC.
   refused. 8443, because T3 Code may have the usual port.)
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
-  filters nothing. Both are plain HTTP: use them on a network you trust.
+  filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
+  who connects, not where they came from: behind a router, proxy or tunnel that hands the
+  connection on, sign-in is what keeps others out.
 
 ## After an import
 

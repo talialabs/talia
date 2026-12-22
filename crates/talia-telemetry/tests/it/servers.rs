@@ -213,6 +213,34 @@ async fn an_agents_server_is_listed_as_upstream_lists_it_and_stops() -> Result<(
     stream.end().await
 }
 
+/// What keeps the session of the thread whose agent started the server.
+#[tokio::test]
+async fn only_the_threads_whose_agent_started_a_listener_have_a_server() -> Result<()> {
+    let server = Server::new(machine(NOBODY, real()))?;
+    let ids = |names: &[&str]| {
+        let ids = names.iter().map(|&name| ThreadId::new(name));
+        ids.collect::<Result<Vec<_>, _>>()
+    };
+    let mine = ids(&["thread:other", "thread:serving"])?;
+    assert!(!server.agents.listening(&mine).await);
+    let dev = listener(Some("thread:serving"), false).await?;
+    assert!(server.agents.listening(&mine).await);
+    assert!(!server.agents.listening(&ids(&["thread:other"])?).await);
+    assert!(!server.agents.listening(&[]).await);
+    // A terminal's server is not the agent's.
+    *server
+        .shells
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = vec![RunningShell {
+        thread_id: ThreadId::new("thread:serving")?,
+        terminal_id: "term-1".to_owned(),
+        pid: dev.pid,
+    }];
+    assert!(!server.agents.listening(&mine).await);
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_server_that_ignores_the_first_signal_is_killed_after_three_seconds() -> Result<()> {
     let server = Server::new(machine(NOBODY, real()))?;

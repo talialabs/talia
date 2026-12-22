@@ -29,7 +29,8 @@ doc = false
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
-hyper.workspace = true
+hyper = { workspace = true, features = ["server"] }
+hyper-util = { workspace = true, features = ["service"] }
 regex.workspace = true
 rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
@@ -124,4 +125,5 @@ futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-schema = { path = "../talia-schema" }
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true

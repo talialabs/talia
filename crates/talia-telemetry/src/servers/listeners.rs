@@ -345,13 +345,16 @@ fn find_socket_owners(proc: &Procfs, sockets: &HashSet<u64>) -> Option<HashMap<u
     (budget > 0 || owners.len() == sockets.len()).then_some(owners)
 }
 
-/// `scanProcListeners`. `None` when `/proc` cannot answer.
-pub fn scan_proc(
+/// The port and socket of each listener of `/proc`, with whose each holder is.
+type ProcListeners = (Vec<(u16, u64)>, Owners);
+
+/// `None` when `/proc` cannot answer.
+fn proc_listeners(
     proc: &Procfs,
     caches: &mut Caches,
     terminals: &Owners,
     server_pid: u32,
-) -> Option<Vec<DiscoveredLocalServer>> {
+) -> Option<ProcListeners> {
     let mut tables = Vec::new();
     for name in ["net/tcp", "net/tcp6"] {
         match std::fs::read_to_string(proc.path(name)) {
@@ -399,7 +402,25 @@ pub fn scan_proc(
             .map(|&pid| (pid, agent_of(proc, pid, server_pid)))
             .collect()
     });
+    Some((listeners, owners))
+}
 
+/// The threads whose agent has a listener, whoever else listens on its port
+/// (`hasAgentServerForThreads`). Every owner is asked for anew: a process id
+/// used again must not count.
+pub fn proc_agents(proc: &Procfs, terminals: &Owners, server_pid: u32) -> Option<Owners> {
+    let listeners = proc_listeners(proc, &mut Caches::default(), terminals, server_pid);
+    listeners.map(|(_, owners)| owners)
+}
+
+/// `scanProcListeners`. `None` when `/proc` cannot answer.
+pub fn scan_proc(
+    proc: &Procfs,
+    caches: &mut Caches,
+    terminals: &Owners,
+    server_pid: u32,
+) -> Option<Vec<DiscoveredLocalServer>> {
+    let (listeners, owners) = proc_listeners(proc, caches, terminals, server_pid)?;
     let mut seen: BTreeMap<u16, DiscoveredLocalServer> = BTreeMap::new();
     for (port, inode) in listeners {
         let socket = caches.sockets.get(&inode);
@@ -601,6 +622,14 @@ fn ps_agents(ps: &Ps<'_>, unread: &[u32], server_pid: u32) -> HashMap<u32, Optio
             (pid, listener)
         })
         .collect()
+}
+
+/// [`proc_agents`] over `lsof`'s output.
+pub fn lsof_agents(output: &str, terminals: &Owners, server_pid: u32, ps: &Ps<'_>) -> Owners {
+    let pids = lsof_process_ids(output);
+    with_agents(&mut Caches::default(), terminals, &pids, |unread| {
+        ps_agents(ps, unread, server_pid)
+    })
 }
 
 /// The listeners of `lsof`'s output, for machines without `/proc`.

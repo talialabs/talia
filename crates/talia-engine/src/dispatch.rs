@@ -12,8 +12,9 @@ use talia_contracts::{
 };
 use talia_kernel::{
     CommandCommit, CommandReceipt, CommandTable, Committed, Decide, DelegationHooks, DispatchError,
-    DispatchOptions, Dispatched, Dispatcher, Env, EventSink, ManagedCeiling, Overlay, Plan,
-    QueueControl, Reads, ReceiptStatus, RejectedCommand, SinkError, StartNext, ThreadGuard, cause,
+    DispatchOptions, Dispatched, Dispatcher, Env, EventSink, LegacyTranscripts, ManagedCeiling,
+    Overlay, Plan, QueueControl, Reads, ReceiptStatus, RejectedCommand, SinkError, StartNext,
+    ThreadGuard, cause,
 };
 use talia_model::*;
 
@@ -36,6 +37,7 @@ pub struct Services {
     pub queue: Want<dyn QueueControl>,
     pub delegation: Want<dyn DelegationHooks>,
     pub ceiling: Want<dyn ManagedCeiling>,
+    pub transcripts: Want<dyn LegacyTranscripts>,
     pub tasks: Arc<Tasks>,
 }
 
@@ -68,6 +70,7 @@ impl Dispatcher for Engine {
             return Err(DispatchError::failed(&command, cause(why)));
         }
         let inner = Arc::clone(&self.0);
+        inner.ensure_transcripts(&command).await?;
         // On the caller's task, so that a caller's commands keep their order.
         // Until the locks are there, dropping the call drops the command.
         let reads = inner.services.reads.get();
@@ -115,6 +118,7 @@ impl Dispatcher for Engine {
             let why = format!("the lock of thread {} is held", lock.thread_id());
             return Err(DispatchError::failed(&command, cause(why)));
         }
+        self.0.ensure_transcripts(&command).await?;
         let held = Under {
             thread: lock,
             cascade: &[],
@@ -163,6 +167,19 @@ fn follow(command: &Command) -> impl Fn(DispatchError) -> DispatchError + '_ {
 impl Inner {
     fn sink(&self) -> &Arc<dyn EventSink> {
         self.services.sink.get()
+    }
+
+    /// `ensureCommandTranscripts`: nothing is added to a thread of the old
+    /// format before what was said in it is there.
+    async fn ensure_transcripts(&self, command: &Command) -> Result<(), DispatchError> {
+        let Some(transcripts) = self.services.transcripts.get() else {
+            return Ok(());
+        };
+        for thread_id in policy::spoken_in(command) {
+            let ensured = transcripts.ensure_transcript(thread_id).await;
+            ensured.map_err(|error| DispatchError::failed(command, error))?;
+        }
+        Ok(())
     }
 
     async fn run(
