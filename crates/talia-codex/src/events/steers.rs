@@ -1,0 +1,84 @@
+//! Steers: only the user message Codex records proves that one arrived
+//! (`CodexSteerReceipts.ts`).
+
+use talia_model::*;
+use talia_provider::{AdapterEvent, SteerStatus};
+
+use super::turn::{PendingSteer, Turn};
+use super::{Events, Step};
+
+fn update(steer: PendingSteer, status: SteerStatus, at_prompt_start: bool) -> AdapterEvent {
+    AdapterEvent::SteerUpdated {
+        thread: steer.thread,
+        run: steer.run,
+        message: steer.message,
+        status,
+        at_prompt_start,
+    }
+}
+
+/// `recordCodexSteers`.
+pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step) {
+    let Some(client_id) = client_id else {
+        return;
+    };
+    if let Some(steer) = turn.steers.shift_remove(client_id) {
+        step.events.push(update(steer, SteerStatus::Completed, true));
+        return;
+    }
+    // A prompt that carries steers the last turn did not read.
+    let message = &turn.input.message;
+    if turn.carried_recorded
+        || message.carried_steers.is_empty()
+        || message.message_id.as_str() != client_id
+    {
+        return;
+    }
+    turn.carried_recorded = true;
+    for message in &message.carried_steers {
+        let steer = PendingSteer {
+            thread: turn.input.thread_id.clone(),
+            run: turn.input.run_id.clone(),
+            message: message.clone(),
+        };
+        step.events.push(update(steer, SteerStatus::Completed, false));
+    }
+}
+
+impl Events {
+    /// The native turn a provider turn is, while it runs.
+    pub fn steerable(&self, turn: &ProviderTurnId) -> Option<(String, String)> {
+        self.turns
+            .values()
+            .find(|it| it.id == *turn && it.phase == super::Phase::Active)
+            .map(|it| (it.native_thread.clone(), it.native.clone()))
+    }
+
+    /// A steer goes out.
+    pub fn steer_sent(&mut self, turn: &str, client_id: &str, steer: PendingSteer) -> Step {
+        let mut step = Step::default();
+        if let Some(turn) = self.active(turn) {
+            turn.steers.insert(client_id.to_owned(), steer.clone());
+            step.events.push(update(steer, SteerStatus::Pending, false));
+        }
+        step
+    }
+
+    /// Codex refused it, or will not say. `requeued` ones are sent again.
+    pub fn steer_refused(&mut self, turn: &str, client_id: &str, requeued: bool) -> Step {
+        let mut step = Step::default();
+        let steer = self
+            .turns
+            .get_mut(turn)
+            .and_then(|turn| turn.steers.shift_remove(client_id));
+        if let Some(steer) = steer {
+            let status = if requeued {
+                SteerStatus::Cancelled
+            } else {
+                SteerStatus::Completed
+            };
+            step.events.push(update(steer, status, false));
+        }
+        step
+    }
+}
