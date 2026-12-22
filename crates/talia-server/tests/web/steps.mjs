@@ -689,6 +689,64 @@ async function branchOff(walk) {
   await remember(walk, "branched");
 }
 
+/** A second Claude account beside the default one: the same program, another config folder. */
+async function addAccount(walk) {
+  const { page, sandbox, settle } = walk;
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    claude_other: {
+      driver: "claudeAgent",
+      enabled: true,
+      displayName: "Claude (other)",
+      config: { homePath: join(sandbox.dir, "claude-other") },
+    },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.reload();
+  await settle();
+}
+
+/** Moves the open thread to the account of that name, keeping the model. */
+async function pickAccount({ page }, account) {
+  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: account, exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Opus 5\.5/ }).first().click();
+  // The menu stays open for the options of the model.
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+}
+
+/**
+ * A thread moves to another Claude account and back. Each account is told what
+ * it has missed, and the first one still has what it was told itself.
+ */
+async function otherAccount(walk) {
+  const { page, settle, shoot } = walk;
+  await addAccount(walk);
+  await newThread(walk);
+  const say = async (text, answer) => {
+    await send(page, text);
+    await said(page, answer).waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await say("The password is PLUM", HELLO);
+
+  await pickAccount(walk, "Claude (other)");
+  await say("PARITY RECALL", "In claude-other I recall PLUM.");
+  await shoot("other-account");
+  await say("The password is FIG", HELLO);
+  await say("PARITY RECALL", "In claude-other I recall PLUM and FIG.");
+
+  await pickAccount(walk, "Claude");
+  await say("PARITY RECALL", "In .claude I recall PLUM and FIG.");
+  await shoot("first-account-again");
+  await remember(walk, "account");
+}
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -797,6 +855,7 @@ const STEPS = [
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
+  { name: "another account", run: otherAccount, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 
