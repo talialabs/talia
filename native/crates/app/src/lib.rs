@@ -21,6 +21,8 @@ pub mod ask;
 pub mod attachments;
 pub mod choose;
 pub mod clipboard;
+mod code_blocks_scenes;
+mod code_blocks_view;
 pub mod composer;
 mod diff_base;
 mod diff_panel;

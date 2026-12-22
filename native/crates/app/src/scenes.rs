@@ -26,6 +26,7 @@ use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::code_blocks_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
@@ -111,6 +112,11 @@ pub const ALL: &[(&str, Scene)] = &[
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
+    }),
+    ("code", |app| code_blocks_scenes::code(app, false)),
+    ("code-dark", |app| code_blocks_scenes::code(app, true)),
+    ("code-unwrapped", |app| {
+        code_blocks_scenes::unwrapped(app, true)
     }),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
