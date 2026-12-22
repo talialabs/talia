@@ -43,13 +43,6 @@ fn values() -> Vec<(&'static str, Value)> {
             "issueTrackers.list",
             json!({ "trackers": [], "accounts": [], "bindings": {}, "accountBindings": {} }),
         ),
-        (
-            "issues.list",
-            json!({
-                "viewers": {}, "trackers": [], "entries": [], "errors": [],
-                "nextCursors": {}, "scopes": [],
-            }),
-        ),
         ("peerLinks.list", json!({ "links": [] })),
         ("peerLinks.names", json!({ "links": [] })),
         (
