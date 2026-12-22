@@ -268,6 +268,18 @@ fn a_turn_is_read_as_one_patch() {
         json!({"diff": PATCH}),
     );
 
+    // A patch the server cut short says so.
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Refresh diff");
+    let cut = format!("{PATCH}\n\n[truncated]");
+    answer(
+        &mut runtime,
+        "orchestration.getTurnDiff",
+        json!({"diff": cut}),
+    );
+    assert!(runtime.find("diff-cut").is_some());
+    assert_eq!(paths(&runtime), ["notes.txt"]);
+
     press(&mut runtime, "Diff scope: Latest turn");
     press(&mut runtime, "Turn");
     press(&mut runtime, "Turn 1");
@@ -652,4 +664,122 @@ fn a_commit_of_the_branch_is_shown_and_left() {
     press(&mut runtime, "Commits");
     press(&mut runtime, "Sound the signal at once");
     assert_eq!(main_of(&runtime).diff_scope(), Scope::Branch);
+}
+
+/// A diff of 300 files and one patch of 20,000 lines, all of it opened.
+#[test]
+fn a_large_diff_is_read_whole() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(folder.join("many")).expect("the project's folder");
+    let git = |args: &[&str]| {
+        let identity = ["-c", "user.name=A", "-c", "user.email=a@b.invalid"];
+        let status = std::process::Command::new("git")
+            .args(identity)
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(status.is_ok_and(|status| status.success()), "git {args:?}");
+    };
+    let write = |name: &str, text: String| {
+        std::fs::write(folder.join(name), text).expect("a file of the project");
+    };
+    let lines = |count: usize| -> String {
+        { 1..=count }
+            .map(|line| format!("let reading_{line} = lamp.read();\n"))
+            .collect()
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    write("start.txt", "off\n".to_owned());
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=start"]);
+    git(&["switch", "--quiet", "--create", "fog"]);
+    for file in 0..300 {
+        write(&format!("many/{file:03}.rs"), lines(20));
+    }
+    write("long.rs", lines(20_000));
+    // Over the server's mebibyte for one file.
+    write("huge.rs", lines(40_000));
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "--message=much"]);
+
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the checkout", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.view.changes.is_some())
+    });
+    runtime.click("changes");
+    until(&mut runtime, "the files of the branch", |runtime| {
+        paths(runtime).len() == 302
+    });
+
+    let asked = Instant::now();
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Expand all files");
+    let mut slowest = Duration::ZERO;
+    let unread = |runtime: &Runtime<App>| {
+        let files = main_of(runtime).diff_files();
+        files.iter().filter(|file| file.patch().is_none()).count()
+    };
+    while !main_of(&runtime).diff_is_settled() {
+        let left = unread(&runtime);
+        assert!(asked.elapsed() < Duration::from_secs(120), "{left} unread");
+        let frame = Instant::now();
+        runtime.frame(FRAME);
+        slowest = slowest.max(frame.elapsed());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(unread(&runtime), 0);
+    let read = asked.elapsed();
+    // What the view draws: every file, whole but the one the server cut.
+    let drawn = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let cut: Vec<&str> = { main.diff_files().iter() }
+            .filter(|file| file.cut)
+            .map(|file| file.entry.path.as_str())
+            .collect();
+        assert_eq!(cut, ["huge.rs"]);
+        let files = main.changes.diff.files();
+        let lines = files.iter().map(rune_kit::diff::FileDiff::additions);
+        (files.len(), lines.sum::<usize>())
+    };
+    let (files, lines_drawn) = drawn(&runtime);
+    assert_eq!(files, 302);
+    assert!((26_000..66_000).contains(&lines_drawn), "{lines_drawn}");
+    // With all of it there, a frame after a scroll is what a person waits for.
+    press(&mut runtime, "Show file tree");
+    assert!(says(&runtime, "Partial diff preview"));
+    let frame = Instant::now();
+    press(&mut runtime, "Split diff view");
+    let split = frame.elapsed();
+    println!("read in {read:?}, slowest frame {slowest:?}, split in {split:?}");
+
+    // Read again, the same is there once.
+    for _ in 0..3 {
+        press(&mut runtime, "More diff actions");
+        press(&mut runtime, "Refresh diff");
+        let start = Instant::now();
+        until(&mut runtime, "the diff read again", |runtime| {
+            main_of(runtime).diff_is_settled()
+        });
+        println!("read again in {:?}", start.elapsed());
+        assert_eq!(drawn(&runtime), (files, lines_drawn));
+    }
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
