@@ -8,7 +8,9 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 export HOME=$dir
 
-for scene in tools long very-long; do
+# The script turns the wheel upwards from the end of the thread. "animating frames" must not be 0, or
+# nothing moved and the times are those of a still picture.
+for scene in long very-long; do
   echo "== $scene: scrolling without a window"
   "$program" --scene "$scene" --script "$here/scroll.json" --frames 240 --snap "$dir/$scene.png" 2>&1 | grep '^rune: '
 done
