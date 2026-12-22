@@ -254,7 +254,9 @@ async fn a_link_and_a_session_end_when_asked() {
         let full = std::fs::File::options().write(true).open("/dev/full");
         let mut command = command(&home, &home.project(), &args);
         command.stdout(full.expect("a full disk"));
-        let lost = command.output().await.expect("talia runs");
+        // Not `output`, which would put a pipe in the full disk's place.
+        let lost = command.spawn().expect("talia runs").wait_with_output();
+        let lost = lost.await.expect("an output");
         let said = String::from_utf8_lossy(&lost.stderr);
         assert_eq!(lost.status.code(), Some(1), "{said}");
         assert!(said.contains("talia auth session revoke "), "{said}");
