@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use talia_kernel::{Decide, DispatchError, Env, ReadError, Reads, RecordFilter, cause};
+use talia_kernel::{Decide, DispatchError, Env, Reads, RecordFilter, cause};
 use talia_model::*;
 use talia_provider::{AdapterCatalog, ProviderAdapter};
 use talia_rules::provider_turn_for_run;
@@ -67,16 +67,6 @@ impl Records<'_> {
         let unsettled = self.reads.effect_is_unsettled(&effect).await;
         unsettled.map_err(|error| projection(&run.thread_id, error))
     }
-}
-
-pub(crate) async fn thread(
-    reads: &Arc<dyn Reads>,
-    thread_id: &ThreadId,
-) -> Result<Thread, DispatchError> {
-    let found = reads.find_thread(thread_id).await;
-    found
-        .and_then(|found| found.ok_or_else(|| ReadError::NotFound(thread_id.clone())))
-        .map_err(|error| projection(thread_id, error))
 }
 
 /// One run with a node of the thread and what the run's current turn is found

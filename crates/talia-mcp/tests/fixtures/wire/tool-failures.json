@@ -1,0 +1,237 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "exchanges": [
+    {
+      "label": "t3_background_wait: one id is running, one is not",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 35,
+          "method": "tools/call",
+          "params": {
+            "name": "t3_background_wait",
+            "arguments": {
+              "taskIds": [
+                "known-1",
+                "gone-2"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 35,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"matched\":[\"known-1\"],\"unmatched\":[\"gone-2\"]}"
+              }
+            ],
+            "structuredContent": {
+              "matched": [
+                "known-1"
+              ],
+              "unmatched": [
+                "gone-2"
+              ]
+            },
+            "isError": false
+          }
+        }
+      }
+    },
+    {
+      "label": "t3_background_wait fails: no id is running",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 36,
+          "method": "tools/call",
+          "params": {
+            "name": "t3_background_wait",
+            "arguments": {
+              "taskIds": [
+                "gone-1"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 36,
+          "result": {
+            "_meta": {
+              "website.effect/toolError": {
+                "kind": "failure",
+                "tag": "OrchestratorMcpFailure"
+              }
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"task_not_found\",\"message\":\"None of these IDs is running background work on this thread, so this request registers no wait for them. If the task already finished, read its output now. Otherwise pass the task ID of a background command or Monitor you started. Subagent, Agent tool, and Workflow runs already keep the thread working until they finish, and delegate_task IDs don't go here either.\"}"
+              }
+            ],
+            "isError": true
+          }
+        }
+      }
+    },
+    {
+      "label": "t3_background_wait from a thread without the background-wait capability",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadcodex",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 37,
+          "method": "tools/call",
+          "params": {
+            "name": "t3_background_wait",
+            "arguments": {
+              "taskIds": [
+                "known-1"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 37,
+          "error": {
+            "code": -32602,
+            "message": "Tool 't3_background_wait' not found"
+          }
+        }
+      }
+    },
+    {
+      "label": "task_status from outside a thread",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 38,
+          "method": "tools/call",
+          "params": {
+            "name": "task_status",
+            "arguments": {
+              "taskId": "node:none"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 38,
+          "error": {
+            "code": -32602,
+            "message": "Tool 'task_status' not found"
+          }
+        }
+      }
+    },
+    {
+      "label": "send_to_user from outside a thread",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 39,
+          "method": "tools/call",
+          "params": {
+            "name": "send_to_user",
+            "arguments": {
+              "message": "Hello."
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 39,
+          "error": {
+            "code": -32602,
+            "message": "Tool 'send_to_user' not found"
+          }
+        }
+      }
+    }
+  ]
+}

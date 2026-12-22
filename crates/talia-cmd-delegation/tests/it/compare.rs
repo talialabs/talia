@@ -1,7 +1,7 @@
 //! Compares what a command stores with the rows it stored in upstream.
 
 use serde_json::{Value, json};
-use talia_kernel::DispatchError;
+use talia_kernel::{DispatchError, Reactor, Write};
 use talia_model::*;
 
 use crate::world::{World, answer};
@@ -87,6 +87,30 @@ fn same(name: &str, what: &str, mine: &[String], theirs: &[String]) {
     }
 }
 
+/// Upstream's log stores a prompt it has just stored once, and this server's log
+/// did not see the first time.
+fn without_repeated_prompts(mine: &[Value], theirs: &[Value]) -> (Vec<Value>, Vec<Value>) {
+    let cut = |mine: &Value, theirs: &Value| {
+        let stored = theirs["payload_json"].as_str().unwrap();
+        let Some((at, _)) = stored.split_once(",\"promptSequence\":") else {
+            return (mine.clone(), theirs.clone());
+        };
+        let prompt = json!(
+            serde_json::from_str::<Value>(mine["payload_json"].as_str().unwrap()).unwrap()["prompt"]
+        );
+        let (mut mine, mut theirs) = (mine.clone(), theirs.clone());
+        let text = mine["payload_json"].as_str().unwrap();
+        mine["payload_json"] =
+            json!(text.replacen(&format!("\"prompt\":{prompt}"), "\"prompt\":\"\"", 1));
+        theirs["payload_json"] = json!(format!("{at}}}"));
+        (mine, theirs)
+    };
+    mine.iter()
+        .zip(theirs)
+        .map(|(mine, theirs)| cut(mine, theirs))
+        .unzip()
+}
+
 pub fn same_events(answer: &Value, mine: &[Value], theirs: &[Value]) {
     let (name, known) = (answer["name"].as_str().unwrap(), known(answer));
     let types = |rows: &[Value]| -> Vec<String> {
@@ -94,7 +118,8 @@ pub fn same_events(answer: &Value, mine: &[Value], theirs: &[Value]) {
         rows.iter().map(of).collect()
     };
     assert_eq!(types(mine), types(theirs), "{name}: events");
-    let (mine, theirs) = (lines(mine, event, &known), lines(theirs, event, &known));
+    let (mine, theirs) = without_repeated_prompts(mine, theirs);
+    let (mine, theirs) = (lines(&mine, event, &known), lines(&theirs, event, &known));
     same(name, "events", &mine, &theirs);
 }
 
@@ -178,6 +203,66 @@ pub async fn command_matches(name: &str) -> World {
     let effects = mine("orchestration_v2_effect_outbox", "rowid");
     let effects = world.rows(&effects).await;
     same_effects(&answer, &effects, rows(&answer["effects"]));
+    world
+}
+
+/// Stores what the agent of a watched case reported, the first `reported` writes,
+/// tells the crate of the runs that ended, and checks that all that follows is
+/// what followed in upstream.
+pub async fn reaction_matches(name: &str, reported: usize) -> World {
+    let answer = answer(name);
+    let world = World::of(&answer).await;
+    world.send_wakes().await;
+    let mut ended = Vec::new();
+    let mut settled = Vec::new();
+    let mut before = 0;
+    for write in &rows(&answer["writes"])[..reported] {
+        let events: Vec<Event> = serde_json::from_value(write["events"].clone()).unwrap();
+        before += events.len();
+        ended.extend(events.iter().filter_map(|event| match &event.body {
+            EventBody::RunUpdated(run) if run.completed_at.is_some() => Some(run.clone()),
+            _ => None,
+        }));
+        let write = Write {
+            events,
+            ..Write::default()
+        };
+        let written = world.services.sink.get().write(write).await.unwrap();
+        settled.extend(written.events);
+    }
+    let theirs = &rows(&answer["events"])[before..];
+    let from = world.last_sequence().await;
+    let hooks = world.services.delegation.get().unwrap();
+    for run in &ended {
+        hooks.run_ended(run).await.unwrap();
+        hooks.child_run_ended(&run.thread_id, run).await.unwrap();
+    }
+    let reactor = &world.services.reactor;
+    for event in settled.iter().filter(|event| reactor.wants(event)) {
+        reactor.handle(event).await.unwrap();
+        // It has a queue of its own for wakes, which nothing sends.
+        let dispatcher = world.services.dispatcher.get();
+        let parent = ThreadId::new("thread:parent").unwrap();
+        let lock = dispatcher.lock_thread(&parent).await;
+        hooks.offer_deliveries(&lock).await.unwrap();
+    }
+    world.wait_for(from, theirs.len()).await;
+    let mine =
+        format!("SELECT * FROM orchestration_events WHERE sequence > {from} ORDER BY sequence");
+    same_events(&answer, &world.rows(&mine).await, theirs);
+    let is_reported = |row: &&Value| {
+        let command = row["command_id"].as_str().unwrap_or_default();
+        command.starts_with("command:effect:")
+    };
+    let effects = rows(&answer["effects"])
+        .iter()
+        .filter(|row| !is_reported(row));
+    let effects: Vec<Value> = effects.cloned().collect();
+    let known = rows(&answer["before"]["tables"]["orchestration_v2_effect_outbox"]).len();
+    let mine = format!(
+        "SELECT * FROM orchestration_v2_effect_outbox ORDER BY rowid LIMIT -1 OFFSET {known}"
+    );
+    same_effects(&answer, &world.rows(&mine).await, &effects);
     world
 }
 

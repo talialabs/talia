@@ -13,6 +13,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_projects::ProjectsFeature),
         Box::new(talia_claude::ClaudeFeature),
         Box::new(talia_providers::ProvidersFeature),
+        // Its credentials end after the sessions that hold them.
+        Box::new(talia_mcp::McpFeature::default()),
         Box::new(talia_sessions::SessionsFeature),
         // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),

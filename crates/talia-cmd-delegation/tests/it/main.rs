@@ -5,5 +5,7 @@
 
 mod agents;
 mod compare;
+mod complete;
 mod request;
+mod wake;
 mod world;

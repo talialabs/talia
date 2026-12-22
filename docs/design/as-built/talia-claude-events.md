@@ -24,7 +24,11 @@ What the process side has to do besides the calls in `lib.rs`:
 
 - `startup_phase("launch" | "resume")` before it opens a CLI; the first line
   ends the phase.
-- `set_attachments_used` after a prompt or steer was accepted. Upstream adds the
+- `steer` before a steer is written and `steer_sent` or `steer_failed` right after
+  it, all under one lock. `Action::SteerWaits` asks for `calls_before_steer`: the
+  calls to move to the background. `may_move` says whether one still has to, and
+  `call_moved` that it did.
+- `set_attachments_used` after a prompt was accepted. Upstream adds the
   length of the content as JSON, so a plain text counts its quotes too.
 - `ProcessFailure::known_message` only for texts upstream's
   `knownProviderFailureMessage` knows; otherwise nothing, and the turn fails
@@ -41,9 +45,6 @@ What the process side has to do besides the calls in `lib.rs`:
   prompt suggestions, the background compaction threshold.
 - Reads of transcript files: a subagent's model and effort when no line names
   them, a subagent resumed after a restart, transcripts of forked skills.
-- Moving a running tool to the background for a steer
-  (`scheduleSteerBackgroundMoves`): needs the open calls and their batches from
-  here.
 - After a refusal moved the thread to another model, the next one is compared
   with the thread's selection, not with the model that runs.
 
@@ -51,9 +52,10 @@ What the process side has to do besides the calls in `lib.rs`:
 
 - The `Action`s: upstream does those things inline. Tests only use
   `CloseProcess` and `StopTurn`.
-- Prompts with app context, attachments or a continuation; `steer_failed`,
-  `release_held`, `tool_requested` for tools other than ExitPlanMode, notices
-  about auto mode and bypass, old long subagent thread ids.
+- A continuation, `steer_failed`, `release_held`, `tool_requested` for tools other
+  than ExitPlanMode, notices about auto mode and bypass, old long subagent thread
+  ids. Prompts and steers with app context or attachments are compared in
+  `tests/it/turns.rs` of `talia-claude`.
 - An MCP result that contains `t3McpApp` is always wrapped; upstream looks closer.
 
 ## What surprised us
