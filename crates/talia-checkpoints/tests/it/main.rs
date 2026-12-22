@@ -2,5 +2,6 @@
 #![allow(clippy::unwrap_used)]
 
 mod races;
+mod refresh;
 mod support;
 mod upstream;
