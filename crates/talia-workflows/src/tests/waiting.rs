@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use super::{World, world_of};
 use crate::engine::RunError;
+use crate::signals::Sender;
 use crate::store;
-use crate::waits::Sender;
 
 /// Upstream's own example (`docs/user/workflows.md`), with its step counted.
 const RELEASE: &str = r#"import { appendFileSync } from "node:fs";
@@ -36,8 +36,8 @@ export default workflow(
 
 fn phone() -> Sender {
     Sender {
-        label: "Phone".into(),
-        session: "s1".into(),
+        label: Some("Phone".into()),
+        session: Some("s1".into()),
     }
 }
 

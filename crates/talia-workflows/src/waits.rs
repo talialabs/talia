@@ -14,19 +14,10 @@ use serde_json::{Map, Value, json};
 use talia_prims::DateTimeUtc;
 use tokio::sync::{broadcast, watch};
 
-use crate::engine::{Engine, RunError};
+use crate::engine::Engine;
 use crate::host::Answer;
 use crate::runs::{self, Open};
-use crate::store;
-
-/// How long the id of a delivered signal is remembered.
-const SIGNAL_IDS_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
-
-/// Who answered a question.
-pub(crate) struct Sender {
-    pub(crate) label: String,
-    pub(crate) session: String,
-}
+use crate::{signals, store};
 
 /// The token of one asking, which upstream's engine makes of the workflow, the
 /// run and the name it waits under (`DurableDeferred.token`).
@@ -57,48 +48,6 @@ fn closed_detail(woke: &Value) -> Option<String> {
         });
     }
     (woke["expired"] == true).then(|| "timed out".to_owned())
-}
-
-/// Why `value` does not answer a question asked with `request`
-/// (`answerProblem`).
-fn answer_problem(request: &Value, value: &Value) -> Option<String> {
-    let choice = value.get("choice")?.as_str()?;
-    let needed = request["choiceDetails"]
-        .as_array()?
-        .iter()
-        .any(|detail| detail["value"].as_str() == Some(choice) && detail["requireReason"] == true);
-    let given = value["reason"]
-        .as_str()
-        .is_some_and(|reason| !reason.trim().is_empty());
-    (needed && !given).then(|| format!("\"{choice}\" needs a reason. Send one with the answer."))
-}
-
-/// An answer as the question's wait receives it: with who sent it and when, as
-/// the server saw them (`answerStamped`). What the value itself says of those
-/// is dropped.
-fn stamped(schema_json: &str, value: &Value, sender: &Sender, at: &str) -> Value {
-    let Value::Object(given) = value else {
-        return value.clone();
-    };
-    if !schema_json.contains("\"answeredAt\"") {
-        return value.clone();
-    }
-    let mut answer: Map<String, Value> = given
-        .iter()
-        .filter(|(key, _)| {
-            !matches!(
-                key.as_str(),
-                "answeredBy" | "answeredBySession" | "answeredAt"
-            )
-        })
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    answer.insert("answeredBy".into(), sender.label.clone().into());
-    if schema_json.contains("\"answeredBySession\"") {
-        answer.insert("answeredBySession".into(), sender.session.clone().into());
-    }
-    answer.insert("answeredAt".into(), at.into());
-    Value::Object(answer)
 }
 
 /// Whether a wait goes on being looked at.
@@ -177,7 +126,8 @@ impl Engine {
         self.write(run_id, move |run| {
             if run.wait_opened(&open)? {
                 run.step_started(&open.name, &kind)?;
-                run.status("waiting", &open.name)
+                run.status("waiting", &open.name)?;
+                run.deliver_early(&open.name)
             } else {
                 // A resumed run says again what it waits for.
                 run.resumed()
@@ -249,7 +199,8 @@ impl Engine {
         let token = token(&tag, run_id, &format!("wait/{name}/again/{again}"));
         self.write(run_id, move |run| {
             run.wait_reopened(&name, &token)?;
-            run.step_detail(&name, &problem)
+            run.step_detail(&name, &problem)?;
+            run.deliver_early(&name)
         })
         .await
         .map_err(failed)?;
@@ -340,9 +291,14 @@ impl Engine {
         Ok(Value::Null)
     }
 
-    /// Ends what waited past its time, also of a run that nothing drives.
+    /// Ends what waited past its time, also of a run that nothing drives, and
+    /// drops the signals nothing took.
     pub(crate) async fn expire(&self) -> talia_store::Result<()> {
-        let at = self.now().format_iso();
+        let now = self.now();
+        self.store
+            .write(move |tx| signals::expire_mail(tx, now))
+            .await?;
+        let at = now.format_iso();
         let due = self
             .store
             .read(move |conn| store::past_deadline(conn, &at))
@@ -354,101 +310,5 @@ impl Engine {
             .await?;
         }
         Ok(())
-    }
-
-    /// A person's answer to the question `name` of a run. One that is answered
-    /// or was never asked is left alone.
-    pub(crate) async fn answer_question(
-        &self,
-        run_id: &str,
-        name: &str,
-        value: Value,
-        sender: Sender,
-    ) -> Result<(), RunError> {
-        let (id, wait_name) = (run_id.to_owned(), name.to_owned());
-        let Some(wait) = self
-            .store
-            .read(move |conn| store::wait(conn, &id, &wait_name))
-            .await?
-        else {
-            return Ok(());
-        };
-        let Some(request) = wait.request_json.as_deref().map(parsed) else {
-            return Ok(());
-        };
-        if wait.woke_json.is_some() {
-            return Ok(());
-        }
-        // Named by this asking of the question, so every answer to it is one
-        // signal.
-        let signal = format!("answer:{}", wait.token);
-        if let Some(problem) = answer_problem(&request, &value) {
-            return Err(RunError::Input(problem));
-        }
-        let now = self.now();
-        let value = stamped(&wait.schema_json, &value, &sender, &now.format_iso());
-        if let Err(rejected) =
-            talia_run_output::check(&parsed(&wait.schema_json), &talia_json::stringify(&value))
-        {
-            return Err(RunError::Input(format!(
-                "The value does not fit what {name} waits for. {}",
-                rejected.text()
-            )));
-        }
-        let kept_until = now
-            .checked_add_millis(SIGNAL_IDS_KEPT_MS)
-            .map_or_else(|| now.format_iso(), DateTimeUtc::format_iso);
-        let (name, token) = (name.to_owned(), wait.token);
-        self.write(run_id, move |run| {
-            // Asked anew since: the answer was to the other asking.
-            if run.token_of(&name)?.as_deref() != Some(token.as_str()) {
-                return Ok(());
-            }
-            if run.wait_claimed(&name, &json!({ "expired": false, "value": value }))? {
-                run.signal_taken(&signal, &kept_until)?;
-            }
-            Ok(())
-        })
-        .await?;
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_answer_says_who_and_when_whatever_it_claims() {
-        let sender = Sender {
-            label: "Phone".into(),
-            session: "s1".into(),
-        };
-        let schema = r#"{"properties":{"answeredAt":{},"answeredBySession":{}}}"#;
-        let given = json!({ "choice": "Ship", "answeredBy": "someone else" });
-        assert_eq!(
-            stamped(schema, &given, &sender, "2026-01-01T00:00:00.000Z"),
-            json!({
-                "choice": "Ship",
-                "answeredBy": "Phone",
-                "answeredBySession": "s1",
-                "answeredAt": "2026-01-01T00:00:00.000Z",
-            })
-        );
-        assert_eq!(stamped("{}", &given, &sender, "x"), given);
-    }
-
-    #[test]
-    fn a_choice_that_wants_a_reason_says_so() {
-        let request = json!({ "choiceDetails": [{ "value": "Hold", "requireReason": true }] });
-        assert_eq!(
-            answer_problem(&request, &json!({ "choice": "Hold", "reason": " " })).as_deref(),
-            Some("\"Hold\" needs a reason. Send one with the answer.")
-        );
-        assert_eq!(
-            answer_problem(&request, &json!({ "choice": "Hold", "reason": "later" })),
-            None
-        );
-        assert_eq!(answer_problem(&request, &json!({ "choice": "Ship" })), None);
     }
 }
