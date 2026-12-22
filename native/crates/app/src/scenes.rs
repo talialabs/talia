@@ -150,6 +150,9 @@ pub const ALL: &[(&str, Scene)] = &[
         );
     }),
     ("new-thread", |app| new_thread(app, false)),
+    ("clone", |app| cloning(app, false, "running")),
+    ("clone-dark", |app| cloning(app, true, "running")),
+    ("clone-failed", |app| cloning(app, false, "failed")),
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
@@ -572,6 +575,22 @@ fn new_thread(app: &mut App, dark: bool) {
         {"name": "main", "isDefault": true},
     ]});
     answer_call(main, "vcs.listRefs", refs);
+}
+
+/// A new thread of a project whose repository is being cloned, or could not be.
+fn cloning(app: &mut App, dark: bool, phase: &str) {
+    new_thread(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(project) = main.thread_row().map(|row| row.project_id.clone()) else {
+        return;
+    };
+    let failed = (phase == "failed")
+        .then_some("fatal: unable to access the repository: the network is unreachable");
+    main.cloned(&[serde_json::json!([{
+        "projectId": project, "destinationPath": "/home/keeper/code/lighthouse",
+        "repository": {"nameWithOwner": "keeper/lighthouse"}, "phase": phase,
+        "stage": "receiving", "percent": 42, "detail": "1.20 MiB | 3.00 MiB/s", "error": failed,
+    }])]);
 }
 
 /// Answers the last request of this kind, as the server would.

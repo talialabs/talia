@@ -21,6 +21,7 @@ pub mod ask;
 pub mod attachments;
 pub mod choose;
 pub mod clipboard;
+mod clone_banner;
 pub mod composer;
 mod diff_base;
 mod diff_panel;

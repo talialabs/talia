@@ -313,6 +313,7 @@ impl App {
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
                 main.watch_config();
+                main.watch_clones();
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
