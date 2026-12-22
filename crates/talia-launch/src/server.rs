@@ -52,7 +52,9 @@ impl ServerLaunches for Launcher {
     }
 
     async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
-        let listed = self.git_line(root, &["worktree", "list", "--porcelain"]).await?;
+        let listed = self
+            .git_line(root, &["worktree", "list", "--porcelain"])
+            .await?;
         let real = async |path: &str| tokio::fs::canonicalize(path).await.ok();
         let requested = real(path).await?;
         for candidate in listed.lines().filter_map(|it| it.strip_prefix("worktree ")) {
@@ -98,7 +100,9 @@ impl Launcher {
         let remote = names.find(|name| *name == "origin").unwrap_or(first);
         let head = format!("refs/remotes/{remote}/HEAD");
         let branch = self.git_line(root, &["symbolic-ref", &head]).await?;
-        let branch = branch.trim().strip_prefix(&format!("refs/remotes/{remote}/"))?;
+        let branch = branch
+            .trim()
+            .strip_prefix(&format!("refs/remotes/{remote}/"))?;
         Some(format!("{remote}/{branch}"))
     }
 }
