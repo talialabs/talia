@@ -603,6 +603,7 @@ impl ClaudeEvents {
             turn.and_then(|turn| turn.wake_deadline)
                 .map(Timestamp::epoch_millis),
             self.subagents.workflows.due(),
+            self.subagents.follows.due(),
         ]
         .into_iter()
         .flatten()
@@ -643,6 +644,7 @@ impl ClaudeEvents {
                 self.reasoning.flush();
             }
         }
+        self.run_follow_timers(&mut turn);
         self.put_back(turn);
         self.run_workflow_timers();
     }

@@ -16,6 +16,7 @@ use talia_model::*;
 use talia_rules as rules;
 
 use crate::dispatch::{Delivery, Send, Stop, load_runs};
+use crate::output;
 use crate::records::NewRun;
 use crate::refuse::{failed, optional, value};
 
@@ -117,6 +118,7 @@ pub(crate) async fn queue(
     };
 
     let mut run = new.run(&provider_thread_id);
+    output::owe(&mut run, message, &records.runs);
     run.status = RunStatus::Queued;
     run.explicit_queue = optional(&message.explicit_queue);
     run.delegated_task_id = delivery.continued_task.map(Some);

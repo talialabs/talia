@@ -302,3 +302,63 @@ pub fn install_message(name: &str, tool: Option<&ToolVersion>) -> String {
         _ => format!("Installing {name} {}…", tool.required_version),
     }
 }
+
+/// `DeviceToolchain.test.ts`.
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::{HUB_VERSION, Tool, ensure, is_installed, versions};
+    use crate::env::{HostEnv, Os};
+
+    #[tokio::test]
+    async fn a_failed_install_cleans_up_and_says_only_what_is_safe() -> anyhow::Result<()> {
+        let base = tempfile::tempdir()?;
+        let npm = base.path().join("npm");
+        fs::write(
+            &npm,
+            "#!/bin/sh\necho 'registry rejected https://private:credential@example.test' >&2\nexit 1\n",
+        )?;
+        fs::set_permissions(&npm, fs::Permissions::from_mode(0o755))?;
+        let env = HostEnv {
+            os: Os::current(),
+            vars: [("PATH".into(), base.path().into())].into(),
+            cwd: base.path().to_owned(),
+        };
+        let Err(error) = ensure(&env, base.path(), Tool::Hub).await else {
+            anyhow::bail!("the install did not fail");
+        };
+        assert_eq!(
+            error.message(),
+            "Installing expo-device-hub failed while running npm install (exit code 1)."
+        );
+        assert!(!is_installed(base.path(), Tool::Hub));
+        let left = fs::read_dir(base.path().join("tools/expo-device-hub"))?;
+        assert_eq!(left.count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn only_completed_versions_are_counted() -> anyhow::Result<()> {
+        let base = tempfile::tempdir()?;
+        for (version, sentinel) in [
+            ("0.9.0", "0.9.0"),
+            (HUB_VERSION, "wrong"),
+            (".staging-123", ".staging-123"),
+        ] {
+            let install = base.path().join("tools/expo-device-hub").join(version);
+            let server = install.join("node_modules/expo-device-hub/dist/server");
+            fs::create_dir_all(&server)?;
+            fs::write(server.join("cli.mjs"), "")?;
+            fs::write(install.join(".install-complete"), sentinel)?;
+        }
+        let tools = versions(base.path(), None, None).ok_or_else(|| anyhow::anyhow!("unread"))?;
+        assert_eq!(tools.hub.required_version, HUB_VERSION);
+        assert_eq!(tools.hub.installed_versions, ["0.9.0"]);
+        assert_eq!(tools.hub.running_version, None);
+        assert_eq!(tools.agent.installed_versions, Vec::<String>::new());
+        assert!(!is_installed(base.path(), Tool::Hub));
+        Ok(())
+    }
+}

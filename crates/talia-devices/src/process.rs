@@ -1,5 +1,6 @@
-//! A long-running helper (the device hub): its own process group, its output
-//! read line by line, stopped with `SIGTERM` and a second later `SIGKILL`.
+//! A long-running helper (the device hub): its output read line by line,
+//! stopped with `SIGTERM` to that one process. What it started, such as an
+//! emulator, is the user's and keeps running.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -8,25 +9,31 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process};
+use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use tokio::io::{AsyncBufReadExt as _, AsyncRead, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-const FORCE_KILL_AFTER: Duration = Duration::from_secs(1);
+/// Upstream waits without end for the hub to leave. This is long enough for
+/// any clean-up of its own, and lets the server stop when it hangs.
+const FORCE_KILL_AFTER: Duration = Duration::from_secs(30);
+
+/// One process by its id. Ids come from files: none but a positive one is taken,
+/// as the others stand for whole groups of processes.
+fn process(pid: i64) -> Option<Pid> {
+    let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0)?;
+    Pid::from_raw(pid)
+}
 
 /// Whether a process of this id exists and may be signalled.
 pub fn is_alive(pid: i64) -> bool {
-    i32::try_from(pid)
-        .ok()
-        .and_then(Pid::from_raw)
-        .is_some_and(|pid| test_kill_process(pid).is_ok())
+    process(pid).is_some_and(|pid| test_kill_process(pid).is_ok())
 }
 
 /// Sends `SIGTERM` to one process.
 pub fn terminate(pid: i64) {
-    if let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
+    if let Some(pid) = process(pid) {
         let _ = kill_process(pid, Signal::TERM);
     }
 }
@@ -59,7 +66,6 @@ impl Helper {
         let pid = child
             .id()
             .ok_or_else(|| io::Error::other("the helper ended at once"))?;
-        let group = i32::try_from(pid).ok().and_then(Pid::from_raw);
         let (lines, received) = mpsc::unbounded_channel();
         if let Some(out) = child.stdout.take() {
             tokio::spawn(forward(out, lines.clone()));
@@ -74,20 +80,11 @@ impl Helper {
             tokio::select! {
                 _ = child.wait() => {}
                 () = cancelled.cancelled() => {
-                    if let Some(group) = group {
-                        let _ = kill_process_group(group, Signal::TERM);
-                    }
+                    terminate(i64::from(pid));
                     if tokio::time::timeout(FORCE_KILL_AFTER, child.wait()).await.is_err() {
-                        if let Some(group) = group {
-                            let _ = kill_process_group(group, Signal::KILL);
-                        }
-                        let _ = child.wait().await;
+                        let _ = child.kill().await;
                     }
                 }
-            }
-            // What the helper started goes with it.
-            if let Some(group) = group {
-                let _ = kill_process_group(group, Signal::TERM);
             }
             ended.send_replace(true);
         });
@@ -128,6 +125,20 @@ async fn forward(pipe: impl AsyncRead + Unpin, lines: mpsc::UnboundedSender<Stri
                     let _ = lines.send(line);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_alive, process};
+
+    #[test]
+    fn only_a_positive_id_names_a_process() {
+        assert!(is_alive(i64::from(std::process::id())));
+        for id in [0, -1, -i64::from(std::process::id()), i64::MAX] {
+            assert!(process(id).is_none(), "{id}");
+            assert!(!is_alive(id), "{id}");
         }
     }
 }

@@ -4,3 +4,4 @@
 mod fakes;
 mod panel;
 mod proxy;
+mod tools;

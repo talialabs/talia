@@ -9,9 +9,10 @@ use talia_contracts::{
     OrchestrationV2CreationSource as CreationSource,
 };
 use talia_kernel::{DispatchError, Dispatched, RecordFilter};
-use talia_model::{MessageId, RecordField, Run, RunStatus, ThreadId, TurnItem, derive};
+use talia_model::{CommandId, MessageId, RecordField, Run, RunStatus, ThreadId, TurnItem, derive};
 use talia_prims::ids;
 use talia_provider::McpCapability;
+use talia_rules::is_compaction_command;
 
 use super::links::thread_link;
 use super::{Services, output};
@@ -50,6 +51,14 @@ fn stored(dispatched: &Dispatched, wanted: impl Fn(&Value) -> bool) -> bool {
 }
 
 impl Services {
+    /// Whether this command id was accepted or refused before.
+    async fn received(&self, command_id: &str) -> bool {
+        let (Some(sink), Ok(id)) = (self.sink.get(), CommandId::new(command_id)) else {
+            return false;
+        };
+        matches!(sink.receipt(&id).await, Ok(Some(_)))
+    }
+
     pub(super) async fn send_to_thread(
         &self,
         caller: &Arc<Caller>,
@@ -88,18 +97,13 @@ impl Services {
                 "Nothing was sent: thread {id} is a subagent its provider runs, so it is read-only. Do not send to it again. t3_thread_read shows its work.{next}"
             )));
         }
-        if arguments.contains_key("outputSchema") {
-            return Err(refused(
-                "invalid_request",
-                "outputSchema is not built on this server yet. Nothing was sent. Send again without outputSchema and ask in the text for the answer in the form you need.",
-            ));
-        }
-
         let text = id_argument(arguments, "message").unwrap_or_default();
         let fresh = arguments.get("freshContext") == Some(&Value::Bool(true));
-        // A fresh send never joins a running turn.
+        let schema = arguments.get("outputSchema");
+        // A fresh send, or one that asks for a result, never joins a running turn.
+        let starts_new_turn = fresh || schema.is_some();
         let mode = match arguments.get("mode").and_then(Value::as_str) {
-            Some("steer" | "restart") if fresh => "queue",
+            Some("steer" | "restart") if starts_new_turn => "queue",
             Some(mode) => mode,
             None => "auto",
         };
@@ -107,6 +111,11 @@ impl Services {
             return Err(not_sendable(format!(
                 "Thread {id} is archived and cannot receive messages."
             )));
+        }
+        if let Some(schema) = schema
+            && let Some(problem) = talia_run_output::request_problem(schema, text, false)
+        {
+            return Err(refused("invalid_request", problem));
         }
         let steer_into = if mode == "queue" {
             None
@@ -122,7 +131,7 @@ impl Services {
         };
         let explicit = matches!(mode, "steer" | "restart");
         let dispatch_mode = match &steer_into {
-            Some(run) if !fresh && (explicit || mode == "auto") => {
+            Some(run) if !starts_new_turn && (explicit || mode == "auto") => {
                 let kind = match mode {
                     "restart" => "restart_active",
                     _ => "steer_active",
@@ -151,6 +160,19 @@ impl Services {
         let parts = [caller.namespace(), "thread-send", &key];
         let command_id = ids::join("command:mcp", &parts);
         let message_id = ids::join("message:mcp", &parts);
+        // Turn start would fail on its own after the send reported success; a
+        // replay keeps its answer. A live steer and a compaction need no
+        // workspace.
+        if dispatch_mode["type"] != "steer_active"
+            && !is_compaction_command(text, &[])
+            && let Some(worktrees) = self.restore.get()
+            && let Err(error) = worktrees.restore(&target).await
+            && !self.received(&command_id).await
+        {
+            return Err(not_sendable(format!(
+                "Couldn't recreate the missing workspace of thread {id}, so the message was not sent. {error}"
+            )));
+        }
         let mut command = json!({
             "type": "message.dispatch",
             "commandId": command_id,
@@ -172,6 +194,9 @@ impl Services {
         }
         if fresh {
             command["freshContext"] = json!(true);
+        }
+        if let Some(schema) = schema {
+            command["outputSchema"] = schema.clone();
         }
         match mode {
             "auto" => command["deliveryIntent"] = json!("auto"),

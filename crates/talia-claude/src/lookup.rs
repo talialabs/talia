@@ -126,6 +126,17 @@ impl Lookup for Files {
     }
 
     /// `readClaudeTaskList`.
+    fn subagent_transcripts(
+        &self,
+        cwd: Option<&str>,
+        native_thread_id: &str,
+        agent: &str,
+    ) -> Option<String> {
+        let root = self.instance.config_dir_in(cwd).join("projects");
+        let found = workflow_files::find_subagent_transcripts(&root, native_thread_id, agent);
+        found.map(|folder| folder.to_string_lossy().into_owned())
+    }
+
     fn agent_transcript(
         &self,
         cwd: Option<&str>,

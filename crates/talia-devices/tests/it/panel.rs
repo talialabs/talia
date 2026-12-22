@@ -85,6 +85,7 @@ async fn replay(name: &str) -> anyhow::Result<()> {
             Os::Linux
         },
         ports: Arc::new(move || Ok(port)),
+        working_directory: machine.dir.path().to_owned(),
     };
     let app = Arc::new(
         assemble(&[&around, &devices]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?,

@@ -210,7 +210,8 @@ struct Hub {
     token: String,
     started: Instant,
     extra_args: Option<String>,
-    stamp: Option<String>,
+    /// The emulator the camera modes were last asked of.
+    stamp: Mutex<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -249,6 +250,10 @@ impl LocalHost {
             stopped: AtomicBool::new(false),
         }))
     }
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn state_error(step: &'static str) -> HostError {
@@ -492,7 +497,7 @@ impl Inner {
             token,
             started,
             extra_args,
-            stamp,
+            stamp: Mutex::new(stamp),
         })
     }
 
@@ -554,7 +559,7 @@ impl Inner {
             && running.hub.process.is_running()
         {
             let stamp = self.emulator_stamp();
-            if stamp == running.hub.stamp {
+            if stamp == *locked(&running.hub.stamp) {
                 return Ok(running.clone());
             }
             let next_env = self.hub_environment().await;
@@ -562,6 +567,7 @@ impl Inner {
                 .get(&OsString::from(EMULATOR_EXTRA_ARGS))
                 .map(|v| v.to_string_lossy().into_owned());
             if extra == running.hub.extra_args {
+                *locked(&running.hub.stamp) = stamp;
                 return Ok(running.clone());
             }
             env = Some(next_env);
