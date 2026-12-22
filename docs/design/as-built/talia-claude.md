@@ -144,8 +144,6 @@ comes from reading the code; none of it was run.
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
-8. After a refusal moved the thread to another model, the next one is compared
-    with the thread's selection, not with the model that runs.
 
 ## A CLI that is slow to start
 
