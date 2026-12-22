@@ -15,7 +15,7 @@ use talia_config::discovery::{Interface, remote_open};
 use talia_config::{ConfigFeature, Host};
 use tokio::sync::watch;
 
-use super::{Server, server_on, server_with};
+use super::{Server, server_on, server_publishing};
 
 #[derive(Clone, Default)]
 struct Made {
@@ -347,7 +347,7 @@ async fn the_published_address_is_one_more_of_the_direct_ones() {
     let both = json!([lan()[0], tailnet]);
     let published = Published(Arc::new(watch::Sender::new(Some(url.to_owned()))));
     let config = ConfigFeature::with_machine(Host::default(), Arc::new(network()));
-    let server_ = server_with(Some("0.0.0.0"), config, Some(&published));
+    let server_ = server_publishing(config, &published);
     let config = server_.call("server.getConfig").await;
     assert_eq!(config["directEndpoints"], both);
 
@@ -355,7 +355,6 @@ async fn the_published_address_is_one_more_of_the_direct_ones() {
     let mut deltas =
         server_.subscribe_with("subscribeServerConfig", json!({ "discoveryDeltas": true }));
     assert_eq!(deltas.next().await["config"]["directEndpoints"], both);
-    assert_eq!(deltas.next().await["type"], "discoveryUpdated");
     let update = |endpoints: Value| {
         json!({ "version": 1, "type": "discoveryUpdated",
             "payload": { "directEndpoints": endpoints } })

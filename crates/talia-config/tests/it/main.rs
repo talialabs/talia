@@ -134,9 +134,10 @@ fn server_with(current: Map<String, Value>, targets: bool) -> Server {
     server_on(current, targets, None, None)
 }
 
-/// With one more feature beside the config.
-fn server_with(host: Option<&str>, config: ConfigFeature, extra: Option<&dyn Feature>) -> Server {
-    started(Map::new(), false, host, Some(config), extra)
+/// Listening everywhere, with a publication beside the config.
+fn server_publishing(config: ConfigFeature, published: &dyn Feature) -> Server {
+    let host = Some("0.0.0.0");
+    started(Map::new(), false, host, Some(config), Some(published))
 }
 
 /// With the server listening on `host`, and `config` in place of the usual.
