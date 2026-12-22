@@ -89,8 +89,8 @@ tar = { version = "0.4.44", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
-# A WebSocket client for tests.
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+# WebSocket clients: device hubs, and tests.
 tokio-tungstenite = "0.29.0"
 tokio-util = "0.7.20"
 toml = { version = "1.2.3", features = ["preserve_order"] }

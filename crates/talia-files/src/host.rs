@@ -82,3 +82,42 @@ pub(crate) async fn to_host_path(clock: &dyn Clock, requested: &str) -> String {
         requested.to_owned()
     }
 }
+
+/// `opensWindowsDrivePaths`: whether a drive path such as `C:\\x` leads to a file
+/// here. On Linux only when `wslpath` maps a drive's root, whatever the kernel
+/// calls itself. `program` is `wslpath`. It waits, so it is for the start only.
+pub(crate) fn opens_drive_paths(program: &std::ffi::OsStr) -> bool {
+    if !cfg!(target_os = "linux") {
+        return cfg!(target_os = "windows");
+    }
+    let mut command = std::process::Command::new(program);
+    command.args(["-u", "C:\\"]);
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    let (send, answer) = std::sync::mpsc::channel();
+    // A `wslpath` that hangs keeps its thread, and the start goes on.
+    std::thread::spawn(move || send.send(command.output()));
+    let found = answer.recv_timeout(Duration::from_secs(1));
+    matches!(found, Ok(Ok(output)) if output.stdout.starts_with(b"/"))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::opens_drive_paths;
+
+    #[test]
+    fn drive_paths_open_only_where_wslpath_maps_a_drive() {
+        let folder = tempfile::tempdir().unwrap();
+        let script = |name: &str, body: &str| {
+            let program = folder.path().join(name);
+            std::fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+            let run = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&program, run).unwrap();
+            program.into_os_string()
+        };
+        assert!(opens_drive_paths(&script("wsl", "echo /mnt/c/")));
+        assert!(!opens_drive_paths(&script("refuses", "exit 1")));
+        assert!(!opens_drive_paths(folder.path().join("none").as_os_str()));
+    }
+}

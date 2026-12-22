@@ -89,20 +89,24 @@ fn tracked(path: String, name: String, found: bool) -> Option<ProjectTrackedFold
     })
 }
 
-/// Every folder a project works in besides its own: what is found inside it
-/// now, then what someone added. Read from disk each time.
-pub async fn project_folders(
-    project_root: &str,
-    stored: Vec<ProjectTrackedFolder>,
-) -> Vec<ProjectTrackedFolder> {
+/// The repositories found inside the project folder now, read from disk
+/// (`discoverFolders`).
+pub async fn discover_folders(project_root: &str) -> Vec<ProjectTrackedFolder> {
     let root = PathBuf::from(project_root);
     let found = tokio::task::spawn_blocking(move || discovered(&root));
-    let found: Vec<ProjectTrackedFolder> = found
+    found
         .await
         .unwrap_or_default()
         .into_iter()
         .filter_map(|(path, name)| tracked(path.to_string_lossy().into_owned(), name, true))
-        .collect();
+        .collect()
+}
+
+/// What was found, then what someone added (`mergeProjectFolders`).
+pub fn merge_project_folders(
+    found: Vec<ProjectTrackedFolder>,
+    stored: Vec<ProjectTrackedFolder>,
+) -> Vec<ProjectTrackedFolder> {
     let paths: HashSet<&str> = found.iter().map(|folder| folder.path.as_str()).collect();
     let added: Vec<ProjectTrackedFolder> = stored
         .into_iter()
@@ -112,4 +116,13 @@ pub async fn project_folders(
         .collect();
     let room = MOST_FOLDERS.saturating_sub(added.len());
     found.into_iter().take(room).chain(added).collect()
+}
+
+/// Every folder a project works in besides its own: what is found inside it
+/// now, then what someone added. Read from disk each time.
+pub async fn project_folders(
+    project_root: &str,
+    stored: Vec<ProjectTrackedFolder>,
+) -> Vec<ProjectTrackedFolder> {
+    merge_project_folders(discover_folders(project_root).await, stored)
 }

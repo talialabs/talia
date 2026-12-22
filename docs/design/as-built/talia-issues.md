@@ -1,6 +1,6 @@
 # talia-issues
 
-Issues on GitHub, GitLab, Linear and Jira, and the threads that work on them.
+Issues on GitHub, GitLab, Forgejo and Gitea, Linear and Jira, and the threads that work on them.
 
 ## What exists
 
@@ -21,12 +21,16 @@ Issues on GitHub, GitLab, Linear and Jira, and the threads that work on them.
   login in `GITLAB_TOKEN` and its kin is the default host's: a project on another host runs `glab`
   with them emptied, as upstream does. What `glab` prints on failure only chooses the sentence shown
   and is neither kept nor logged.
+- Forgejo and Gitea (`forgejo/`), over the accounts of their pull requests (`talia-pull-requests`'
+  `ForgejoCli`: `gt`, or `fj`'s stored token), so no keys here either. It creates issues, comments,
+  changes title, body, labels and assignees, closes, reopens and reacts.
 - Announced capabilities: `issues`, `issueLinkedThreads`, `issueTrackerAccounts`.
 
 Proof: `tests/upstream/record.sh` runs upstream's services on invented replies and records what they
 asked GitHub, Linear and Jira and ran `glab` with and what they answered, and what upstream's decider says to the link
 commands; `cargo test` replays all of it. The walk has `the issues page`, `the issues of GitLab` and
 `the issue trackers` (Linear: a refused key, connect, bind, list, open, comment, disconnect).
+Forgejo is replayed through a scripted `gt` (`upstream/forgejo.mjs`) and has no walk step.
 
 `service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
 offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstream/agent.mjs` and
@@ -34,15 +38,13 @@ offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstre
 
 ## Missing, against upstream
 
-- Forgejo, Azure DevOps, GitCafe and TanStack Source have their own tracker in their host's
+- Azure DevOps, GitCafe and TanStack Source have their own tracker in their host's
   package; a project there is listed as one whose issues cannot be browsed yet. Each would sit
   beside `gitlab/`; `IssueTracker` already gets the project's checkout and can read several issues
   at once.
   - Azure DevOps: `az` alone, so no keys here. Upstream passes `--detect false`, sends request
     bodies through a temporary file and text that starts with `@` on stdin, and caches which states
     are closed for 10 minutes.
-  - Forgejo: `gt`, or `fj`'s stored login, which upstream reads from `fj`'s `keys.json` and uses
-    in requests of its own. That is another tool's secret, so it needs review.
   - GitCafe and TanStack Source read a stored login too (their `*Credentials.ts`).
 - For the agents' tools: an issue URL of a forge without a tracker here is not recognised, and a link
   reads the whole issue where upstream asks for its title alone (`getIssueLink`). Resolving a Linear
