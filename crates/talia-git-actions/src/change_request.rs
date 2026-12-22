@@ -1,5 +1,6 @@
-//! What an action has to do with change requests. Nothing here logs in
-//! anywhere: it answers as upstream does on a server without a forge login.
+//! What an action has to do with change requests. Pull requests on GitHub are
+//! opened (`pull_request.rs`); anything else is answered as upstream answers
+//! on a server without a login for that forge.
 
 use std::path::Path;
 
@@ -7,9 +8,11 @@ use serde_json::json;
 use talia_app::RpcError;
 use talia_contracts_rpc::GitManagerFailureReason;
 use talia_git::{GitDriver, StatusDetails};
+use talia_kernel::{ForgeFailure, PullRequestCreation};
 use talia_vcs::recognize_remote;
 
 use crate::failed::{Failed, manager};
+use crate::pull_request::PullRequests;
 
 /// What a forge calls its change requests.
 #[derive(Clone, Copy, Debug)]
@@ -112,6 +115,38 @@ impl Forge {
     }
 }
 
+/// GitHub's refusal or silence as the client hears it.
+pub(crate) fn forge_failed(cwd: &Path, failure: ForgeFailure) -> Failed {
+    let ForgeFailure {
+        operation,
+        reference,
+        detail,
+        reason,
+        cause,
+    } = failure;
+    let message = format!("Source control provider github failed in {operation}: {detail}");
+    let mut error = json!({
+        "_tag": "SourceControlProviderError",
+        "provider": "github",
+        "operation": operation,
+        "cwd": cwd.to_string_lossy(),
+        "detail": detail,
+    });
+    if let Some(reference) = reference {
+        error["reference"] = reference.into();
+    }
+    if let Some(reason) = reason {
+        error["reason"] = reason.into();
+    }
+    if let Some((name, message)) = cause {
+        error["cause"] = json!({ "name": name, "message": message });
+    }
+    Failed {
+        message,
+        error: RpcError::Fail(error),
+    }
+}
+
 /// The path of a repository on a host, as two remotes of one repository share
 /// it; `None` for a path on this machine.
 fn repository_path(url: &str) -> Option<String> {
@@ -140,9 +175,21 @@ pub(crate) struct ChangeRequests<'a> {
     pub cwd: &'a Path,
     /// Whether `gh` is installed, which changes what a missing login is called.
     pub gh: bool,
+    /// Who talks to GitHub, when anybody does.
+    pub creation: Option<&'a dyn PullRequestCreation>,
 }
 
-impl ChangeRequests<'_> {
+impl<'a> ChangeRequests<'a> {
+    /// What opens pull requests of this checkout, if they can be.
+    pub fn pull_requests(&self, forge: &Forge) -> Option<PullRequests<'a>> {
+        let creation = self.creation.filter(|_| forge.is_github())?;
+        Some(PullRequests {
+            git: self.git,
+            cwd: self.cwd,
+            creation,
+        })
+    }
+
     /// `selectProviderContext`: `origin`'s forge, else the first one known.
     pub async fn forge(&self) -> Result<Forge, Failed> {
         let remotes = match self.git.list_remotes(self.cwd).await {
@@ -206,22 +253,42 @@ impl ChangeRequests<'_> {
         let Some(target) = target else {
             return Ok(());
         };
-        if self.crosses_repositories(&target.remote_name).await? {
-            return Ok(());
-        }
         let upstream = status.upstream_ref.as_deref();
-        let base = self
-            .git
-            .change_request_base(self.cwd, branch, upstream, &target.remote_name)
-            .await?;
-        if base != target.branch_name {
-            return Ok(());
-        }
-        // Whether a change request is open already is the forge's to say.
-        if forge.kind != "unknown" {
-            let head = &target.branch_name;
-            return Err(forge.no_login(self.cwd, "listChangeRequests", head, self.gh));
-        }
+        let remote = &target.remote_name;
+        let base = if let Some(requests) = self.pull_requests(forge) {
+            let tracking = format!("{remote}/{}", target.branch_name);
+            let head = requests.head(branch, Some(&tracking), Some(remote)).await;
+            if head.cross_repository {
+                return Ok(());
+            }
+            let base = requests.base(branch, upstream, &head).await?.branch;
+            // One that is open already may be added to.
+            if base != target.branch_name || requests.open_of(&head, None).await?.is_some() {
+                return Ok(());
+            }
+            base
+        } else {
+            if self.crosses_repositories(remote).await? {
+                return Ok(());
+            }
+            let recorded = self
+                .git
+                .recorded_change_request_base(self.cwd, branch, upstream, Some(remote))
+                .await?;
+            let base = match recorded {
+                Some(recorded) => recorded.branch,
+                None => self.git.default_change_request_base(self.cwd).await?,
+            };
+            if base != target.branch_name {
+                return Ok(());
+            }
+            // Whether a change request is open already is the forge's to say.
+            if forge.kind != "unknown" {
+                let head = &target.branch_name;
+                return Err(forge.no_login(self.cwd, "listChangeRequests", head, self.gh));
+            }
+            base
+        };
         let label = forge.terms().with_article;
         Err(manager(
             "runStackedAction",
@@ -232,7 +299,7 @@ impl ChangeRequests<'_> {
         ))
     }
 
-    /// `runPrStep`, which without a login never gets as far as making one.
+    /// `runPrStep` where nobody can open one, which never gets as far as trying.
     /// `pushed_to` is the push remote and the branch there, when the push went
     /// to one that the branch does not track.
     pub async fn open(
