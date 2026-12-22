@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::Builder;
 use crate::js::{self, re};
+use crate::package::posix;
 use crate::stop::Flow;
 use crate::walk::{self, schema_true};
 use crate::xml::scan::Attributes;
@@ -101,6 +102,8 @@ pub(crate) struct Styles {
     paragraph: Family,
     /// A `style:font-face` name to its `svg:font-family`.
     fonts: HashMap<String, String>,
+    /// The parts that hold a formula.
+    pub formulas: HashSet<String>,
 }
 
 /// What one part's form controls show, gathered before they are drawn.
@@ -589,6 +592,29 @@ impl Builder<'_, '_> {
             || (format == Format::Ods && under("table-cell") && self.namespace(name) == Some(DRAW))
     }
 
+    /// An object that draws a formula says that it was left out.
+    fn formula(&mut self, id: Id) {
+        let Some(href) = self.tree.attr(id, "href") else {
+            return;
+        };
+        let part = format!(
+            "{}/content.xml",
+            posix::normalize(href).trim_end_matches('/')
+        );
+        let formulas = self.context.odf.as_deref().map(|odf| &odf.formulas);
+        if !formulas.is_some_and(|formulas| formulas.contains(&part)) {
+            return;
+        }
+        let mut shown = vec![Child::Text("[Formula left out]".to_owned())];
+        // An Impress formula is a shape of its own, which ends its line.
+        if self.format() == Format::Odp {
+            shown.push(Child::Text("\n".to_owned()));
+        }
+        let node = self.tree.node_mut(id);
+        node.children = shown;
+        node.has_text = true;
+    }
+
     /// What is rewritten in an element that stays.
     pub(super) fn odf_settle(&mut self, id: Id, name: &str, attributes: &Attributes) -> Flow {
         let format = self.format();
@@ -596,6 +622,9 @@ impl Builder<'_, '_> {
         let element = element.as_str();
         let namespace = self.namespace(name).map(str::to_owned);
         let namespace = namespace.as_deref();
+        if element == "object" && namespace == Some(DRAW) {
+            self.formula(id);
+        }
         if format == Format::Odt && element == "note" && namespace == Some(TEXT) {
             let citation = self.tree.named(id, "note-citation");
             let body = self.tree.named(id, "note-body");

@@ -399,6 +399,9 @@ impl Listing {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             return self.gitlab_detail(glab, &repository, input).await;
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            return self.forgejo_detail(gt, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("detail", &repository, number);
