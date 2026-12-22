@@ -22,13 +22,16 @@ struct Accepts(Mutex<Vec<Value>>);
 impl Accepts {
     async fn commands(&self, count: usize) -> Vec<Value> {
         for _ in 0..1000 {
-            let sent = self.0.lock().unwrap().clone();
+            let sent = self.0.lock().expect("the lock").clone();
             if sent.len() >= count {
                 return sent;
             }
             tokio::task::yield_now().await;
         }
-        panic!("no {count} commands: {:?}", self.0.lock().unwrap());
+        panic!(
+            "no {count} commands: {:?}",
+            self.0.lock().expect("the lock")
+        );
     }
 }
 
@@ -49,7 +52,7 @@ fn run(message_id: &Value, status: &str, started_at: Value) -> EventBody {
 }
 
 fn stored_event(body: EventBody) -> Arc<StoredEvent> {
-    let now = Timestamp::from_epoch_millis(0).unwrap();
+    let now = Timestamp::from_epoch_millis(0).expect("as recorded");
     Arc::new(StoredEvent {
         sequence: 1,
         command_id: None,
@@ -67,9 +70,9 @@ impl Dispatcher for Accepts {
         let Command::Client(command) = command else {
             unreachable!("only messages are sent")
         };
-        let sent = stored::to_value(&command).unwrap();
+        let sent = stored::to_value(&command).expect("as recorded");
         let events = vec![stored_event(run(&sent["messageId"], "queued", Value::Null))];
-        self.0.lock().unwrap().push(sent);
+        self.0.lock().expect("the lock").push(sent);
         Ok(Dispatched {
             sequence: 1,
             events,
@@ -135,7 +138,7 @@ impl Started {
     async fn updated(&self, message_id: &Value, status: &str, started_at: Value) {
         let event = stored_event(run(message_id, status, started_at));
         if self.service.wants(&event) {
-            self.service.handle(&event).await.unwrap();
+            self.service.handle(&event).await.expect("as recorded");
         }
     }
 }
@@ -143,10 +146,10 @@ impl Started {
 fn world(thread: Value, change: impl FnOnce(&mut Scenario)) -> Arc<World> {
     let recording = recording();
     let mut whole = recording.thread;
-    for (key, value) in thread.as_object().unwrap() {
+    for (key, value) in thread.as_object().expect("as recorded") {
         whole[key] = value.clone();
     }
-    let mut scenario = recording.scenarios.into_iter().next().unwrap();
+    let mut scenario = recording.scenarios.into_iter().next().expect("as recorded");
     change(&mut scenario);
     World::new(&whole, scenario)
 }
