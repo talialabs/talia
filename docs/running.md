@@ -201,7 +201,8 @@ in what both work with:
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
-  `talia usage limits`, `tokens` and `cost` print JSON.
+  `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
+  data folder, and `--fix` does it while talia is stopped.
 
 ## What agents get
 

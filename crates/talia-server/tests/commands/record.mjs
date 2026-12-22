@@ -63,7 +63,7 @@ async function record(steps, into, serve, usage = false) {
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>")
       .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>")
       .replace(/trace [0-9a-f]{32}/g, "trace <id>")
-      // What the machine and the moment of a run give a usage report.
+      // What the machine and the moment of a run give a usage report or `doctor`.
       .replace(/"(hostId|volumeId|revision)":"[^"]*"/g, '"$1":"<$1>"')
       .replace(/"scanDurationMs":\d+/g, '"scanDurationMs":0')
       .replace(/\d+(\.\d+)? (KiB|MiB|GiB)/g, "<size>")
@@ -77,6 +77,11 @@ async function record(steps, into, serve, usage = false) {
     const results = [];
     const fill = (arg) => (arg.startsWith("$") ? saved[arg.slice(1)] : arg);
     for (const step of steps) {
+      // A change no command makes. Without a server, nothing can make it.
+      if (step.prepare) {
+        prepare(step.prepare, path.join(base, "userdata"));
+        continue;
+      }
       if (step.mutate) {
         if (server) await server.mutate({ ...step.mutate, projectId: fill(step.mutate.projectId) });
         continue;
@@ -117,7 +122,19 @@ async function record(steps, into, serve, usage = false) {
       results.push({
         args: step.args,
         code: ran.status,
-        stdout: normalize(said(ran.stdout)),
+        // talia installs no service to pause, and does not call itself by upstream's name.
+        stdout: normalize(said(ran.stdout))
+          .replace(
+            "Pauses the background service, if installed, while it runs",
+            "Needs the server to be stopped",
+          )
+          .replace("T3 Code is using default settings", "talia is using default settings")
+          // talia also says what only the old database has.
+          .replace(
+            "so you can no longer roll back.",
+            "so you can no longer roll back. Old tool activity, plans and diffs exist only in " +
+              "this file and are lost.",
+          ),
         // talia does not call itself by upstream's name.
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
@@ -204,6 +221,30 @@ function madeUpUsage(home, state) {
       },
     }),
   );
+}
+
+// What `doctor` finds: a database from before 0.1.0 beside one that does not
+// shrink, and settings no server takes.
+function prepare(what, state) {
+  if (what === "bad-settings") {
+    fs.writeFileSync(path.join(state, "settings.json"), '{"providers":5}');
+    return;
+  }
+  const current = new DatabaseSync(path.join(state, "statev2.sqlite"));
+  current.exec("PRAGMA auto_vacuum = NONE; VACUUM");
+  current.close();
+  const old = path.join(state, "state.sqlite");
+  fs.rmSync(old, { force: true });
+  const legacy = new DatabaseSync(old);
+  legacy.exec(
+    "CREATE TABLE projection_projects (project_id TEXT, deleted_at TEXT);" +
+      "CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT);" +
+      "CREATE TABLE projection_thread_messages (message_id TEXT, thread_id TEXT, updated_at TEXT)",
+  );
+  if (what === "legacy-behind") {
+    legacy.exec("INSERT INTO projection_projects VALUES ('only-old', NULL)");
+  }
+  legacy.close();
 }
 
 // What the commands are run on.
@@ -300,6 +341,9 @@ if (!only || only === "project") {
 if (!only || only === "trace") await record(read("trace.json"), "trace.expected.json", false);
 if (!only || only === "usage") {
   await record(read("usage.json"), "usage.expected.json", true, true);
+}
+if (!only || only === "doctor") {
+  await record(read("doctor.json"), "doctor.expected.json", false);
 }
 if (!only || only === "theme") await record(read("theme.json"), "theme.expected.json", false);
 if (!only || only === "environment") {

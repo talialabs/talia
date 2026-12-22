@@ -380,6 +380,25 @@ const PAIR_FLAGS: &[Flag] = &[
     },
 ];
 
+const DOCTOR: Spec = leaf(
+    "doctor",
+    "Inspect this talia data directory and repair it. The server must be stopped for a repair.",
+    &[],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "fix",
+            kind: Kind::Switch,
+            description: "Apply the recommended repairs without prompting.",
+        },
+        Flag {
+            name: "dry-run",
+            kind: Kind::Switch,
+            description: "Show the repairs without changing anything, even with --fix.",
+        },
+    ],
+);
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -420,6 +439,7 @@ pub(crate) static ROOT: Spec = group(
             "Read usage and subscription limits as JSON from the running local server.",
             USAGE_COMMANDS,
         ),
+        DOCTOR,
         leaf(
             "pair",
             "Mint a pairing token for a running talia server and print it as a QR code.",
