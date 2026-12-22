@@ -338,6 +338,34 @@ const queued = [
     ],
     command: message(3, auto),
   },
+  // Answering a question does not release what a Stop holds.
+  {
+    name: "answer-held-queue",
+    prepare: [
+      ...thread,
+      ...running(1),
+      { emit: ["userInputRequest", threadId, { id: "request:question" }] },
+      { emit: ["turnItem", threadId, { id: "turn-item:question", type: "user_input_request",
+        status: "waiting", requestId: "request:question",
+        questions: [{ id: "color", header: "Color", question: "Which color?", options: [] }] }] },
+      { sql: `UPDATE orchestration_v2_projection_runtime_requests
+        SET payload_json = json_set(payload_json, '$.responseCapability', json('{"type":"message"}'))` },
+      send(2, queue),
+      other("run.interrupt", { runId: run(1), holdQueue: true }),
+      { emit: ["turnInterrupted", threadId] },
+      { work: true },
+      { advance: 1000 },
+    ],
+    command: {
+      type: "runtime-request.respond",
+      commandId: "command:respond",
+      threadId,
+      requestId: "request:question",
+      answers: { color: "red" },
+      createdBy: "user",
+      creationSource: "web",
+    },
+  },
   {
     name: "queue-unsupported",
     providers: { claudeAgent: { capabilities: { turns: { supportsQueuedMessages: false } } } },

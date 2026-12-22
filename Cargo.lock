@@ -1499,6 +1499,7 @@ dependencies = [
  "talia-app",
  "talia-cmd-control",
  "talia-contracts",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",

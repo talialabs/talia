@@ -65,6 +65,21 @@ async fn check(name: &str) {
     assert_eq!(large, None, "{name}: a read upstream does not make");
 }
 
+/// An answer to a question the agent asked in a message is one of these too. It
+/// joins the turn that runs, or starts the next one.
+#[tokio::test]
+async fn answers_to_questions() {
+    for name in [
+        "respond-message-running",
+        "respond-message",
+        "respond-message-model",
+        "respond-message-attachment",
+    ] {
+        let theirs = "../../../../talia-cmd-control/tests/upstream/expected";
+        check(&format!("{theirs}/{name}")).await;
+    }
+}
+
 macro_rules! cases {
     ($($test:ident: $name:literal),* $(,)?) => {$(
         #[tokio::test]
@@ -121,6 +136,7 @@ cases! {
     queue_agent_order: "queue-agent-order",
     queue_after_failed_setup: "queue-after-failed-setup",
     queue_held_idle: "queue-held-idle",
+    answer_held_queue: "answer-held-queue",
     queue_unsupported: "queue-unsupported",
     steer_auto: "steer-auto",
     steer_acknowledged: "steer-acknowledged",

@@ -9,7 +9,8 @@ use talia_app::Want;
 use talia_cmd_control::{Control, Services as ControlServices};
 use talia_cmd_message::{MessageDispatch, Services};
 use talia_contracts::stored;
-use talia_kernel::testing::{UpsertOverlay, id};
+use talia_fold::MemoryOverlay;
+use talia_kernel::testing::id;
 use talia_kernel::{
     Cause, CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan,
     PolicyResolver, Reads, Sessions,
@@ -210,14 +211,6 @@ fn first_message(create: &Value) -> Value {
 
 /// Decides `answer.command` where upstream decided it.
 pub async fn decide(answer: &Value, services: Services) -> Decided {
-    decide_with(answer, services, |_| {}).await
-}
-
-pub async fn decide_with(
-    answer: &Value,
-    services: Services,
-    set_up: impl FnOnce(&mut Decide<'_>),
-) -> Decided {
     let creates = answer["command"]["type"] == "thread.create";
     let command = match creates {
         true => first_message(&answer["command"]),
@@ -231,15 +224,22 @@ pub async fn decide_with(
     };
     let stored = Arc::new(Stored::new(answer));
     let reads: Arc<dyn Reads> = stored.clone();
-    let overlay: Arc<dyn Overlay> = Arc::new(UpsertOverlay);
+    let overlay: Arc<dyn Overlay> = Arc::new(MemoryOverlay);
     let sessions: Arc<dyn Sessions> = Arc::new(Alive::before(answer));
     let mut commands = CommandTable::default();
-    let control = Control::new(ControlServices {
+    let control = Arc::new(Control::new(ControlServices {
         sessions: Want::ready(sessions),
         delegation: Want::absent(),
         settings: Want::absent(),
-    });
-    commands.insert("run.interrupt", Arc::new(control));
+    }));
+    let message = Arc::new(MessageDispatch::new(services));
+    commands.insert("run.interrupt", control.clone());
+    commands.insert("runtime-request.respond", control.clone());
+    commands.insert("message.dispatch", message.clone());
+    let handler: Arc<dyn CommandHandler> = match answer["command"]["type"].as_str() {
+        Some("runtime-request.respond") => control,
+        _ => message,
+    };
     let locks = KeyedLocks::default();
     let lock = locks.thread(command.thread_id().clone()).await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
@@ -249,7 +249,6 @@ pub async fn decide_with(
             parse(&limit["interactionMode"]),
         ));
     }
-    set_up(&mut cx);
     if creates {
         // `thread.create` is another crate's; take what upstream planned for it.
         let created = answer["plan"]["events"][0].clone();
@@ -258,9 +257,7 @@ pub async fn decide_with(
             .push(serde_json::from_value(created).unwrap());
         env.uuids.v7();
     }
-    let result = MessageDispatch::new(services)
-        .decide(&mut cx, &command)
-        .await;
+    let result = handler.decide(&mut cx, &command).await;
     let own_reads = stored.own.lock().unwrap().clone();
     Decided {
         outcome: result.map(|()| cx.plan),

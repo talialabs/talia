@@ -9,11 +9,11 @@ use talia_app::{Registry, Want};
 use talia_cmd_message::{CmdMessage, Services};
 use talia_kernel::testing::id;
 use talia_kernel::{
-    CommandTable, Decide, DispatchError, Plan, QueueControl, ThreadGuard, WorkspaceHolds,
+    CommandTable, Decide, DispatchError, QueueControl, ThreadGuard, WorkspaceHolds,
 };
 use talia_model::{Command, RunId, ThreadId};
 
-use crate::run::{answer, decide, decide_with, error_json, services};
+use crate::run::{answer, decide, error_json, services};
 
 /// An answer's starting point with another command.
 fn with(name: &str, change: Value) -> Value {
@@ -73,29 +73,6 @@ async fn a_running_turn_does_not_restart_on_another_provider() {
         error["cause"],
         "Continuing a thread on another provider is not available on this server yet"
     );
-}
-
-/// A queue that the user stopped goes on with their next message, except with
-/// one that answers a question.
-#[tokio::test]
-async fn an_answer_leaves_the_queue_held() {
-    let answer = answer("queue-held-idle");
-    let released = |plan: &Plan| {
-        let runs = { plan.events.iter() }.filter(|event| event.body.kind() == "run.updated");
-        let runs = runs.map(|event| event.body.payload_json().unwrap());
-        runs.filter(|run| run["status"] == "queued" && run["queueHeld"] != json!(true))
-            .count()
-    };
-    let sent = decide(&answer, services(&answer)).await.outcome.unwrap();
-    assert_eq!(released(&sent), 1);
-    let answered = decide_with(&answer, services(&answer), |cx| {
-        cx.preserve_queue_hold = true;
-    });
-    let answered = answered.await.outcome.unwrap();
-    assert_eq!(released(&answered), 0);
-    let created = { answered.events.iter() }.find(|event| event.body.kind() == "run.created");
-    let created = created.unwrap().body.payload_json().unwrap();
-    assert_eq!(created.get("queueHeld"), None);
 }
 
 #[tokio::test]
