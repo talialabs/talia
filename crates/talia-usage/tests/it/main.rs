@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 use async_trait::async_trait;
@@ -87,6 +88,26 @@ struct Server {
     app: App,
 }
 
+fn start(
+    root: &Path,
+    clock: &ManualClock,
+    settings: &Arc<Settings>,
+    list: &Arc<List>,
+) -> Result<App> {
+    let machine = Machine {
+        home: root.join("home"),
+        env: BTreeMap::from([("T3CODE_HOST_ID".into(), "this-machine".into())]),
+        hostname: "a-machine".to_owned(),
+    };
+    let around = Around {
+        clock: clock.clone(),
+        root: root.to_owned(),
+        settings: Arc::clone(settings),
+    };
+    let usage = UsageFeature::new(machine, Arc::clone(list) as _);
+    assemble(&[&around, &usage]).map_err(|error| anyhow!("{error}"))
+}
+
 fn write(file: &Path, bytes: impl AsRef<[u8]>) -> Result<()> {
     std::fs::create_dir_all(file.parent().context("no folder")?)?;
     Ok(std::fs::write(file, bytes)?)
@@ -129,18 +150,7 @@ impl Server {
         )?))));
         let clock = ManualClock::at(NOW);
         let list = Arc::new(List::default());
-        let machine = Machine {
-            home: root.join("home"),
-            env: BTreeMap::from([("T3CODE_HOST_ID".into(), "this-machine".into())]),
-            hostname: "a-machine".to_owned(),
-        };
-        let around = Around {
-            clock: clock.clone(),
-            root: root.clone(),
-            settings: Arc::clone(&settings),
-        };
-        let usage = UsageFeature::new(machine, Arc::clone(&list) as _);
-        let app = assemble(&[&around, &usage]).map_err(|error| anyhow!("{error}"))?;
+        let app = start(&root, &clock, &settings, &list)?;
         Ok(Self {
             _folder: folder,
             root,
@@ -150,6 +160,21 @@ impl Server {
             settings,
             app,
         })
+    }
+
+    /// The server anew on what the last one left.
+    fn restart(&mut self) -> Result<()> {
+        self.app = start(&self.root, &self.clock, &self.settings, &self.list)?;
+        Ok(())
+    }
+
+    fn set(&self, settings: Value) -> Result<()> {
+        *self
+            .settings
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::new(serde_json::from_value(settings)?);
+        Ok(())
     }
 
     fn save_prices(&self) -> Result<()> {
@@ -215,6 +240,20 @@ fn same(ours: &Value, theirs: &Value, at: &str) -> Result<()> {
     Ok(())
 }
 
+/// Without what differs from one run to the next.
+fn settle(answer: &mut Value) -> Result<()> {
+    let map = answer.as_object_mut().context("no object")?;
+    assert_eq!(map.remove("readAt"), Some(json!(NOW_TEXT)));
+    assert_eq!(map.remove("scanDurationMs"), Some(json!(0)));
+    map.remove("revision").context("no revision")?;
+    for source in answer["sources"].as_array_mut().into_iter().flatten() {
+        source["fingerprint"]["volumeId"] = json!("");
+    }
+    assert_eq!(answer["pricing"]["fetchedAt"], NOW_TEXT);
+    answer["pricing"]["fetchedAt"] = json!("now");
+    Ok(())
+}
+
 fn cost(answer: &Value) -> f64 {
     let buckets = answer["buckets"].as_array().into_iter().flatten();
     buckets.filter_map(|b| b["costUsd"].as_f64()).sum()
@@ -250,15 +289,7 @@ async fn the_sums_are_upstreams() -> Result<()> {
         assert_eq!(again["buckets"], json!([]), "{name}");
         assert_eq!(again["revision"], answer["revision"], "{name}");
 
-        let map = answer.as_object_mut().context("no object")?;
-        assert_eq!(map.remove("readAt"), Some(json!(NOW_TEXT)));
-        assert_eq!(map.remove("scanDurationMs"), Some(json!(0)));
-        map.remove("revision").context("no revision")?;
-        for source in answer["sources"].as_array_mut().into_iter().flatten() {
-            source["fingerprint"]["volumeId"] = json!("");
-        }
-        assert_eq!(answer["pricing"]["fetchedAt"], NOW_TEXT);
-        answer["pricing"]["fetchedAt"] = json!("now");
+        settle(&mut answer)?;
         same(&answer, &step["exit"]["value"], name)?;
     }
     Ok(())
@@ -286,7 +317,7 @@ async fn the_prices_are_fetched_once_a_day_and_kept() -> Result<()> {
 
     server
         .clock
-        .advance(std::time::Duration::from_millis(u64::try_from(MINUTE)?))
+        .advance(Duration::from_millis(u64::try_from(MINUTE)?))
         .await;
     let online = server.days().await?;
     assert_eq!(online["pricing"]["status"], "fresh");
@@ -394,5 +425,118 @@ async fn a_kept_account_has_its_own_folder() -> Result<()> {
         of("kept"),
         Some(json!(server.root.join("home/.codex/sessions")))
     );
+    Ok(())
+}
+
+/// The settings of the accounts that upstream was restarted with.
+fn kept_settings(server: &Server, days: &Value) -> Value {
+    let mut settings = server.recorded["settings"].clone();
+    settings["providerInstances"] = server.recorded["kept"]["accounts"].clone();
+    settings["usageHistoryRetentionDays"] = days.clone();
+    settings
+}
+
+/// Asks as upstream was asked at that step, and compares.
+async fn step(server: &Server, name: &str) -> Result<Value> {
+    let step = &server.recorded["kept"]["answers"][name];
+    let days = match step["days"].as_str() {
+        Some(unlimited) => json!(unlimited),
+        // The test's clock stands, so it needs no days on top for the time
+        // since the answers were recorded.
+        None => json!(60),
+    };
+    server.set(kept_settings(server, &days))?;
+    let mut answer = server
+        .call("server.getUsageSummary", step["input"].clone())
+        .await
+        .map_err(|error| anyhow!("{name}: {error:?}"))?;
+    let whole = answer.clone();
+    settle(&mut answer)?;
+    same(&answer, &step["exit"]["value"], name)?;
+    Ok(whole)
+}
+
+/// The two transcripts that are older than any retention tried here.
+fn plant_old(server: &Server) -> Result<()> {
+    let kept = &server.recorded["kept"];
+    let days = kept["oldDays"].as_u64().context("no days")?;
+    let then = SystemTime::UNIX_EPOCH + Duration::from_millis(u64::try_from(NOW)?)
+        - Duration::from_secs(days * 24 * 60 * 60);
+    for (name, text) in kept["files"].as_object().context("no files")? {
+        let file = server.root.join(name);
+        write(&file, text.as_str().context("no text")?)?;
+        std::fs::File::options()
+            .write(true)
+            .open(&file)?
+            .set_modified(then)?;
+    }
+    Ok(())
+}
+
+fn delete(server: &Server) -> Result<()> {
+    let deleted = server.recorded["kept"]["deleted"].as_array();
+    for name in deleted.context("none")? {
+        let path = server.root.join(name.as_str().context("no name")?);
+        match path.is_dir() {
+            true => std::fs::remove_dir_all(path)?,
+            false => std::fs::remove_file(path)?,
+        }
+    }
+    Ok(())
+}
+
+fn volumes(answer: &Value) -> Vec<Value> {
+    let sources = answer["sources"].as_array().into_iter().flatten();
+    sources
+        .map(|source| source["fingerprint"]["volumeId"].clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn what_is_kept_over_a_restart_is_upstreams() -> Result<()> {
+    let mut server = Server::new()?;
+    server.save_prices()?;
+    plant_old(&server)?;
+    let before = step(&server, "before deleting").await?;
+
+    let muse = server
+        .root
+        .join("base/userdata/usage-muse-home-cache-v1.json");
+    let saved = std::fs::read_to_string(muse)?;
+    assert!(saved.contains("muse-home"), "{saved}");
+    // Muse's variables can hold keys: only a hash of them is written.
+    assert!(!saved.contains("this-machine") && !saved.contains("MUSE_NO_AUTO_UPDATE"));
+
+    delete(&server)?;
+    // It is not asked again where its sessions are.
+    std::fs::remove_file(server.root.join("home/bin/muse"))?;
+    server.restart()?;
+    let after = step(&server, "after deleting").await?;
+    assert_eq!(volumes(&after), volumes(&before));
+
+    server.restart()?;
+    step(&server, "for the moment").await?;
+
+    server.restart()?;
+    step(&server, "with a retention").await?;
+    server.restart()?;
+    step(&server, "without it again").await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_upstream_saved_is_read() -> Result<()> {
+    let server = Server::new()?;
+    server.save_prices()?;
+    plant_old(&server)?;
+    delete(&server)?;
+    let saved = server.recorded["kept"]["saved"].as_object();
+    for (name, document) in saved.context("nothing")? {
+        write(
+            &server.root.join("base/userdata").join(name),
+            document.to_string(),
+        )?;
+    }
+    step(&server, "after deleting").await?;
     Ok(())
 }

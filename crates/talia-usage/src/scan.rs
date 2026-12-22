@@ -1,7 +1,7 @@
 //! Reading the transcripts (`usage/usageTranscriptReader.ts`). A file is read
 //! again only when it has changed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -11,11 +11,12 @@ use std::time::UNIX_EPOCH;
 use crate::antigravity;
 use crate::opencode;
 use crate::records::{Format, Names, Provider, Record};
+use crate::store::Known;
 
-struct Saved {
-    size: u64,
-    modified: i64,
-    read: Arc<Transcript>,
+pub(crate) struct Saved {
+    pub size: u64,
+    pub modified: i64,
+    pub read: Arc<Transcript>,
 }
 
 /// What one transcript held.
@@ -25,13 +26,21 @@ pub(crate) struct Transcript {
     pub malformed: Vec<i64>,
 }
 
-/// The transcripts read since the server started.
+/// What was read of the transcripts, also in earlier runs.
 #[derive(Default)]
 pub(crate) struct Library {
-    files: HashMap<(Provider, PathBuf), Saved>,
+    pub files: HashMap<(Provider, PathBuf), Saved>,
+    /// Where the folders were found, by the path they are asked for with.
+    pub sources: BTreeMap<(Provider, PathBuf), Known>,
+    /// The start of the earliest window that all of a source was read for.
+    pub covered: BTreeMap<String, i64>,
     databases: opencode::Databases,
-    conversations: antigravity::Databases,
-    names: Names,
+    pub conversations: antigravity::Databases,
+    pub names: Names,
+    /// Whether the earlier runs' files were read.
+    pub loaded: bool,
+    /// Whether there is something to save.
+    pub changed: bool,
 }
 
 /// What one folder of transcripts holds.
@@ -175,12 +184,27 @@ impl Library {
         )
     }
 
-    /// The records of the transcripts below `folder` written to since `since`.
-    /// Blocks.
+    /// What was read before of those folders, where it says anything.
+    pub(crate) fn remembered_conversations(
+        &mut self,
+        roots: &[PathBuf],
+        since: i64,
+    ) -> Option<Vec<Folder>> {
+        antigravity::remembered(roots, since, &self.conversations, &mut self.names)
+    }
+
+    /// The records of the transcripts below `folder` written to since `since`,
+    /// and of those that are gone, since `kept`. Blocks.
     ///
     /// `roots` are the folders one account keeps transcripts in; it has none
     /// only when all are missing.
-    pub(crate) fn folder(&mut self, provider: Provider, roots: &[PathBuf], since: i64) -> Folder {
+    pub(crate) fn folder(
+        &mut self,
+        provider: Provider,
+        roots: &[PathBuf],
+        since: i64,
+        kept: i64,
+    ) -> Folder {
         if provider == Provider::OpenCode
             && let Some(root) = roots.first()
         {
@@ -232,14 +256,56 @@ impl Library {
                         read: transcript,
                     };
                     self.files.insert(key, saved);
+                    self.changed = true;
                 }
                 Err(_) => found.unread += 1,
             }
         }
         for root in roots {
-            found.files.extend(self.gone(provider, root, since, &there));
+            found
+                .files
+                .extend(self.gone(provider, root, since.max(kept), &there));
         }
         found
+    }
+
+    /// What was read before of the transcripts below `roots`, without looking
+    /// for what has changed.
+    pub(crate) fn remembered(&self, provider: Provider, roots: &[PathBuf], since: i64) -> Folder {
+        let exists = |root: &PathBuf| root.try_exists().unwrap_or(true);
+        let none = HashSet::new();
+        let files = roots
+            .iter()
+            .flat_map(|root| self.gone(provider, root, since, &none));
+        Folder {
+            missing: !roots.iter().any(exists),
+            files: files.collect(),
+            ..Folder::default()
+        }
+    }
+
+    /// Whether anything that still counts is held of transcripts below `roots`.
+    pub(crate) fn holds(&self, provider: Provider, roots: &[PathBuf], since: i64) -> bool {
+        self.files.iter().any(|((of, path), saved)| {
+            *of == provider
+                && saved.modified >= since
+                && !(saved.read.records.is_empty() && saved.read.malformed.is_empty())
+                && roots.iter().any(|root| path.starts_with(root))
+        })
+    }
+
+    /// Forgets the transcripts written to last before `cutoff`: the user
+    /// keeps no history from before it.
+    pub(crate) fn forget(&mut self, cutoff: i64) {
+        let before = self.files.len();
+        self.files.retain(|_, saved| saved.modified >= cutoff);
+        if self.files.len() == before {
+            return;
+        }
+        self.changed = true;
+        for since in self.covered.values_mut() {
+            *since = (*since).max(cutoff);
+        }
     }
 
     /// Transcripts that were there before: Claude deletes old ones, and what

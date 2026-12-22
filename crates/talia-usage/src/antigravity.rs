@@ -9,8 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use talia_prims::collate::locale_compare;
 use talia_prims::js;
 
@@ -728,7 +730,184 @@ struct Saved {
 /// The conversation databases read since the server started. What a deleted one
 /// held is kept while any of it is recent enough.
 #[derive(Default)]
-pub(crate) struct Databases(HashMap<PathBuf, Saved>);
+pub(crate) struct Databases {
+    held: HashMap<PathBuf, Saved>,
+    /// Whether there is something to save.
+    pub changed: bool,
+}
+
+/// `usage-antigravity-cache-v1.json`: the databases, with every name once.
+#[derive(Serialize, Deserialize)]
+struct Document {
+    version: u64,
+    strings: Vec<String>,
+    databases: IndexMap<PathBuf, Value>,
+}
+
+const CACHE_VERSION: u64 = 3;
+
+/// A candidate's fields, in upstream's order.
+type Row = (
+    i64,
+    usize,
+    usize,
+    u64,
+    u64,
+    u64,
+    u64,
+    u64,
+    Option<String>,
+    u64,
+    u8,
+    u8,
+    Vec<String>,
+);
+
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    /// The state of the database it was read from.
+    f: String,
+    /// It holds no conversation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    n: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    m: Option<Vec<(u64, Option<usize>)>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    c: Option<Vec<Row>>,
+}
+
+impl Databases {
+    pub(crate) fn encode(&self) -> serde_json::Result<String> {
+        let mut strings: IndexSet<&str> = IndexSet::new();
+        let mut intern = |text| strings.insert_full(text).0;
+        let mut databases = IndexMap::new();
+        let mut held: Vec<_> = self.held.iter().collect();
+        held.sort_unstable_by_key(|(path, _)| *path);
+        for (path, saved) in held {
+            if path.to_str().is_none() {
+                continue;
+            }
+            let models = saved.data.as_ref().map(|data| {
+                let models = data.models.iter();
+                models
+                    .map(|(id, name)| (*id, name.as_deref().map(&mut intern)))
+                    .collect()
+            });
+            let candidates = saved.data.as_ref().map(|data| {
+                let rows = data.candidates.iter().map(|candidate| {
+                    let record = &candidate.record;
+                    let totals = &record.totals;
+                    (
+                        record.at,
+                        intern(&record.model),
+                        intern(&record.session),
+                        totals.input,
+                        totals.cached,
+                        totals.created,
+                        totals.output,
+                        totals.reasoning,
+                        record.key.as_deref().map(str::to_owned),
+                        candidate.model_id,
+                        candidate.model_quality,
+                        candidate.time_quality,
+                        candidate.keys.clone(),
+                    )
+                });
+                rows.collect()
+            });
+            let entry = Entry {
+                f: saved.fingerprint.clone(),
+                n: saved.data.is_none(),
+                m: models,
+                c: candidates,
+            };
+            databases.insert(path.clone(), serde_json::to_value(entry)?);
+        }
+        talia_json::to_string(&Document {
+            version: CACHE_VERSION,
+            strings: strings.into_iter().map(str::to_owned).collect(),
+            databases,
+        })
+    }
+
+    /// Takes what an earlier run saved; a damaged entry is left out whole.
+    pub(crate) fn decode(&mut self, text: &[u8], names: &mut Names) {
+        let Ok(document) = serde_json::from_slice::<Document>(text) else {
+            return;
+        };
+        if document.version != CACHE_VERSION {
+            return;
+        }
+        let strings = &document.strings;
+        for (path, value) in document.databases {
+            let Ok(entry) = serde_json::from_value::<Entry>(value) else {
+                continue;
+            };
+            let data = match (entry.n, entry.m, entry.c) {
+                (true, ..) => Some(None),
+                (false, Some(models), Some(rows)) => data(models, rows, strings, names).map(Some),
+                _ => None,
+            };
+            if let Some(data) = data {
+                let saved = Saved {
+                    fingerprint: entry.f,
+                    data,
+                };
+                self.held.insert(path, saved);
+            }
+        }
+    }
+}
+
+fn data(
+    models: Vec<(u64, Option<usize>)>,
+    rows: Vec<Row>,
+    strings: &[String],
+    names: &mut Names,
+) -> Option<Data> {
+    let models = models
+        .into_iter()
+        .map(|(id, name)| match name {
+            Some(at) => Some((id, Some(strings.get(at)?.clone()))),
+            None => Some((id, None)),
+        })
+        .collect::<Option<Models>>()?;
+    let text = |at: usize| strings.get(at).map(String::as_str);
+    let candidates = rows
+        .into_iter()
+        .map(|row| {
+            let (at, model, session, input, cached, created, output, reasoning, key, ..) = &row;
+            let record = Record {
+                provider: Provider::Antigravity,
+                at: *at,
+                model: names.of(text(*model)?),
+                priced_as: None,
+                session: names.of(text(*session)?),
+                totals: Totals {
+                    input: *input,
+                    cached: *cached,
+                    created: *created,
+                    created_1h: 0,
+                    output: *output,
+                    reasoning: *reasoning,
+                },
+                cost: None,
+                speed: Speed::Standard,
+                calls: 0,
+                key: key.as_deref().map(Into::into),
+            };
+            let (.., model_id, model_quality, time_quality, keys) = row;
+            Some(Candidate {
+                record,
+                model_id,
+                model_quality,
+                keys,
+                time_quality,
+            })
+        })
+        .collect::<Option<_>>()?;
+    Some(Data { candidates, models })
+}
 
 struct Found {
     root: usize,
@@ -816,6 +995,90 @@ fn fingerprint(path: &Path) -> Option<(String, i64)> {
     ))
 }
 
+/// The order of the walk, which decides between equals.
+fn in_walk_order(roots: &[PathBuf], found: &mut [Found]) {
+    let parts = |item: &Found| {
+        let relative = item.canonical.strip_prefix(&roots[item.root]);
+        let relative = relative.unwrap_or(&item.canonical);
+        relative
+            .iter()
+            .map(|part| part.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    found.sort_by(|a, b| {
+        a.root.cmp(&b.root).then_with(|| {
+            let (a, b) = (parts(a), parts(b));
+            a.iter()
+                .zip(&b)
+                .map(|(a, b)| locale_compare(a, b))
+                .find(|order| order.is_ne())
+                .unwrap_or_else(|| a.len().cmp(&b.len()))
+        })
+    });
+}
+
+/// The requests of the databases in `from`, those below each root apart.
+fn collect(
+    roots: &[PathBuf],
+    from: &[Found],
+    since: i64,
+    cache: &Databases,
+    names: &mut Names,
+) -> Vec<Vec<Arc<Transcript>>> {
+    let with: Vec<(usize, &Data)> = from
+        .iter()
+        .filter_map(|item| Some((item.root, cache.held.get(&item.canonical)?.data.as_ref()?)))
+        .collect();
+    let data: Vec<&Data> = with.iter().map(|(_, data)| *data).collect();
+    let records = resolve(&data, names);
+    let mut folders: Vec<Vec<Arc<Transcript>>> = roots.iter().map(|_| Vec::new()).collect();
+    for ((root, _), mut records) in with.iter().zip(records) {
+        records.retain(|record| record.at >= since);
+        folders[*root].push(Arc::new(Transcript {
+            records,
+            malformed: Vec::new(),
+        }));
+    }
+    folders
+}
+
+/// What was read before of the folders `roots`, without looking at them;
+/// `None` when it says nothing since `since`.
+pub(crate) fn remembered(
+    roots: &[PathBuf],
+    since: i64,
+    cache: &Databases,
+    names: &mut Names,
+) -> Option<Vec<Folder>> {
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    for (index, root) in roots.iter().enumerate() {
+        let under = cache.held.keys().filter(|path| path.starts_with(root));
+        for canonical in under.filter(|path| seen.insert(*path)) {
+            found.push(Found {
+                root: index,
+                path: canonical.clone(),
+                canonical: canonical.clone(),
+            });
+        }
+    }
+    in_walk_order(roots, &mut found);
+    let folders = collect(roots, &found, since, cache, names);
+    let says = |file: &Arc<Transcript>| !file.records.is_empty();
+    if !folders.iter().flatten().any(says) {
+        return None;
+    }
+    let folders = folders
+        .into_iter()
+        .enumerate()
+        .map(|(index, files)| Folder {
+            missing: !found.iter().any(|item| item.root == index),
+            files,
+            ..Folder::default()
+        });
+    Some(folders.collect())
+}
+
 /// What the conversation folders `roots` held since `since`, one [`Folder`]
 /// for each. What the databases of one say about the others counts for all.
 /// Blocks.
@@ -840,7 +1103,7 @@ pub(crate) fn read(
 
     // A deleted database counts on until none of it is recent enough.
     let mut gone = Vec::new();
-    cache.0.retain(|canonical, saved| {
+    cache.held.retain(|canonical, saved| {
         if seen.contains(canonical) {
             return true;
         }
@@ -859,7 +1122,10 @@ pub(crate) fn read(
                 });
                 true
             }
-            _ => false,
+            _ => {
+                cache.changed = true;
+                false
+            }
         }
     });
 
@@ -867,11 +1133,11 @@ pub(crate) fn read(
     for item in found {
         let Some((fingerprint, modified)) = fingerprint(&item.path) else {
             errors.push(item.path.clone());
-            cache.0.remove(&item.canonical);
+            cache.changed |= cache.held.remove(&item.canonical).is_some();
             continue;
         };
         let known = cache
-            .0
+            .held
             .get(&item.canonical)
             .is_some_and(|saved| saved.fingerprint == fingerprint);
         if !known {
@@ -879,11 +1145,12 @@ pub(crate) fn read(
             match read_database(&item.path, &session, modified, names) {
                 Ok(data) => {
                     let saved = Saved { fingerprint, data };
-                    cache.0.insert(item.canonical.clone(), saved);
+                    cache.held.insert(item.canonical.clone(), saved);
+                    cache.changed = true;
                 }
                 Err(Broken) => {
                     errors.push(item.path.clone());
-                    cache.0.remove(&item.canonical);
+                    cache.changed |= cache.held.remove(&item.canonical).is_some();
                     continue;
                 }
             }
@@ -892,41 +1159,9 @@ pub(crate) fn read(
     }
     if !gone.is_empty() {
         pending.extend(gone);
-        // The order of the walk, which decides between equals.
-        pending.sort_by(|a, b| {
-            let parts = |item: &Found| {
-                let relative = item.canonical.strip_prefix(&roots[item.root]);
-                let relative = relative.unwrap_or(&item.canonical);
-                relative
-                    .iter()
-                    .map(|part| part.to_string_lossy().into_owned())
-                    .collect::<Vec<_>>()
-            };
-            a.root.cmp(&b.root).then_with(|| {
-                let (a, b) = (parts(a), parts(b));
-                a.iter()
-                    .zip(&b)
-                    .map(|(a, b)| locale_compare(a, b))
-                    .find(|order| order.is_ne())
-                    .unwrap_or_else(|| a.len().cmp(&b.len()))
-            })
-        });
+        in_walk_order(roots, &mut pending);
     }
-    let with: Vec<(usize, &Data)> = pending
-        .iter()
-        .filter_map(|item| Some((item.root, cache.0.get(&item.canonical)?.data.as_ref()?)))
-        .collect();
-    let data: Vec<&Data> = with.iter().map(|(_, data)| *data).collect();
-    let records = resolve(&data, names);
-
-    let mut folders: Vec<Vec<Arc<Transcript>>> = roots.iter().map(|_| Vec::new()).collect();
-    for ((root, _), mut records) in with.iter().zip(records) {
-        records.retain(|record| record.at >= since);
-        folders[*root].push(Arc::new(Transcript {
-            records,
-            malformed: Vec::new(),
-        }));
-    }
+    let folders = collect(roots, &pending, since, cache, names);
     let gone_from: HashSet<usize> = pending.iter().map(|item| item.root).collect();
     roots
         .iter()

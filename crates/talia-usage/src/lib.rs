@@ -14,6 +14,7 @@ mod prices;
 mod rates;
 mod records;
 mod scan;
+mod store;
 mod summary;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -32,7 +33,8 @@ use talia_claude::{launch, settings as claude};
 use talia_codex::settings as codex_settings;
 use talia_contracts::{
     NonBlankString, ProviderDriverKind, ProviderInstanceConfig, ProviderInstanceId,
-    ProviderUsageAccess, ServerSettings, TrimmedNonEmptyString, lit,
+    ProviderUsageAccess, ServerSettings, ServerSettingsFullWireUsageHistoryRetentionDays as Kept,
+    TrimmedNonEmptyString, lit,
 };
 use talia_contracts_rpc::{
     UsageAccessRequest, UsageProviderKind, UsageReadError, UsageReadErrorReason, UsageResolution,
@@ -106,6 +108,8 @@ struct Source {
     provider: Provider,
     /// The folder it goes by.
     dir: PathBuf,
+    /// Which volume that is, once found.
+    volume: String,
     /// Every folder that is read for it, `dir` among them.
     roots: Vec<PathBuf>,
 }
@@ -116,7 +120,25 @@ impl Source {
             provider,
             roots: vec![dir.clone()],
             dir,
+            volume: String::new(),
         }
+    }
+
+    /// Whether its usage is in transcripts, not in databases.
+    fn transcripts(&self) -> bool {
+        !matches!(self.provider, Provider::OpenCode | Provider::Antigravity)
+    }
+
+    /// What it goes by among the windows read.
+    fn coverage_key(&self) -> String {
+        let mut key = format!("{}\0{}", self.provider.name(), self.dir.display());
+        if self.roots != [self.dir.clone()] {
+            for root in &self.roots {
+                key.push('\0');
+                key.push_str(&root.to_string_lossy());
+            }
+        }
+        key
     }
 }
 
@@ -130,6 +152,15 @@ fn kind(provider: Provider) -> UsageProviderKind {
         Provider::OpenCode => UsageProviderKind::Opencode,
         Provider::Antigravity => UsageProviderKind::Antigravity,
     }
+}
+
+/// What a window adds up to.
+struct Summed {
+    buckets: Vec<Value>,
+    sources: Vec<UsageSource>,
+    pricing: Value,
+    /// Some of it is as it was saved.
+    remembered: bool,
 }
 
 pub struct Usage {
@@ -269,32 +300,79 @@ struct Reading {
     rules: Rules,
     folders: Vec<Source>,
     host_id: TrimmedNonEmptyString,
-    /// Deleted Antigravity databases count while they hold anything this new.
-    keep_since: i64,
+    /// Saved usage of deleted transcripts written to before it is not kept.
+    cutoff: i64,
+    /// Where what was read is saved.
+    state_dir: PathBuf,
 }
 
 struct Read {
     provider: Provider,
     folder: PathBuf,
     volume: String,
+    /// Answered from what was saved, without looking at the transcripts.
+    remembered: bool,
     found: scan::Folder,
 }
 
 impl Reading {
     /// Accounts can share a folder and keep archives of their own: the folder
-    /// is one source, and every other one is read once.
-    fn sources(&self) -> Vec<Source> {
+    /// is one source, and every other one is read once. A folder that is gone
+    /// is still where, and on the volume, it was last found.
+    fn sources(&self, library: &mut Library) -> Vec<Source> {
         let mut seen = HashSet::new();
         let mut sources: Vec<Source> = Vec::new();
         for source in &self.folders {
             let provider = source.provider;
-            let dir = resolved(&source.dir);
-            let roots: Vec<PathBuf> = source
+            let asked = (provider, source.dir.clone());
+            let known = library.sources.get(&asked);
+            let real = |folder: &Path, last: Option<&PathBuf>| {
+                std::fs::canonicalize(folder)
+                    .ok()
+                    .or_else(|| last.cloned())
+                    .unwrap_or_else(|| resolved(folder))
+            };
+            let dir = real(&source.dir, known.map(|known| &known.dir));
+            let all: Vec<(PathBuf, PathBuf)> = source
                 .roots
                 .iter()
-                .map(|root| resolved(root))
-                .filter(|root| seen.insert((provider, root.clone())))
+                .map(|root| {
+                    let found = match *root == source.dir {
+                        true => dir.clone(),
+                        false => real(root, known.and_then(|known| known.roots.get(root))),
+                    };
+                    (root.clone(), found)
+                })
                 .collect();
+            let roots: Vec<PathBuf> = all
+                .iter()
+                .map(|(_, root)| root)
+                .filter(|root| seen.insert((provider, (*root).clone())))
+                .cloned()
+                .collect();
+            let mut found = volume(&dir);
+            if source.transcripts() {
+                // A folder that was made anew counts as the old one while
+                // usage from the old one is kept.
+                if let Some(known) = known.filter(|known| known.dir == dir) {
+                    let moved = !found.is_empty()
+                        && !known.volume.is_empty()
+                        && known.volume != found
+                        && library.holds(provider, &roots, self.cutoff);
+                    if (moved || found.is_empty()) && !known.volume.is_empty() {
+                        found.clone_from(&known.volume);
+                    }
+                }
+                let now = store::Known {
+                    dir: dir.clone(),
+                    volume: found.clone(),
+                    roots: all.into_iter().collect(),
+                };
+                if library.sources.get(&asked) != Some(&now) {
+                    library.sources.insert(asked, now);
+                    library.changed = true;
+                }
+            }
             let shared = sources
                 .iter_mut()
                 .find(|held| held.provider == provider && held.dir == dir);
@@ -304,6 +382,7 @@ impl Reading {
                 None => sources.push(Source {
                     provider,
                     dir,
+                    volume: found,
                     roots,
                 }),
             }
@@ -312,29 +391,76 @@ impl Reading {
         sources
     }
 
-    fn read(&self, library: &mut Library) -> Vec<Read> {
-        let sources = self.sources();
+    /// Whether all of every transcript folder was read for this window before,
+    /// so that what was saved answers for the moment.
+    fn may_remember(&self, sources: &[Source], library: &Library) -> bool {
+        let transcripts = || sources.iter().filter(|source| source.transcripts());
+        let mut seen = HashSet::new();
+        transcripts().next().is_some()
+            && transcripts()
+                .flat_map(|source| &source.roots)
+                .all(|root| seen.insert(root))
+            && transcripts().all(|source| {
+                let covered = library.covered.get(&source.coverage_key());
+                covered.is_some_and(|covered| *covered <= self.since)
+            })
+    }
+
+    fn read(&self, library: &mut Library, provisional: bool) -> Vec<Read> {
+        if !library.loaded {
+            store::load(&self.state_dir, library);
+            library.loaded = true;
+        }
+        let sources = self.sources(library);
+        let remember = provisional && self.may_remember(&sources, library);
         // What one database says about a model holds for all.
         let conversations: Vec<PathBuf> = sources
             .iter()
             .filter(|source| source.provider == Provider::Antigravity)
             .map(|source| source.dir.clone())
             .collect();
-        let mut found = match conversations.is_empty() {
-            true => Vec::new(),
-            false => library.conversations(&conversations, self.since, self.keep_since),
+        let remembered_conversations = remember
+            .then(|| library.remembered_conversations(&conversations, self.since))
+            .flatten();
+        let from_memory = remembered_conversations.is_some();
+        let mut found = match remembered_conversations {
+            Some(found) => found,
+            None if conversations.is_empty() => Vec::new(),
+            None => library.conversations(&conversations, self.since, self.cutoff),
         }
         .into_iter();
         sources
             .into_iter()
-            .map(|source| Read {
-                provider: source.provider,
-                volume: volume(&source.dir),
-                found: match source.provider {
+            .map(|source| {
+                let remembered = match source.provider {
+                    Provider::Antigravity => from_memory,
+                    _ => remember && source.transcripts(),
+                };
+                let folder = match source.provider {
                     Provider::Antigravity => found.next().unwrap_or_default(),
-                    provider => library.folder(provider, &source.roots, self.since),
-                },
-                folder: source.dir,
+                    provider if remembered => {
+                        library.remembered(provider, &source.roots, self.since.max(self.cutoff))
+                    }
+                    provider => {
+                        let read = library.folder(provider, &source.roots, self.since, self.cutoff);
+                        if source.transcripts() {
+                            let key = source.coverage_key();
+                            let covered = library.covered.get(&key);
+                            if covered.is_none_or(|covered| *covered > self.since) {
+                                library.covered.insert(key, self.since);
+                                library.changed = true;
+                            }
+                        }
+                        read
+                    }
+                };
+                Read {
+                    provider: source.provider,
+                    volume: source.volume,
+                    remembered,
+                    found: folder,
+                    folder: source.dir,
+                }
             })
             .collect()
     }
@@ -366,6 +492,7 @@ impl Reading {
             provider,
             folder,
             volume,
+            remembered,
             found,
         } in read
         {
@@ -373,6 +500,7 @@ impl Reading {
             let mut scanned = 0;
             let mut malformed = 0;
             let mut sessions = HashSet::new();
+            let mut counted = false;
             for file in &found.files {
                 // A copy outside the window still tells which message it is.
                 let mut any = false;
@@ -381,8 +509,11 @@ impl Reading {
                     any |= record.key.is_some() || self.window.holds(record.at);
                     let copy = moved_copy(record, &moved, &mut within);
                     let record = copy.as_ref().unwrap_or(record);
-                    if sum.add(record, &path) && !record.session.is_empty() {
-                        sessions.insert(Arc::clone(&record.session));
+                    if sum.add(record, &path) {
+                        counted = true;
+                        if !record.session.is_empty() {
+                            sessions.insert(Arc::clone(&record.session));
+                        }
                     }
                 }
                 scanned += u64::from(any);
@@ -429,7 +560,17 @@ impl Reading {
                 malformed_records: malformed,
                 distinct_sessions: sessions.len() as u64,
                 message: TrimmedNonEmptyString::new(message.join(" ")).ok(),
-                refreshing: None,
+                // Saved usage misses what changed since, so the page is to
+                // ask again. An empty source would only flash a loading row.
+                refreshing: (*remembered
+                    && match provider {
+                        // Upstream asks again as soon as one holds anything.
+                        Provider::Antigravity => {
+                            found.files.iter().any(|file| !file.records.is_empty())
+                        }
+                        _ => counted,
+                    })
+                .then_some(lit::True),
             });
         }
         Some((sum.finish(), sources))
@@ -578,7 +719,12 @@ impl Usage {
             let command = muse::binary(&entry["config"], &self.machine.home);
             let clock = &*self.env.get().clock;
             let cwd = &self.options.get().cwd;
-            if let Some(home) = self.muse_homes.home(&command, &env, cwd, clock).await {
+            let state_dir = &self.options.get().state_dir;
+            let home = self
+                .muse_homes
+                .home(&command, &env, cwd, clock, state_dir)
+                .await;
+            if let Some(home) = home {
                 found.insert(id.as_str().to_owned(), home.join("sessions"));
             }
         }
@@ -849,6 +995,51 @@ impl Usage {
             .collect()
     }
 
+    /// Reads and adds up. A `provisional` answer is taken from what was saved
+    /// where that covers the window.
+    async fn sum(&self, reading: &Arc<Reading>, provisional: bool) -> Result<Summed, RpcError> {
+        let prices = self.prices().await;
+        // Nobody allowed anything yet: there is nothing to price.
+        let wanted = !reading.folders.is_empty();
+        let read = {
+            let (reading, library) = (Arc::clone(reading), Arc::clone(&self.library));
+            tokio::task::spawn_blocking(move || {
+                let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+                reading.read(&mut library, provisional)
+            })
+        };
+        let listed = async {
+            match wanted && !provisional {
+                true => prices.ensure(Age::Day).await,
+                false => prices.load().await,
+            }
+        };
+        let (read, ()) = tokio::join!(read, listed);
+        let read = read.map_err(die)?;
+        let remembered = read.iter().any(|read| read.remembered);
+        if wanted && !remembered {
+            if provisional {
+                prices.ensure(Age::Day).await;
+            }
+            if reading.lacks(&read, &prices.table()) {
+                prices.ensure(Age::New).await;
+            }
+        }
+        let (table, pricing) = (prices.table(), prices.describe());
+        let reading = Arc::clone(reading);
+        let summed = tokio::task::spawn_blocking(move || reading.sum(&read, &table));
+        let (buckets, sources) = summed
+            .await
+            .map_err(die)?
+            .ok_or_else(|| die("a transcript folder has no name"))?;
+        Ok(Summed {
+            buckets,
+            sources,
+            pricing: serde_json::to_value(pricing).map_err(die)?,
+            remembered,
+        })
+    }
+
     /// `server.getUsageSummary`.
     async fn summary(&self, request: RpcRequest) -> Result<Value, RpcError> {
         let mut input: UsageSummaryInput = serde_json::from_value(request.payload).map_err(die)?;
@@ -878,43 +1069,61 @@ impl Usage {
                 }),
             filter: input.model_filter.clone().flatten(),
         };
-        let keep_since = 0;
+        let kept = settings
+            .as_deref()
+            .map(|settings| settings.usage_history_retention_days.clone());
+        let cutoff = match &kept {
+            Some(Kept::Integer(days)) => {
+                let days = i64::try_from(*days).unwrap_or(i64::MAX);
+                started.saturating_sub(days.saturating_mul(DAY)).max(0)
+            }
+            _ => 0,
+        };
         let reading = Arc::new(Reading {
             window,
-            keep_since,
+            cutoff,
             since: start - SLACK,
             rules,
             host_id: self.host_id().await?,
             folders,
+            state_dir: self.options.get().state_dir.clone(),
         });
-
-        let prices = self.prices().await;
-        // Nobody allowed anything yet: there is nothing to price.
-        let wanted = !reading.folders.is_empty();
-        let read = {
-            let (reading, library) = (Arc::clone(&reading), Arc::clone(&self.library));
-            tokio::task::spawn_blocking(move || {
-                let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
-                reading.read(&mut library)
-            })
-        };
-        let listed = async {
-            match wanted {
-                true => prices.ensure(Age::Day).await,
-                false => prices.load().await,
-            }
-        };
-        let (read, ()) = tokio::join!(read, listed);
-        let read = read.map_err(die)?;
-        if wanted && reading.lacks(&read, &prices.table()) {
-            prices.ensure(Age::New).await;
+        let provisional = input.provisional.flatten() == Some(true)
+            && input.await_refresh.flatten() != Some(true);
+        let mut answer = self.sum(&reading, provisional).await?;
+        // With nothing to ask again for, a saved answer would pass as final.
+        if answer.remembered
+            && answer
+                .sources
+                .iter()
+                .all(|source| source.refreshing.is_none())
+        {
+            answer = self.sum(&reading, false).await?;
         }
-        let (table, pricing) = (prices.table(), prices.describe());
-        let summed = tokio::task::spawn_blocking(move || reading.sum(&read, &table));
-        let (buckets, sources) = summed
-            .await
-            .map_err(die)?
-            .ok_or_else(|| die("a transcript folder has no name"))?;
+        let Summed {
+            buckets,
+            sources,
+            pricing,
+            ..
+        } = answer;
+
+        // Unless the user changed how long to keep it meanwhile.
+        let still = self
+            .settings
+            .get()
+            .map(|settings| settings.current().usage_history_retention_days.clone());
+        let library = Arc::clone(&self.library);
+        let forget = (still == kept).then_some(cutoff);
+        let state_dir = reading.state_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(cutoff) = forget {
+                library.forget(cutoff);
+            }
+            store::save(&state_dir, &mut library);
+        })
+        .await
+        .map_err(die)?;
 
         let revision = revision(&input, &buckets)?;
         let same = input.if_revision.as_ref().and_then(Option::as_ref);

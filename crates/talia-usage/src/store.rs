@@ -1,0 +1,356 @@
+//! What was read is kept over a restart (`usage/usageScanCache.ts`), so that
+//! what a deleted transcript used stays in the totals. The files are laid out
+//! as upstream's, without the places a reader stopped at: a changed transcript
+//! is read whole here.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use indexmap::IndexMap;
+use serde::ser::{SerializeSeq as _, Serializer};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::records::{Names, Provider, Record, Speed, Totals};
+use crate::scan::{Library, Saved, Transcript};
+
+const TRANSCRIPTS: &str = "usage-scan-cache-v21.json";
+const CONVERSATIONS: &str = "usage-antigravity-cache-v1.json";
+const VERSION: u64 = 21;
+const SPEEDS: [Speed; 3] = [Speed::Standard, Speed::Fast, Speed::Ultrafast];
+
+/// Where an account's folder really was, and on which volume: it is still
+/// that one when the folder is gone.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Known {
+    pub dir: PathBuf,
+    #[serde(rename = "volumeId")]
+    pub volume: String,
+    /// The real path of each folder read for it.
+    #[serde(rename = "transcriptDirs", default)]
+    pub roots: BTreeMap<PathBuf, PathBuf>,
+}
+
+#[derive(Default)]
+struct Interned {
+    list: Vec<Arc<str>>,
+    at: HashMap<Arc<str>, usize>,
+}
+
+impl Interned {
+    fn of(&mut self, text: &Arc<str>) -> usize {
+        if let Some(at) = self.at.get(text) {
+            return *at;
+        }
+        self.at.insert(Arc::clone(text), self.list.len());
+        self.list.push(Arc::clone(text));
+        self.list.len() - 1
+    }
+}
+
+/// One record, as a list of its fields.
+struct Row<'a> {
+    record: &'a Record,
+    model: usize,
+    session: usize,
+    priced_as: Option<usize>,
+}
+
+impl Serialize for Row<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let record = self.record;
+        let totals = &record.totals;
+        let mut row = serializer.serialize_seq(None)?;
+        row.serialize_element(&record.at)?;
+        row.serialize_element(&self.model)?;
+        row.serialize_element(&self.session)?;
+        for count in [
+            totals.input,
+            totals.cached,
+            totals.created,
+            totals.output,
+            totals.reasoning,
+        ] {
+            row.serialize_element(&count)?;
+        }
+        row.serialize_element(&record.key)?;
+        row.serialize_element(&record.cost)?;
+        let speed = SPEEDS.iter().position(|speed| *speed == record.speed);
+        row.serialize_element(&speed)?;
+        row.serialize_element(&self.priced_as)?;
+        let many = record.calls > 1;
+        if many || totals.created_1h > 0 {
+            row.serialize_element(&Value::Null)?;
+            row.serialize_element(&totals.created_1h)?;
+        }
+        if many {
+            row.serialize_element(&record.calls)?;
+        }
+        row.end()
+    }
+}
+
+#[derive(Serialize)]
+struct File<'a> {
+    s: u64,
+    m: i64,
+    p: &'static str,
+    r: Vec<Row<'a>>,
+    t: [(); 0],
+    mr: usize,
+    #[serde(skip_serializing_if = "<[i64]>::is_empty")]
+    mt: &'a [i64],
+    o: u64,
+    gl: u64,
+    gh: u64,
+    cs: (),
+}
+
+#[derive(Serialize)]
+struct Document<'a> {
+    files: IndexMap<&'a str, File<'a>>,
+    sources: IndexMap<String, &'a Known>,
+    #[serde(rename = "coveredSince")]
+    covered: &'a BTreeMap<String, i64>,
+    version: u64,
+    #[serde(rename = "grokTurnFallback")]
+    grok_turn_fallback: bool,
+    #[serde(rename = "piCacheWrite1h")]
+    pi_cache_write_1h: bool,
+    models: Vec<Arc<str>>,
+    sessions: Vec<Arc<str>>,
+}
+
+fn transcripts(library: &Library) -> serde_json::Result<String> {
+    let (mut models, mut sessions) = (Interned::default(), Interned::default());
+    let mut held: Vec<_> = library.files.iter().collect();
+    held.sort_unstable_by_key(|((provider, path), _)| (path, provider.rank()));
+    let mut files = IndexMap::new();
+    for ((provider, path), saved) in held {
+        let Some(path) = path.to_str() else {
+            continue;
+        };
+        let rows = saved.read.records.iter().map(|record| Row {
+            record,
+            model: models.of(&record.model),
+            session: sessions.of(&record.session),
+            priced_as: record.priced_as.as_ref().map(|name| models.of(name)),
+        });
+        let file = File {
+            s: saved.size,
+            m: saved.modified,
+            p: provider.name(),
+            r: rows.collect(),
+            t: [],
+            mr: saved.read.malformed.len(),
+            mt: &saved.read.malformed,
+            o: 0,
+            gl: 0,
+            gh: 0,
+            cs: (),
+        };
+        files.insert(path, file);
+    }
+    let sources = library
+        .sources
+        .iter()
+        .filter_map(|((provider, dir), known)| {
+            Some((format!("{}\0{}", provider.name(), dir.to_str()?), known))
+        });
+    talia_json::to_string(&Document {
+        files,
+        sources: sources.collect(),
+        covered: &library.covered,
+        version: VERSION,
+        grok_turn_fallback: true,
+        pi_cache_write_1h: true,
+        models: models.list,
+        sessions: sessions.list,
+    })
+}
+
+fn number(value: &Value) -> Option<f64> {
+    value.as_f64().filter(|number| number.is_finite())
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "cut off as Math.trunc does; a negative count is none"
+)]
+fn whole(value: &Value) -> Option<u64> {
+    let number = || number(value).map(|number| number.max(0.0) as u64);
+    value.as_u64().or_else(number)
+}
+
+#[allow(clippy::cast_possible_truncation, reason = "milliseconds fit")]
+fn instant(value: &Value) -> Option<i64> {
+    let number = || number(value).map(|number| number as i64);
+    value.as_i64().or_else(number)
+}
+
+fn row(
+    row: &Value,
+    provider: Provider,
+    models: &[Arc<str>],
+    sessions: &[Arc<str>],
+) -> Option<Record> {
+    let row = row.as_array().filter(|row| row.len() >= 11)?;
+    let at_index = |value: &Value| usize::try_from(value.as_u64()?).ok();
+    let optional = |at: usize| row.get(at).filter(|value| !value.is_null());
+    let priced_as = match optional(11) {
+        Some(index) => Some(Arc::clone(models.get(at_index(index)?)?)),
+        None => None,
+    };
+    let session = at_index(&row[2]).and_then(|at| sessions.get(at));
+    Some(Record {
+        provider,
+        at: instant(&row[0])?,
+        model: Arc::clone(models.get(at_index(&row[1])?)?),
+        priced_as,
+        session: session.cloned().unwrap_or_else(|| "".into()),
+        totals: Totals {
+            input: whole(&row[3])?,
+            cached: whole(&row[4])?,
+            created: whole(&row[5])?,
+            output: whole(&row[6])?,
+            reasoning: whole(&row[7])?,
+            created_1h: row.get(13).map_or(Some(0), whole)?,
+        },
+        key: row[8].as_str().map(Into::into),
+        cost: row[9].as_f64(),
+        speed: *SPEEDS.get(at_index(&row[10])?)?,
+        calls: match row.get(14) {
+            Some(calls) => whole(calls).filter(|calls| *calls > 1).unwrap_or(0),
+            None => 0,
+        },
+    })
+}
+
+#[derive(Deserialize)]
+struct Read {
+    version: u64,
+    /// Upstream names a file, and writes what changed since into another.
+    #[serde(default, rename = "baseId")]
+    base: Option<String>,
+    models: Vec<String>,
+    sessions: Vec<String>,
+    files: IndexMap<String, Value>,
+    #[serde(default)]
+    sources: IndexMap<String, Value>,
+    #[serde(default, rename = "coveredSince")]
+    covered: BTreeMap<String, Value>,
+}
+
+fn entry(value: &Value, models: &[Arc<str>], sessions: &[Arc<str>]) -> Option<(Provider, Saved)> {
+    let provider = Provider::of_transcripts(value["p"].as_str()?)?;
+    let mut records = Vec::new();
+    // A damaged entry is left out whole: a part of it would pass for all.
+    for list in ["r", "t"] {
+        for held in value[list].as_array()? {
+            records.push(row(held, provider, models, sessions)?);
+        }
+    }
+    let malformed = value["mt"].as_array().into_iter().flatten();
+    let read = Arc::new(Transcript {
+        records,
+        malformed: malformed.filter_map(instant).collect(),
+    });
+    let saved = Saved {
+        size: whole(&value["s"])?,
+        modified: instant(&value["m"])?,
+        read,
+    };
+    Some((provider, saved))
+}
+
+fn parsed(text: &[u8]) -> Option<Read> {
+    let read = serde_json::from_slice::<Read>(text).ok()?;
+    (read.version == VERSION).then_some(read)
+}
+
+fn take(read: Read, library: &mut Library) {
+    let names = |list: &[String], names: &mut Names| -> Vec<Arc<str>> {
+        list.iter().map(|name| names.of(name)).collect()
+    };
+    let models = names(&read.models, &mut library.names);
+    let sessions = names(&read.sessions, &mut library.names);
+    for (path, value) in read.files {
+        if let Some((provider, saved)) = entry(&value, &models, &sessions) {
+            library.files.insert((provider, PathBuf::from(path)), saved);
+        }
+    }
+    for (key, value) in read.sources {
+        let held = key.split_once('\0').and_then(|(provider, dir)| {
+            let known = serde_json::from_value(value).ok()?;
+            Some(((Provider::of_transcripts(provider)?, dir.into()), known))
+        });
+        if let Some((asked, known)) = held {
+            library.sources.insert(asked, known);
+        }
+    }
+    let covered = read.covered.iter();
+    library
+        .covered
+        .extend(covered.filter_map(|(key, since)| Some((key.clone(), instant(since)?))));
+}
+
+/// Reads what an earlier run saved. Blocks.
+pub(crate) fn load(state_dir: &Path, library: &mut Library) {
+    let file = |name: &str| parsed(&std::fs::read(state_dir.join(name)).ok()?);
+    if let Some(read) = file(TRANSCRIPTS) {
+        let base = read.base.clone();
+        take(read, library);
+        // What upstream saved since: talia writes all of it at once.
+        let changes = file(&format!("{TRANSCRIPTS}.changes"));
+        if let Some(changes) = changes.filter(|changes| base.is_some() && changes.base == base) {
+            take(changes, library);
+        }
+    }
+    if let Ok(text) = std::fs::read(state_dir.join(CONVERSATIONS)) {
+        library.conversations.decode(&text, &mut library.names);
+    }
+}
+
+/// Replaces `file`, which only its owner may read, in one step.
+pub(crate) fn replace(file: &Path, text: &str) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let half = file.with_extension("json.new");
+    let mut new = std::fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&half)?;
+    new.write_all(text.as_bytes())?;
+    // Without it, a crash soon after the rename can leave the file empty.
+    new.sync_all()?;
+    drop(new);
+    std::fs::rename(&half, file)
+}
+
+/// Saves what changed. What cannot be saved now is tried again. Blocks.
+pub(crate) fn save(state_dir: &Path, library: &mut Library) {
+    if library.changed {
+        let saved = transcripts(library)
+            .map_err(io::Error::other)
+            .and_then(|text| replace(&state_dir.join(TRANSCRIPTS), &text));
+        match saved {
+            Ok(()) => library.changed = false,
+            Err(error) => tracing::warn!(%error, "the read transcripts are not saved"),
+        }
+    }
+    if library.conversations.changed {
+        let saved = library
+            .conversations
+            .encode()
+            .map_err(io::Error::other)
+            .and_then(|text| replace(&state_dir.join(CONVERSATIONS), &text));
+        match saved {
+            Ok(()) => library.conversations.changed = false,
+            Err(error) => tracing::warn!(%error, "the read conversations are not saved"),
+        }
+    }
+}
