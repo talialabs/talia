@@ -1,11 +1,12 @@
 //! A turn that runs into the usage limit, and the server going on by itself
 //! when the limit resets, also after it was stopped in between.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
+use talia_prims::DateTimeUtc;
 
-use super::{LONGEST_WAIT, Steps, Stored, THREAD, Watch, use_fake_claude};
+use super::{LONGEST_WAIT, PROJECT, Steps, Stored, THREAD, Watch, use_fake_claude};
 use crate::client::Client;
 use crate::server::{Home, Server};
 
@@ -121,4 +122,113 @@ async fn a_server_that_starts_again_goes_on_where_the_limit_stopped() {
     };
     until(&path, "continuation", || went_on(&home)).await;
     assert_eq!(Stored::read(&home).refused, [], "{}", path.trouble());
+}
+
+/// A thread beside the first one, told to say `text`.
+async fn another(path: &mut Steps<'_>, thread: &str, text: &str) {
+    path.dispatch(json!({
+        "type": "thread.create", "createdBy": "user", "creationSource": "web",
+        "commandId": format!("create-{thread}"), "threadId": thread, "projectId": PROJECT,
+        "title": thread,
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "branch": null, "worktreePath": null,
+    }))
+    .await;
+    say(path, thread, "first", text).await;
+}
+
+async fn say(path: &mut Steps<'_>, thread: &str, name: &str, text: &str) {
+    path.dispatch(json!({
+        "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+        "commandId": format!("send-{thread}-{name}"), "threadId": thread,
+        "messageId": format!("{thread}-{name}"), "text": text, "attachments": [],
+        "dispatchMode": {"type": "start_immediately"},
+    }))
+    .await;
+}
+
+/// How many continuations the server sent in the thread.
+fn continued(home: &Home, thread: &str) -> usize {
+    let stored = Stored::read(home);
+    let sent = stored.events.iter().filter(|(kind, payload)| {
+        kind == "run.created"
+            && payload["threadId"] == thread
+            && payload["usageLimitContinuationOfRunId"].is_string()
+    });
+    sent.count()
+}
+
+fn failed(home: &Home) -> usize {
+    let stored = Stored::read(home);
+    let failures = stored
+        .events
+        .iter()
+        .filter(|(_, payload)| payload["failure"]["class"] == "usage_limit");
+    failures.count()
+}
+
+/// What `talia import` leaves of a server that goes on running: its threads,
+/// listed as shared, with a limit they wait for or one they only stopped at.
+/// That server continues them itself, so this one must not.
+#[tokio::test]
+async fn an_imported_thread_waits_for_the_user_and_not_for_the_reset() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    // The first is recorded as waiting, the second only stopped.
+    hit_and_ask(&mut path, 8).await;
+    another(&mut path, "unarmed", "hit the limit for 8 seconds").await;
+    until(&path, "both limits", || failed(&home) >= 2).await;
+    drop(path);
+    server.stop().await;
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("a time");
+    let now = i64::try_from(now.as_millis()).expect("a time");
+    let now = DateTimeUtc::from_millis(now).expect("a time").format_iso();
+    let imported = json!({
+        "source": home.path().join("elsewhere"), "importedAt": now,
+        "threads": [THREAD, "unarmed"], "nativeSessions": [], "folders": [],
+    });
+    let state = home.state_dir();
+    std::fs::write(
+        state.join("imported.json"),
+        talia_json::stringify(&imported),
+    )
+    .expect("the file");
+    let settings = std::fs::read_to_string(state.join("settings.json")).expect("the settings");
+    let mut settings = talia_json::parse(&settings).expect("the settings");
+    settings["autoResumeLimitedThreads"] = json!(true);
+    std::fs::write(
+        state.join("settings.json"),
+        talia_json::stringify(&settings),
+    )
+    .expect("the settings");
+    // Both limits reset while no server runs.
+    tokio::time::sleep(Duration::from_secs(8)).await;
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    // A thread of this server's own goes on, so the server has looked.
+    another(&mut path, "own", "hit the limit for 2 seconds").await;
+    until(&path, "continuation", || continued(&home, "own") == 1).await;
+    assert_eq!(continued(&home, THREAD), 0, "{}", path.trouble());
+    assert_eq!(continued(&home, "unarmed"), 0, "{}", path.trouble());
+
+    // To go on with an imported thread here, the user sends a message; from
+    // then on its limits are this server's.
+    say(&mut path, "unarmed", "again", "hit the limit for 2 seconds").await;
+    until(&path, "continuation", || continued(&home, "unarmed") == 1).await;
+    assert_eq!(continued(&home, THREAD), 0, "{}", path.trouble());
 }

@@ -28,7 +28,10 @@ What the server does by itself for the user: settling threads that went quiet
   `autoResumeLimitedThreads` and `snoozeLimitedThreads`; "Continue where you left off." once the reset has
   passed, also after a restart; a continuation the limit refuses again is tried after 2, 5 and 15 minutes.
   `talia-cmd-message` checks that the continuation is still wanted. `thread.auto-settle` leaves a delegated
-  thread that waits. A thread of an imported home that the other server still has is not touched.
+  thread that waits. In an
+  imported home, a limited run from before the import is left to the server it came from, whether it was
+  recorded as waiting or not: to continue such a thread here, send it a message (or press "Resume at reset"
+  after the import). Its later limits are this server's.
 
 ## Proof
 
@@ -61,4 +64,5 @@ What the server does by itself for the user: settling threads that went quiet
 - `talia-kernel`: `TerminalActivity::close_on_settle`, `SettleScripts`; `talia-terminal` and `talia-vcs`
   implement them.
 - `talia-cmd-message`: `message.dispatch` with `usageLimitContinuationOfRunId` (`limit.rs`).
-- `talia-server`: the feature, four tests, and `hit the limit` in the scripted `claude`.
+- `talia-kernel`: `ImportedWork::imported_at`; `talia-import` implements it.
+- `talia-server`: the feature, five tests, and `hit the limit` in the scripted `claude`.

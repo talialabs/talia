@@ -3,14 +3,14 @@
 //! is decided as `thread.settle`.
 
 use async_trait::async_trait;
-use talia_app::Need;
+use talia_app::{Need, Want};
 use talia_contracts::{
     OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
     OrchestrationV2AppThreadSettledOverride as Settled, OrchestrationV2CommandThreadSettle,
     OrchestrationV2ProviderFailureClass as FailureClass,
 };
 use talia_kernel::{
-    CommandHandler, Decide, DispatchError, EffectStatus, RecordFilter, SettingsReader,
+    CommandHandler, Decide, DispatchError, EffectStatus, ImportedWork, RecordFilter, SettingsReader,
 };
 use talia_model::{ClientCommand, Command, RecordField, Run, RunStatus, ThreadId};
 use talia_store::Store;
@@ -29,6 +29,7 @@ pub struct AutoSettle {
 pub struct Waiting {
     pub store: Need<Store>,
     pub settings: Need<dyn SettingsReader>,
+    pub imported: Want<dyn ImportedWork>,
 }
 
 impl AutoSettle {
@@ -61,6 +62,10 @@ impl AutoSettle {
         };
         if limited.is_armed() {
             return Ok(true);
+        }
+        // Nothing here goes on with a run of the server this home came from.
+        if limits::is_the_others(waiting.imported.get(), limited) {
+            return Ok(false);
         }
         let step = limited.step(asked.auto_resume, now.epoch_millis(), asked.snooze);
         let Some(Step::Arm {

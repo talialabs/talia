@@ -52,6 +52,7 @@ impl Feature for SettlementFeature {
         let limits = Some(Waiting {
             store: app.needs::<talia_store::Store>(),
             settings: app.needs::<dyn SettingsReader>(),
+            imported: app.wants(),
         });
         app.command("thread.auto-settle", Arc::new(AutoSettle { limits }));
         app.reactor(Arc::new(settlement.clone()));

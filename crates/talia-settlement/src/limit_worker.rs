@@ -165,7 +165,7 @@ impl LimitRecovery {
             };
             let id = &limited.thread.id;
             let imported = self.0.services.imported.get();
-            if imported.is_some_and(|imported| imported.has_thread(id)) {
+            if limits::is_the_others(imported, &limited) && !self.asked_here(&step).await? {
                 continue;
             }
             acted = true;
@@ -203,6 +203,25 @@ impl LimitRecovery {
             .dispatch(Command::from(command), DispatchOptions::default())
             .await
             .map_err(cause)
+    }
+
+    /// Whether the continuation is one the user asked this server for, after
+    /// the import: what was recorded as waiting before is the other server's.
+    async fn asked_here(&self, step: &Step) -> Result<bool, Cause> {
+        let Step::Resume {
+            request_id: Some(request_id),
+            ..
+        } = step
+        else {
+            return Ok(false);
+        };
+        let imported = self.0.services.imported.get();
+        let Some(imported_at) = imported.and_then(|imported| imported.imported_at()) else {
+            return Ok(false);
+        };
+        let sink = self.0.services.sink.get();
+        let receipt = sink.receipt(request_id).await.map_err(cause)?;
+        Ok(receipt.is_some_and(|receipt| receipt.accepted_at > imported_at))
     }
 
     /// `autoArmLimitRecovery`

@@ -274,6 +274,7 @@ async fn a_delegated_thread_that_waits_for_its_limit_stays() -> Result<()> {
             limits: Some(Waiting {
                 store: Need::ready(Arc::new(database.store.clone())),
                 settings: Need::ready(Arc::new(Settings::new(&settings)?)),
+                imported: Want::absent(),
             }),
         };
         let decided = decide_by(&auto, &answer, reads(&answer)?).await;

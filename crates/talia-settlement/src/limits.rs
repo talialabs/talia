@@ -4,6 +4,8 @@
 //! are upstream's own, as `tests/upstream/make-limit-fixtures.mjs` wrote them
 //! down.
 
+use std::sync::Arc;
+
 use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2AppThreadSettledOverride as Settled,
     OrchestrationV2CommandMessageDispatch as MessageCommand,
@@ -14,6 +16,7 @@ use talia_contracts::{
     OrchestrationV2LimitRecoveryUpdate, OrchestrationV2ProviderFailureClass as FailureClass,
     OrchestrationV2TurnItemStatus as ItemStatus,
 };
+use talia_kernel::ImportedWork;
 use talia_model::{
     ClientCommand, CommandId, MessageId, RunId, Thread, ThreadId, Timestamp, TurnItem,
 };
@@ -156,6 +159,17 @@ pub fn wake_at(conn: &Connection, now: Timestamp) -> Result<Option<i64>, Error> 
             .map(|millis| millis.round() as i64))
     })?;
     Ok(found)
+}
+
+/// Whether the limited run is one that the server this home was imported from
+/// ran too. That server goes on with it by itself, so this one must not.
+pub(crate) fn is_the_others(imported: Option<&Arc<dyn ImportedWork>>, limited: &Limited) -> bool {
+    imported.is_some_and(|imported| {
+        imported.has_thread(&limited.thread.id)
+            && imported
+                .imported_at()
+                .is_none_or(|at| limited.run_requested_at <= at)
+    })
 }
 
 /// `stopReachedRun`: whether a Stop was stored against the run.
