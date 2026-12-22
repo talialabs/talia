@@ -190,7 +190,7 @@ impl Feature for ProjectsFeature {
         app.provides::<Projects>(Arc::clone(&projects));
         register_managed(app, &projects);
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["projectOrganization"]);
+            .announce(&["projectOrganization", "threadProjectFromScratch"]);
         let services = http::Services {
             auth: app.needs::<dyn SessionCheck>(),
             env: app.needs(),
