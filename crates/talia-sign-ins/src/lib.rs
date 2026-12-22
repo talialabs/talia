@@ -4,12 +4,18 @@
 //! - [`claude`], [`codex`]: how each agent does it.
 //! - [`antigravity`]: the same for Google's agent, which has a state machine of
 //!   its own.
+//! - [`chatgpt`]: a ChatGPT account whose login the server keeps for `codex`.
+//! - `credits`, `feedback`: `provider.consumeResetCredit` and
+//!   `provider.uploadFeedback`.
 //! - [`service`]: which instance a call is about, and the sessions and other
 //!   instances a change concerns.
 
 pub mod antigravity;
+pub mod chatgpt;
 pub mod claude;
 pub mod codex;
+mod credits;
+mod feedback;
 pub mod flow;
 mod process;
 pub mod service;
@@ -19,13 +25,25 @@ use std::sync::{Arc, OnceLock};
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use talia_antigravity::catalog::Catalogs;
+use talia_antigravity::managed::Runtimes;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
 };
 use talia_model::ProviderInstanceId;
 
-use service::{CALLS, Needs, SignIns, Source, Subscribe, answer};
+use feedback::Feedback;
+use service::{CALLS, HandOff, Needs, SignIns, Source, Subscribe, answer};
+
+/// As upstream's `Hex.encode`.
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
+}
 
 /// Something to do after the account may have changed.
 pub type OnChanged = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
@@ -56,19 +74,34 @@ impl Feature for SignInsFeature {
             settings: settings.clone(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             catalogs: app.wants::<Catalogs>(),
+            runtimes: app.wants::<Runtimes>(),
         };
+        let feedback = Feedback {
+            reads: needs.reads.clone(),
+            sessions: needs.sessions.clone(),
+        };
+        app.unary("provider.uploadFeedback", move |request: RpcRequest| {
+            feedback.clone().upload(request)
+        });
         let built = OnceLock::new();
         let source = Source(Arc::new(move || {
             Arc::clone(built.get_or_init(|| SignIns::new(needs.deps())))
         }));
         app.provides::<dyn SignInGate>(Arc::new(Gate(source.clone())));
-        for name in CALLS {
+        for (method, name) in CALLS {
             let source = source.clone();
-            app.unary(
-                &format!("provider.auth.{name}"),
-                move |request: RpcRequest| answer(source.clone(), name, request),
-            );
+            app.unary(method, move |request: RpcRequest| {
+                answer(source.clone(), name, request)
+            });
         }
+        let credits = source.clone();
+        app.unary("provider.consumeResetCredit", move |request: RpcRequest| {
+            service::consume_reset_credit(credits.clone(), request)
+        });
+        app.stream(
+            "provider.chatgpt.handoff.subscribe",
+            HandOff(source.clone()),
+        );
         app.stream(
             "provider.auth.subscribe",
             Subscribe {

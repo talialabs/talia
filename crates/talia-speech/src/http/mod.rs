@@ -19,10 +19,11 @@ use serde_json::json;
 use talia_app::{ClientSession, Need, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
-use talia_kernel::{Env, SettingsReader, SettingsWriter};
+use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
 
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
+use crate::platform;
 use crate::store::Store;
 
 /// The most a request that is JSON may be.
@@ -37,6 +38,9 @@ pub(crate) struct Speech {
     pub writer: Want<dyn SettingsWriter>,
     pub net: Net,
     pub catalogs: Catalogs,
+    /// Whether an engine here writes speech down. None does yet.
+    pub engine: bool,
+    pub cleanup: Want<dyn TranscriptCleanup>,
 }
 
 /// Why a request is not answered with what it asked for.
@@ -54,6 +58,8 @@ pub(crate) enum Refusal {
     Synthesis(&'static str, &'static str),
     /// Something of this server's own failed. It goes to the log, not the wire.
     Internal(String),
+    /// A model that could not write, with what it says for the user.
+    Generation(String),
 }
 
 impl Refusal {
@@ -63,6 +69,9 @@ impl Refusal {
 }
 
 pub(crate) type Answered = Result<Response, Refusal>;
+
+/// The longest recording taken (`MAX_TRANSCRIBE_BODY_BYTES`).
+const UPLOAD_LIMIT: usize = 1 << 30;
 
 /// A request, with the provider its path names.
 pub(crate) struct Call {
@@ -83,6 +92,20 @@ impl Call {
     /// The body, up to `limit` bytes.
     pub(crate) async fn bytes(self, limit: usize) -> Option<body::Bytes> {
         body::to_bytes(self.body, limit).await.ok()
+    }
+
+    /// A recording. One that says it is too long is refused before it is read
+    /// (`http.ts`, `bodyLimit`).
+    pub(crate) async fn recording(self) -> Result<body::Bytes, Refusal> {
+        let length = self.parts.headers.get(header::CONTENT_LENGTH);
+        let announced = length.and_then(|value| value.to_str().ok()?.parse::<u64>().ok());
+        let too_long = announced.is_some_and(|length| length > UPLOAD_LIMIT as u64);
+        let body = if too_long {
+            None
+        } else {
+            self.bytes(UPLOAD_LIMIT).await
+        };
+        body.ok_or(Refusal::Invalid("invalid_audio"))
     }
 
     pub(crate) async fn json<T: DeserializeOwned>(self) -> Result<T, Refusal> {
@@ -146,6 +169,13 @@ impl Speech {
         Ok(session)
     }
 
+    /// Why this server does not write speech down itself, if it does not: its
+    /// machine, as upstream says, or that no engine is built in yet.
+    pub(crate) fn unsupported_reason(&self) -> Option<String> {
+        let missing = || (!self.engine).then(|| "this server has no speech engine yet".to_owned());
+        platform::unsupported_reason().or_else(missing)
+    }
+
     fn trace_id(&self) -> String {
         self.env.get().uuids.v4().replace('-', "")
     }
@@ -193,6 +223,17 @@ impl Speech {
                     "reason": reason,
                 });
                 (StatusCode::UNPROCESSABLE_ENTITY, body)
+            }
+            Refusal::Generation(detail) => {
+                tracing::error!(%detail, "a transcript was not cleaned up");
+                let body = json!({
+                    "_tag": "EnvironmentInternalError",
+                    "code": "internal_error",
+                    "reason": "internal_error",
+                    "detail": detail,
+                    "traceId": self.trace_id(),
+                });
+                (StatusCode::INTERNAL_SERVER_ERROR, body)
             }
             Refusal::Internal(error) => {
                 tracing::error!(%error, "a speech request failed");

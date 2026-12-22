@@ -14,10 +14,13 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::id;
 use talia_kernel::*;
 use talia_model::*;
-use talia_prims::ManualClock;
+use talia_prims::{ManualClock, SystemRandom};
 use talia_provider::{AdapterEvents, OpenSession, SessionRuntime};
 use talia_providers::{Host, Timeouts};
-use talia_sign_ins::service::{Deps, SignIns, Source, Subscribe, answer};
+use talia_sign_ins::chatgpt::Place;
+use talia_sign_ins::service::{
+    ChatGpt, Deps, HandOff, SignIns, Source, Subscribe, answer, consume_reset_credit,
+};
 use tokio::sync::{mpsc, watch};
 
 const LINK: &str = "https://claude.ai/oauth/authorize?abc123";
@@ -155,7 +158,7 @@ impl SettingsReader for Settings {
     }
 }
 
-struct World {
+pub struct World {
     clock: ManualClock,
     folder: tempfile::TempDir,
     settings: Arc<Settings>,
@@ -169,8 +172,25 @@ fn settings(instances: &Value) -> Arc<ServerSettings> {
 }
 
 impl World {
-    /// `claudeAgent` and `twin` share a home, `apart` has its own.
     fn new(sessions: Vec<(&'static str, &'static str, &'static str)>) -> Self {
+        let nowhere = Place {
+            discovery: "http://127.0.0.1:9/".to_owned(),
+            ..Place::default()
+        };
+        Self::at(sessions, nowhere)
+    }
+
+    /// `claudeAgent` and `twin` share a home, `apart` has its own. ChatGPT's
+    /// sign-in is at `place`.
+    pub fn at(sessions: Vec<(&'static str, &'static str, &'static str)>, place: Place) -> Self {
+        Self::using(sessions, place, true)
+    }
+
+    fn using(
+        sessions: Vec<(&'static str, &'static str, &'static str)>,
+        place: Place,
+        is_used: bool,
+    ) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let claude = folder.path().join("claude");
         let script = format!("#!/bin/sh\necho {LINK}\n[ \"$2\" = login ] && read -r code\n");
@@ -186,6 +206,7 @@ impl World {
         let current = Arc::clone(&world_settings);
         let clock = ManualClock::default();
         let sign_ins = SignIns::new(Deps {
+            runtime: None,
             env: Env {
                 clock: Arc::new(clock.clone()),
                 uuids: crate::codex::random_ids(),
@@ -201,6 +222,13 @@ impl World {
             sessions: Arc::clone(&released) as _,
             catalogs: Arc::default(),
             snapshots: Some(Arc::clone(&read_again) as _),
+            chatgpt: ChatGpt {
+                is_used,
+                place,
+                random: Arc::new(SystemRandom),
+                environment_id: "here".to_owned(),
+                origin: "http://127.0.0.1:3773".to_owned(),
+            },
         });
         let world = Self {
             clock,
@@ -254,6 +282,15 @@ impl World {
         };
         let request = by("me", json!({"instanceId": instance}));
         tokio::spawn(async move { subscribe.run(request, &mut Told(sender)).await });
+        states
+    }
+
+    /// Signs in for another server.
+    pub fn hand_off(&self, payload: Value) -> mpsc::UnboundedReceiver<Value> {
+        let (sender, states) = mpsc::unbounded_channel();
+        let hand_off = HandOff(self.source());
+        let request = by("own", payload);
+        tokio::spawn(async move { hand_off.run(request, &mut Told(sender)).await });
         states
     }
 
@@ -484,23 +521,163 @@ async fn nothing_uses_a_login_that_still_ends() {
     world.sign_ins.close().await;
 }
 
+/// Whether a reset costs credit twice depends on the key it is asked for with.
+#[tokio::test]
+async fn a_banked_reset_is_used_up_once() {
+    let world = World::new(Vec::new());
+    let codex = world.folder.path().join("codex");
+    let answers = |answers: &str| {
+        let script = format!(
+            "#!/bin/sh\nwhile IFS= read -r line; do\n  id=${{line#*\\\"id\\\":}}; id=${{id%%,*}}\n  \
+             case \"$line\" in\n  *Credit/consume*) echo \"$line\" >> \"$HOME/asked\"\n    {answers} ;;\n  \
+             *initialized*) ;;\n  *) echo \"{{\\\"id\\\":$id,\\\"result\\\":{{}}}}\" ;;\n  esac\ndone\n"
+        );
+        std::fs::write(&codex, script).unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let account = |more: Value| {
+        let mut config = json!({"binaryPath": codex});
+        config
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        json!({"driver": "codex", "config": config})
+    };
+    let mut off = account(json!({}));
+    off["enabled"] = json!(false);
+    world.configure(&json!({
+        "codex": account(json!({})), "same": account(json!({"homePath": "~/.codex"})),
+        "off": off, "kept": account(json!({"setupMode": "managed"})),
+        "claudeAgent": {"driver": "claudeAgent"},
+    }));
+    let reset = |instance: &str| {
+        let payload = json!({"instanceId": instance});
+        consume_reset_credit(world.source(), by("me", payload))
+    };
+    for (instance, words) in [
+        ("nobody", "Provider instance not found."),
+        ("off", "This provider is disabled."),
+        ("kept", "This provider does not bank reset credits."),
+    ] {
+        assert_eq!(detail(reset(instance).await), words);
+    }
+    let none = json!({"outcome": "noCredit"});
+    assert_eq!(reset("claudeAgent").await.unwrap(), none);
+
+    // It may have been used, so the next try is the same one, also by an
+    // instance with the same login.
+    answers("exit 1");
+    let failed = "Codex could not redeem the reset credit.";
+    assert_eq!(detail(reset("codex").await), failed);
+    answers(r#"echo "{\"id\":$id,\"result\":{\"outcome\":\"alreadyRedeemed\"}}""#);
+    for instance in ["same", "codex"] {
+        let done = json!({"outcome": "alreadyRedeemed"});
+        assert_eq!(reset(instance).await.unwrap(), done);
+    }
+    let asked = std::fs::read_to_string(world.folder.path().join("asked")).unwrap();
+    let asked = asked
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap());
+    let keys: Vec<_> = asked
+        .map(|it: Value| it["params"]["idempotencyKey"].clone())
+        .collect();
+    assert_eq!(keys.len(), 3);
+    assert!(keys[0].is_string());
+    assert_eq!(keys[0], keys[1]);
+    assert_ne!(keys[1], keys[2]);
+
+    // Nobody can read the limits again here.
+    answers(r#"echo "{\"id\":$id,\"result\":{\"outcome\":\"reset\"}}""#);
+    let applied = reset("codex");
+    tokio::pin!(applied);
+    let applied = loop {
+        tokio::select! {
+            done = &mut applied => break done,
+            () = world.clock.advance(Duration::from_secs(1)) => {}
+        }
+    };
+    let unconfirmed =
+        "The reset was applied, but Codex could not confirm the new limits. Refresh to check.";
+    assert_eq!(detail(applied), unconfirmed);
+}
+
+/// Its login is the server's: it goes to another server, and comes from one.
+#[tokio::test]
+async fn a_login_that_the_server_keeps() {
+    let world = World::new(vec![("kept", "kept", "ready"), ("other", "codex", "ready")]);
+    world.configure(&json!({
+        "kept": {"driver": "codex", "config": {"setupMode": "managed"}},
+        "codex": {"driver": "codex", "config": {}},
+    }));
+    let state = phase(&mut world.follow("kept"), "idle").await;
+    assert_eq!(state["credentialOwner"], "t3");
+    let methods = state["methods"].as_array().unwrap();
+    let methods: Vec<_> = methods.iter().map(|method| &method["id"]).collect();
+    assert_eq!(methods, ["chatgpt", "chatgpt-change-account"]);
+
+    let of = |instance: &str, more: Value| {
+        let mut payload = json!({"instanceId": instance});
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        payload
+    };
+    let method = json!({"methodId": "chatgpt"});
+    let new = world
+        .call("export", of("kept", method.clone()))
+        .await
+        .unwrap();
+    assert_eq!(new, Value::Null, "nobody has signed in yet");
+    let secret = json!({"profile": {"credentials": {"accessToken": "a secret"}}});
+    let imported = world.call("import", of("kept", secret.clone())).await;
+    let invalid = "The transferred ChatGPT connection is invalid or expired.";
+    assert_eq!(detail(imported), invalid);
+    let own = "This provider does not support ChatGPT profile transfer.";
+    assert_eq!(detail(world.call("export", of("codex", method)).await), own);
+    assert_eq!(detail(world.call("import", of("codex", secret)).await), own);
+
+    // Nobody answers for ChatGPT here, but the sessions with the login ended.
+    let mut states = world.follow("kept");
+    world.call("start", of("kept", json!({}))).await.unwrap();
+    let failed = phase(&mut states, "failed").await;
+    assert_eq!(
+        failed["message"],
+        "Could not reach ChatGPT sign-in. Try again."
+    );
+    assert_eq!(*world.released.0.lock().unwrap(), ["kept"]);
+    assert!(world.admits("codex").is_ok());
+    world.sign_ins.close().await;
+}
+
+/// Nobody signs in to an account that nothing here can run with.
+#[tokio::test]
+async fn a_login_that_codex_cannot_use_is_not_offered() {
+    let world = World::using(Vec::new(), Place::default(), false);
+    let managed = json!({"driver": "codex", "enabled": true, "config": {"setupMode": "managed"}});
+    world.configure(&json!({"kept": managed}));
+    let state = world.follow("kept").recv().await.unwrap();
+    // The form for a new account shows this.
+    assert_eq!(state["phase"], "failed");
+    assert_eq!(state["message"], talia_codex::settings::NOT_YET);
+    assert_eq!(state["methods"], json!([]));
+    let started = world.call("start", json!({"instanceId": "kept"})).await;
+    assert_eq!(detail(started), talia_codex::settings::NOT_YET);
+}
+
 #[tokio::test]
 async fn an_instance_without_a_sign_in_says_so() {
     let world = World::new(Vec::new());
-    // The login of this one is not `codex`'s own, which must not be changed.
-    let managed = json!({"driver": "codex", "config": {"setupMode": "managed"}});
     let other = json!({"driver": "acpRegistry", "enabled": true});
-    world.configure(&json!({"managed": managed, "other": other}));
+    world.configure(&json!({"other": other}));
     let refused = |instance: &str| world.call("start", json!({"instanceId": instance}));
     let unsupported = "This provider does not support sign-in in T3 Code.";
-    for one in ["other", "managed"] {
-        let state = world.follow(one).recv().await.unwrap();
-        assert_eq!(
-            (&state["phase"], &state["methods"]),
-            (&json!("idle"), &json!([]))
-        );
-        assert_eq!(detail(refused(one).await), unsupported);
-    }
+    let state = world.follow("other").recv().await.unwrap();
+    assert_eq!(
+        (&state["phase"], &state["methods"]),
+        (&json!("idle"), &json!([]))
+    );
+    assert_eq!(detail(refused("other").await), unsupported);
     let unknown = "This provider instance is no longer available.";
     assert_eq!(detail(refused("nobody").await), unknown);
     let mut states = Vec::new();

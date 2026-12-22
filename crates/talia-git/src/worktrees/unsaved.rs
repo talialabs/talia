@@ -101,6 +101,17 @@ impl GitDriver {
     /// `worktree` is the top of a worktree. An error means that it is not known.
     /// Repositories in ignored folders are not looked for: git cannot tell.
     pub async fn unsaved_work(&self, worktree: &Path) -> Result<Option<UnsavedWork>> {
+        self.unsaved_work_beside(worktree, &[]).await
+    }
+
+    /// [`Self::unsaved_work`] without what is at `nested`, paths below
+    /// `worktree` of checkouts that the caller asks about themselves.
+    pub async fn unsaved_work_beside(
+        &self,
+        worktree: &Path,
+        nested: &[String],
+    ) -> Result<Option<UnsavedWork>> {
+        let is_nested = |path: &str| nested.iter().any(|it| it == path.trim_end_matches('/'));
         // Bound, so that neither `core.worktree` nor a repository around the
         // folder answers for it.
         let env = Env::from([
@@ -133,7 +144,13 @@ impl GitDriver {
             NO_MONITOR.iter().chain(&[
                 "status",
                 "--porcelain",
-                "--untracked-files=normal",
+                "-z",
+                // A folder of nothing but nested checkouts counts for nothing.
+                if nested.is_empty() {
+                    "--untracked-files=normal"
+                } else {
+                    "--untracked-files=all"
+                },
                 "--ignore-submodules=none",
             ]),
         )
@@ -141,7 +158,26 @@ impl GitDriver {
         .max_output(STATUS_MAX_BYTES)
         .truncate()
         .timeout(TIMEOUT);
-        let files = self.run_git(status).await?.stdout.lines().count();
+        let status = self.run_git(status).await?.stdout;
+        let mut entries = status.split_terminator('\0');
+        let mut files = 0;
+        while let Some(entry) = entries.next() {
+            let (Some(state), Some(path)) = (entry.get(..2), entry.get(3..)) else {
+                files += 1;
+                continue;
+            };
+            // A rename or copy is followed by the name it had.
+            if state.contains(['R', 'C']) {
+                entries.next();
+            }
+            if !is_nested(path) {
+                files += 1;
+            }
+        }
+        // More than was read is more than the nested ones.
+        if files == 0 && status.len() >= STATUS_MAX_BYTES {
+            files = 1;
+        }
         // Fails if the branch has no ref any more: then nothing holds its commits.
         let args = [
             "rev-list",
@@ -175,6 +211,14 @@ impl GitDriver {
             }
         }
         let staged = git(&["ls-files", "--stage", "-z"]).await?;
-        Ok(submodule_work(worktree, &admin, &staged).await)
+        let own: Vec<&str> = staged
+            .split('\0')
+            .filter(|entry| {
+                !entry
+                    .split_once('\t')
+                    .is_some_and(|(_, path)| is_nested(path))
+            })
+            .collect();
+        Ok(submodule_work(worktree, &admin, &own.join("\0")).await)
     }
 }

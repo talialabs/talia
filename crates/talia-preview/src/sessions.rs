@@ -359,6 +359,18 @@ impl Sessions {
             .cloned()
     }
 
+    /// Who owns each tab the server's browser draws, those still opening
+    /// among them.
+    pub(crate) fn server_tab_owners(&self) -> Vec<Option<String>> {
+        let state = self.lock();
+        state
+            .sessions
+            .iter()
+            .filter(|s| s.runtime == Some(Runtime::Server))
+            .map(|s| s.automation_owner.clone())
+            .collect()
+    }
+
     #[must_use]
     pub fn list(&self, thread_id: &str) -> ListResult {
         let state = self.lock();

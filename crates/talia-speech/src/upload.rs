@@ -45,7 +45,7 @@ pub(crate) struct Options {
 }
 
 /// A key that may be left out, but not be `null`.
-fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+pub(crate) fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     from: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(from).map(Some)
@@ -68,18 +68,8 @@ fn spelling_key(text: &str) -> String {
 impl Options {
     /// The checks of upstream's schema.
     fn valid(&self) -> bool {
-        let words = &self.speech_custom_words;
-        let mut spellings = HashSet::new();
         length(&self.speech_language, 2, 16)
-            && words.len() <= 100
-            && words.iter().all(|word| word.aliases.len() <= 8)
-            && words
-                .iter()
-                .flat_map(|word| std::iter::once(&word.term).chain(&word.aliases))
-                .all(|spelling| {
-                    let key = spelling_key(spelling);
-                    length(spelling, 1, 50) && !key.is_empty() && spellings.insert(key)
-                })
+            && valid_words(&self.speech_custom_words)
             && self.speech_hints.as_ref().is_none_or(|hints| {
                 hints.len() <= 8 && hints.iter().all(|hint| length(hint, 1, 50))
             })
@@ -88,6 +78,20 @@ impl Options {
                 .as_ref()
                 .is_none_or(|word| length(word, 0, 50))
     }
+}
+
+/// `SpeechCustomWords`: no two spellings may be the same word.
+pub(crate) fn valid_words(words: &[CustomWord]) -> bool {
+    let mut spellings = HashSet::new();
+    words.len() <= 100
+        && words.iter().all(|word| word.aliases.len() <= 8)
+        && words
+            .iter()
+            .flat_map(|word| std::iter::once(&word.term).chain(&word.aliases))
+            .all(|spelling| {
+                let key = spelling_key(spelling);
+                length(spelling, 1, 50) && !key.is_empty() && spellings.insert(key)
+            })
 }
 
 #[derive(Debug)]
