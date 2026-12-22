@@ -60,8 +60,27 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
+    /** The terminal is below the conversation, so both are in sight. */
+    conversationTab: async () => {},
+    showConversation: async () => {},
+    showTerminal: async () => {},
+    /** The rows of a process in the diagnostics page's lists. */
+    processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    /** The process id is part of the name's cell. */
+    processRows: (page, pid) =>
+      page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`PID ${pid}$`) }) }),
+    /**
+     * A terminal tab in front hides the conversation and what is beside it. Its tab
+     * has no name of its own, so it is remembered while it is in front.
+     */
+    conversationTab: (page) =>
+      page.getByRole("button", { name: /^Thread actions for / }).getAttribute("data-layout-pane-tab"),
+    showConversation: (page, tab) =>
+      page.locator(`button[data-layout-pane-tab="${tab}"]`).filter({ visible: true }).click(),
+    showTerminal: (page) =>
+      page.locator("button[data-layout-pane-tab]").filter({ has: page.locator("svg.lucide-square-terminal") }).click(),
     expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -1364,6 +1383,7 @@ async function diagnostics(walk) {
   await newThread(walk);
   await send(page, "A thread with a server and a long command");
   await said(page, HELLO).waitFor();
+  const tab = await LOOKS[walk.look].conversationTab(page);
   await LOOKS[walk.look].openTerminal(page);
   const input = page.getByRole("textbox", { name: "Terminal input" });
   const type = async (line) => {
@@ -1392,6 +1412,7 @@ async function diagnostics(walk) {
     );
   await waitUntil(reached, "the server answers");
 
+  await LOOKS[walk.look].showConversation(page, tab);
   const stop = page.getByRole("button", { name: `Stop localhost:${port}` });
   await stop.waitFor({ timeout: 30_000 });
   await shoot("local-server");
@@ -1400,6 +1421,7 @@ async function diagnostics(walk) {
   await stop.click();
   await waitUntil(async () => !(await reached()), "the server is stopped");
   await stop.waitFor({ state: "detached" });
+  await LOOKS[walk.look].showTerminal(page);
 
   // The page lists each process twice: in the monitor's tree and among the
   // live processes, which another call reads. A command is ended from each.
@@ -1421,7 +1443,7 @@ async function diagnostics(walk) {
 
     const thread = page.url();
     await page.goto(`${origin}/settings/diagnostics`);
-    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
+    const row = LOOKS[walk.look].processRows(page, pid);
     const interrupt = row.getByRole("button", { name: "Send SIGINT" });
     await waitUntil(async () => (await interrupt.count()) === 2, "both lists show the command", 30_000);
     // The monitor sends every second, so the sockets are never quiet.
@@ -1433,6 +1455,7 @@ async function diagnostics(walk) {
     // tree does not make the other list do so.
     await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
     await page.goto(thread);
+    await LOOKS[walk.look].showTerminal(page);
     await prompt(page);
   }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
