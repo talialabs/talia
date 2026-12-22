@@ -159,6 +159,7 @@ pub struct Session {
     steers: i64,
     /// Events of the sessions before a restart.
     before: Vec<Value>,
+    offers: Option<tokio::sync::mpsc::UnboundedReceiver<ContinuationRequest>>,
 }
 
 pub fn selection(part: &Value) -> ModelSelection {
@@ -220,6 +221,8 @@ impl Session {
         let clock = ManualClock::at(1_790_000_000_000);
         let random = Arc::new(SeededRandom::from_text("claude session"));
         let mcp = Arc::new(McpSessions::default());
+        let continuations = Arc::new(Continuations::default());
+        let requests = continuations.requests().unwrap();
         let mut process_env = talia_claude_cli::Env::new();
         process_env.insert("HOME".into(), dir.join("home").into());
         for (name, value) in &setup.environment {
@@ -239,6 +242,7 @@ impl Session {
             },
             attachments_dir: dir.join("attachments"),
             mcp: Arc::clone(&mcp),
+            continuations,
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))
@@ -254,9 +258,24 @@ impl Session {
         let adapter = ClaudeFactory::new(host)
             .adapter(&read(json!("claudeAgent")), &json!({"config": config}))
             .unwrap();
-        Self::on(dir, setup, scripts, clock, adapter, mcp, None)
+        let mut session = Self::on(dir, setup, scripts, clock, adapter, mcp, None)
             .await
-            .unwrap()
+            .unwrap();
+        session.offers = Some(requests);
+        session
+    }
+
+    /// The next request for a turn that takes what Claude says by itself.
+    pub async fn request(&mut self) -> ContinuationRequest {
+        let offers = self.offers.as_mut().unwrap();
+        soon("a request", offers.recv()).await.unwrap()
+    }
+
+    pub async fn offer(&mut self) -> Value {
+        let request = self.request().await;
+        assert_eq!(request.thread_id.as_str(), "thread-1");
+        assert_eq!(request.provider_thread_id, self.thread.id);
+        json!({"detail": request.detail, "notification": request.notification})
     }
 
     pub fn set_mcp(&self, session: &Value) {
@@ -287,6 +306,7 @@ impl Session {
             thread,
         )
         .await?;
+        next.offers = self.offers;
         next.turns = self.turns;
         next.steers = self.steers;
         next.before = self.before;
@@ -424,6 +444,7 @@ impl Session {
             turns: 0,
             steers: 0,
             before: Vec::new(),
+            offers: None,
         })
     }
 
@@ -431,6 +452,7 @@ impl Session {
     pub fn turn(&mut self, options: &Value) -> StartTurn {
         self.turns += 1;
         let ordinal = self.turns;
+        let wakes = options["wakes"] == true;
         let part = |key: &str| options.get(key).cloned().unwrap_or(Value::Null);
         let selection = match options.get("selection") {
             Some(other) => selection(other),
@@ -470,8 +492,8 @@ impl Session {
                 attachments: options
                     .get("attachments")
                     .map_or(Vec::new(), |it| read(it.clone())),
-                created_by: "user".into(),
-                creation_source: "web".into(),
+                created_by: if wakes { "agent" } else { "user" }.into(),
+                creation_source: if wakes { "provider" } else { "web" }.into(),
                 scheduled_task_id: None,
                 sender_thread_id: None,
                 carried_steers: Vec::new(),
