@@ -16,7 +16,7 @@ import * as NodeURL from "node:url";
 
 import * as V from "./vendor.mjs";
 
-const { Cause, Context, Duration, Effect, Fiber, Option, Schedule, Schema } = V;
+const { Cause, Context, Duration, Effect, Fiber, Option, Schedule, Schema, SchemaAST } = V;
 
 const marker = process.argv[2];
 const stdoutWrite = process.stdout.write.bind(process.stdout);
@@ -189,8 +189,244 @@ const journaled = (run, name, action, codec, execute) => {
       Effect.tap((json) => ask(run, "step.completed", { name, action, value: json })),
       Effect.map((json) => JSON.parse(JSON.stringify(json ?? null))),
     ),
-  ).pipe(Effect.flatMap((json) => Effect.orDie(decode(json))));
+  ).pipe(
+    Effect.ensuring(Effect.sync(() => endIfCancelled(run))),
+    Effect.flatMap((json) => Effect.orDie(decode(json))),
+  );
 };
+
+/** A run cancelled while a step ran ends once no step of it does. */
+const endIfCancelled = (run) => {
+  const held = running.get(run.runId);
+  if (run.cancelled && run.steps === 0 && held?.context === run) {
+    Effect.runFork(Fiber.interrupt(held.fiber));
+  }
+};
+
+// ---- what waits: `wait`, `ask` and `sleep` (`workflow.ts`, `workflowAgent.ts`)
+
+const finite = [Schema.isFinite()];
+// JSON carries a bare `Schema.Number` as a number or the text "Infinity", "-Infinity" or "NaN",
+// and that form drops the number's own checks. Whoever writes the value is told a finite number
+// with its checks instead. Transformations and recursion keep their own form.
+const finiteNumbers = (ast) => {
+  if (ast.encoding !== undefined) return ast;
+  if (SchemaAST.isNumber(ast)) {
+    return new SchemaAST.Number(
+      ast.annotations,
+      ast.checks === undefined ? finite : [...ast.checks, ...finite],
+      undefined,
+      ast.context,
+    );
+  }
+  if (SchemaAST.isObjects(ast)) {
+    return new SchemaAST.Objects(
+      ast.propertySignatures.map(
+        (field) => new SchemaAST.PropertySignature(field.name, finiteNumbers(field.type)),
+      ),
+      ast.indexSignatures.map(
+        (index) => new SchemaAST.IndexSignature(index.parameter, finiteNumbers(index.type)),
+      ),
+      ast.annotations,
+      ast.checks,
+      undefined,
+      ast.context,
+      ast.encodingChecks,
+    );
+  }
+  if (SchemaAST.isArrays(ast)) {
+    return new SchemaAST.Arrays(
+      ast.isMutable,
+      ast.elements.map(finiteNumbers),
+      ast.rest.map(finiteNumbers),
+      ast.annotations,
+      ast.checks,
+      undefined,
+      ast.context,
+      ast.encodingChecks,
+    );
+  }
+  if (SchemaAST.isUnion(ast)) {
+    return new SchemaAST.Union(
+      ast.types.map(finiteNumbers),
+      ast.options,
+      ast.annotations,
+      ast.checks,
+      undefined,
+      ast.context,
+      ast.encodingChecks,
+    );
+  }
+  return ast;
+};
+
+/** What a value must look like, as JSON Schema; `closed` objects turn down keys they do not name. */
+const jsonSchemaOf = (schema, closed = false) => {
+  const document = Schema.toJsonSchemaDocument(
+    Schema.make(finiteNumbers(schema.ast)),
+    closed ? { onExcessProperty: "error" } : undefined,
+  );
+  return { ...document.schema, $defs: document.definitions };
+};
+
+/** Ends with the value that woke the wait; `None` when it ran out of time or was withdrawn. */
+const waitClaimed = (run, kind, name, options) => {
+  const decode = Schema.decodeEffect(Schema.toCodecJson(options.returns));
+  const action = `wait/${name}`;
+  const woken = Effect.gen(function* () {
+    const timeout =
+      options.timeout === undefined ? undefined : Duration.fromInputUnsafe(options.timeout);
+    const request = {
+      name,
+      kind,
+      schema: jsonSchemaOf(options.returns),
+      request: options.request,
+      channel: options.channel,
+      timeoutMs:
+        timeout === undefined || !Duration.isFinite(timeout)
+          ? undefined
+          : Duration.toMillis(timeout),
+    };
+    let woke = yield* ask(run, "wait", request);
+    for (let again = 1; !woke.expired; again++) {
+      const read = yield* Effect.exit(decode(woke.value));
+      if (read._tag === "Success") break;
+      yield* ask(run, "wait.reopen", {
+        name,
+        again,
+        problem: `It was signalled with a value it cannot read, and waits again: ${text(Cause.squash(read.cause))}`,
+      });
+      woke = yield* ask(run, "wait", request);
+    }
+    yield* ask(run, "wait.close", { name, action, woke });
+    return woke;
+  });
+  return activity(run, action, woken).pipe(
+    Effect.flatMap((woke) =>
+      woke.expired
+        ? Effect.succeed(Option.none())
+        : Effect.map(Effect.orDie(decode(woke.value)), Option.some),
+    ),
+  );
+};
+
+const waitAs = (kind, name, options) =>
+  Effect.flatMap(claim(name), (run) => waitClaimed(run, kind, name, options));
+
+const wait = (name, options) => {
+  V.checkOptions(`wait("${name}")`, options, ["returns", "timeout", "channel"]);
+  return Effect.orDie(waitAs("wait", name, options));
+};
+
+const sleep = (name, duration) =>
+  Effect.suspend(() => {
+    const length = V.durationOf(`sleep("${name}")`, duration);
+    if (!Duration.isFinite(length)) {
+      throw new Error(
+        `sleep("${name}") needs a finite duration. Use wait(...) to wait without a timeout.`,
+      );
+    }
+    return Effect.flatMap(claim(name), (run) =>
+      activity(
+        run,
+        `sleep/${name}`,
+        ask(run, "sleep", { name, action: `sleep/${name}`, millis: Duration.toMillis(length) }),
+      ),
+    );
+  }).pipe(Effect.asVoid);
+
+const ASK_OPTIONS = ["title", "choices", "kind", "data", "links", "timeout"];
+const ASK_CHOICE_OPTIONS = ["value", "description", "requireReason"];
+const ASK_LINK_OPTIONS = ["label", "url"];
+const answeredFields = {
+  answeredBy: Schema.optional(Schema.String),
+  answeredBySession: Schema.optional(Schema.String),
+  answeredAt: Schema.optional(Schema.String),
+};
+const givenReason = Schema.String.check(Schema.isPattern(/\S/));
+
+const readChoice = (name, choice) => {
+  if (typeof choice === "string") return { value: choice };
+  if (typeof choice !== "object" || choice === null) {
+    throw new Error(`ask("${name}")'s choices are text or \`{ value, description?, requireReason? }\`.`);
+  }
+  V.checkOptions(`ask("${name}")'s choice`, choice, ASK_CHOICE_OPTIONS);
+  const { value, description, requireReason } = choice;
+  if (
+    typeof value !== "string" ||
+    (description !== undefined && typeof description !== "string") ||
+    (requireReason !== undefined && typeof requireReason !== "boolean")
+  ) {
+    throw new Error(
+      `ask("${name}")'s choice takes \`value\` and \`description\` as text and \`requireReason\` as true or false.`,
+    );
+  }
+  return {
+    value,
+    ...(description === undefined || description.trim() === "" ? {} : { description }),
+    ...(requireReason === true ? { requireReason } : {}),
+  };
+};
+
+const readLink = (name, link) => {
+  if (typeof link === "object" && link !== null) {
+    V.checkOptions(`ask("${name}")'s link`, link, ASK_LINK_OPTIONS);
+    const { label, url } = link;
+    if (typeof label === "string" && label.trim() !== "" && typeof url === "string") {
+      const protocol = URL.parse(url)?.protocol;
+      if (protocol === "https:" || protocol === "http:") return { label, url };
+    }
+  }
+  throw new Error(`ask("${name}")'s links are \`{ label, url }\`, each with an http or https url.`);
+};
+
+/** A question a person answers with one of \`choices\`; \`None\` when the timeout passes first. */
+const askPerson = (name, options) =>
+  Effect.suspend(() => {
+    V.checkOptions(`ask("${name}")`, options, ASK_OPTIONS);
+    const kind = options.kind;
+    if (kind !== undefined && typeof kind !== "string") {
+      throw new Error(
+        `ask("${name}")'s kind is the name of one of the workflow's \`asks\`, as text.`,
+      );
+    }
+    if (options.links !== undefined && !Array.isArray(options.links)) {
+      throw new Error(`ask("${name}")'s links are a list of \`{ label, url }\`.`);
+    }
+    const choices = options.choices.map((choice) => readChoice(name, choice));
+    const links = (options.links ?? []).map((link) => readLink(name, link));
+    const values = choices.map((choice) => choice.value);
+    const needReason = choices.filter((choice) => choice.requireReason).map((c) => c.value);
+    const free = values.filter((value) => !needReason.includes(value));
+    const answer = (picks, reason) =>
+      Schema.Struct({ choice: Schema.Literals(picks), reason, ...answeredFields });
+    const optionalReason = answer(free, Schema.optional(Schema.String));
+    const requiredReason = answer(needReason, givenReason);
+    const returns =
+      needReason.length === 0
+        ? optionalReason
+        : free.length === 0
+          ? requiredReason
+          : Schema.Union([optionalReason, requiredReason]);
+    const described = choices.filter(
+      (choice) => choice.description !== undefined || choice.requireReason,
+    );
+    return Effect.orDie(
+      waitAs("ask", name, {
+        returns,
+        timeout: options.timeout,
+        request: {
+          title: options.title,
+          // Plain values, so a client that knows no \`choiceDetails\` still offers every choice.
+          choices: values,
+          ...(described.length === 0 ? {} : { choiceDetails: described }),
+          ...(links.length === 0 ? {} : { links }),
+          ...(kind === undefined ? {} : { kind }),
+          ...(options.data === undefined ? {} : { data: options.data }),
+        },
+      }),
+    );
+  });
 
 const checkStepOptions = (what, options) => {
   V.checkOptions(what, options, ["returns", "retry"]);
@@ -400,8 +636,8 @@ const t3 = {
   PullRequest: Schema.Json,
   PullRequestStanding: Schema.Json,
   step,
-  sleep: notYet("sleep"),
-  wait: notYet("wait"),
+  sleep,
+  wait,
   invoke: notYet("invoke"),
   within: notYet("within"),
   stop,
@@ -410,7 +646,7 @@ const t3 = {
   tags,
   subject,
   agent: notYet("agent"),
-  ask: notYet("ask"),
+  ask: askPerson,
   signal: notYet("signal"),
   signalAll: notYet("signalAll"),
   start: notYet("start"),
@@ -632,6 +868,7 @@ const contextOf = (definition, runId) => ({
   names: new Set(),
   /** The steps running now. */
   steps: 0,
+  cancelled: false,
 });
 
 /** What a run without `returns` returns, read as `JSON.stringify` reads it. */
@@ -740,7 +977,10 @@ const runOperations = {
    */
   cancel: async ({ run }) => {
     const held = running.get(run);
-    if (held !== undefined && held.context.steps === 0) Effect.runFork(Fiber.interrupt(held.fiber));
+    if (held !== undefined) {
+      held.context.cancelled = true;
+      endIfCancelled(held.context);
+    }
     return null;
   },
   /** Ends the pass of a run and waits until it has unwound. */
