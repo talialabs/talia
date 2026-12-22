@@ -1691,10 +1691,23 @@ async function issuesPage(walk) {
     await page.getByRole("button", { name: "Linked from 1 thread" }).waitFor();
     await settle();
     await shoot("issue-linked");
+    // Unlinked again, from beside the thread: the app reads a linked issue
+    // wherever it shows the thread, and this GitHub closes with the step.
+    const linked = /^Issue #7:/;
+    await page.getByLabel(linked).first().hover();
+    await page.getByRole("link", { name: linked }).first().click();
+    await page.getByRole("button", { name: "Unlink from thread" }).click();
+    await page.getByRole("button", { name: "Link to thread" }).waitFor();
+    await page.getByLabel(linked).first().waitFor({ state: "hidden" });
+    await settle();
+    await shoot("issue-unlinked");
+    await LOOKS[walk.look].closePanel(page);
     const calls = walk.calls.list
       .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(calls, [], "every call of the page is answered");
+    // Away from the page: after a later restart it would be read again.
+    await page.goto(origin);
   } finally {
     fake.close();
   }
