@@ -180,6 +180,9 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
         .thread(command.thread_id().clone())
         .await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &table);
+    cx.cascade = talia_engine::cascade(&command, reads.as_ref())
+        .await
+        .expect("the fakes answer");
     let result = ThreadCommands::new(services)
         .decide(&mut cx, &command)
         .await;

@@ -1,5 +1,5 @@
 //! `thread.delete`: the thread, its side chats and the subagents working for
-//! it (`Orchestrator.ts:2286-2327` and `18793-18870`, `ThreadDeletion.ts`).
+//! it (`Orchestrator.ts:18793-18870`, `ThreadDeletion.ts`).
 
 use talia_contracts::{
     CommandId, OrchestrationV2ExecutionNodeStatus as NodeStatus,
@@ -46,7 +46,8 @@ pub(crate) async fn delete(
             return Ok(());
         }
     }
-    let cascade = cascade(cx, &delete.thread_id).await?;
+    // Under their locks, so none of them can commit after this plan.
+    let cascade = std::mem::take(&mut cx.cascade);
     let now = cx.now();
     thread(cx, command, now).await?;
     for child in &cascade {
@@ -66,31 +67,6 @@ pub(crate) async fn delete(
         reason: "Thread deleted.".to_owned(),
     });
     Ok(())
-}
-
-/// Side chats first, then what is nested below, parents before children.
-async fn cascade(cx: &Decide<'_>, root: &ThreadId) -> Result<Vec<ThreadId>, DispatchError> {
-    let mut queue = vec![root.clone()];
-    queue.extend(archive::side_chats(cx, root).await?);
-    let nested =
-        cx.reads
-            .live_nested_threads(root)
-            .await
-            .map_err(|error| DispatchError::Projection {
-                thread_id: root.clone(),
-                cause: Some(cause(error)),
-            })?;
-    let mut index = 0;
-    while index < queue.len() {
-        for (child, parent) in &nested {
-            if *parent == queue[index] && !queue.contains(child) {
-                queue.push(child.clone());
-            }
-        }
-        index += 1;
-    }
-    queue.remove(0);
-    Ok(queue)
 }
 
 /// Ends everything of one thread (`planThreadDeletion`).
