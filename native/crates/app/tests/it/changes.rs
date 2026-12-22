@@ -269,6 +269,7 @@ fn a_turn_is_read_as_one_patch() {
     );
 
     press(&mut runtime, "Diff scope: Latest turn");
+    press(&mut runtime, "Turn");
     press(&mut runtime, "Turn 1");
     assert_eq!(
         asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"],
@@ -365,6 +366,27 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     press(&mut runtime, "Change comparison target. Currently half");
     press(&mut runtime, "Automatic");
     until_shown(&mut runtime, "the diff against main", |runtime| {
+        paths(runtime) == ["lamp.txt", "signal.txt"]
+    });
+
+    // One commit of the branch, and back.
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    until(&mut runtime, "the commits", |runtime| {
+        says(runtime, "signal")
+    });
+    press(&mut runtime, "signal");
+    until_shown(&mut runtime, "the commit's files", |runtime| {
+        paths(runtime) == ["signal.txt"]
+    });
+    press(&mut runtime, "Expand signal.txt");
+    until(&mut runtime, "the commit's patch", |runtime| {
+        lines(runtime, 0) == Some((2, 0))
+    });
+    press(&mut runtime, "Diff scope: signal");
+    press(&mut runtime, "Commits");
+    press(&mut runtime, "signal");
+    until_shown(&mut runtime, "the branch again", |runtime| {
         paths(runtime) == ["lamp.txt", "signal.txt"]
     });
 
@@ -588,4 +610,46 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
     );
     press(&mut runtime, "Automatic");
     assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+}
+
+#[test]
+fn a_commit_of_the_branch_is_shown_and_left() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    assert!(runtime.find("commits-said").is_some());
+    assert!(
+        asked(&runtime, "review.getBranchCommits")
+            .get("baseRef")
+            .is_none()
+    );
+    runtime.update(|app, _| {
+        diff_scenes::answer_commits(app.main_mut().expect("the main screen"));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "Sound the signal at once");
+    let preview = asked(&runtime, PREVIEW);
+    assert_eq!(preview["commitSha"], "4f1c2a9b77d0e1");
+    assert!(preview.get("sourceKind").is_none());
+    answer(
+        &mut runtime,
+        PREVIEW,
+        json!({"sources": [{
+            "kind": "commit", "headRef": "4f1c2a9b77d0e1", "baseRef": "9b30e7c1aa52f4",
+            "commitSubject": "Sound the signal at once", "truncated": false,
+            "files": [{"path": "signal.rs", "changeType": "change", "additions": 1, "deletions": 1}],
+        }]}),
+    );
+    assert!(runtime.find("diff-commit").is_some());
+    press(&mut runtime, "Expand signal.rs");
+    let file = asked(&runtime, PREVIEW);
+    assert_eq!(file["commitSha"], "4f1c2a9b77d0e1");
+    assert_eq!(file["file"]["sourceKind"], "commit");
+    assert!(file.get("baseRef").is_none());
+
+    // The same one, chosen again, gives the branch back.
+    press(&mut runtime, "Diff scope: Sound the signal at once");
+    press(&mut runtime, "Commits");
+    press(&mut runtime, "Sound the signal at once");
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Branch);
 }
