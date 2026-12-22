@@ -24,9 +24,15 @@ const KNOWN: &[&str] = &[
     // docs/design/as-built/.
     "ProviderStatus::folder",
     "ProviderStatus::limits",
+    // Only a driver that picks the program itself says which one runs
+    // (talia-antigravity, for its one-click update).
+    "ProviderStatus::program",
     // Only a reading that takes long is left to run by itself
     // (talia-antigravity); the others answer what `limits` answers.
     "ProviderStatus::recent_limits",
+    // Only Antigravity's models are asked of its agent anew
+    // (talia-antigravity); for the others a check brings them.
+    "ProviderStatus::refresh_models",
     // talia-codex reports windows in the form of the list already.
     "ProviderStatus::reported",
     // Only an instance whose entry changes between checks has one
@@ -36,6 +42,7 @@ const KNOWN: &[&str] = &[
     "RunControls::inherited_background_items",
     // talia-import: one pass over a copied home, during which no settings change.
     "SettingsReader::changes",
+    "SettingsReader::values",
     // talia-acp-registry, talia-opencode and talia-pi read no checkout, as
     // upstream: no review guide is asked of them.
     "TextGenerator::investigate",

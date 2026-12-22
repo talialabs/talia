@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -17,11 +18,11 @@ use futures_util::stream::BoxStream;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_app::{
-    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble,
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, Want, assemble,
 };
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;
-use talia_kernel::{EffectTable, Env, SettingsReader};
+use talia_kernel::{EffectTable, Env, PageRenderer, SettingsReader};
 use talia_preview::PreviewFeature;
 use talia_preview::chrome::install::{Archives, Download};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
@@ -107,19 +108,42 @@ impl Archives for Offline {
 }
 
 /// The server's settings, of which the preview asks for one.
-pub struct Settings(pub tokio::sync::watch::Sender<bool>);
+pub struct Settings {
+    on: std::sync::atomic::AtomicBool,
+    told: tokio::sync::broadcast::Sender<bool>,
+}
+
+impl Settings {
+    fn new() -> Self {
+        Self {
+            on: true.into(),
+            told: tokio::sync::broadcast::Sender::new(16),
+        }
+    }
+
+    /// Turns the preview tunnel on or off.
+    pub fn set(&self, on: bool) {
+        self.on.store(on, Ordering::SeqCst);
+        // Nobody may be listening.
+        let _ = self.told.send(on);
+    }
+}
+
+fn settings_with(tunnel: bool) -> Arc<ServerSettings> {
+    let on = json!({ "enablePreviewTunnel": tunnel });
+    Arc::new(serde_json::from_value(on).unwrap_or_else(|error| panic!("{error}")))
+}
 
 impl SettingsReader for Settings {
     fn current(&self) -> Arc<ServerSettings> {
-        let on = json!({ "enablePreviewTunnel": *self.0.borrow() });
-        Arc::new(serde_json::from_value(on).unwrap_or_else(|error| panic!("{error}")))
+        settings_with(self.on.load(Ordering::SeqCst))
     }
 
-    fn changes(&self) -> BoxStream<'static, ()> {
-        let changed = self.0.subscribe();
-        Box::pin(futures_util::stream::unfold(changed, |mut changed| async {
-            changed.changed().await.ok()?;
-            Some(((), changed))
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        let told = self.told.subscribe();
+        Box::pin(futures_util::stream::unfold(told, |mut told| async {
+            let on = told.recv().await.ok()?;
+            Some((settings_with(on), told))
         }))
     }
 }
@@ -217,9 +241,25 @@ pub fn environment(home: &std::path::Path) -> Vec<(OsString, OsString)> {
     ]
 }
 
+/// Takes what the feature offers to the rest of the server.
+#[derive(Default)]
+struct Takes(OnceLock<Want<dyn PageRenderer>>);
+
+impl Feature for Takes {
+    fn name(&self) -> &'static str {
+        "takes"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let _ = self.0.set(app.wants::<dyn PageRenderer>());
+    }
+}
+
 /// A running server of the preview alone.
 pub struct Server {
     pub app: App,
+    /// What draws an agent's page.
+    pub renderer: Arc<dyn PageRenderer>,
     pub address: std::net::SocketAddr,
     pub home: tempfile::TempDir,
     /// One per socket the server took, to end it as a revoked session is.
@@ -243,7 +283,7 @@ impl Server {
             install(home.path(), browser)?;
         }
         let open = Arc::default();
-        let settings = Arc::new(Settings(tokio::sync::watch::Sender::new(true)));
+        let settings = Arc::new(Settings::new());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let address = listener.local_addr()?;
         let around = Around {
@@ -268,8 +308,11 @@ impl Server {
             environment: environment(home.path()),
             archives: Arc::new(Offline),
         };
-        let mut app =
-            assemble(&[&around, &preview]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+        let takes = Takes::default();
+        let mut app = assemble(&[&around, &preview, &takes])
+            .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+        let renderer = takes.0.get().and_then(Want::get);
+        let renderer = Arc::clone(renderer.ok_or_else(|| anyhow::anyhow!("no renderer"))?);
         for (_, _, hook) in &app.start {
             hook(CancellationToken::new())
                 .await
@@ -284,6 +327,7 @@ impl Server {
         });
         Ok(Self {
             app,
+            renderer,
             address,
             home,
             open,

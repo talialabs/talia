@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::preview_themes::PreviewThemes;
 use serde_json::{Map, Value};
 use talia_app::{Need, ServerOptions, Want};
 use talia_contracts::AuthMcpClientAccess as Access;
 use talia_kernel::{
     AgentCaller, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    LinkedEnvironments, Reads, SettingsReader, WorktreeRestore,
+    LinkedEnvironments, PageRenderer, Reads, SettingsReader, WorktreeRestore,
 };
 use talia_model::{ClientCommand, Command, ProviderInteractionMode, RuntimeMode, Thread, ThreadId};
 use talia_prims::js;
@@ -39,6 +40,10 @@ pub(crate) struct Services {
     pub projects: Want<dyn ProjectShells>,
     /// The other machines of the user.
     pub linked: Want<dyn LinkedEnvironments>,
+    /// The headless browser that draws an agent's page.
+    pub renderer: Want<dyn PageRenderer>,
+    /// The colours of the clients that look at a thread.
+    pub themes: Want<PreviewThemes>,
     pub environment_id: OnceCell<String>,
     pub history: Semaphore,
 }

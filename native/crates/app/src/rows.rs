@@ -345,10 +345,12 @@ fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> El {
         .streaming(streaming)
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            // Files and the like open in the system once this app knows where they are.
-            let opens = url.starts_with("http://") || url.starts_with("https://");
-            let opened = opens && tx.open_url(url).is_ok();
-            if let (false, Some(main)) = (opened, app.main_mut()) {
+            // Pages open in the browser, files of the folder in the panel.
+            let page = url.starts_with("http://") || url.starts_with("https://");
+            let opened = page && tx.open_url(url).is_ok();
+            if let (false, Some(main)) = (opened, app.main_mut())
+                && (page || !main.open_link(url))
+            {
                 main.notice = Some(format!("This link cannot be opened here: {url}"));
             }
         })

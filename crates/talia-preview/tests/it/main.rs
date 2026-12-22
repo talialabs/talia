@@ -13,6 +13,7 @@ mod lifetimes;
 mod open_route;
 mod pdf;
 mod recording;
+mod render;
 mod reported;
 mod sessions;
 mod sign_in;

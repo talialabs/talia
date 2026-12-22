@@ -79,7 +79,6 @@ person's message does this, not an agent's or a schedule's.
 ## What is missing without an error
 
 - History always goes into the prompt; `inject_history` (Codex) is not used.
-- `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
 - Prepared compactions are not used.
 - After a change of model the window of the new model is known for Claude only (`getModelContextWindow`);
   OpenCode, pi and ACP agents report it with their first usage.

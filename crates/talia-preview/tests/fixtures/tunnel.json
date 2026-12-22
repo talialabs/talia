@@ -103,6 +103,32 @@
     "answer": "Port <own> is this T3 Code server's own port."
   },
   {
+    "name": "hex with a sign",
+    "query": "port=0x%2B50",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "after a byte-order mark",
+    "query": "port=%EF%BB%BF<closed>",
+    "status": 404,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-port-refused"
+    ],
+    "answer": "Nothing accepted a connection on loopback port <closed>."
+  },
+  {
+    "name": "after a next-line character",
+    "query": "port=%C2%85<closed>",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
     "name": "without the scope",
     "query": "port=<closed>",
     "scope": "orchestration:read",

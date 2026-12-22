@@ -31,7 +31,7 @@ async fn refuses_as_upstream_does() -> anyhow::Result<()> {
     );
     let client = Client::builder(TokioExecutor::new()).build_http::<Empty<Bytes>>();
     for case in recorded {
-        server.settings.0.send_replace(case["disabled"] != true);
+        server.settings.set(case["disabled"] != true);
         let ticket = match case["scope"].as_str() {
             Some("orchestration:read") => "reader",
             _ => "stranger",
@@ -171,11 +171,18 @@ async fn a_tunnel_reaches_a_loopback_port_until_something_ends_it() -> anyhow::R
     // The switch is turned off, and on again for one only of IPv6.
     let (mut tunnel, mut there) = through(&server, "127.0.0.1:0").await?;
     carries(&mut tunnel, &mut there).await?;
-    server.settings.0.send_replace(true);
+    server.settings.set(true);
     carries(&mut tunnel, &mut there).await?;
-    server.settings.0.send_replace(false);
+    server.settings.set(false);
     ends(tunnel, there).await?;
-    server.settings.0.send_replace(true);
+    server.settings.set(true);
+
+    // Off counts though it is on again before anything has looked.
+    let (mut tunnel, mut there) = through(&server, "127.0.0.1:0").await?;
+    carries(&mut tunnel, &mut there).await?;
+    server.settings.set(false);
+    server.settings.set(true);
+    ends(tunnel, there).await?;
     let (mut tunnel, mut there) = through(&server, "[::1]:0").await?;
     carries(&mut tunnel, &mut there).await?;
 
@@ -183,4 +190,70 @@ async fn a_tunnel_reaches_a_loopback_port_until_something_ends_it() -> anyhow::R
     let (_, hook) = &server.app.stop[0];
     hook().await.map_err(|error| anyhow::anyhow!("{error}"))?;
     ends(tunnel, there).await
+}
+
+#[tokio::test]
+async fn an_answer_arrives_whole_though_the_client_is_still_sending() -> anyhow::Result<()> {
+    // More than the client takes unread, less than the server can hold back.
+    const ANSWER: usize = 1024 * 1024;
+    let server = Server::start(None).await?;
+    let (tunnel, there) = through(&server, "127.0.0.1:0").await?;
+    // The port answers, ends its side and reads on, until the tunnel lets go.
+    let port = tokio::spawn(async move {
+        let (mut read, mut write) = there.into_split();
+        let answering = async {
+            write.write_all(&vec![7; ANSWER]).await?;
+            write.shutdown().await
+        };
+        let mut unread = tokio::io::sink();
+        let _ = tokio::join!(answering, tokio::io::copy(&mut read, &mut unread));
+    });
+    let (mut to, mut from) = tunnel.split();
+    let sending = tokio::spawn(async move {
+        while to.send(Message::binary(vec![1])).await.is_ok() {
+            tokio::task::yield_now().await;
+        }
+    });
+    // The client reads only once the tunnel has let go of the port, with
+    // the answer's end still on the way; or a moment later, should it not
+    // fit in between.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), port).await;
+    let all = async {
+        let mut heard = 0;
+        let code = loop {
+            match from.next().await {
+                Some(Ok(Message::Binary(bytes))) => heard += bytes.len(),
+                Some(Ok(Message::Close(frame))) => break frame.map(|frame| u16::from(frame.code)),
+                Some(Ok(_)) => {}
+                other => anyhow::bail!("after {heard} bytes: {other:?}"),
+            }
+        };
+        // Reading on sends the client's own close.
+        while from.next().await.is_some_and(|more| more.is_ok()) {}
+        Ok((heard, code))
+    };
+    let heard = tokio::time::timeout(PATIENCE, all).await??;
+    assert_eq!(heard, (ANSWER, Some(1000)));
+    sending.await?;
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_large_message_passes_as_upstream_lets_it() -> anyhow::Result<()> {
+    // Above what the server's own sockets take.
+    const LARGE: usize = 20 * 1024 * 1024;
+    let server = Server::start(None).await?;
+    let (mut tunnel, mut there) = through(&server, "127.0.0.1:0").await?;
+    let sending = async {
+        tunnel.send(Message::binary(vec![3; LARGE])).await?;
+        Ok(())
+    };
+    let mut heard = vec![0; LARGE];
+    let hearing = async {
+        there.read_exact(&mut heard).await?;
+        anyhow::Ok(())
+    };
+    tokio::time::timeout(PATIENCE, async { tokio::try_join!(sending, hearing) }).await??;
+    assert!(heard.iter().all(|byte| *byte == 3));
+    server.stop().await
 }
