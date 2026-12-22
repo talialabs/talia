@@ -1065,6 +1065,18 @@
       }
     }
   },
+  "custom": [
+    "mine",
+    {
+      "slug": "a",
+      "name": "Renamed"
+    },
+    {
+      "slug": "mine",
+      "name": "twice"
+    },
+    " "
+  ],
   "cases": [
     {
       "name": "unconfigured",
@@ -2226,6 +2238,2501 @@
         "slashCommands": [],
         "skills": []
       }
+    }
+  ],
+  "laid": [
+    {
+      "before": "models state",
+      "live": "nothing",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "models state",
+      "live": "modes",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "_t3/session-mode",
+                "label": "Mode",
+                "description": "Session mode advertised by the ACP agent.",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "ask",
+                    "label": "Ask",
+                    "description": "asks"
+                  },
+                  {
+                    "id": "code",
+                    "label": "Code"
+                  }
+                ],
+                "currentValue": "ask",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "_t3/session-mode",
+                "label": "Mode",
+                "description": "Session mode advertised by the ACP agent.",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "ask",
+                    "label": "Ask",
+                    "description": "asks"
+                  },
+                  {
+                    "id": "code",
+                    "label": "Code"
+                  }
+                ],
+                "currentValue": "ask",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "_t3/session-mode",
+                "label": "Mode",
+                "description": "Session mode advertised by the ACP agent.",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "ask",
+                    "label": "Ask",
+                    "description": "asks"
+                  },
+                  {
+                    "id": "code",
+                    "label": "Code"
+                  }
+                ],
+                "currentValue": "ask",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "models state",
+      "live": "options of every kind",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Effort",
+                "description": "how hard",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              },
+              {
+                "id": "context",
+                "label": "context",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "200k",
+                    "label": "200k"
+                  },
+                  {
+                    "id": "1m",
+                    "label": "1m"
+                  }
+                ],
+                "currentValue": "1m"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Effort",
+                "description": "how hard",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              },
+              {
+                "id": "context",
+                "label": "context",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "200k",
+                    "label": "200k"
+                  },
+                  {
+                    "id": "1m",
+                    "label": "1m"
+                  }
+                ],
+                "currentValue": "1m"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "models state",
+      "live": "a mode option",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "models state",
+      "live": "reasoning levels per model",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "B",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "c",
+          "name": "C",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "max",
+                    "label": "Most"
+                  },
+                  {
+                    "id": "min",
+                    "label": "min"
+                  }
+                ],
+                "currentValue": "max",
+                "role": "reasoning"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "d",
+          "name": "D",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "e",
+          "name": "E",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "grouped model select",
+      "live": "current model not listed",
+      "shown": [
+        {
+          "slug": "g1",
+          "name": "g1",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "g2",
+          "name": "g2",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "g3",
+          "name": "g3",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "x",
+          "name": "x",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "grouped model select",
+      "live": "a mode option",
+      "shown": [
+        {
+          "slug": "g1",
+          "name": "g1",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "g2",
+          "name": "g2",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "g3",
+          "name": "g3",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "g1",
+          "name": "g1",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "g2",
+          "name": "g2",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "g3",
+          "name": "g3",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "approval",
+                "label": "approval",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "plan",
+                    "label": "Plan"
+                  },
+                  {
+                    "id": "act",
+                    "label": "Act"
+                  }
+                ],
+                "currentValue": "plan",
+                "role": "mode"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "options of every kind",
+      "live": "models state",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Effort",
+                "description": "how hard",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              },
+              {
+                "id": "context",
+                "label": "context",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "200k",
+                    "label": "200k"
+                  },
+                  {
+                    "id": "1m",
+                    "label": "1m"
+                  }
+                ],
+                "currentValue": "1m"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Effort",
+                "description": "how hard",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              },
+              {
+                "id": "context",
+                "label": "context",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "200k",
+                    "label": "200k"
+                  },
+                  {
+                    "id": "1m",
+                    "label": "1m"
+                  }
+                ],
+                "currentValue": "1m"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Effort",
+                "description": "how hard",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              },
+              {
+                "id": "context",
+                "label": "context",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "200k",
+                    "label": "200k"
+                  },
+                  {
+                    "id": "1m",
+                    "label": "1m"
+                  }
+                ],
+                "currentValue": "1m"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "options of every kind",
+      "live": "too many options",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Effort",
+                "description": "how hard",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              },
+              {
+                "id": "context",
+                "label": "context",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "200k",
+                    "label": "200k"
+                  },
+                  {
+                    "id": "1m",
+                    "label": "1m"
+                  }
+                ],
+                "currentValue": "1m"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Effort",
+                "description": "how hard",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              },
+              {
+                "id": "context",
+                "label": "context",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "200k",
+                    "label": "200k"
+                  },
+                  {
+                    "id": "1m",
+                    "label": "1m"
+                  }
+                ],
+                "currentValue": "1m"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "o0",
+                "label": "o0",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o1",
+                "label": "o1",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o2",
+                "label": "o2",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o3",
+                "label": "o3",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o4",
+                "label": "o4",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o5",
+                "label": "o5",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o6",
+                "label": "o6",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o7",
+                "label": "o7",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o8",
+                "label": "o8",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o9",
+                "label": "o9",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o10",
+                "label": "o10",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o11",
+                "label": "o11",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o12",
+                "label": "o12",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o13",
+                "label": "o13",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o14",
+                "label": "o14",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o15",
+                "label": "o15",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "b",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "o0",
+                "label": "o0",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o1",
+                "label": "o1",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o2",
+                "label": "o2",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o3",
+                "label": "o3",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o4",
+                "label": "o4",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o5",
+                "label": "o5",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o6",
+                "label": "o6",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o7",
+                "label": "o7",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o8",
+                "label": "o8",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o9",
+                "label": "o9",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o10",
+                "label": "o10",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o11",
+                "label": "o11",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o12",
+                "label": "o12",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o13",
+                "label": "o13",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o14",
+                "label": "o14",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o15",
+                "label": "o15",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "web",
+                "label": "Web",
+                "type": "boolean",
+                "currentValue": true
+              },
+              {
+                "id": "yolo",
+                "label": "yolo",
+                "type": "boolean",
+                "currentValue": false,
+                "role": "mode"
+              },
+              {
+                "id": "odd",
+                "label": "odd",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "_t3/empty",
+                    "label": "Automatic"
+                  },
+                  {
+                    "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                    "label": "_t3/empty"
+                  },
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "_t3/empty"
+              },
+              {
+                "id": "unnamed",
+                "label": "unnamed",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "v",
+                    "label": "v"
+                  }
+                ]
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "o0",
+                "label": "o0",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o1",
+                "label": "o1",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o2",
+                "label": "o2",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o3",
+                "label": "o3",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o4",
+                "label": "o4",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o5",
+                "label": "o5",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o6",
+                "label": "o6",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o7",
+                "label": "o7",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o8",
+                "label": "o8",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o9",
+                "label": "o9",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o10",
+                "label": "o10",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o11",
+                "label": "o11",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o12",
+                "label": "o12",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o13",
+                "label": "o13",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o14",
+                "label": "o14",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              },
+              {
+                "id": "o15",
+                "label": "o15",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "a",
+                    "label": "a"
+                  }
+                ],
+                "currentValue": "a"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "nothing",
+      "live": "grouped model select",
+      "shown": [
+        {
+          "slug": "default",
+          "name": "Default",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "g1",
+          "name": "g1",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "g2",
+          "name": "g2",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "g3",
+          "name": "g3",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        }
+      ]
+    },
+    {
+      "before": "reasoning levels per model",
+      "live": "reasoning levels per model",
+      "shown": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              }
+            ]
+          }
+        },
+        {
+          "slug": "b",
+          "name": "B",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "c",
+          "name": "C",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "max",
+                    "label": "Most"
+                  },
+                  {
+                    "id": "min",
+                    "label": "min"
+                  }
+                ],
+                "currentValue": "max",
+                "role": "reasoning"
+              }
+            ]
+          }
+        },
+        {
+          "slug": "d",
+          "name": "D",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "e",
+          "name": "E",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          }
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              }
+            ]
+          }
+        }
+      ],
+      "expected": [
+        {
+          "slug": "a",
+          "name": "Renamed",
+          "isCustom": false,
+          "isDefault": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "b",
+          "name": "B",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "c",
+          "name": "C",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "max",
+                    "label": "Most"
+                  },
+                  {
+                    "id": "min",
+                    "label": "min"
+                  }
+                ],
+                "currentValue": "max",
+                "role": "reasoning"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "d",
+          "name": "D",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "e",
+          "name": "E",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": []
+          },
+          "supportsAudioInput": true
+        },
+        {
+          "slug": "mine",
+          "name": "mine",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "effort",
+                "type": "select",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  }
+                ],
+                "currentValue": "high",
+                "role": "reasoning"
+              }
+            ]
+          },
+          "supportsAudioInput": true
+        }
+      ]
     }
   ]
 }

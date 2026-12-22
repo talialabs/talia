@@ -19,6 +19,7 @@ use tokio::sync::watch;
 
 use crate::configuration::{self, auth_methods};
 use crate::launch;
+use crate::live::{self, Live};
 use crate::settings::{Instance, Source};
 use crate::snapshot::{self, ASKING, Failure, Inspection, Probe, State};
 
@@ -35,11 +36,31 @@ const PROVISIONAL_MS: i64 = 30_000;
 const PROVISIONAL_MAX_MS: i64 = 5 * 60_000;
 const TOO_SLOW: &str = "The ACP agent did not create a test session within 60 seconds. Agent startup may be slow; this check retries on the next provider refresh.";
 
-/// What earlier checks of an instance found.
+/// What earlier checks of an instance and its running sessions found.
 #[derive(Default)]
 pub struct Cache {
     found: Option<(Probe, i64)>,
     provisional: u32,
+    /// What the last open session said, which counts over the test.
+    live: Option<Live>,
+    commands: Option<(Vec<Value>, Vec<Value>)>,
+    /// The models last shown with `live` in them, whose own options are kept.
+    shown: Vec<Value>,
+}
+
+impl Cache {
+    /// Whether this is news.
+    pub fn heard_session(&mut self, live: Live) -> bool {
+        let news = self.live.as_ref() != Some(&live);
+        self.live = Some(live);
+        news
+    }
+
+    pub fn heard_commands(&mut self, commands: (Vec<Value>, Vec<Value>)) -> bool {
+        let news = self.commands.as_ref() != Some(&commands);
+        self.commands = Some(commands);
+        news
+    }
 }
 
 pub struct Status {
@@ -164,7 +185,7 @@ impl Status {
             Source::Registry(agent) => Some(agent.as_str()),
             Source::Local => None,
         };
-        snapshot::build(&State {
+        let mut shown = snapshot::build(&State {
             enabled: self.instance.enabled,
             instance: &self.id,
             agent,
@@ -174,7 +195,31 @@ impl Status {
             probe,
             failure,
             message,
-        })
+        });
+        if self.instance.enabled && *inspection == Inspection::Ready {
+            self.lay_over(&mut shown);
+        }
+        shown
+    }
+
+    /// Adds what running sessions said to an entry.
+    fn lay_over(&self, shown: &mut Value) {
+        let mut cache = self.cache();
+        if let Some(live) = cache.live.clone() {
+            let listed = shown["models"].as_array().map_or(&[][..], Vec::as_slice);
+            let custom = &self.instance.custom_models;
+            let models = live::apply(listed, &live, custom, &cache.shown);
+            cache.shown.clone_from(&models);
+            shown["models"] = Value::Array(models);
+            shown["status"] = json!("ready");
+            if let Some(entry) = shown.as_object_mut() {
+                entry.shift_remove("message");
+            }
+        }
+        if let Some((slash_commands, skills)) = &cache.commands {
+            shown["slashCommands"] = json!(slash_commands);
+            shown["skills"] = json!(skills);
+        }
     }
 
     fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
@@ -331,6 +376,12 @@ impl Status {
             }
             false => FRESH_MS,
         };
+        // A new test is newer than what sessions said before it.
+        if cache.found.is_some() {
+            cache.live = None;
+            cache.commands = None;
+            cache.shown.clear();
+        }
         cache.found = Some((probe.clone(), now + age));
     }
 }

@@ -410,6 +410,9 @@ impl Runtime {
             Some("current_mode_update") => {
                 settings.revision += 1;
                 settings.mode = trimmed(update.get("currentModeId")).map(str::to_owned);
+                if let Some(mode) = text(update, "currentModeId") {
+                    settings.mirror_mode(mode);
+                }
             }
             _ => {}
         }
@@ -433,6 +436,12 @@ impl Runtime {
     #[must_use]
     pub fn mode(&self) -> Option<String> {
         self.settings().mode.clone()
+    }
+
+    /// The modes the agent offers, as it listed them when the session opened.
+    #[must_use]
+    pub fn session_modes(&self) -> Vec<Value> {
+        self.settings().modes.clone()
     }
 
     /// The ids of the modes the agent offers.
@@ -617,6 +626,20 @@ impl Settings {
         }
         if let Some(mode) = mode_of_config(options) {
             self.mode = Some(mode);
+        }
+    }
+
+    /// A change of mode alone would leave the agent's mode option at the old
+    /// one.
+    fn mirror_mode(&mut self, mode: &str) {
+        let stale = self.config.iter_mut().filter(|option| {
+            option["category"] == "mode"
+                && option["type"] == "select"
+                && option["currentValue"] != mode
+                && (!mode.is_empty() || offers(option, ""))
+        });
+        for option in stale {
+            option["currentValue"] = json!(mode);
         }
     }
 }

@@ -142,7 +142,59 @@ const out = Object.entries(cases).map(([name, input]) => {
   };
 });
 
+// What a running session says, laid over an entry that a test session made.
+const read = (name) => {
+  const answer = sessions[name];
+  return probe.normalizeAcpRegistryLiveConfiguration(
+    answer.configOptions ?? [],
+    parseSessionModeState(answer),
+    answer.models,
+  );
+};
+const laid = [
+  ["models state", "nothing"],
+  ["models state", "modes"],
+  ["models state", "options of every kind"],
+  ["models state", "a mode option"],
+  ["models state", "reasoning levels per model"],
+  ["grouped model select", "current model not listed"],
+  ["grouped model select", "a mode option"],
+  ["options of every kind", "models state"],
+  ["options of every kind", "too many options"],
+  ["nothing", "grouped model select"],
+  ["reasoning levels per model", "reasoning levels per model"],
+].map(([before, live]) => {
+  const snapshot = driver.buildCheckedAcpRegistrySnapshot({
+    instanceId: "one",
+    continuationKey: "acpRegistry:instance:one",
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    settings: { ...settings, customModels: custom },
+    inspection: ready,
+    probe: {
+      resolved: {},
+      started: {},
+      slashCommands: [],
+      skills: [],
+      probe: {
+        instanceId: "one",
+        ready: true,
+        icon: null,
+        authMethods: [],
+        sessionManagement: {},
+        ...read(before),
+      },
+      liveConfiguration: read(before),
+    },
+  });
+  const after = driver.applyAcpRegistryLiveConfiguration(
+    snapshot,
+    { ...read(live), supportsAudioInput: true },
+    custom,
+  );
+  return { before, live, shown: snapshot.models, expected: after.models };
+});
+
 fs.writeFileSync(
   `${crate}tests/fixtures/snapshot.json`,
-  `${JSON.stringify({ commands: commands.mixed, sessions, cases: out }, null, 2)}\n`,
+  `${JSON.stringify({ commands: commands.mixed, sessions, custom, cases: out, laid }, null, 2)}\n`,
 );

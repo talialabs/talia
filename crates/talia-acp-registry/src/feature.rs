@@ -8,7 +8,7 @@ use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_app::{Feature, Need, Registry as App, ServerOptions, Want};
 use talia_claude_cli::process_env;
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus};
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus};
 use talia_model::*;
 use talia_prims::SystemRandom;
 use talia_provider::{
@@ -37,6 +37,7 @@ impl Feature for AcpRegistryFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
             host: OnceLock::new(),
             caches: Mutex::default(),
         };
@@ -52,6 +53,7 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    snapshots: Want<dyn ProviderSnapshots>,
     host: OnceLock<Host>,
     caches: Mutex<Caches>,
 }
@@ -66,6 +68,19 @@ impl Driver {
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),
         })
+    }
+
+    /// What an instance's list entry and its sessions share.
+    fn cache(&self, instance: &ProviderInstanceId, own: &Instance) -> Arc<Mutex<Cache>> {
+        // What a changed command said no longer counts.
+        let started = format!(
+            "{:?}\0{}\0{:?}\0{}\0{:?}",
+            own.source, own.command_path, own.command_args, own.auth_method_id, own.env
+        );
+        let mut caches = self.caches.lock().unwrap_or_else(PoisonError::into_inner);
+        let id = instance.to_string();
+        caches.retain(|(other, how), _| *other != id || *how == started);
+        Arc::clone(caches.entry((id, started)).or_default())
     }
 
     fn read(config: &Value) -> Result<Arc<Instance>, Cause> {
@@ -86,8 +101,12 @@ impl DriverFactory for Driver {
         instance: &ProviderInstanceId,
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        let own = Self::read(config)?;
         let flavor = Registry {
-            instance: Self::read(config)?,
+            id: instance.clone(),
+            cache: self.cache(instance, &own),
+            instance: own,
+            snapshots: self.snapshots.clone(),
         };
         let host = self.host().clone();
         let adapter = AcpAdapter::new(instance.clone(), Arc::new(flavor), host);
@@ -100,17 +119,7 @@ impl DriverFactory for Driver {
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         let own = Self::read(config)?;
-        // What a changed command said no longer counts.
-        let started = format!(
-            "{:?}\0{}\0{:?}\0{}\0{:?}",
-            own.source, own.command_path, own.command_args, own.auth_method_id, own.env
-        );
-        let cache = {
-            let mut caches = self.caches.lock().unwrap_or_else(PoisonError::into_inner);
-            let id = instance.to_string();
-            caches.retain(|(other, how), _| *other != id || *how == started);
-            Arc::clone(caches.entry((id, started)).or_default())
-        };
+        let cache = self.cache(instance, &own);
         let host = self.host();
         Ok(Some(Arc::new(Status {
             id: instance.to_string(),

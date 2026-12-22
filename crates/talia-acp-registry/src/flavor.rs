@@ -1,22 +1,26 @@
 //! An agent a person added, as an ACP agent (`makeAcpRegistryAdapter`).
 
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_acp::error::{AcpError, INVALID_PARAMS};
 use talia_acp::flavor::{Flavor, Start};
 use talia_acp::runtime::{Runtime, model_option, offers};
+use talia_app::Want;
+use talia_kernel::ProviderSnapshots;
 use talia_model::*;
 use talia_provider::{OpenSession, RuntimePolicy};
 
+use crate::configuration;
 use crate::launch::{self, client_capabilities, client_info};
+use crate::live;
 use crate::settings::Instance;
 use crate::snapshot::custom_slugs;
+use crate::status::Cache;
 
 pub const DRIVER: &str = "acpRegistry";
-const UNKNOWN_MODEL: &str = "The requested model is not available in this session.";
 
 /// `AcpProviderCapabilities`
 pub fn capabilities() -> &'static ProviderCapabilities {
@@ -28,7 +32,34 @@ pub fn capabilities() -> &'static ProviderCapabilities {
 }
 
 pub struct Registry {
+    pub id: ProviderInstanceId,
     pub instance: Arc<Instance>,
+    /// Shared with the instance's entry in the provider list.
+    pub cache: Arc<Mutex<Cache>>,
+    pub snapshots: Want<dyn ProviderSnapshots>,
+}
+
+/// What the user is told when the agent does not take a model
+/// (`AcpModelSelectionError`).
+fn refused(model: &str) -> AcpError {
+    let message = format!(
+        "The agent did not accept the model \"{model}\". Choose another model for this provider, then retry."
+    );
+    AcpError::request(INVALID_PARAMS, message)
+}
+
+impl Registry {
+    fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Has the list built again, with what was just heard.
+    fn publish(&self) {
+        if let Some(snapshots) = self.snapshots.get().cloned() {
+            let id = self.id.clone();
+            tokio::spawn(async move { snapshots.refresh(&id).await });
+        }
+    }
 }
 
 #[async_trait]
@@ -74,6 +105,26 @@ impl Flavor for Registry {
         })
     }
 
+    fn opened(&self, runtime: &Runtime) {
+        if self.cache().heard_session(live::read(runtime)) {
+            self.publish();
+        }
+    }
+
+    fn reconfigured(&self, runtime: &Runtime, update: &Value) {
+        let news = match update["sessionUpdate"].as_str() {
+            Some("available_commands_update") => {
+                let list = update["availableCommands"].as_array();
+                let commands = configuration::commands(list.map_or(&[], Vec::as_slice));
+                self.cache().heard_commands(commands)
+            }
+            _ => self.cache().heard_session(live::read(runtime)),
+        };
+        if news {
+            self.publish();
+        }
+    }
+
     /// The model is a choice of the session's model option, or of the models
     /// that `session/new` listed beside its options.
     async fn select_model(
@@ -91,29 +142,40 @@ impl Flavor for Registry {
         let options = runtime.config_options();
         let option = model_option(&options);
         let listed = runtime.models();
-        if let Some(option) = option {
+        let asked = if let Some(option) = option {
             let id = option["id"].as_str().unwrap_or("model");
             if offers(option, model) {
-                return runtime.set_config_option(id, &json!(model)).await;
-            }
-            if custom {
+                Some(runtime.set_config_option(id, &json!(model)).await)
+            } else if custom {
                 // The agent is asked, although it does not list the model.
                 let params =
                     json!({"sessionId": runtime.session(), "configId": id, "value": model});
                 let asked = runtime.request("session/set_config_option", params);
-                return asked.await.map(|_| ());
+                Some(asked.await.map(|_| ()))
+            } else {
+                None
             }
-        } else if let Some(models) = &listed {
-            let offered = models["availableModels"].as_array().into_iter().flatten();
-            if custom || offered.into_iter().any(|it| it["modelId"] == model) {
-                return runtime.set_model(model).await;
+        } else {
+            let offered = listed
+                .as_ref()
+                .and_then(|models| models["availableModels"].as_array());
+            let known = offered.is_some_and(|all| all.iter().any(|it| it["modelId"] == model));
+            match listed.is_some() && (custom || known) {
+                true => Some(runtime.set_model(model).await),
+                false => None,
+            }
+        };
+        match asked {
+            Some(Err(error)) if error.code() == Some(INVALID_PARAMS) => Err(refused(model)),
+            Some(answer) => answer,
+            None => {
+                let has_list = option.is_some() || listed.is_some();
+                match has_list && !custom && !matches!(model, "default" | "auto") {
+                    true => Err(refused(model)),
+                    false => Ok(()),
+                }
             }
         }
-        let unlisted = option.is_some() || listed.is_some();
-        if unlisted && !custom && !matches!(model, "default" | "auto") {
-            return Err(AcpError::request(INVALID_PARAMS, UNKNOWN_MODEL));
-        }
-        Ok(())
     }
 
     /// A mode picked beside the model is the user's own choice, unless the

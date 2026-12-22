@@ -211,7 +211,7 @@ pub fn models(found: Option<&Configuration>, custom: &[Value], previous: &[Value
     with_custom(built, custom, &capabilities)
 }
 
-fn with_audio(mut models: Vec<Value>, supported: bool) -> Vec<Value> {
+pub(crate) fn with_audio(mut models: Vec<Value>, supported: bool) -> Vec<Value> {
     for model in models.iter_mut().filter_map(Value::as_object_mut) {
         if supported {
             model.insert("supportsAudioInput".to_owned(), json!(true));

@@ -9,6 +9,7 @@ pub mod configuration;
 pub mod feature;
 pub mod flavor;
 pub mod launch;
+pub mod live;
 pub mod settings;
 pub mod snapshot;
 pub mod spawner;

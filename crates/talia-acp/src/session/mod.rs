@@ -225,6 +225,18 @@ impl Listener for Ear {
                 .rewritten(|rewrite| rewrite.update(&mut params))
                 .unwrap_or(true)
         {
+            if let Some(update) = params.get("update")
+                && matches!(
+                    update["sessionUpdate"].as_str(),
+                    Some(
+                        "config_option_update"
+                            | "current_mode_update"
+                            | "available_commands_update"
+                    )
+                )
+            {
+                shared.adapter.flavor.reconfigured(runtime, update);
+            }
             shared.receive(runtime, &params);
         }
     }

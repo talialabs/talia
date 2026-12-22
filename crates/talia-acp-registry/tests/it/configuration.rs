@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 use talia_acp_registry::configuration::{self, Configuration};
 use talia_acp_registry::flavor::capabilities;
+use talia_acp_registry::live::{self, Live};
 use talia_acp_registry::snapshot::{self, Failure, Inspection, Probe, State};
 
 fn fixture(name: &str) -> Value {
@@ -137,6 +138,22 @@ fn shows_an_instance_as_upstream_does() {
             expected["version"] = json!(null);
         }
         assert_eq!(found, expected, "{name}");
+    }
+}
+
+#[test]
+fn lays_a_running_session_over_an_entry_as_upstream_does() {
+    let all = fixture("snapshot");
+    let custom = all["custom"].as_array().unwrap();
+    for case in all["laid"].as_array().unwrap() {
+        let live = Live {
+            configuration: read(&all["sessions"][case["live"].as_str().unwrap()]),
+            audio: true,
+        };
+        let shown = case["shown"].as_array().unwrap();
+        let found = live::apply(shown, &live, custom, &[]);
+        let name = format!("{} then {}", case["before"], case["live"]);
+        assert_eq!(json!(found), case["expected"], "{name}");
     }
 }
 
