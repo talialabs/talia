@@ -23,6 +23,10 @@ fn values() -> Vec<(&'static str, Value)> {
             "server.discoverSourceControl",
             json!({ "versionControlSystems": [], "sourceControlProviders": [] }),
         ),
+        (
+            "server.getProviderRuntimeModeLimits",
+            json!({ "limits": [] }),
+        ),
         ("preview.reportProfiles", Value::Null),
         (
             "preview.list",

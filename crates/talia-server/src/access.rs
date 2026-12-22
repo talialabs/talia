@@ -2,6 +2,7 @@
 //! and `openStartupBrowser`. The token goes to standard output and nowhere
 //! else.
 
+use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::process::Stdio;
 
@@ -51,6 +52,14 @@ fn headless_text(host: Option<&str>, address: &str, pairing_url: &str) -> Option
     Some(text)
 }
 
+/// `println!` would end the server when nobody reads its output any more, as in
+/// `talia serve | head -3`.
+fn print(text: &str) {
+    if let Err(error) = writeln!(std::io::stdout().lock(), "{text}") {
+        tracing::warn!(%error, "could not print how to sign in");
+    }
+}
+
 /// Prints the way in for `serve`.
 pub async fn print_details(
     pairing: &dyn StartupPairing,
@@ -60,7 +69,7 @@ pub async fn print_details(
     let address = connection_string(host, port);
     let url = pairing.pairing_url(&address).await?;
     let text = headless_text(host, &address, &url).ok_or("the pairing address has no token")?;
-    println!("{text}");
+    print(&text);
     Ok(())
 }
 
@@ -73,7 +82,7 @@ pub async fn open(
 ) -> Result<(), HookError> {
     let url = pairing.pairing_url(origin).await?;
     tracing::info!("Authentication required. Open talia using the pairing URL.");
-    println!("  pairingUrl: {url}");
+    print(&format!("  pairingUrl: {url}"));
     if browser {
         let program = if cfg!(target_os = "macos") {
             "open"

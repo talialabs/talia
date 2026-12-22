@@ -309,7 +309,9 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "Look at [Image: shot.png; ref=img_1], then fix\n[Mention: queue.rs; ref=mention_1] and [Mention: design/; ref=mention_2].\n[Terminal: Terminal 1 lines 4-5; ref=term_1]\n[Skill: gone; ref=skill_gone]\n\n<t3_context version=\"1\">\n<context kind=\"image\" id=\"img_1\">\nname: shot.png\nmimeType: image/png\nsizeBytes: 68\nattachmentId: thread-1-img-1\n</context>\n<context kind=\"mention\" id=\"mention_1\">\npath: src/queue.rs\n</context>\n<context kind=\"mention\" id=\"mention_2\">\npath: docs/design/\n</context>\n<context kind=\"terminal\" id=\"term_1\">\nterminal: Terminal 1\n4 | $ cargo test\n5 | failed\n</context>\n<context kind=\"skill\" id=\"skill_gone\" unavailable=\"true\"/>\n</t3_context>\n\nA program reads the result of this turn, not a person.\nWhen the work is done, call the `t3_submit_output` tool once with `json` set to JSON text matching this JSON Schema:\n{\"type\":\"object\"}\nIf you could not finish, still submit, with the fields that say so. A rejected submission names what did not fit: correct it and submit again.",
-    "attachments": 1,
+    "attachments": [
+     "thread-1-img-1"
+    ],
     "inlineContextLength": null,
     "resume": false,
     "restartContinuationOf": null

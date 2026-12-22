@@ -24,6 +24,7 @@ serde_json.workspace = true
 subtle.workspace = true
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
+talia-checkpoints = { path = "../talia-checkpoints" }
 talia-claude = { path = "../talia-claude" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-message = { path = "../talia-cmd-message" }
@@ -36,10 +37,12 @@ talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-log = { path = "../talia-log" }
+talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
+talia-recovery = { path = "../talia-recovery" }
 talia-rpc = { path = "../talia-rpc" }
 talia-run = { path = "../talia-run" }
 talia-schema = { path = "../talia-schema" }

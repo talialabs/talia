@@ -86,7 +86,23 @@ try {
     });
   }
   const page = await context.newPage();
-  page.on("websocket", (socket) => calls.follow(socket));
+  const began = Date.now();
+  page.on("websocket", (socket) => {
+    calls.follow(socket);
+    if (process.env.TALIA_WEB_TRACE) {
+      const ticket = new URL(socket.url()).searchParams.get("wsTicket");
+      const name = ticket ? `ticket …${ticket.slice(-6)}` : "no ticket";
+      const say = (what) => console.log(`${String(Date.now() - began).padStart(6)} ms  socket ${what} (${name})`);
+      say("opens");
+      socket.on("socketerror", (error) => say(`fails: ${error}`));
+      socket.on("close", () => say("closes"));
+    }
+  });
+  page.on("requestfinished", async (request) => {
+    if (!process.env.TALIA_WEB_TRACE || !request.url().includes("/api/auth/")) return;
+    const status = (await request.response())?.status();
+    console.log(`${String(Date.now() - began).padStart(6)} ms  ${request.method()} ${new URL(request.url()).pathname} ${status}`);
+  });
   page.on("console", (message) => {
     if (message.type() === "error" || message.type() === "warning") {
       problems.push(`${message.type().padEnd(8)}  ${message.text().replace(/\?client\S*/, "?…").slice(0, 400)}`);
@@ -116,6 +132,9 @@ try {
   await page.reload();
   await settle();
   await shoot("2-reloaded");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await settle();
+  await shoot("3-started");
 } catch (error) {
   problems.push(`the run stopped: ${error.stack}`);
 }

@@ -199,6 +199,7 @@ async fn run(h: &Harness, step: &Value) -> Value {
                     delegated_completion_only: flag("delegatedOnly"),
                     skip_unchanged_node: flag("skipUnchangedNode"),
                     move_turn_item_to_end: step["moveTurnItemToEnd"].as_str().map(id),
+                    turn_item_at_run_start: None,
                 })
                 .await
                 .unwrap();

@@ -15,7 +15,6 @@ use talia_rules::{
 use crate::continuation::{is_blocked, run_to_continue, stop_requested};
 use crate::items::*;
 use crate::names::*;
-use crate::narrow::{is_live, is_user_input};
 use crate::work::*;
 use crate::{Operation, Recovery, RecoveryError, Trigger};
 

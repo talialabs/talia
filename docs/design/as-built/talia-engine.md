@@ -11,7 +11,10 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   `DelegationHooks` and `CommandIntake`.
 - **Dispatcher.** Locks, then the receipt, the mode limit, the queue before a
   message, the decision, the commit, and what the queue does after it. Lock
-  order: deletions, imports or intake, parent or source thread, own thread. A
+  order: deletions, imports or intake, parent or source thread, own thread, and
+  for archive, unarchive and delete the threads they take along, ancestors
+  first. The decision gets those as `Decide::cascade` and must not look for them
+  again: it holds no lock for a thread that came later. A
   command runs in its own task once it has its locks, so it ends even when the
   client is gone. A panic in a handler fails that command only and stores
   nothing. A dispatch from inside a decision is an error, not a deadlock.
@@ -49,12 +52,14 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 ## What is missing
 
 - Metrics and analytics; launch slots and the filter for delegated starts
-  (`DelegateLaunches`); cascades over a tree of threads.
+  (`DelegateLaunches`).
 - The runtime-mode ceiling, `assertDispatchTargetEnabled` and attachment claims
   (`CommandIntake`, for the launch crate). Until it exists, a command with an
   uploaded file is refused.
 - Usage-limit recovery when a command is repeated, `endRestartLoad` and
   worktree retries on Stop, `awaitLatestRunCapture`, `ensureLaunchWorktree`.
+- A Stop during a pending restart may change nothing whatever its type
+  (`pendingRestartStop`, `Orchestrator.ts:19470`); here only the listed types may.
 - The advice sentences for SQLite failures and policy refusals in
   `userFacingDispatchErrorMessage`.
 - The internal commands `thread.pull-request-watch.sync` and `checks-reopen`.

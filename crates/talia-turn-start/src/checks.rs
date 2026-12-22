@@ -1,19 +1,23 @@
 //! Turns that end before the session opens: messages that cannot be sent, and
 //! what needs a part of upstream that is not built.
 
+use std::collections::HashSet;
+
 use talia_contracts::{
+    OrchestrationV2ContextHandoffDeliveryStatus as Delivery,
+    OrchestrationV2ContextHandoffStatus as Status,
     OrchestrationV2ContextTransferStatus as TransferStatus,
     OrchestrationV2ContextTransferType as TransferType,
 };
-use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_prims::js;
 use talia_rules::expand_assistant_citations_for_provider;
 
 use crate::failure::{self, Class};
+use crate::handoff::delivery;
+use crate::prompt;
 use crate::settle::{Ending, at_rest};
 use crate::starter::{Halt, Start};
-use crate::{prompt, records};
 
 impl Start {
     /// Messages that cannot be sent at all.
@@ -78,84 +82,68 @@ impl Start {
                 && transfer.status == TransferStatus::Pending
                 && transfer.resolution.is_none()
         });
-        if fork || self.has_pending_handoff() {
+        let foreign = self.carried.iter().any(|handoff| !self.is_own(handoff));
+        if fork || foreign {
             let text = "This turn needs the earlier conversation handed over to the agent, which this server cannot do yet. Start a new thread to continue.";
             return Err(self.refuse(text).await);
-        }
-        // A command takes no history; the next message still owes it.
-        if !prompt::is_slash_command(message) {
-            let missed = records::missed_runs(records, run, &self.provider_thread.id);
-            let missed: Vec<RunId> = missed.iter().map(|run| run.id.clone()).collect();
-            if !missed.is_empty() && self.have_items(&missed).await? {
-                let text = "An earlier message of this thread never reached the agent, and this server cannot send it along yet. Start a new thread to continue.";
-                return Err(self.refuse(text).await);
-            }
         }
         Ok(())
     }
 
-    /// Whether history of this thread, or of the one it came from, still waits
-    /// for this run (`isPendingForRun`, 1070-1136, without its exceptions for
-    /// rewound runs: those are refused too).
-    fn has_pending_handoff(&self) -> bool {
-        use talia_contracts::{
-            OrchestrationV2ContextHandoffDeliveryStatus as Delivery,
-            OrchestrationV2ContextHandoffStatus as Status,
-        };
-        let (records, run) = (self.records(), self.run());
-        let of_subagent = |handoff: &ContextHandoff| {
-            let id = handoff.transfer_id.as_ref().and_then(Option::as_ref);
-            records.context_transfers.iter().any(|transfer| {
-                Some(&transfer.id) == id && transfer.r#type == TransferType::SubagentResult
-            })
-        };
-        records.context_handoffs.iter().any(|handoff| {
-            if handoff.status != Status::Ready || of_subagent(handoff) {
-                return false;
-            }
-            if handoff.target_run_id == run.id {
-                return true;
-            }
-            let mut runs = records.runs.iter();
-            let Some(target) = runs.find(|run| run.id == handoff.target_run_id) else {
-                return false;
-            };
-            let delivery = handoff.delivery.as_ref().and_then(Option::as_ref);
-            let own = |id: &ProviderThreadId| {
-                records
-                    .provider_threads
-                    .iter()
-                    .any(|thread| thread.id == *id)
-            };
-            let settled = delivery.is_some_and(|delivery| delivery.status != Delivery::Pending)
-                && !handoff.from_provider_thread_ids.is_empty()
-                && handoff.from_provider_thread_ids.iter().all(own);
-            handoff.to_provider_thread_id == self.provider_thread.id
-                && match target.status {
-                    RunStatus::Failed
-                    | RunStatus::Interrupted
-                    | RunStatus::Cancelled
-                    | RunStatus::RolledBack => !settled,
-                    RunStatus::Completed => {
-                        delivery.is_none() && self.commands.contains(&target.user_message_id)
-                    }
-                    _ => false,
-                }
-        })
+    /// Whether a start of this provider thread made it: the messages it missed
+    /// or the summary for a new session. Any other history comes from a fork, a
+    /// provider switch or a side chat.
+    fn is_own(&self, handoff: &ContextHandoff) -> bool {
+        handoff.thread_id == self.thread().id
+            && handoff.from_provider_thread_ids == [self.provider_thread.id.clone()]
+            && handoff.to_provider_thread_id == self.provider_thread.id
     }
+}
 
-    async fn have_items(&self, runs: &[RunId]) -> Result<bool, Halt> {
-        let filter = RecordFilter {
-            turn_item_run_ids: Some(runs.iter().cloned().map(Some).collect()),
-            ..RecordFilter::default()
+/// History that still waits for this run (`isPendingForRun`, 1070-1136). The
+/// exceptions for rewound runs concern only the history of other threads,
+/// which is refused in any case.
+pub(crate) fn pending_handoffs(
+    records: &ThreadRecords,
+    run: &Run,
+    provider_thread: &ProviderThread,
+    commands: &HashSet<MessageId>,
+) -> Vec<ContextHandoff> {
+    let of_subagent = |handoff: &ContextHandoff| {
+        let id = handoff.transfer_id.as_ref().and_then(Option::as_ref);
+        records.context_transfers.iter().any(|transfer| {
+            Some(&transfer.id) == id && transfer.r#type == TransferType::SubagentResult
+        })
+    };
+    let own_thread = |id: &ProviderThreadId| {
+        let mut threads = records.provider_threads.iter();
+        threads.any(|thread| thread.id == *id)
+    };
+    let pending = records.context_handoffs.iter().filter(|handoff| {
+        if handoff.status != Status::Ready || of_subagent(handoff) {
+            return false;
+        }
+        if handoff.target_run_id == run.id {
+            return true;
+        }
+        let mut runs = records.runs.iter();
+        let Some(target) = runs.find(|run| run.id == handoff.target_run_id) else {
+            return false;
         };
-        let stored = self.read(&[RecordField::TurnItems], filter).await?;
-        Ok(stored.turn_items.iter().any(|item| match item {
-            TurnItem::UserMessage(item) => item.run_id.as_ref().is_some_and(|id| runs.contains(id)),
-            TurnItem::AssistantMessage(item) => {
-                item.run_id.as_ref().is_some_and(|id| runs.contains(id))
+        let from = &handoff.from_provider_thread_ids;
+        let delivery = delivery(handoff);
+        let settled = delivery.is_some_and(|delivery| delivery.status != Delivery::Pending)
+            && !from.is_empty()
+            && from.iter().all(own_thread);
+        handoff.to_provider_thread_id == provider_thread.id
+            && match target.status {
+                RunStatus::Failed | RunStatus::Interrupted | RunStatus::Cancelled => !settled,
+                RunStatus::RolledBack => !settled && *from != [provider_thread.id.clone()],
+                RunStatus::Completed => {
+                    delivery.is_none() && commands.contains(&target.user_message_id)
+                }
+                _ => false,
             }
-            _ => false,
-        }))
-    }
+    });
+    pending.cloned().collect()
 }

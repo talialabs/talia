@@ -428,7 +428,7 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "/review [Mention: queue.rs; ref=mention_1]\n\n<t3_context version=\"1\">\n<context kind=\"mention\" id=\"mention_1\">\npath: src/queue.rs\n</context>\n</t3_context>",
-    "attachments": 0,
+    "attachments": [],
     "inlineContextLength": null,
     "resume": false,
     "restartContinuationOf": null
