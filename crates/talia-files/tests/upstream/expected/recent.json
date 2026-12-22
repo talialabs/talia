@@ -1,0 +1,796 @@
+[
+ {
+  "name": "query ",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src",
+      "kind": "directory"
+     },
+     {
+      "path": "test",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query ts",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "ts",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test",
+      "kind": "directory"
+     },
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query a",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "a",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src",
+      "kind": "directory"
+     },
+     {
+      "path": "test",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query o",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "o",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src",
+      "kind": "directory"
+     },
+     {
+      "path": "test",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query src",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "src",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src",
+      "kind": "directory"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query spec",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "spec",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src",
+      "kind": "directory"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query golf",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "golf",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query india",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "india",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query foxtrot",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "foxtrot",
+   "limit": 30
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "files",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "",
+   "limit": 30,
+   "kind": "file"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "files with o",
+  "payload": {
+   "cwd": "<root>/recent",
+   "query": "o",
+   "limit": 30,
+   "kind": "file"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "src/golf.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/charlie.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/alpha.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/bravo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/echo.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/foxtrot.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hotel.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/india.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/alpha.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/bravo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/charlie.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/delta.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/echo.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/foxtrot.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/golf.spec.ts",
+      "kind": "file"
+     },
+     {
+      "path": "test/hotel.spec.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ }
+]

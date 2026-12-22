@@ -1,10 +1,15 @@
 //! Each recorded request, asked of talia over the same files.
 
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use talia_app::RpcError;
+use talia_files::Files;
 
+use crate::home::in_empty_home;
 use crate::sandbox::Sandbox;
 
 #[derive(Deserialize)]
@@ -14,15 +19,22 @@ struct Recorded {
     exit: Value,
 }
 
-/// Long file contents are recorded as their length and hash.
+fn sha256(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Long file contents and listings are recorded as their length and hash.
 fn short(value: Value) -> Value {
     match value {
         Value::String(text) if text.encode_utf16().count() > 2000 => {
-            let hash: String = Sha256::digest(text.as_bytes())
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect();
-            json!({ "sha256": hash, "length": text.encode_utf16().count() })
+            json!({ "sha256": sha256(&text), "length": text.encode_utf16().count() })
+        }
+        Value::Array(items) if items.len() > 300 => {
+            let count = items.len();
+            json!({ "sha256": sha256(&Value::Array(items).to_string()), "items": count })
         }
         Value::Array(items) => items.into_iter().map(short).collect(),
         Value::Object(fields) => Value::Object(
@@ -42,16 +54,30 @@ fn replace(value: &Value, from: &str, to: &str) -> Value {
 /// Asks `ask` every recorded request and compares the exit, keys in order.
 async fn compare<F, Fut>(tree: &str, expected: &str, ask: F)
 where
-    F: Fn(std::sync::Arc<talia_files::Files>, Value) -> Fut,
+    F: Fn(Arc<Files>, Value) -> Fut,
     Fut: Future<Output = Result<Value, RpcError>>,
 {
     let sandbox = Sandbox::new(tree);
-    let files = sandbox.files();
+    let wrong = differences(&sandbox, &sandbox.files(), expected, &ask).await;
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The recorded requests `ask` answers differently.
+async fn differences<F, Fut>(
+    sandbox: &Sandbox,
+    files: &Arc<Files>,
+    expected: &str,
+    ask: &F,
+) -> Vec<String>
+where
+    F: Fn(Arc<Files>, Value) -> Fut,
+    Fut: Future<Output = Result<Value, RpcError>>,
+{
     let recorded: Vec<Recorded> = serde_json::from_str(expected).expect("recorded answers");
     let mut wrong = Vec::new();
     for case in recorded {
         let payload = replace(&case.payload, "<root>", sandbox.root_text());
-        let exit = match ask(std::sync::Arc::clone(&files), payload).await {
+        let exit = match ask(Arc::clone(files), payload).await {
             Ok(value) => json!({ "_tag": "Success", "value": value }),
             Err(RpcError::Fail(error)) => {
                 json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
@@ -67,7 +93,7 @@ where
             ));
         }
     }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    wrong
 }
 
 #[tokio::test]
@@ -98,4 +124,92 @@ async fn describes_paths_as_upstream_does() {
         |files, payload| async move { files.get_metadata(&payload).await },
     )
     .await;
+}
+
+#[test]
+fn searches_as_upstream_does() {
+    in_empty_home("answers::searches_as_upstream_does", async {
+        compare(
+            include_str!("../upstream/trees/ranked.json"),
+            include_str!("../upstream/expected/search.json"),
+            |files, payload| async move { files.search_entries(&payload).await },
+        )
+        .await;
+    });
+}
+
+/// With a submodule and an excluded file, which only upstream's engine lists:
+/// the answers hold the same entries, but equally ranked ones may swap.
+#[test]
+fn hides_what_only_upstreams_walker_lists() {
+    in_empty_home("answers::hides_what_only_upstreams_walker_lists", async {
+        let sandbox = Sandbox::new(include_str!("../upstream/trees/find.json"));
+        let files = sandbox.files();
+        let recorded: Vec<Recorded> =
+            serde_json::from_str(include_str!("../upstream/expected/walkers.json"))
+                .expect("recorded answers");
+        for case in recorded {
+            let payload = replace(&case.payload, "<root>", sandbox.root_text());
+            let ours = files.search_entries(&payload).await.expect("an answer");
+            let theirs = &case.exit["value"];
+            assert_eq!(ours["truncated"], theirs["truncated"], "{}", case.name);
+            assert_eq!(sorted(&ours), sorted(theirs), "{}", case.name);
+        }
+    });
+}
+
+fn sorted(listing: &Value) -> Vec<String> {
+    let mut entries: Vec<String> = listing["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(Value::to_string)
+        .collect();
+    entries.sort();
+    entries
+}
+
+#[test]
+fn lists_as_upstream_does() {
+    in_empty_home("answers::lists_as_upstream_does", async {
+        compare(
+            include_str!("../upstream/trees/find.json"),
+            include_str!("../upstream/expected/list.json"),
+            |files, payload| async move { files.list_entries(&payload).await },
+        )
+        .await;
+    });
+}
+
+#[test]
+fn lists_ignored_files_as_upstream_does() {
+    in_empty_home("answers::lists_ignored_files_as_upstream_does", async {
+        compare(
+            include_str!("../upstream/trees/find.json"),
+            include_str!("../upstream/expected/ignored.json"),
+            |files, payload| async move { files.list_ignored_files(&payload).await },
+        )
+        .await;
+    });
+}
+
+#[test]
+fn ranks_recent_work_as_upstream_does() {
+    in_empty_home("answers::ranks_recent_work_as_upstream_does", async {
+        let sandbox = Sandbox::new(include_str!("../upstream/trees/recent.json"));
+        let files = sandbox.files();
+        let expected = include_str!("../upstream/expected/recent.json");
+        let ask =
+            |files: Arc<Files>, payload: Value| async move { files.search_entries(&payload).await };
+        // The engine reads git's status behind the first search.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let wrong = differences(&sandbox, &files, expected, &ask).await;
+            if wrong.is_empty() {
+                return;
+            }
+            assert!(Instant::now() < deadline, "{}", wrong.join("\n"));
+            tokio::task::yield_now().await;
+        }
+    });
 }
