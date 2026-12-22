@@ -199,6 +199,45 @@ const carriesOn = (name, before, n = 2) => ({
   tables: ["orchestration_v2_effect_outbox"],
 });
 
+/** A recording as a phone sends it. */
+const voice = {
+  type: "file",
+  id: "attachment-voice",
+  name: "recording-1700000000000-1200ms.m4a",
+  mimeType: "audio/mp4",
+  sizeBytes: 5000,
+};
+const spoken = "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
+/** A thread no one has named, so that its first message titles it. */
+const unnamed = thread.map((step) =>
+  step.dispatch ? { dispatch: { ...step.dispatch, title: "New thread" } } : step,
+);
+/** The turn that the first message opened completes. */
+const opened = (name, over, sent = [], more = {}) => ({
+  name,
+  prepare: [...unnamed, ...running(1, { titleSeed: "Voice message", ...over }), ...sent, says("assistantMessage", "You asked for a list."), says("turnCompleted"), wait],
+  watch: [work],
+  tables: ["orchestration_v2_effect_outbox"],
+  ...more,
+});
+/** The recording's chip as the composer writes it, and its record. */
+const chip = "[recording](t3-context://v1/file/context-voice)";
+const chips = {
+  version: 1,
+  records: [
+    {
+      version: 1,
+      kind: "file",
+      contextId: "context-voice",
+      label: "recording",
+      attachmentId: "attachment-voice",
+      name: voice.name,
+      mimeType: voice.mimeType,
+      sizeBytes: voice.sizeBytes,
+    },
+  ],
+};
+
 export default [
   completes("completed", [queue(2)]),
   completes("completed-two", [queue(2), queue(3, { attachments: [image] })]),
@@ -478,4 +517,12 @@ export default [
   ], 4),
   carriesOn("continuation-stopped", [restarted, other("run.interrupt", { runId: run(2) })]),
   carriesOn("continuation-ran", [restarted, work, says("turnRunning")]),
+  // A thread opened by a voice message is titled again from the conversation.
+  opened("voice-title", { text: spoken, attachments: [voice] }),
+  opened("voice-title-chips", { text: chip, context: chips, attachments: [voice] }),
+  opened("voice-title-words", { text: `${chip} and in writing`, context: chips, attachments: [voice] }),
+  opened("voice-title-picture", { text: spoken, attachments: [voice, image] }),
+  opened("voice-title-renamed", { text: spoken, attachments: [voice] }, [
+    other("thread.metadata.update", { title: "Mine" }),
+  ]),
 ];

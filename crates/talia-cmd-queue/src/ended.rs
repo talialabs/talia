@@ -4,7 +4,9 @@
 
 use async_trait::async_trait;
 use talia_contracts::{
-    OrchestrationV2Actor as Actor, OrchestrationV2CommandMessageDispatch as MessageCommand,
+    ChatAttachment, OrchestrationMessageContextRecordsItem as ContextRecord,
+    OrchestrationV2Actor as Actor, OrchestrationV2AppThreadTitleRegeneration as Regeneration,
+    OrchestrationV2CommandMessageDispatch as MessageCommand,
     OrchestrationV2CommandMessageDispatchDispatchMode as DispatchMode,
     OrchestrationV2CommandMessageDispatchDispatchModeQueueAfterActive as QueueAfterActive,
     OrchestrationV2CreationSource as CreationSource, OrchestrationV2Notification as Notification,
@@ -16,14 +18,65 @@ use talia_contracts::{
 };
 use talia_kernel::{
     Cause, DispatchError, EffectRequest, PendingEffect, Reactor, ReadError, RecordFilter,
-    ThreadGuard, cause,
+    ThreadGuard, TitleKind, cause,
 };
 use talia_model::*;
+use talia_prims::js;
 use talia_rules::{self as rules, TurnItemFields};
 
 use crate::Queue;
 use crate::common::{capture_effect, is_held, projection, run_updated, value};
 use crate::start::Options;
+
+/// The id of an attachment that is a recording.
+fn voice_id(attachment: &ChatAttachment) -> Option<&str> {
+    let (id, name, mime, size) = match attachment {
+        ChatAttachment::ChatFileAttachment(file) => {
+            (&file.id, &file.name, &file.mime_type, file.size_bytes)
+        }
+        ChatAttachment::ChatUnknownAttachment(file) => {
+            (&file.id, &file.name, &file.mime_type, file.size_bytes)
+        }
+        // A picture's media type is never a recording's.
+        ChatAttachment::ChatImageAttachment(_) => return None,
+    };
+    rules::is_voice_message(name, mime, size).then_some(id.as_str())
+}
+
+/// Whether the message is recordings and nothing written beside them.
+fn is_spoken_only(message: &Message) -> bool {
+    let voices: Option<Vec<&str>> = message.attachments.iter().map(voice_id).collect();
+    let Some(voices) = voices.filter(|voices| !voices.is_empty()) else {
+        return false;
+    };
+    // The composer puts an inline chip for each recording in the text; only those
+    // count as empty.
+    let records = value(&message.context).map(|context| context.records.iter());
+    let chips: Vec<&str> = records
+        .into_iter()
+        .flatten()
+        .filter_map(|record| match record {
+            ContextRecord::FileContextRecord(file)
+                if voices.contains(&file.attachment_id.as_str()) =>
+            {
+                Some(file.context_id.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    let mut prose = String::new();
+    let mut read = 0;
+    for reference in rules::collect_composer_context_references(&message.text) {
+        prose.push_str(&message.text[read..reference.start]);
+        if reference.kind != "file" || !chips.contains(&reference.context_id) {
+            prose.push_str(reference.source);
+        }
+        read = reference.end;
+    }
+    prose.push_str(&message.text[read..]);
+    let prose = js::trim(&prose);
+    prose.is_empty() || rules::is_attachment_only_bootstrap_prompt(prose)
+}
 
 /// What the sender of a steer that may not have arrived is told.
 fn dropped_notice(
@@ -177,6 +230,14 @@ impl Queue {
                 "failed to settle the wake of delegated tasks"
             );
         }
+        if let Err(error) = self.retitle_voice_thread(run).await {
+            tracing::warn!(
+                %thread_id,
+                run_id = %run.id,
+                error = &error as &dyn std::error::Error,
+                "failed to retitle a voice thread"
+            );
+        }
         let queued = self.go_on(run, after_failed_capture).await;
         // Outside this thread's lock: the notice takes the sender's.
         if let Err(error) = self.tell_dropped_senders(thread_id, &run.id).await {
@@ -220,6 +281,64 @@ impl Queue {
             ..Default::default()
         };
         self.start(&lock, options).await.map(drop)
+    }
+
+    /// The title model cannot hear a voice message, so a thread opened by one is
+    /// named from metadata alone. Once the first reply shows what was asked, it
+    /// is titled again from the conversation (`retitleVoiceThread`,
+    /// `Orchestrator.ts:4080-4147`).
+    async fn retitle_voice_thread(&self, run: &Run) -> Result<(), DispatchError> {
+        if run.status != RunStatus::Completed || run.ordinal != 1 {
+            return Ok(());
+        }
+        let thread_id = &run.thread_id;
+        let _lock = { self.services().dispatcher.get() }
+            .lock_thread(thread_id)
+            .await;
+        let command_id = format!("command:voice-thread-title:{}", run.id);
+        let command_id = CommandId::new(command_id).expect("the id has a prefix");
+        let effect =
+            rules::thread_title_generation_effect(&command_id, thread_id, TitleKind::Regenerate);
+        let asked = { self.services().reads.get() }
+            .stored_effect(&effect.id)
+            .await;
+        if asked
+            .map_err(|error| projection(thread_id, error))?
+            .is_some()
+        {
+            return Ok(());
+        }
+        let filter = RecordFilter {
+            message_ids: Some(vec![run.user_message_id.clone()]),
+            ..Default::default()
+        };
+        let records = self
+            .read(thread_id, &[RecordField::Messages], filter)
+            .await?;
+        if !records.messages.first().is_some_and(is_spoken_only) {
+            return Ok(());
+        }
+        let mut thread = records.thread;
+        // `false`: title generation settled the seed; a pending request: one is
+        // on its way. Anything else was chosen by the user or a launch and stays.
+        if thread.title_renamed != Some(Some(false)) && value(&thread.title_regeneration).is_none()
+        {
+            return Ok(());
+        }
+        let now = self.now();
+        thread.title_regeneration = Some(Some(Regeneration {
+            request_id: command_id,
+            started_at: now,
+        }));
+        thread.updated_at = now;
+        let instance = thread.provider_instance_id.clone();
+        let draft = EventDraft::new(
+            thread_id.clone(),
+            now,
+            EventBody::ThreadMetadataUpdated(thread),
+        );
+        self.write(thread_id, vec![draft.instance(instance)], vec![effect])
+            .await
     }
 
     /// The thread that sent a steer was told "steered" and moved on, so it hears

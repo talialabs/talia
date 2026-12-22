@@ -170,6 +170,11 @@ cases! {
     dropped_steer_promoted: "dropped-steer-promoted",
     dropped_steer_archived: "dropped-steer-archived",
     dropped_steer_two: "dropped-steer-two",
+    voice_title: "voice-title",
+    voice_title_chips: "voice-title-chips",
+    voice_title_words: "voice-title-words",
+    voice_title_picture: "voice-title-picture",
+    voice_title_renamed: "voice-title-renamed",
 }
 
 /// The run that went on after a restart failed: the case's own event says so, the
