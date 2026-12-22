@@ -36,8 +36,9 @@ use talia_app::{
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    AgentDownloads, DriverList, Env, InstanceModes, InstanceUsage, ProviderSnapshot,
-    ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading, WorktreeRestore,
+    AgentDownloads, CheckpointScopes, DriverList, Env, InstanceModes, InstanceUsage,
+    ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
+    WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -261,7 +262,11 @@ fn serve(
     app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
-    app.unary(REFRESH, Refresh(Arc::clone(&providers)));
+    let refresh = Refresh {
+        providers: Arc::clone(&providers),
+        checkpoints: app.wants::<dyn CheckpointScopes>(),
+    };
+    app.unary(REFRESH, refresh);
     let updates = Arc::new(maintain::Updates {
         sessions: app.wants::<dyn Sessions>(),
         runner: OnceLock::new(),

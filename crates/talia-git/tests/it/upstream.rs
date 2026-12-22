@@ -30,7 +30,7 @@ fn lines(value: &Value) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-fn sh(env: &Env, cwd: &Path, script: &str) -> String {
+pub(crate) fn sh(env: &Env, cwd: &Path, script: &str) -> String {
     let output = Command::new("sh")
         .args(["-c", script])
         .current_dir(cwd)
@@ -121,6 +121,10 @@ async fn answer(
                 .collect(),
         ),
         "filterIgnoredPaths" => json!(git.filter_ignored_paths(cwd, &list(input, "paths")).await?),
+        "prepareCheckpoint" => {
+            git.prepare_checkpoint(cwd).await;
+            Value::Null
+        }
         "captureCheckpoint" => {
             let capture = Capture {
                 cwd: cwd.to_owned(),
@@ -324,6 +328,7 @@ cases!(
     untracked_and_ignored,
     no_commits,
     detached_head,
+    prepared_draft,
     renames,
     non_ascii_names,
     large_and_binary,
