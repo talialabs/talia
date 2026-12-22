@@ -1,0 +1,70 @@
+//! Upstream's workflows: definition files that a Node process runs, with their
+//! runs, waits and threads kept here. `docs/design/as-built/talia-workflows.md`.
+
+mod definitions;
+mod error;
+mod exec;
+mod host;
+mod rpc;
+mod service;
+mod store;
+mod streams;
+mod view;
+mod watcher;
+
+use std::sync::Arc;
+
+use futures_util::StreamExt as _;
+use talia_app::{Feature, Phase, Registry, ServerOptions};
+use talia_kernel::{Env, SettingsReader};
+use talia_store::Store;
+
+use crate::service::{Ports, Service};
+
+/// The `workflows.*` methods. It needs `Store`, `Env` and `ServerOptions`, and
+/// wants `SettingsReader`, without which workflows are off.
+pub struct WorkflowsFeature;
+
+impl Feature for WorkflowsFeature {
+    fn name(&self) -> &'static str {
+        "workflows"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let service = Arc::new(Service::new(Ports {
+            store: app.needs::<Store>(),
+            env: app.needs::<Env>(),
+            options: app.needs::<ServerOptions>(),
+            settings: app.wants::<dyn SettingsReader>(),
+        }));
+        rpc::register(app, &service);
+        let started = service.clone();
+        app.on_start(Phase::Background, move |_| {
+            let service = started.clone();
+            async move {
+                let mut changes = service
+                    .ports
+                    .settings
+                    .get()
+                    .map(|settings| settings.changes());
+                tokio::spawn(async move {
+                    service.turn().await;
+                    let Some(changes) = changes.as_mut() else {
+                        return;
+                    };
+                    while changes.next().await.is_some() {
+                        service.turn().await;
+                    }
+                });
+                Ok(())
+            }
+        });
+        app.on_stop(move || {
+            let service = service.clone();
+            async move {
+                service.stop().await;
+                Ok(())
+            }
+        });
+    }
+}
