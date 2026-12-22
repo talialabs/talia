@@ -89,3 +89,13 @@ async fn browses_as_upstream_does() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn describes_paths_as_upstream_does() {
+    compare(
+        include_str!("../upstream/trees/metadata.json"),
+        include_str!("../upstream/expected/metadata.json"),
+        |files, payload| async move { files.get_metadata(&payload).await },
+    )
+    .await;
+}

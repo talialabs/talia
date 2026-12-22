@@ -5,12 +5,14 @@ import { writeFileSync } from "node:fs";
 
 import { withUpstream } from "../../../talia-web/tests/upstream/upstream.mjs";
 import { browseCases } from "./cases/browse.mjs";
+import { metadataCases } from "./cases/metadata.mjs";
 import { readCases } from "./cases/read.mjs";
 import { makeTree, readTree, unlockTree } from "./tree.mjs";
 
 const SECTIONS = [
   { name: "read", tree: "read", method: "projects.readFile", cases: readCases },
   { name: "browse", tree: "browse", method: "filesystem.browse", cases: browseCases },
+  { name: "metadata", tree: "metadata", method: "filesystem.getMetadata", cases: metadataCases },
 ];
 
 /** Long file contents are kept as their length and hash. */
