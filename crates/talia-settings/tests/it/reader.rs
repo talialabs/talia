@@ -8,8 +8,8 @@ use std::time::Duration;
 use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use talia_app::{
-    App, ClientSession, ConfigParts, Feature, Need, Phase, Registry, RpcError, RpcRequest,
-    ServerOptions, assemble,
+    App, ClientSession, ConfigPart, ConfigParts, Feature, Need, Phase, Registry, RpcError,
+    RpcRequest, ServerOptions, assemble,
 };
 use talia_contracts::ProjectId;
 use talia_kernel::{ProjectSettings, ProjectSettingsChange, SettingsReader};
@@ -79,12 +79,17 @@ impl Started {
         }
     }
 
+    /// The shares of the config item.
+    pub(crate) fn parts(&self) -> Vec<Arc<dyn ConfigPart>> {
+        self.server.config.lock().unwrap().0.clone()
+    }
+
     fn reader(&self) -> Arc<dyn SettingsReader> {
         let reader = self.server.reader.lock().unwrap().clone().unwrap();
         reader.get().clone()
     }
 
-    async fn call(&self, method: &str, payload: Value) -> Result<Value, RpcError> {
+    pub(crate) async fn call(&self, method: &str, payload: Value) -> Result<Value, RpcError> {
         self.app.rpc.call(RpcRequest::local(method, payload)).await
     }
 }
@@ -106,11 +111,7 @@ async fn reads_the_state_folder_at_start() {
     let started = Started::new(state.path()).await;
     assert!(!started.reader().current().enable_agent_browser_access);
 
-    let config = started.server.config.lock().unwrap();
-    let [part] = config.0.as_slice() else {
-        panic!("the settings fill one part of the config item");
-    };
-    let current = part.current(&ClientSession::default(), &Value::Null);
+    let current = started.parts()[0].current(&ClientSession::default(), &Value::Null);
     assert_eq!(current["settings"]["enableAgentBrowserAccess"], false);
 }
 

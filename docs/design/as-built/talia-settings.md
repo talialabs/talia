@@ -1,6 +1,6 @@
 # talia-settings
 
-Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/backgroundActivitySettings.ts` and the MCP-free parts of `settingsSecrets.ts`, pin `e6cb4d2`.
+Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/backgroundActivitySettings.ts`, `keybindings.ts`, `shared/keybindings.ts` and the MCP-free parts of `settingsSecrets.ts`, pin `e6cb4d2`.
 
 ## What exists
 
@@ -10,11 +10,11 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - Edits of the file made beside the server: it is looked at every 100 ms and read once it stops changing.
 - `SecretFiles`: `<state>/secrets/<name>.bin`.
 - The client's redacted form and `settingsUpdated` events.
-- A state folder without `keybindings.json` gets upstream's default one at start, and `keybindings-migrations`, both byte for byte; a failure is only logged (`record-keybindings.mjs`).
+- `keybindings.json`: written with the defaults on a first start, given the defaults it lacks on later ones (`keybindings-migrations` records the late ones), read with comments and trailing commas, served as `keybindings` and `issues` of the config item with `keybindingsUpdated` events, and changed by `server.upsertKeybinding` and `server.removeKeybinding`, whose answers hold only what differs from the defaults when the client asks and its digest of them matches. A failure at start is only logged.
 
 ## What is missing
 
-- Keybindings beyond those first files: an existing file is not read, backfilled or served.
+- A `keybindings.json` that cannot be read serves the defaults; upstream fails the config request.
 - The sparse settings form (`sparseResult`, `sparseSettings`, `settingsPatched`): every client gets the full settings.
 - The SSH probe of `deviceHosts` in `ws.ts`; the patch is stored as sent.
 - Upstream's sweep, at start, of entries whose project is gone (`ProjectSettingsOverrideSweep.ts`).
@@ -24,9 +24,13 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 
 `tests/upstream/record.sh` runs upstream's service on the folders and changes of `cases.mjs`; `cargo test` compares, after the load and after each change, the settings, both clients' forms, `settings.json`, the secret files and the error byte for byte. The project changes go through upstream's service method, with the few lines of `ProjectService.ts` that call it copied into `record.mjs`.
 
+The keybinding cases (`keybinding-cases.mjs`) run upstream's service the same way, and compare the files after the start and after each change, the config state, each answer and each event. The files and lists repeat, so the recording holds each rule and each piece of a file once.
+
 ## What surprised us
 
 - A file upstream refuses loads as defaults on both sides, so a wrong test file passes and proves nothing. A case now says `rejected` when it means to be, and the recorder fails otherwise.
 - `talia-schema` holds the wire codec of `ServerSettings`, so two decode errors say `| null` where upstream says `| undefined`. The test names the two cases.
 - Upstream never rewrites an MCP value written into the file.
-- Upstream announces each change twice: once after the write, and again when its watcher sees the file. So does talia.
+- Upstream announces each change of the settings twice: once after the write, and again when its watcher sees the file. So does talia. A change of the keybindings is announced once.
+- An entry upstream cannot read stays in the file through every change, and a shortcut that does not parse is still saved; it then shows as an issue.
+- A default added late is matched against the rule the user saved, so `when: "false"` on the new keys is how one is refused.

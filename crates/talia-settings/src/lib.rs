@@ -31,6 +31,7 @@ use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader
 use talia_store::Store;
 
 use config_part::SettingsPart;
+use keybindings::{Keybindings, KeybindingsPart, Method};
 
 pub use client::SettingsClient;
 pub use decode::FileFailure;
@@ -41,9 +42,9 @@ pub use service::{SettingsError, SettingsService};
 pub use slots::SECRET_REDACTED;
 
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over
-/// `<state>/settings.json`, `server.getSettings`, `server.updateSettings` and
-/// the settings of the config item, and writes the default `keybindings.json`
-/// into a state folder that has none.
+/// `<state>/settings.json`, `server.getSettings` and `server.updateSettings`;
+/// keeps `<state>/keybindings.json` for `server.upsertKeybinding` and
+/// `server.removeKeybinding`; and gives both to the config item.
 pub struct Settings;
 
 impl Feature for Settings {
@@ -56,6 +57,7 @@ impl Feature for Settings {
             options: app.needs::<ServerOptions>(),
             database: app.wants::<Store>(),
             service: std::sync::OnceLock::new(),
+            keybindings: std::sync::OnceLock::new(),
         });
         app.provides::<dyn SettingsReader>(service.clone());
         app.provides::<dyn ProjectSettings>(service.clone());
@@ -63,6 +65,22 @@ impl Feature for Settings {
         app.slot::<ConfigParts>()
             .0
             .push(Arc::new(SettingsPart(move || part.get().clone())));
+        let part = service.clone();
+        app.slot::<ConfigParts>()
+            .0
+            .push(Arc::new(KeybindingsPart(move || {
+                part.keybindings().clone()
+            })));
+        for (name, method) in [
+            ("server.upsertKeybinding", Method::Upsert),
+            ("server.removeKeybinding", Method::Remove),
+        ] {
+            let service = service.clone();
+            app.unary(name, move |request: RpcRequest| {
+                let keybindings = service.keybindings().clone();
+                async move { keybindings.call(method, &request.payload).await }
+            });
+        }
         let get = service.clone();
         app.unary("server.getSettings", move |request: RpcRequest| {
             let service = get.get().clone();
@@ -83,27 +101,44 @@ impl Feature for Settings {
             }
         });
         app.on_start(Phase::Configure, move |shutdown| {
-            let state_dir = service.options.get().state_dir.clone();
+            let keybindings = service.keybindings().clone();
             let service = service.get().clone();
             async move {
-                // As upstream: without keybindings the server still starts.
-                let written = tokio::task::spawn_blocking(move || {
-                    keybindings::write_defaults_if_missing(&state_dir)
-                })
-                .await
-                .map_err(std::io::Error::other)
-                .and_then(|written| written);
-                if let Err(error) = written {
-                    tracing::warn!(%error, "failed to write the default keybindings");
-                }
+                start_keybindings(keybindings, shutdown.clone()).await;
                 // Seen before the read, so that no later edit goes unnoticed.
-                let seen = watch::fingerprint(service.path());
+                let path = service.path().to_owned();
+                let seen = watch::fingerprint(&path);
                 service.load().await?;
-                tokio::spawn(watch::watch(service, seen, shutdown));
+                tokio::spawn(watch::watch(path, seen, shutdown, async move || {
+                    if let Err(error) = service.revalidate().await {
+                        tracing::warn!(%error, "failed to read changed settings");
+                    }
+                }));
                 Ok(())
             }
         });
     }
+}
+
+/// As upstream: without keybindings the server still starts.
+async fn start_keybindings(
+    keybindings: Arc<Keybindings>,
+    shutdown: tokio_util::sync::CancellationToken,
+) {
+    let path = keybindings.path().to_owned();
+    // Seen before the start's own write: the edit of another process during it
+    // is then not missed.
+    let seen = watch::fingerprint(&path);
+    let started = keybindings.clone();
+    if let Err(error) = tokio::task::spawn_blocking(move || started.start()).await {
+        tracing::warn!(%error, "failed to start the keybindings");
+    }
+    tokio::spawn(watch::watch(path, seen, shutdown, async move || {
+        let changed = keybindings.clone();
+        if let Err(error) = tokio::task::spawn_blocking(move || changed.revalidate()).await {
+            tracing::warn!(%error, "failed to read changed keybindings");
+        }
+    }));
 }
 
 /// The service, built once the services it asks for are resolved.
@@ -111,6 +146,7 @@ struct Lazy {
     options: talia_app::Need<ServerOptions>,
     database: talia_app::Want<Store>,
     service: std::sync::OnceLock<Arc<SettingsService>>,
+    keybindings: std::sync::OnceLock<Arc<Keybindings>>,
 }
 
 impl Lazy {
@@ -122,6 +158,13 @@ impl Lazy {
                 None => service,
             })
         })
+    }
+}
+
+impl Lazy {
+    fn keybindings(&self) -> &Arc<Keybindings> {
+        self.keybindings
+            .get_or_init(|| Arc::new(Keybindings::new(&self.options.get().state_dir)))
     }
 }
 
