@@ -257,15 +257,13 @@ async fn answer(router: MethodRouter, request: Request) -> anyhow::Result<(Value
         }
     }
     let mut answer = json!({ "status": status, "headers": kept });
-    // Only a body that is there says anything about how it is framed.
-    if status == 200 {
-        let framing = if headers.contains_key(header::CONTENT_LENGTH) {
-            "length"
-        } else {
-            "chunked"
-        };
-        answer["framing"] = framing.into();
-    }
+    // With a length, or without one: the server then sends chunks.
+    let framing = if headers.contains_key(header::CONTENT_LENGTH) {
+        "length"
+    } else {
+        "chunked"
+    };
+    answer["framing"] = framing.into();
     Ok((answer, body))
 }
 
@@ -315,9 +313,6 @@ async fn check(name: &str, recording: &str) -> anyhow::Result<()> {
             .unwrap_or_default();
         if let Some(fields) = expected.as_object_mut() {
             fields.shift_remove("body");
-            if fields["status"] != 200 {
-                fields.shift_remove("framing");
-            }
         }
         let request = request(&recorded["request"])?;
         let (actual, body) = answer(router.clone(), request).await?;
