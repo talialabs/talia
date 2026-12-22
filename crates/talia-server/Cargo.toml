@@ -37,6 +37,7 @@ talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-log = { path = "../talia-log" }
+talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-providers = { path = "../talia-providers" }

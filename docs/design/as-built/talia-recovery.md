@@ -15,8 +15,8 @@ After a stop, a crash or a restart no thread looks as if it still ran, and each 
 Between `SessionsFeature` and everything that runs turns, **the engine included**. Stop hooks run in
 reverse, so the workers and the readers of turns are done when it begins. Its hook notes which runs to
 carry on, shuts the sessions down, then ends the work. (`talia-sessions` shuts down again afterwards; that
-does nothing.) With the engine listed before the sessions, as it was, a worker can still start a turn
-after its thread was put to rest.
+does nothing.) The branch `feat/connect-talia-recovery` has the line, and tests that kill or stop the real
+server while a command runs and a message waits.
 
 ## Works
 
