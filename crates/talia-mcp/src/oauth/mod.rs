@@ -425,9 +425,8 @@ impl OAuth {
     /// Drops a grant that is of no more use.
     async fn forget(&self, key: &str) {
         self.memory().unsaved.remove(key);
-        if !self.grants().remove(key).await {
-            tracing::warn!("a sign-in to an MCP server could not be removed");
-        }
+        // One that stays is logged where it is removed.
+        self.grants().remove(key).await;
     }
 
     /// A token a request can carry now; one the server just refused is renewed
