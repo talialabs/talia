@@ -26,6 +26,7 @@ talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

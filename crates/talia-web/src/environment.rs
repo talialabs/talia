@@ -336,6 +336,10 @@ impl Descriptor {
             "platform": fixed.platform,
             "serverVersion": SERVER_VERSION,
             "orchestrationProtocolVersion": ORCHESTRATION_PROTOCOL_VERSION,
+            // Upstream's `databaseMigrationHead`: this build's newest
+            // migration, or a later one in the database, which the store
+            // refuses to open.
+            "databaseMigration": talia_store::HEAD,
             "capabilities": capabilities,
         });
         // Through the contract's type: it checks the values and fixes the order.

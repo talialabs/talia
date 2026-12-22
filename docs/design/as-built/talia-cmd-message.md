@@ -10,6 +10,8 @@ engine commits, and checks receipts, mode limits and the mode ceiling before it 
 | `start.rs` | the run starts now, or once its workspace is ready (`defer_start`) |
 | `queue.rs` | the run waits behind an active one |
 | `steer.rs` | the message joins the running turn, or stops it and goes on as the run's next attempt |
+| `queued.rs`, `queued/` | what a person does with a queued message: `promote.rs`, `cancel.rs` |
+| `goals.rs` | which agents run `/goal` themselves |
 | `ask.rs` | reads and questions to agents that several of these need |
 | `records.rs` | run, attempt, node, scope and message of a new run, shared by both |
 | `guards.rs`, `refuse.rs` | refusals: upstream's own, and what is not built |
@@ -36,6 +38,13 @@ first in the queue. `/goal` stops the turn it changes. A message the agent did n
 (`steerFollowUpOfRunId`) as a queued run behind what was queued before it, unless a Stop reached its
 run. An answer to a question (`Decide::preserve_queue_hold`) leaves a held queue held.
 
+`queued-message.promote-to-steer` ("send now", `14078-14404`): the queued run is cancelled and its
+message joins the running turn by the same code as a new one. A command, a skill the agent cannot take
+mid-turn and a message for a turn that compacts go first in the queue instead; `/goal` and the
+compaction case stop the turn too. `queued-run.cancel` (delete, `14492-14555`): a wake also gives up
+the results it carried, and all of its cohort when `thread.settle` cancels it
+(`Decide::dispose_whole_cohort`).
+
 ## Refused, "… is not available on this server yet"
 
 - Context for a new run: forks, merge-backs, another provider on a started conversation (also when the
@@ -49,14 +58,13 @@ run. An answer to a question (`Decide::preserve_queue_hold`) leaves a held queue
 Different from upstream without a refusal:
 
 - A message for a turn that is still starting is stored with `steerWhenReadyRunId`, but nothing moves
-  it into the turn once that runs: it is sent as the next turn. This comes with
-  `queued-message.promote-to-steer`.
-- `Decide::mode_limit` is taken as it is. Upstream first lowers it to the managed ceiling
-  (`narrowToCeiling`); the engine should do that once there is a `ManagedCeiling`.
+  it into the turn once that runs: it is sent as the next turn. The same happens to one promoted then.
+- Deleting a wake with the result of a task on another machine does not hand that result to another
+  task that shares it (`emitRemoteTaskCompletion`).
 
 ## Proof
 
-`tests/upstream/regenerate.sh` runs `cases.mjs` through `tools/upstream-decide`. The tests compare
+`tests/upstream/regenerate.sh` runs `cases.mjs` and `queued.mjs` through `tools/upstream-decide`. The tests compare
 every event with its id, every effect and every error. The big read of a decision must be the read
 upstream made and is answered with upstream's rows, so a decision that needs a row upstream left out
 fails. Goals and answers run `talia-cmd-control`'s handler too. `talia-server`'s `first_turn` sends a

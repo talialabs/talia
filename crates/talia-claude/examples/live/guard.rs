@@ -30,6 +30,8 @@ pub struct Bare {
     /// after it.
     pub work: PathBuf,
     home: PathBuf,
+    /// What the driver marks its processes with, to end what they leave behind.
+    marker: Option<String>,
 }
 
 impl Bare {
@@ -45,6 +47,7 @@ impl Bare {
             login: PathBuf::from(login).canonicalize()?,
             work: folder.join("work"),
             home: folder.join("home"),
+            marker: None,
         };
         if bare.transcripts().exists() {
             return Err(format!("{} was used before", folder.display()).into());
@@ -55,6 +58,13 @@ impl Bare {
         std::fs::create_dir_all(&projects)?;
         std::os::unix::fs::symlink(bare.transcripts(), projects.join(bare.name()))?;
         Ok(bare)
+    }
+
+    pub fn marked(&self, marker: String) -> Self {
+        Self {
+            marker: Some(marker),
+            ..self.clone()
+        }
     }
 
     /// The name Claude gives the folder of the transcripts.
@@ -173,7 +183,11 @@ impl Spawner for Bare {
         command
             .env
             .insert("CLAUDE_CONFIG_DIR".into(), self.login.clone().into());
-        let mut connection = ProcessSpawner::default().spawn(&command, stderr)?;
+        let mut connection = ProcessSpawner {
+            marker: self.marker.clone(),
+            ..ProcessSpawner::default()
+        }
+        .spawn(&command, stderr)?;
         let control = Arc::clone(&connection.control);
         connection.stdout = watched(connection.stdout, control);
         Ok(connection)

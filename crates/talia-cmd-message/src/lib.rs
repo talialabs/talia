@@ -19,12 +19,16 @@ use talia_provider::AdapterCatalog;
 
 mod ask;
 mod dispatch;
+mod goals;
 mod guards;
 mod queue;
+mod queued;
 mod records;
 mod refuse;
 mod start;
 mod steer;
+
+pub use queued::QueuedMessages;
 
 /// What a message asks other crates for.
 #[derive(Clone)]
@@ -79,6 +83,7 @@ impl Feature for CmdMessage {
             queue: app.wants::<dyn QueueControl>(),
             holds: app.wants::<dyn WorkspaceHolds>(),
         };
+        QueuedMessages::register(services.clone(), app);
         app.command("message.dispatch", Arc::new(MessageDispatch::new(services)));
     }
 }
