@@ -35,12 +35,25 @@ pub struct Update {
 pub enum Source {
     /// The npm registry's, through `npm` when there is one.
     Registry,
-    NpmGlobal { npm: PathBuf, prefix: String },
-    Pnpm { pnpm: PathBuf },
-    Bun { bun: PathBuf },
-    Brew { brew: PathBuf, name: String, cask: bool },
+    NpmGlobal {
+        npm: PathBuf,
+        prefix: String,
+    },
+    Pnpm {
+        pnpm: PathBuf,
+    },
+    Bun {
+        bun: PathBuf,
+    },
+    Brew {
+        brew: PathBuf,
+        name: String,
+        cask: bool,
+    },
     /// Anthropic's release channel, for Claude's own installer.
-    Releases { url: String },
+    Releases {
+        url: String,
+    },
 }
 
 /// An installation talia knows how to update.
@@ -192,9 +205,15 @@ fn which(name: &str, env: &Env) -> Option<PathBuf> {
 }
 
 /// Asks a package manager one thing.
-pub(crate) type Probe<'a> = &'a (dyn Fn(PathBuf, Vec<String>, Env) -> futures_util::future::BoxFuture<'static, Option<String>>
-         + Send
-         + Sync);
+pub(crate) type Probe<'a> = &'a (
+        dyn Fn(
+    PathBuf,
+    Vec<String>,
+    Env,
+) -> futures_util::future::BoxFuture<'static, Option<String>>
+            + Send
+            + Sync
+    );
 
 /// The `brew` that owns the keg: the one on `PATH` first, as wrappers make the
 /// keg's own refuse.
@@ -333,7 +352,10 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         let args = ["install", "-g", "--prefix", &prefix, &allow, &latest];
         let lock = format!("npm-global:{}", lower(&prefix));
         let source = match which("npm", env) {
-            Some(npm) => Source::NpmGlobal { npm, prefix: prefix.clone() },
+            Some(npm) => Source::NpmGlobal {
+                npm,
+                prefix: prefix.clone(),
+            },
             None => Source::Registry,
         };
         return found(update("npm", &args, &lock, env.clone()), source);

@@ -175,7 +175,12 @@ impl Runner {
             let held = match shared.try_lock() {
                 Ok(held) => held,
                 Err(_) => {
-                    runner.state(&run, "queued", "Waiting for another provider update to finish.", None);
+                    runner.state(
+                        &run,
+                        "queued",
+                        "Waiting for another provider update to finish.",
+                        None,
+                    );
                     shared.lock().await
                 }
             };
@@ -212,7 +217,12 @@ impl Runner {
         {
             return self.state(run, "succeeded", "Already up to date.", None);
         }
-        self.state(run, "running", "Waiting for running provider work to finish.", None);
+        self.state(
+            run,
+            "running",
+            "Waiting for running provider work to finish.",
+            None,
+        );
         let same_program = install.update.clone();
         let users = self
             .sharing(run, |_, its| its.update.lock_key == same_program.lock_key)
@@ -263,16 +273,20 @@ impl Runner {
             .filter(|message| !message.is_empty());
         let (status, message) = if broken {
             let message = match cannot_start {
-                Some(why) => format!(
-                    "Update command completed, but the provider cannot start: {why}"
-                ),
-                None => "Update command completed, but T3 Code could not verify the provider version.".to_owned(),
+                Some(why) => {
+                    format!("Update command completed, but the provider cannot start: {why}")
+                }
+                None => {
+                    "Update command completed, but T3 Code could not verify the provider version."
+                        .to_owned()
+                }
             };
             ("unchanged", message)
         } else if outdated {
             (
                 "unchanged",
-                "Update command completed, but T3 Code still detects an outdated provider version.".to_owned(),
+                "Update command completed, but T3 Code still detects an outdated provider version."
+                    .to_owned(),
             )
         } else {
             ("succeeded", "Provider updated.".to_owned())
@@ -282,7 +296,12 @@ impl Runner {
 
     /// Runs the update with nothing on its input, showing its last line.
     async fn command(&self, run: &Run, update: &Update) -> Result<Said, String> {
-        self.state(run, "running", &format!("Running {}", describe(update)), None);
+        self.state(
+            run,
+            "running",
+            &format!("Running {}", describe(update)),
+            None,
+        );
         // By the whole environment's `PATH`, not this process's.
         let program = talia_claude_cli::executable::find_on_path(&update.executable, &update.env)
             .unwrap_or_else(|| update.executable.clone().into());
@@ -296,7 +315,10 @@ impl Runner {
             .stderr(Stdio::piped())
             .process_group(0);
         let mut child = command.spawn().map_err(|error| {
-            format!("Failed to run update command {}: {error}", update.executable)
+            format!(
+                "Failed to run update command {}: {error}",
+                update.executable
+            )
         })?;
         let (send, mut chunks) = mpsc::channel(64);
         if let Some(stdout) = child.stdout.take() {
@@ -336,11 +358,7 @@ impl Runner {
     }
 }
 
-async fn pipe(
-    mut from: impl AsyncRead + Unpin,
-    error: bool,
-    to: mpsc::Sender<(bool, Vec<u8>)>,
-) {
+async fn pipe(mut from: impl AsyncRead + Unpin, error: bool, to: mpsc::Sender<(bool, Vec<u8>)>) {
     let mut buffer = vec![0; 4096];
     while let Ok(read @ 1..) = from.read(&mut buffer).await {
         if to.send((error, buffer[..read].to_vec())).await.is_err() {
@@ -406,9 +424,16 @@ fn shown(line: &str) -> Option<String> {
 
 /// Lines as a terminal would end them, cursor-to-column-one included.
 fn lines(text: &str) -> Vec<String> {
-    let text = ["\u{1b}[G", "\u{1b}[1G", "\u{1b}[0G", "\u{1b}[999D", "\r\n", "\n"]
-        .iter()
-        .fold(text.to_owned(), |text, end| text.replace(end, "\r"));
+    let text = [
+        "\u{1b}[G",
+        "\u{1b}[1G",
+        "\u{1b}[0G",
+        "\u{1b}[999D",
+        "\r\n",
+        "\n",
+    ]
+    .iter()
+    .fold(text.to_owned(), |text, end| text.replace(end, "\r"));
     text.split('\r').map(str::to_owned).collect()
 }
 
@@ -456,7 +481,10 @@ impl Said {
     fn reason(&self) -> Option<String> {
         let streams = [&self.stderr, &self.stdout].map(|bytes| {
             let lines = lines(&String::from_utf8_lossy(bytes));
-            lines.iter().filter_map(|line| shown(line)).collect::<Vec<_>>()
+            lines
+                .iter()
+                .filter_map(|line| shown(line))
+                .collect::<Vec<_>>()
         });
         let npm = |line: &str| {
             let rest = line
@@ -472,9 +500,17 @@ impl Said {
         let detail = |line: &str| {
             npm(line).is_some_and(|rest| {
                 rest.is_empty()
-                    || [" code ", " syscall ", " path ", " dest ", " errno ", " file ", " A complete log of this run"]
-                        .iter()
-                        .any(|start| rest.starts_with(start))
+                    || [
+                        " code ",
+                        " syscall ",
+                        " path ",
+                        " dest ",
+                        " errno ",
+                        " file ",
+                        " A complete log of this run",
+                    ]
+                    .iter()
+                    .any(|start| rest.starts_with(start))
             })
         };
         let after_code = code.and_then(|at| stderr[at + 1..].iter().find(|line| !detail(line)));
@@ -508,4 +544,3 @@ impl Said {
             .cloned()
     }
 }
-

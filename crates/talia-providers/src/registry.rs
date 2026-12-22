@@ -238,7 +238,10 @@ impl Providers {
             let version = snapshot["version"].as_str().map(str::to_owned);
             let program = crate::maintain::program(&self.host, &slot.instance, version);
             let on = snapshot["enabled"] == true && snapshot["installed"] == true;
-            (program, on && (self.settings)().enable_provider_update_checks)
+            (
+                program,
+                on && (self.settings)().enable_provider_update_checks,
+            )
         };
         let Some(program) = program else {
             return;

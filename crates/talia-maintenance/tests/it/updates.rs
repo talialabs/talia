@@ -73,7 +73,14 @@ impl Instances for Machine {
     }
 
     fn list(&self) -> Vec<Value> {
-        vec![self.states.lock().unwrap().last().cloned().unwrap_or_default()]
+        vec![
+            self.states
+                .lock()
+                .unwrap()
+                .last()
+                .cloned()
+                .unwrap_or_default(),
+        ]
     }
 
     fn show(&self, instances: &[String], state: Option<Value>) {
@@ -166,7 +173,11 @@ async fn nothing_is_installed_under_a_working_agent() {
     let root = std::fs::canonicalize(folder.path()).unwrap();
     let states = update(&machine(&root, true)).await;
     assert_eq!(last(&states).0, "failed");
-    assert!(last(&states).1.starts_with("Active turns or a running server"));
+    assert!(
+        last(&states)
+            .1
+            .starts_with("Active turns or a running server")
+    );
     assert!(!root.join("updated").exists());
 }
 

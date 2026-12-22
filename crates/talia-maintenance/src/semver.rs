@@ -31,7 +31,11 @@ fn parse(version: &str) -> Option<Semver> {
     }
     let number = |text: &str| text.parse().unwrap_or(u64::MAX);
     Some(Semver {
-        numbers: [number(segments[0]), number(segments[1]), number(segments[2])],
+        numbers: [
+            number(segments[0]),
+            number(segments[1]),
+            number(segments[2]),
+        ],
         prerelease: prerelease
             .split('.')
             .map(str::trim)

@@ -985,9 +985,11 @@ impl Sessions for SessionManager {
     }
 
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
-        self.0.state().sessions.values().any(|entry| {
-            entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
-        })
+        self.0
+            .state()
+            .sessions
+            .values()
+            .any(|entry| entry.is_busy() && instances.contains(entry.live.runtime.instance_id()))
     }
 
     async fn threads_sharing(&self, id: &ProviderSessionId, thread_id: &ThreadId) -> Vec<ThreadId> {

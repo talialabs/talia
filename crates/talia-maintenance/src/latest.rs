@@ -66,7 +66,11 @@ pub(crate) async fn probe(
 }
 
 /// [`probe`] as the detection asks: success only.
-pub(crate) fn simple(program: PathBuf, args: Vec<String>, env: Env) -> BoxFuture<'static, Option<String>> {
+pub(crate) fn simple(
+    program: PathBuf,
+    args: Vec<String>,
+    env: Env,
+) -> BoxFuture<'static, Option<String>> {
     async move { probe(program, args, env, &[0], PROBE_TIMEOUT).await }.boxed()
 }
 
@@ -107,18 +111,35 @@ async fn npm_global(npm: &Path, prefix: &str, package: &str, env: &Env) -> Optio
         return Some(latest);
     }
     // Nothing outdated: what is installed is the newest npm would take.
-    let args = words(&["ls", "-g", "--prefix", prefix, "--depth", "0", "--json", package]);
+    let args = words(&[
+        "ls", "-g", "--prefix", prefix, "--depth", "0", "--json", package,
+    ]);
     let listed = probe(npm.to_owned(), args, env.clone(), &[0, 1], PROBE_TIMEOUT).await?;
     version(&json(&listed)?["dependencies"][package]["version"])
 }
 
 async fn pnpm_global(pnpm: &Path, package: &str, env: &Env) -> Option<String> {
-    let args = words(&["outdated", "-g", "--reporter=silent", "--format", "json", package]);
+    let args = words(&[
+        "outdated",
+        "-g",
+        "--reporter=silent",
+        "--format",
+        "json",
+        package,
+    ]);
     let said = probe(pnpm.to_owned(), args, env.clone(), &[0, 1], PROBE_TIMEOUT).await;
     if let Some(latest) = outdated(said, package).ok()? {
         return Some(latest);
     }
-    let args = words(&["ls", "-g", "--reporter=silent", "--depth", "0", "--json", package]);
+    let args = words(&[
+        "ls",
+        "-g",
+        "--reporter=silent",
+        "--depth",
+        "0",
+        "--json",
+        package,
+    ]);
     let listed = probe(pnpm.to_owned(), args, env.clone(), &[0], PROBE_TIMEOUT).await?;
     version(&json(&listed)?[0]["dependencies"][package]["version"])
 }
@@ -141,9 +162,15 @@ async fn brew_info(brew: &Path, name: &str, cask: bool, env: &Env) -> Option<Str
     let args = words(&["info", "--json=v2", name]);
     let info = json(&probe(brew.to_owned(), args, env.clone(), &[0], PROBE_TIMEOUT).await?)?;
     let raw = if cask {
-        info["casks"][0]["version"].as_str()?.split(',').next()?.to_owned()
+        info["casks"][0]["version"]
+            .as_str()?
+            .split(',')
+            .next()?
+            .to_owned()
     } else {
-        info["formulae"][0]["versions"]["stable"].as_str()?.to_owned()
+        info["formulae"][0]["versions"]["stable"]
+            .as_str()?
+            .to_owned()
     };
     version(&Value::String(raw)).filter(|version| version != "latest")
 }
@@ -198,7 +225,10 @@ impl Latest {
             }
             String::from_utf8(said).ok()
         };
-        tokio::time::timeout(FETCH_TIMEOUT, read).await.ok().flatten()
+        tokio::time::timeout(FETCH_TIMEOUT, read)
+            .await
+            .ok()
+            .flatten()
     }
 
     /// What the npm registry says, asked through `npm` where there is one: it
@@ -227,9 +257,8 @@ impl Latest {
             Source::Releases { url } => {
                 let said = self.text(url).await?;
                 let said = said.trim();
-                let number = |part: &str| {
-                    !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())
-                };
+                let number =
+                    |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
                 let fits = said.split('.').count() == 3 && said.split('.').all(number);
                 fits.then(|| said.to_owned())
             }
@@ -242,7 +271,11 @@ impl Latest {
     }
 
     fn keep(&self, key: &str, version: Option<String>) {
-        let kept_for = if version.is_some() { FOUND_FOR } else { MISSING_FOR };
+        let kept_for = if version.is_some() {
+            FOUND_FOR
+        } else {
+            MISSING_FOR
+        };
         let expires = self.clock.now_millis() + kept_for;
         let mut kept = lock(&self.kept);
         if let Some(version) = &version {
@@ -287,7 +320,10 @@ impl Latest {
         };
         found.or_else(|| {
             let kept = lock(&self.kept);
-            let known = kept.known.get(&installer).or_else(|| kept.known.get(package));
+            let known = kept
+                .known
+                .get(&installer)
+                .or_else(|| kept.known.get(package));
             known.cloned().filter(|_| !fresh)
         })
     }
