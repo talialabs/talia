@@ -10,7 +10,7 @@ use talia_prims::js::trim;
 use crate::bounds;
 
 /// The title of a batch whose launch text was never seen.
-const BATCH_TITLE: &str = "Antigravity subagent batch";
+pub(crate) const BATCH_TITLE: &str = "Antigravity subagent batch";
 
 /// `ANTIGRAVITY_SUBAGENT_TITLES`
 const TITLES: [&str; 5] = [
@@ -27,9 +27,9 @@ const SWARM_TOOLS: [&str; 4] = ["swarm", "post_message", "read_board", "swarm_wa
 /// The tool input is untrusted: a huge `n` must not make a launch per worker.
 const MAX_LAUNCHES: usize = 64;
 
-struct Launch {
-    role: String,
-    prompt: String,
+pub(crate) struct Launch {
+    pub role: String,
+    pub prompt: String,
 }
 
 /// A string that says something, trimmed.
@@ -68,6 +68,44 @@ fn swarm(call: &ToolCall) -> Option<(&'static str, Option<&str>)> {
         let action = said(own, "action").or_else(|| said(call.data.get("rawInput"), "action"));
         (tool, action)
     })
+}
+
+const SCHEDULES: [&str; 2] = ["Run schedule", "Running schedule"];
+const CONTROLS: [&str; 6] = [
+    "Run send_message",
+    "Running send_message",
+    "Run send_message?",
+    "Run manage_subagents",
+    "Running manage_subagents",
+    "Run manage_subagents?",
+];
+
+fn is_schedule(call: &ToolCall) -> bool {
+    call.title
+        .as_deref()
+        .is_some_and(|title| SCHEDULES.contains(&title))
+}
+
+/// A command the agent waits for, which reports while it runs. A daemon may
+/// never end (`antigravityCommandOutlivesPrompt`).
+pub(crate) fn is_awaited_command(call: &ToolCall) -> bool {
+    let input = call.data.get("rawInput");
+    let daemon = input.is_some_and(|input| input["IsDaemon"] == true);
+    !is_schedule(call) && call.kind.as_deref() == Some("execute") && !daemon
+}
+
+/// Whether `agy` goes on with this after its prompt ends, and replies by itself
+/// when it is done (`antigravityToolOutlivesPrompt`).
+pub(crate) fn outlives_prompt(call: &ToolCall) -> bool {
+    is_schedule(call) || is_awaited_command(call)
+}
+
+/// Whether the call can wake, park or kill a detached child
+/// (`antigravityToolMayChangeOutlivingSubagents`).
+pub(crate) fn may_change_outliving(call: &ToolCall) -> bool {
+    let mcp = meta(call).is_some_and(|meta| meta["is_mcp_tool_call"] == true);
+    let control = |title: &str| CONTROLS.contains(&trim(title));
+    !mcp && (swarm(call).is_some() || call.title.as_deref().is_some_and(control))
 }
 
 /// Whether the call starts subagents (`classifyAntigravitySubagentToolCall`).
@@ -149,7 +187,7 @@ fn swarm_launches(input: &Value) -> Option<Vec<Launch>> {
 /// The arguments of `invoke_subagent` or of `swarm`
 /// (`antigravitySubagentLaunches`). `agy` 1.5 launches one child per call with
 /// a flat input; earlier releases send a batch.
-fn launches(input: &Value) -> Option<Vec<Launch>> {
+pub(crate) fn launches(input: &Value) -> Option<Vec<Launch>> {
     let batch = input
         .get("Subagents")
         .and_then(Value::as_array)
@@ -161,7 +199,7 @@ fn launches(input: &Value) -> Option<Vec<Launch>> {
 }
 
 /// The title and prompt of a batch (`describeAntigravitySubagentLaunches`).
-fn describe(launches: &[Launch]) -> (String, String) {
+pub(crate) fn describe(launches: &[Launch]) -> (String, String) {
     if let [only] = launches {
         return (only.role.clone(), only.prompt.clone());
     }

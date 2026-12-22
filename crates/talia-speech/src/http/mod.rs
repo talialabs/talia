@@ -20,7 +20,7 @@ use talia_app::{ClientSession, Need, Registry, ServerOptions};
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_kernel::{Env, SettingsReader};
-use talia_settings::SettingsPatcher;
+use talia_settings::SettingsWriter;
 
 use crate::store::Store;
 
@@ -33,7 +33,7 @@ pub(crate) struct Speech {
     pub env: Need<Env>,
     pub options: Need<ServerOptions>,
     pub settings: Need<dyn SettingsReader>,
-    pub patcher: Need<dyn SettingsPatcher>,
+    pub patcher: Need<dyn SettingsWriter>,
 }
 
 /// Why a request is not answered with what it asked for.

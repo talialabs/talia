@@ -550,18 +550,6 @@ impl SettingsService {
         Ok(())
     }
 
-    /// Merges `patch` into the settings, as `server.updateSettings` does with
-    /// its `patch`; secret fields go to their files.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::update`].
-    pub async fn patch(self: &Arc<Self>, patch: Value) -> Result<(), ServerSettingsError> {
-        self.change(move |current| Ok(patch::apply(current, &patch)))
-            .await?;
-        Ok(())
-    }
-
     /// Removes the settings of projects that are gone
     /// (`ProjectSettingsOverrideSweep.ts`), as upstream does at start. A
     /// failure is only logged, and without a database nothing is known to be

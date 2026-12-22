@@ -22,7 +22,7 @@ pub fn program(folder: &Path, script: &str) -> String {
 }
 
 /// Antigravity with a profile and a home of its own in `folder`.
-fn flavor(folder: &Path) -> Antigravity {
+pub fn flavor(folder: &Path) -> Antigravity {
     let entry = json!({
         "environment": [{"name": "HOME", "value": folder}],
         "config": {"binaryPath": program(folder, "#!/bin/sh\n")},
@@ -37,7 +37,7 @@ fn flavor(folder: &Path) -> Antigravity {
 }
 
 /// An agent whose sessions offer two models.
-fn agy() -> impl Fn(&str, &Value) -> Reply + Send + Sync {
+pub fn agy() -> impl Fn(&str, &Value) -> Reply + Send + Sync {
     let usual = usual();
     let models = json!([{
         "id": "model", "category": "model", "type": "select", "name": "Model",
@@ -53,13 +53,13 @@ fn agy() -> impl Fn(&str, &Value) -> Reply + Send + Sync {
     }
 }
 
-fn opening(native: Option<&str>) -> OpenSession {
+pub fn opening(native: Option<&str>) -> OpenSession {
     let mut input = open_input("full-access", native);
     input.model_selection.model = "antigravity-default".parse().unwrap();
     input
 }
 
-fn turn(session: &mut Session, text: &str, model: &str) -> StartTurn {
+pub fn turn(session: &mut Session, text: &str, model: &str) -> StartTurn {
     let mut turn = session.next_turn(text);
     turn.model_selection.model = model.parse().unwrap();
     turn

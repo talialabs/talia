@@ -74,7 +74,7 @@ async fn set_key(speech: Arc<Speech>, call: Call) -> Answered {
         .get()
         .patch(patch)
         .await
-        .map_err(Refusal::internal)?;
+        .map_err(|error| Refusal::Internal(format!("{error:?}")))?;
     no_content()
 }
 

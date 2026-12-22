@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use talia_acp::error::{AUTH_REQUIRED, AcpError, METHOD_NOT_FOUND};
 use talia_acp::js::Object;
 use talia_acp::runtime::{Launch, Listener, Runtime, choices, model_option};
+use talia_acp::wire::Later;
 use talia_claude_cli::Spawner;
 use talia_kernel::ProviderStatus;
 use talia_prims::{Clock, clock};
@@ -105,7 +106,7 @@ impl Look {
 }
 
 impl Listener for Look {
-    fn update(&self, _runtime: &Arc<Runtime>, params: Object) {
+    fn update(&self, _runtime: &Arc<Runtime>, params: Object) -> Option<Later> {
         let update = params.get("update").unwrap_or(&Value::Null);
         let mut heard = self.heard();
         match update["sessionUpdate"].as_str() {
@@ -123,11 +124,12 @@ impl Listener for Look {
             Some("current_mode_update") => {
                 heard.mode = update["currentModeId"].as_str().map(str::to_owned);
             }
-            _ => return,
+            _ => return None,
         }
         let listed = heard.listed;
         drop(heard);
         self.listed.send_replace(listed);
+        None
     }
 
     /// Nothing is granted to a test session.

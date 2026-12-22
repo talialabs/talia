@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -391,6 +392,27 @@ async function permission(walk) {
   await said(page, "The command was refused.").waitFor();
   await settle();
   await shoot("permission-answered");
+}
+
+/** An MCP server of Claude's asks the person; one request is approved, one declined. */
+async function elicitation(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  const answer = (name) => page.getByRole("button", { name, exact: true }).first();
+  await send(page, "PARITY ELICIT please");
+  await answer("Approve").waitFor();
+  await page.getByText('Create the ticket "Parity"?').first().waitFor();
+  await page.getByText("tickets", { exact: true }).first().waitFor();
+  await settle(800);
+  await shoot("mcp-question");
+  await answer("Approve").click();
+  await said(page, "The server was told accept.").waitFor();
+  await answer("Approve").waitFor({ state: "hidden" });
+  await send(page, "PARITY ELICIT once more");
+  await answer("Decline").click();
+  await said(page, "The server was told decline.").waitFor();
+  await settle();
+  await shoot("mcp-question-answered");
 }
 
 /** One pixel, red. */
@@ -990,6 +1012,17 @@ async function branchOff(walk) {
   await remember(walk, "branched");
 }
 
+/** Codex and its first model, for a new thread. */
+async function pickCodex({ page, shoot }) {
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "Codex", exact: true }).click();
+  await shoot("codex-models");
+  await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+}
+
 /**
  * Codex runs a command, takes a message into its turn, is stopped, answers
  * after that and after a restart, and asks before a command.
@@ -1002,13 +1035,7 @@ async function codex(walk) {
   await page.reload();
   await settle();
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
-  await picker.getByRole("button", { name: "Codex", exact: true }).click();
-  await shoot("codex-models");
-  await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
-  await page.keyboard.press("Escape");
-  await picker.waitFor({ state: "hidden" });
+  await pickCodex(walk);
 
   await send(page, "PARITY RUN a command");
   await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
@@ -1053,6 +1080,45 @@ async function codex(walk) {
   await said(page, "The answer was accept.").waitFor();
   await settle();
   await shoot("codex-answered");
+}
+
+/** Codex forgets a message that is taken back, and a fork knows what was said up to it. */
+async function codexUndo(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  const say = async (text, answer) => {
+    await send(page, text);
+    await said(page, answer).waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await newThread(walk);
+  await pickCodex(walk);
+  await say("PARITY PLUM. The password is PLUM", "Parity says PLUM.");
+  await say("PARITY FIG. The password is FIG", "Parity says FIG.");
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.waitFor();
+  await dialog.getByRole("button", { name: "Revert and keep changes" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await settle();
+  assert.match(await composer(page).innerText(), /The password is FIG/, "the prompt is back in the composer");
+  await empty(page);
+  await say("PARITY RECALL", "I recall PLUM.");
+  await shoot("codex-undone");
+
+  await say("PARITY KIWI. The password is KIWI", "Parity says KIWI.");
+  const source = page.url();
+  await said(page, "Parity says PLUM.").hover();
+  await page.getByRole("button", { name: "Fork from this response" }).first().click();
+  await page.waitForURL((url) => url.href !== source);
+  await said(page, "Forked from conversation").waitFor();
+  await settle();
+  await say("PARITY LIME. The password is LIME", "Parity says LIME.");
+  await say("PARITY RECALL", "I recall PLUM and LIME.");
+  await shoot("codex-forked");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -2741,6 +2807,137 @@ async function mcpServer(walk) {
   await page.goto(origin);
 }
 
+/** An MCP server on this machine that wants an OAuth sign-in, and hands it out. */
+async function oauthMcpServer() {
+  const access = "walk-access-7d41";
+  let base = "";
+  let asked = null;
+  const server = createHttpServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      const path = request.url.split("?")[0];
+      const json = (status, value) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(value === undefined ? undefined : JSON.stringify(value));
+      };
+      if (path === "/.well-known/oauth-protected-resource/mcp") {
+        return json(200, { resource: `${base}/mcp`, authorization_servers: [base] });
+      }
+      if (path === "/.well-known/oauth-authorization-server") {
+        return json(200, {
+          issuer: base,
+          authorization_endpoint: `${base}/authorize`,
+          token_endpoint: `${base}/token`,
+          registration_endpoint: `${base}/register`,
+        });
+      }
+      if (path === "/register") return json(201, { client_id: "walk-client" });
+      if (path === "/token") return json(200, { access_token: access, expires_in: 3600, refresh_token: "walk-refresh-7d41" });
+      if (path === "/authorize") {
+        asked = request.url;
+        response.writeHead(200, { "content-type": "text/html" });
+        return response.end("<title>Walk sign-in</title><p>Approve</p>");
+      }
+      if (path !== "/mcp") return json(404, {});
+      if (request.headers.authorization !== `Bearer ${access}`) return json(401, {});
+      if (request.method !== "POST") return json(405, {});
+      const { id, method, params } = JSON.parse(body);
+      if (id === undefined) return json(202);
+      const result =
+        method === "initialize"
+          ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "walk", version: "1" } }
+          : method === "tools/list"
+            ? { tools: [{ name: "walk_signed_in", inputSchema: { type: "object" } }] }
+            : {};
+      json(200, { jsonrpc: "2.0", id, result });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+  return {
+    base,
+    access,
+    get asked() {
+      return asked;
+    },
+    close: () => (server.closeAllConnections(), server.close()),
+  };
+}
+
+/** A server that wants a sign-in: added, signed in to on the Tools page, used through the gateway, signed out. */
+async function mcpSignIn(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const fake = await oauthMcpServer();
+  // Signing in is done by the gateway, which is in Labs and off.
+  const gateway = async () => {
+    await page.goto(`${origin}/settings/labs`);
+    const lab = page.getByRole("switch", { name: "MCP gateway" });
+    const understood = page.getByRole("button", { name: "I understand" });
+    await understood.or(lab).first().waitFor();
+    if (await understood.isVisible()) await understood.click();
+    await lab.click();
+    await settle();
+  };
+  try {
+    await gateway();
+    await page.goto(`${origin}/settings/tools`);
+    await page.getByRole("button", { name: "Add server" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("walk-oauth");
+    await dialog.getByRole("button", { name: "URL", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "URL", exact: true }).fill(`${fake.base}/mcp`);
+    await dialog.getByRole("button", { name: "Add server" }).click();
+    // The sign-in of a server just added starts by itself.
+    const signIn = page.getByRole("dialog", { name: "Sign in to walk-oauth" });
+    const open = signIn.getByRole("button", { name: "Open sign-in page" });
+    await open.waitFor().catch(async (error) => {
+      await shoot("mcp-sign-in-missing");
+      throw error;
+    });
+    // The walk keeps its browser from every other address; the sign-in page is the fake's.
+    await page.context().route(`${fake.base}/**`, (route) => route.continue());
+    const popup = page.waitForEvent("popup");
+    await open.click();
+    const opened = await popup;
+    await waitUntil(() => fake.asked !== null, "the sign-in page to be asked for");
+    const asked = new URL(fake.asked, fake.base);
+    await opened.close();
+    await page.context().unroute(`${fake.base}/**`);
+    const back = new URL(asked.searchParams.get("redirect_uri"));
+    back.searchParams.set("code", "walk-code");
+    back.searchParams.set("state", asked.searchParams.get("state"));
+    await signIn.getByRole("textbox", { name: "Address of the page your browser opened" }).fill(back.href);
+    await shoot("mcp-sign-in");
+    await signIn.getByRole("button", { name: "Finish sign-in" }).click();
+    const leave = page.getByRole("button", { name: "Sign out of walk-oauth" });
+    await leave.waitFor();
+    await settle();
+    await shoot("mcp-signed-in");
+
+    await page.goto(origin);
+    await newThread(walk);
+    await send(page, "PARITY SERVERS, which of them answer?");
+    await said(page, "walk-oauth has walk_signed_in.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("mcp-signed-in-tool");
+    for (const file of [sandbox.serverLog, join(sandbox.base, "userdata", "settings.json")]) {
+      assert.ok(!readFileSync(file, "utf8").includes(fake.access), `the token is not in ${basename(file)}`);
+    }
+
+    await page.goto(`${origin}/settings/tools`);
+    await leave.click();
+    await page.getByRole("button", { name: "Sign in to walk-oauth" }).waitFor();
+    await page.getByRole("button", { name: "Remove walk-oauth from T3 Code" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+    await page.getByRole("button", { name: "Edit walk-oauth" }).waitFor({ state: "hidden" });
+    await gateway();
+    await page.goto(origin);
+  } finally {
+    fake.close();
+  }
+}
+
 /**
  * Clones a repository as a new project. The repository is the sandbox's own,
  * reached through an "ssh" that answers only once it is let through, or fails:
@@ -2860,6 +3057,7 @@ const STEPS = [
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
+  { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
@@ -2899,9 +3097,11 @@ const STEPS = [
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
+  { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.

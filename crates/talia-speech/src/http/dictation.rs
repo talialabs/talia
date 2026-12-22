@@ -39,7 +39,7 @@ impl Speech {
             .get()
             .patch(patch)
             .await
-            .map_err(Refusal::internal)
+            .map_err(|error| Refusal::Internal(format!("{error:?}")))
     }
 
     /// Whether dictation could start now.
