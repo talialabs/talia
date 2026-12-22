@@ -37,6 +37,11 @@ async fn describe(around: &Around, origin: &str) -> Option<Descriptor> {
     serde_json::from_slice(&said).ok()
 }
 
+fn every_address(host: &str) -> bool {
+    let unspecified = |address: std::net::IpAddr| address.is_unspecified();
+    host.is_empty() || host.parse().is_ok_and(unspecified)
+}
+
 fn loopback(address: &str) -> bool {
     let Ok(url) = url::Url::parse(address) else {
         return false;
@@ -85,9 +90,11 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         running.private_network_only,
     );
     let note = if loopback(&address) {
-        // A server with `--lan` found no address; one with a `--host` of its
-        // own has that instead of `--lan`.
-        Some(if running.private_network_only {
+        // A server that listens everywhere found no address; one with a `--host`
+        // of its own has that instead of `--lan`.
+        let everywhere =
+            running.private_network_only || running.host.as_deref().is_some_and(every_address);
+        Some(if everywhere {
             "No address for other devices was found, so this URL is only reachable from this \
              machine."
         } else {

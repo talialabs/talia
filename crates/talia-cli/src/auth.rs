@@ -3,9 +3,11 @@
 //!
 //! **What gives access**: `pairing create` and `session issue` print a
 //! credential to standard output, and nothing takes one as an argument. A
-//! pairing code also lies in clear in the database (`talia_auth`). **What takes it away**: the two `revoke`s. They go
-//! through the running server, which closes what the client has open; without
-//! one, the same HTTP API runs here over the data.
+//! pairing code also lies in clear in the database (`talia_auth`).
+//!
+//! **What takes it away**: the two `revoke`s. They go through the running
+//! server, which closes what the client has open; without one, the same HTTP
+//! API runs here over the data.
 
 use std::path::Path;
 
@@ -14,10 +16,11 @@ use serde_json::{Value, json};
 use talia_auth::CommandSessions;
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::Duration;
+use talia_store::StateDir;
 
 use crate::failure::Failure;
 use crate::spec::Line;
-use crate::{Around, access_text, change, print, server};
+use crate::{Around, access_text, change, complain, print, server, written};
 
 /// The scopes of `--scope`, or the standard ones of a client.
 pub(crate) fn scopes(line: &Line) -> Result<Vec<Scope>, Failure> {
@@ -137,6 +140,14 @@ async fn data(around: &Around, base_dir: &Path) -> Result<CommandSessions, Failu
     server::sessions(around, base_dir).await
 }
 
+/// Nobody has the new credential, and it is good until it is too old: that must
+/// not look like success.
+fn lost(error: &std::io::Error, revoke: &str, id: &str) -> Failure {
+    Failure::new(format!(
+        "Could not write it out: {error}. Revoke it with `talia auth {revoke} {id}`."
+    ))
+}
+
 async fn create_pairing(line: &Line, around: &Around, base_dir: &Path) -> Result<(), Failure> {
     let (scopes, ttl, base) = (scopes(line)?, ttl(line)?, base_url(line)?);
     let link = data(around, base_dir)
@@ -145,12 +156,8 @@ async fn create_pairing(line: &Line, around: &Around, base_dir: &Path) -> Result
         .await
         .map_err(|error| server::failed(&error))?;
     let url = base.and_then(|base| base_pairing_url(base, &link.credential));
-    print(&access_text::new_pairing_link(
-        &link,
-        url.as_deref(),
-        line.switch("json"),
-    ));
-    Ok(())
+    let said = access_text::new_pairing_link(&link, url.as_deref(), line.switch("json"));
+    written(&said).map_err(|error| lost(&error, "pairing revoke", &link.id))
 }
 
 async fn issue_session(line: &Line, around: &Around, base_dir: &Path) -> Result<(), Failure> {
@@ -162,8 +169,8 @@ async fn issue_session(line: &Line, around: &Around, base_dir: &Path) -> Result<
         .await
         .map_err(|error| server::failed(&error))?;
     let (json, token_only) = (line.switch("json"), line.switch("token-only"));
-    print(&access_text::new_session(&session, json, token_only));
-    Ok(())
+    let said = access_text::new_session(&session, json, token_only);
+    written(&said).map_err(|error| lost(&error, "session revoke", &session.session_id))
 }
 
 /// Takes back what `id` names, through the running server or over the data.
@@ -175,6 +182,12 @@ async fn revoke(
     field: &str,
     id: &str,
 ) -> Result<bool, Failure> {
+    // Without a server, the change below makes a database where there is none: a
+    // mistyped folder would look like one with nothing to revoke.
+    if !StateDir::new(base_dir.join("userdata")).database().exists() {
+        // This makes nothing, and says of such a folder what `list` says.
+        data(around, base_dir).await?;
+    }
     let body = talia_json::to_vec(&json!({ field: id }))
         .map_err(|error| Failure::new(error.to_string()))?;
     let scopes = [Scope::AccessWrite];
@@ -237,6 +250,7 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
                 print(&format!("Revoked pairing credential {id}.\n"));
             } else {
                 print(&format!("No active pairing credential found for {id}.\n"));
+                complain("If a device used it, end that device's session: talia auth session list");
             }
             Ok(())
         }

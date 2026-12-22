@@ -80,6 +80,13 @@ fn print(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
 }
 
+/// [`print`] for what must not be lost unseen.
+fn written(text: &str) -> std::io::Result<()> {
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{text}")?;
+    out.flush()
+}
+
 fn complain(text: &str) {
     let _ = writeln!(std::io::stderr(), "{text}");
 }

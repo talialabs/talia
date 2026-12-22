@@ -168,7 +168,7 @@ copy, with talia stopped:
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
 The higher number is from the last update. What was done since that update is not in the copy;
-it stays in `newer/`.
+it stays in `newer/`. Sessions you revoked since are good again in the copy: revoke them again.
 
 ## When something goes wrong
 

@@ -41,7 +41,7 @@ fn opener(home: &Home) -> PathBuf {
     bin
 }
 
-fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
+pub(crate) fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
     command
         .env_clear()

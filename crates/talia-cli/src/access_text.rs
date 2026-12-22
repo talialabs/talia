@@ -25,9 +25,16 @@ fn json<T: Serialize>(value: &T) -> String {
     text
 }
 
+/// What a device or the maker of an entry wrote, safe for a terminal: a control
+/// character could clear it, or draw entries that are not there. (Upstream
+/// prints them as they are; `--json` escapes them.)
+fn plain(text: &str) -> String {
+    text.replace(char::is_control, "\u{fffd}")
+}
+
 fn client(client: &ClientMetadata) -> String {
     let kind = (client.device_type != DeviceType::Unknown).then(|| word(&client.device_type));
-    let details: Vec<&str> = [
+    let details: Vec<String> = [
         client.label.as_deref(),
         kind.as_deref(),
         client.os.as_deref(),
@@ -37,6 +44,7 @@ fn client(client: &ClientMetadata) -> String {
     .into_iter()
     .flatten()
     .filter(|part| !part.is_empty())
+    .map(plain)
     .collect();
     if details.is_empty() {
         return "unlabeled client".to_owned();
@@ -96,7 +104,7 @@ pub(crate) fn pairing_links(links: &[PairingLink], as_json: bool) -> String {
         .iter()
         .map(|link| {
             let label = link.label.as_deref().filter(|label| !label.is_empty());
-            let label = label.map_or_else(String::new, |label| format!(" ({label})"));
+            let label = label.map_or_else(String::new, |label| format!(" ({})", plain(label)));
             format!(
                 "{}{label}\n  scopes: {}\n  created: {}\n  expires: {}",
                 link.id,
@@ -142,7 +150,7 @@ pub(crate) fn new_session(session: &NewSession, as_json: bool, token_only: bool)
         session.session_id,
         words(&session.scopes),
         session.token,
-        session.subject,
+        plain(&session.subject),
         client(&session.client)
     )
 }
@@ -163,7 +171,7 @@ pub(crate) fn sessions(sessions: &[ListedSession], as_json: bool) -> String {
                 session.session_id,
                 words(&session.scopes),
                 word(&session.method),
-                session.subject,
+                plain(&session.subject),
                 client(&session.client),
                 session.issued_at.format_iso(),
                 never(session.last_connected_at),
@@ -255,6 +263,44 @@ mod tests {
             last_connected_at: Some(at(2)),
             ..listed_session()
         }
+    }
+
+    #[test]
+    fn what_a_device_says_of_itself_cannot_draw_on_the_terminal() {
+        let forged = "x\u{1b}[2J\r\n\nsession-9\n  scopes: access:write\u{9b}";
+        let text = || Some(forged.to_owned());
+        let client = ClientMetadata {
+            label: text(),
+            ip_address: text(),
+            os: text(),
+            browser: text(),
+            ..ClientMetadata::default()
+        };
+        let listed = ListedSession {
+            subject: forged.to_owned(),
+            client: client.clone(),
+            ..listed_session()
+        };
+        let made = NewSession {
+            subject: forged.to_owned(),
+            client,
+            ..issued()
+        };
+        let lines = |text: &str| {
+            let drawn = text.chars().any(|c| c.is_control() && c != '\n');
+            assert!(!drawn, "{text:?}");
+            text.lines().count()
+        };
+        let link = |label| pairing_links(&[listed_link("link-1", Some(label))], false);
+        assert_eq!(lines(&link(forged)), lines(&link("a phone")));
+        assert_eq!(
+            lines(&sessions(&[listed], false)),
+            lines(&sessions(&[listed_session()], false))
+        );
+        assert_eq!(
+            lines(&new_session(&made, false, false)),
+            lines(&new_session(&issued(), false, false))
+        );
     }
 
     #[test]

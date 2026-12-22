@@ -35,6 +35,8 @@ Usage: talia [start|serve] [options] [cwd]
        talia pair [--ttl <time>] [--label <name>] [--base-dir <dir>]
        talia auth pairing create|list|revoke
        talia auth session issue|list|revoke
+       talia <command> --help   for project, thread, browser, trace, mcp, theme,
+                                environment, usage and doctor
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
        talia service install [--port <port>] [--host <host>] [--lan]
