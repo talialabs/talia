@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use crate::authorization::{Authorization, Redirect};
 use async_trait::async_trait;
 use talia_claude_cli::error::Error;
 use talia_claude_cli::handlers::StderrHandler;
@@ -161,12 +162,9 @@ impl Spawner for SignedIn {
         let heard = Heard {
             spawner: Arc::clone(&self.0),
             link: Arc::new(move |Printed { url, is_surely_one }| {
-                // Another page that it opens does not end it, as in upstream.
-                if is_surely_one
-                    || url
-                        .strip_prefix(GOOGLE)
-                        .is_some_and(|it| it.starts_with("o/oauth2/"))
-                {
+                // What it opens may be anything, such as the sign-in of a tool
+                // that it runs. Only its own ends it, as in upstream.
+                if is_surely_one || Authorization::parse(&url, Redirect::Loopback).is_some() {
                     let _ = is_asked.set(());
                     if let Some(agent) = agent.get() {
                         agent.kill();

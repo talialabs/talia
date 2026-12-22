@@ -2,6 +2,7 @@
 //! on top of `talia-acp`.
 
 pub mod at_work;
+pub mod authorization;
 mod bounds;
 pub mod catalog;
 pub mod edit;
