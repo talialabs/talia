@@ -464,6 +464,25 @@ fn compact_subagents(subagents: &mut [Subagent]) {
     }
 }
 
+/// `omitProjectionCheckpointFilesForWire`: checkpoints keep their totals.
+pub fn omit_checkpoint_files(projection: &mut Projection) {
+    for checkpoint in &mut projection.checkpoints {
+        if !checkpoint.files.is_empty() {
+            let total = totals(&checkpoint.files);
+            checkpoint.files_total.get_or_insert(total);
+            checkpoint.files = Vec::new();
+        }
+    }
+    map_items(projection, false, address, |item| {
+        if matches!(**item, TurnItem::Checkpoint(_))
+            && let Some(omitted) = compact_item(item)
+        {
+            return Arc::new(omitted);
+        }
+        Arc::clone(item)
+    });
+}
+
 /// `compactProjectionItemBodiesForWire`.
 pub fn compact_projection(projection: &mut Projection) {
     compact_subagents(&mut projection.subagents);

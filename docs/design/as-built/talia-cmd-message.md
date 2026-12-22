@@ -62,8 +62,5 @@ and a queued run whose provider was removed.
   event carries the whole thread as the one before left it.
 - Undecodable context records are dropped by upstream's decoder. `talia-contracts` keeps a record
   whose `contextId` breaks the pattern, so it is stored here.
-- A new provider thread is stored with `contextUsage`, `nativeMetadata`, `goal` and
-  `pendingBackgroundTasks` at their defaults; upstream leaves the keys out. Its decoder reads both
-  the same, and `talia-contracts` has no form without them.
 - The kernel says "Orchestration thread X was not found."; upstream says "No orchestration
   projection exists for thread X.". The test allows for it.

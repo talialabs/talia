@@ -229,6 +229,7 @@ fn recorded_error(command: &Command, error: &Value) -> DispatchError {
                 command_thread_id: thread_id,
             }
         }
+        "DiskFull" => DispatchError::failed(command, talia_kernel::cause("disk full")),
         other => panic!("a recorded {other} is not handled"),
     }
 }

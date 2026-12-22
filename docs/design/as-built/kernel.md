@@ -14,4 +14,4 @@ The four interface crates. [plan.md](../plan.md) explains how they are used.
 - Event ids are `event:<uuidv7>` now. The first attempt's notes describe `event:thread:…`.
 - Run attempts and root nodes use a 22-character digest of the run id, subagent threads 16 hex digits.
 - `talia_contracts::OrchestrationV2DomainEvent` has unnamed variants for the thread events; `EventBody` names all of them, and both have the same JSON.
-- `talia-prims` and `talia-contracts` each have a `DateTimeUtc`. Records use the one of `talia-contracts` (`talia_model::Timestamp`), and `Env::now` returns it. Use the other for parsing and arithmetic only, or merge the two.
+- `talia-contracts`' `DateTimeUtc` is a wrapper around the one of `talia-prims`, with `From` in both directions. Records use the wrapper (`talia_model::Timestamp`), and `Env::now` returns it.
