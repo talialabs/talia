@@ -3367,8 +3367,16 @@ function sharedCheckout({ dir, env }) {
  * A thread goes to another machine from its menu: the app follows it there, and
  * over there a worktree holds the file that was not committed.
  */
-async function moveThread(walk) {
-  const { page, settle, shoot, origin } = walk;
+async function moveThread(main) {
+  // On two servers of its own: the thread's project stays behind, and with a second project the
+  // new-thread button of the steps after would ask which.
+  const mine = await main.another("first machine");
+  const page = await main.open(undefined, mine.origin);
+  const walk = { ...main, page, origin: mine.origin, token: mine.token, sandbox: mine.sandbox };
+  walk.shoot = (name) => main.shoot(name, page);
+  await signIn(walk);
+  await addProject({ ...walk, sandbox: { project: mine.sandbox.project } });
+  const { settle, shoot, origin } = walk;
   const other = await walk.another("second machine");
   // A project there, added as its own user would.
   const there = await walk.open(undefined, other.origin);
@@ -3452,6 +3460,7 @@ async function moveThread(walk) {
   await page.getByRole("button", { name: "List", exact: true }).click();
   await forgetLink(walk, "second machine");
   await closeSettings(walk);
+  await page.close();
 }
 
 /** Turns the Labs switch of workflows, which warns at the first visit. */
