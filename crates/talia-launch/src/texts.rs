@@ -116,8 +116,9 @@ impl Texts {
     async fn guide(&self, question: GuideQuestion) -> Result<GuideAnswer, TitleError> {
         let (settings, all, providers) = self.now()?;
         let project = question.project_id.as_str();
-        let writer =
-            writer::guide_writer(&settings, &all, &providers, project, &question.selection)?;
+        let now = self.env.get().clock.now_millis();
+        let selection = &question.selection;
+        let writer = writer::guide_writer(&settings, &all, &providers, project, selection, now)?;
         let asked = TextQuestion {
             instance: writer.instance,
             selection: writer.selection,

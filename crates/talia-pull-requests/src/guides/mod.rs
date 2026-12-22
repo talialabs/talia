@@ -376,19 +376,21 @@ impl Guides {
 
     /// Writes the guide of `job` and settles its run.
     async fn carry_out(&self, job: Job) {
-        let repository = Repository {
-            git: &self.parts.git,
-            root: Path::new(&job.named.root),
-        };
+        let root = Path::new(&job.named.root);
+        // A stopping server ends git's commands, and the write waits for them
+        // to be gone before what they made is taken away.
+        let git = self.parts.git.with_cancel(self.parts.stopping.clone());
+        let repository = Repository { git: &git, root };
         let mut made = Made::default();
-        let written = tokio::select! {
-            written = self.write(&job, repository, &mut made) => Some(written),
-            () = self.parts.stopping.cancelled() => None,
+        let written = self.write(&job, repository, &mut made).await;
+        let cleaning = Repository {
+            git: &self.parts.git,
+            root,
         };
-        repository.clean_up(made).await;
+        cleaning.clean_up(made).await;
         let text = job.named.key.text();
         let failure = match written {
-            Some(Ok(guide)) => {
+            Ok(guide) => {
                 let _claim = self.claims.lock().await;
                 let owns = lock(&self.runs)
                     .get(&text)
@@ -398,9 +400,9 @@ impl Guides {
                     false => None,
                 }
             }
-            Some(Err(failure)) => Some(failure),
-            // The server stops.
-            None => None,
+            // Whatever failed did so because the server stops.
+            Err(_) if self.parts.stopping.is_cancelled() => None,
+            Err(failure) => Some(failure),
         };
         let failure = failure.map(|Failed(detail)| {
             tracing::warn!(key = text, detail, "review guide generation failed");
@@ -425,6 +427,15 @@ impl Guides {
         }
     }
 
+    /// What `work` answers, unless the server stops first. Not for git's
+    /// commands, which end by themselves then.
+    async fn unless_stopping<T>(&self, work: impl Future<Output = T>) -> Result<T, Failed> {
+        tokio::select! {
+            done = work => Ok(done),
+            () = self.parts.stopping.cancelled() => Err(Failed(NOT_WRITTEN.to_owned())),
+        }
+    }
+
     /// The guide as a model writes it from a checkout of the change.
     async fn write(
         &self,
@@ -437,14 +448,16 @@ impl Guides {
             let detail = error["detail"].as_str();
             Failed(detail.unwrap_or(NOT_WRITTEN).to_owned())
         };
-        let (activity, stack) = tokio::join!(host.activity(&job.input), host.stack(&job.input));
+        let asked = async { tokio::join!(host.activity(&job.input), host.stack(&job.input)) };
+        let (activity, stack) = self.unless_stopping(asked).await?;
         let activity = activity.map_err(said)?;
         let stack = stack.unwrap_or_default();
         let Some(model) = &self.parts.model else {
             return Err(Failed(NOT_WRITTEN.to_owned()));
         };
         let project = job.named.project.as_str();
-        let selection = model.chosen(project).await.map_err(Failed)?;
+        let chosen = self.unless_stopping(model.chosen(project)).await?;
+        let selection = chosen.map_err(Failed)?;
 
         let settings = self.parts.settings.current();
         let settings = serde_json::to_value(&*settings).unwrap_or_default();
@@ -530,7 +543,10 @@ impl Guides {
             prompt: asked,
             schema: prompt::SCHEMA,
         };
-        let answered = async { model.write(question).await.map_err(Failed) };
+        let answered = async {
+            let written = self.unless_stopping(model.write(question)).await?;
+            written.map_err(Failed)
+        };
         let (answer, change) = tokio::try_join!(answered, repository.change(&checkout))?;
         let by = answer.by;
         let answer: shape::Answer = serde_json::from_value(answer.value)

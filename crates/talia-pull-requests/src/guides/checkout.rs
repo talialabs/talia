@@ -1,6 +1,8 @@
 //! The scratch checkout a guide is written from, and the change read in it
 //! (`checkoutHead` and `readChange` of `PullRequestReviewGuideService.ts`).
 
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -283,8 +285,11 @@ impl Repository<'_> {
             ))
         };
         tokio::fs::create_dir_all(parent).await.map_err(unusable)?;
+        // The code of a private repository goes in: ours alone, as `mkdtemp`
+        // makes a folder.
         let folder = tempfile::Builder::new()
             .prefix("review-guide-")
+            .permissions(Permissions::from_mode(0o700))
             .tempdir_in(parent)
             .map_err(unusable)?;
         let path = folder.path().join("checkout");
@@ -301,8 +306,11 @@ impl Repository<'_> {
             &written,
             &fetched.head,
         ];
-        made.worktree = Some(path.clone());
         self.run(self.root, &args, FETCH_TIMEOUT).await?;
+        // Only a worktree git made is removed: after a failed add, git has
+        // nothing of it, and removing it anyway would prune every worktree of
+        // the repository whose folder is away.
+        made.worktree = Some(path.clone());
         let merged = self
             .run(
                 &path,

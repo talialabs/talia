@@ -1,6 +1,7 @@
 //! The service over a real checkout, held against what upstream's did with the
 //! same commits (`tests/upstream/guide_service.mjs`).
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -127,6 +128,8 @@ impl ReviewGuideModel for Model {
     async fn write(&self, question: GuideQuestion) -> Result<GuideAnswer, String> {
         assert!(question.cwd.starts_with(&self.under), "{:?}", question.cwd);
         assert!(question.cwd.join("feature.txt").is_file());
+        let around = std::fs::metadata(question.cwd.parent().unwrap()).unwrap();
+        assert_eq!(around.permissions().mode() & 0o777, 0o700, "ours alone");
         self.asked.lock().unwrap().push(json!({
             "prompt": question.prompt,
             "modelSelection": question.selection,
@@ -354,4 +357,64 @@ async fn a_second_ask_finds_the_run_and_a_stopping_server_ends_it() {
     let read = case.get().await.unwrap();
     assert_eq!(read["run"], Value::Null);
     assert_eq!(read["guide"], Value::Null);
+}
+
+/// Makes every checkout of `feature.txt` in `workspace` run `smudge`, which
+/// has to succeed.
+fn filtered(workspace: &Path, smudge: &str) {
+    git(workspace, &["config", "filter.walled.smudge", smudge]);
+    git(workspace, &["config", "filter.walled.required", "true"]);
+    std::fs::write(
+        workspace.join(".git/info/attributes"),
+        "feature.txt filter=walled\n",
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_checkout_git_could_not_make_costs_no_other_worktree() {
+    let (root, recorded) = world();
+    let case = case(root.path(), &recorded, &recorded["cases"][0]).await;
+    // A worktree of the person's own whose folder is away just now, as on a
+    // drive that is not mounted.
+    let away = root.path().join("away");
+    let at = away.to_str().unwrap();
+    git(
+        &case.workspace,
+        &["worktree", "add", "--quiet", "--detach", at],
+    );
+    std::fs::rename(&away, root.path().join("unmounted")).unwrap();
+    filtered(&case.workspace, "false");
+
+    case.generate().await.unwrap();
+    case.writes.close();
+    case.writes.wait().await;
+
+    let read = case.get().await.unwrap();
+    assert_eq!(read["run"]["_tag"], "Failed", "{read}");
+    let listed = git(&case.workspace, &["worktree", "list"]);
+    assert_eq!(listed.lines().count(), 2, "{listed}");
+    assert!(listed.contains("away"), "{listed}");
+}
+
+#[tokio::test]
+async fn a_server_stopping_during_the_checkout_leaves_nothing_of_it() {
+    let (root, recorded) = world();
+    let case = case(root.path(), &recorded, &recorded["cases"][0]).await;
+    // Git says through the pipe that it is inside the checkout, and stays.
+    let reached = root.path().join("reached");
+    let made = Command::new("mkfifo").arg(&reached).status().unwrap();
+    assert!(made.success());
+    let smudge = format!("echo here > '{}'; sleep 60; cat", reached.display());
+    filtered(&case.workspace, &smudge);
+
+    case.generate().await.unwrap();
+    let heard = tokio::task::spawn_blocking(move || std::fs::read(reached));
+    heard.await.unwrap().unwrap();
+    case.stopping.cancel();
+    case.settled().await;
+
+    let entries = std::fs::read_dir(case.workspace.join(".git/worktrees"));
+    assert_eq!(entries.map(Iterator::count).unwrap_or_default(), 0);
+    assert_eq!(case.get().await.unwrap()["run"], Value::Null);
 }

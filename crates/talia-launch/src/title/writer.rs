@@ -9,6 +9,7 @@ use talia_contracts::{
 };
 use talia_kernel::ProviderSnapshot;
 use talia_model::ModelSelection;
+use talia_prims::datetime::{Zone, date_parse_in};
 
 use super::TitleError;
 
@@ -64,7 +65,7 @@ pub(crate) fn choose(
     } else {
         let preferred = overrides.get("defaultModelSelection");
         let preferred = preferred.or_else(|| settings.get("defaultModelSelection"));
-        fallback(instances, preferred, &usable)
+        fallback(instances, preferred, &|id, _| usable(id))
             .ok_or_else(|| TitleError(NO_GENERATOR.to_owned()))?
     };
     Writer::new(instances, selection)
@@ -94,22 +95,26 @@ impl Writer {
 fn fallback(
     instances: &Value,
     preferred: Option<&Value>,
-    usable: &dyn Fn(&str) -> bool,
+    usable: &dyn Fn(&str, &str) -> bool,
 ) -> Option<Value> {
     let configured = instances.as_object().into_iter().flat_map(|i| i.keys());
-    let id = DEFAULT_MODELS
+    DEFAULT_MODELS
         .iter()
         .map(|(driver, _)| *driver)
         .chain(configured.map(String::as_str))
-        .find(|id| usable(id))?;
-    // A model of the user's own, chosen for new threads, is kept.
-    let preferred =
-        preferred.filter(|s| s["instanceId"] == id && has_own_model(&instances[id], &s["model"]));
-    Some(preferred.cloned().unwrap_or_else(|| {
-        let driver = driver_of(instances, id);
-        let model = DEFAULT_MODELS.iter().find(|(of, _)| *of == driver);
-        json!({ "instanceId": id, "model": model.map_or("default", |(_, model)| *model) })
-    }))
+        .find_map(|id| {
+            // A model of the user's own, chosen for new threads, comes first.
+            let own = preferred
+                .filter(|s| s["instanceId"] == id && has_own_model(&instances[id], &s["model"]));
+            let driver = driver_of(instances, id);
+            let model = DEFAULT_MODELS.iter().find(|(of, _)| *of == driver);
+            let model = model.map_or("default", |(_, model)| *model);
+            let default = json!({ "instanceId": id, "model": model });
+            own.cloned()
+                .into_iter()
+                .chain([default])
+                .find(|it| usable(id, it["model"].as_str().unwrap_or_default()))
+        })
 }
 
 fn has_failed(provider: &ProviderSnapshot) -> bool {
@@ -143,7 +148,8 @@ pub(super) fn stand_in(
         };
         id != rejected && writes(driver_of(instances, id)) && of(id).is_some_and(is_ready)
     };
-    let selection = fallback(instances, all.get("defaultModelSelection"), &usable)?;
+    let preferred = all.get("defaultModelSelection");
+    let selection = fallback(instances, preferred, &|id, _| usable(id))?;
     Writer::new(instances, selection).ok()
 }
 
@@ -210,19 +216,60 @@ fn writes_texts(provider: &ProviderSnapshot) -> bool {
     provider.supports_text_generation != Some(Some(false))
 }
 
+/// Whether `model` of a provider writes texts, as far as its check listed it.
+fn model_writes(provider: &Value, model: &str) -> bool {
+    let models = provider["models"].as_array().into_iter().flatten();
+    let listed = { models }.find(|it| it["slug"] == model);
+    listed.is_none_or(|it| it["supportsTextGeneration"] != false)
+}
+
+/// Whether an allowance that covers `model` is used up at `now`
+/// (`exhaustedUsageWindow`).
+fn is_spent(provider: &Value, model: &str, now: i64) -> bool {
+    let windows = provider["usageLimits"]["windows"].as_array();
+    let windows: Vec<&Value> = windows.into_iter().flatten().collect();
+    let id = |window: &Value| window["id"].as_str().unwrap_or_default().to_owned();
+    let has = |ids: [&str; 2]| windows.iter().any(|it| ids.contains(&id(it).as_str()));
+    // An allowance that only counts where the rolling ones are not listed.
+    let beside = match provider["driver"].as_str() {
+        Some("codex") if has(["primary", "secondary"]) => Some("individual"),
+        Some("claudeAgent") if has(["five_hour", "seven_day"]) => Some("monthly_spend"),
+        _ => None,
+    };
+    let names = |listed: &Value, wanted: &str| {
+        let listed = listed.as_array();
+        listed.is_none_or(|listed| listed.iter().any(|it| it == wanted))
+    };
+    let vendor = model.split('/').next().unwrap_or_default();
+    windows.iter().any(|window| {
+        let resets = window["resetsAt"].as_str();
+        let resets = resets.and_then(|at| date_parse_in(at, &Zone::utc()));
+        beside != Some(id(window).as_str())
+            && window["usedPercent"].as_f64().unwrap_or_default() >= 100.0
+            && names(&window["modelIds"], model)
+            && names(&window["providerIds"], vendor)
+            && resets.is_none_or(|resets| resets > now)
+    })
+}
+
 /// Who writes a guide when `selection` is what is set (`TextGeneration.ts`, for
-/// `generateReviewGuide`). Not yet looked at: whether the account of an
-/// instance is used up.
+/// `generateReviewGuide`): another agent, or another model, for one that cannot
+/// or whose allowance is used up.
 pub(crate) fn guide_writer(
     typed: &ServerSettings,
     settings: &Value,
     providers: &[ProviderSnapshot],
     project: &str,
     selection: &ModelSelection,
+    now: i64,
 ) -> Result<Writer, TitleError> {
     let instances = &settings["providerInstances"];
     let rejected = selection.instance_id.as_str();
     let of = |id: &str| providers.iter().find(|it| it.instance_id.as_str() == id);
+    let listed = |it: &ProviderSnapshot| serde_json::to_value(it).unwrap_or_default();
+    let selection =
+        serde_json::to_value(selection).map_err(|error| TitleError(error.to_string()))?;
+    let asked = selection["model"].as_str().unwrap_or_default();
     let investigates = |id: &str| INVESTIGATORS.contains(&driver_of(instances, id));
     let selected = of(rejected);
     let disabled = selected.is_some_and(|it| !it.enabled);
@@ -232,43 +279,104 @@ pub(crate) fn guide_writer(
     let unusable = cannot
         || disabled
         || selected.is_some_and(|it| {
-            !writes_texts(it) || (has_failed(it) && (!it.installed || is_signed_out(it)))
+            !writes_texts(it)
+                || !model_writes(&listed(it), asked)
+                || (has_failed(it) && (!it.installed || is_signed_out(it)))
         });
-    let ready = |id: &str| {
-        id != rejected
-            && investigates(id)
+    let spent = selected.is_some_and(|it| is_spent(&listed(it), asked, now));
+    let ready = |id: &str, model: &str| {
+        investigates(id)
             && talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id)
             && of(id).is_some_and(|it| {
+                let listed = listed(it);
                 it.enabled
                     && it.installed
                     && !is_signed_out(it)
                     && !has_failed(it)
                     && is_available(it)
                     && writes_texts(it)
+                    && model_writes(&listed, model)
+                    && !is_spent(&listed, model, now)
             })
     };
     let preferred = settings.get("defaultModelSelection");
-    let stand_in = unusable
-        .then(|| fallback(instances, preferred, &ready))
+    // Another instance first; the rejected one's other models only when none
+    // will do.
+    let stand_in = (unusable || spent)
+        .then(|| {
+            fallback(instances, preferred, &|id, model| {
+                id != rejected && ready(id, model)
+            })
+            .or_else(|| {
+                fallback(instances, preferred, &|id, model| {
+                    id == rejected && model != asked && ready(id, model)
+                })
+            })
+        })
         .flatten();
-    if stand_in.is_none() {
-        if cannot {
-            return Err(TitleError(NONE_INVESTIGATES.to_owned()));
-        }
-        if disabled {
-            return Err(TitleError(NO_GENERATOR.to_owned()));
-        }
+    let same = stand_in
+        .as_ref()
+        .is_none_or(|it| it["instanceId"] == rejected);
+    if same && cannot {
+        return Err(TitleError(NONE_INVESTIGATES.to_owned()));
     }
-    let chosen = match stand_in {
-        Some(chosen) => chosen,
-        None => serde_json::to_value(selection).map_err(|error| TitleError(error.to_string()))?,
-    };
-    Writer::new(instances, chosen)
+    if same && disabled {
+        return Err(TitleError(NO_GENERATOR.to_owned()));
+    }
+    Writer::new(instances, stand_in.unwrap_or(selection))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Who writes a guide when Codex is chosen for it, in this state, beside a
+    /// Claude that is ready.
+    fn guide_of(codex: Value) -> Option<(String, String)> {
+        let typed = serde_json::from_value(json!({})).unwrap();
+        let settings = json!({ "providerInstances": {} });
+        let claude = provider("claudeAgent", json!({}));
+        let selection = json!({ "instanceId": "codex", "model": "gpt-6-luna" });
+        let selection = serde_json::from_value(selection).unwrap();
+        let providers = [provider("codex", codex), claude];
+        // 2026-01-01T00:00:00Z.
+        let now = 1_767_225_600_000;
+        let writer = guide_writer(&typed, &settings, &providers, "p", &selection, now);
+        let writer = writer.ok()?;
+        let chosen = serde_json::to_value(&writer.selection).unwrap();
+        let text = |key: &str| chosen[key].as_str().unwrap().to_owned();
+        Some((text("instanceId"), text("model")))
+    }
+
+    #[test]
+    fn another_agent_writes_a_guide_for_a_used_up_or_unfit_one() {
+        let codex = Some(("codex".to_owned(), "gpt-6-luna".to_owned()));
+        let claude = Some(("claudeAgent".to_owned(), "claude-haiku-5-5".to_owned()));
+        let used = |percent: u64, resets: &str, models: Value| {
+            let mut window = json!({
+                "id": "primary", "kind": "session", "label": "Session",
+                "usedPercent": percent, "resetsAt": resets,
+            });
+            if !models.is_null() {
+                window["modelIds"] = models;
+            }
+            let checked = "2026-01-01T00:00:00.000Z";
+            json!({ "usageLimits": { "checkedAt": checked, "windows": [window] } })
+        };
+        let later = "2026-01-02T00:00:00.000Z";
+        let earlier = "2025-12-31T00:00:00.000Z";
+        assert_eq!(guide_of(used(100, later, Value::Null)), claude);
+        assert_eq!(guide_of(used(99, later, Value::Null)), codex);
+        assert_eq!(guide_of(used(100, earlier, Value::Null)), codex);
+        assert_eq!(guide_of(used(100, later, json!(["another"]))), codex);
+        let writes_none = json!({
+            "models": [{
+                "slug": "gpt-6-luna", "name": "Luna", "isCustom": false, "capabilities": null,
+                "supportsTextGeneration": false,
+            }],
+        });
+        assert_eq!(guide_of(writes_none), claude);
+    }
 
     fn provider(id: &str, more: Value) -> ProviderSnapshot {
         let mut provider = json!({
