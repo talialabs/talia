@@ -116,7 +116,11 @@ async fn step(
         "hold" => {
             let ordinal = ordinal().try_into().expect("an ordinal");
             let manager = &world.manager;
-            drop(manager.hold_for_turn(&id(session), &native().id, ordinal).await);
+            drop(
+                manager
+                    .hold_for_turn(&id(session), &native().id, ordinal)
+                    .await,
+            );
         }
         "steer" => {
             let turn = turn("thread:1", native().id.as_str(), ordinal());
@@ -288,17 +292,29 @@ async fn stores_what_upstream_stores() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
+async fn database(folder: &Path) -> talia_store::Store {
+    let options = talia_store::Options::new(talia_store::StateDir::new(folder));
+    talia_store::Store::open(options).await.expect("a database")
+}
+
 /// The same over the server's own log and read tables.
 #[tokio::test]
 async fn stores_the_same_in_the_database() {
     let mut wrong = Vec::new();
+    // Copied for every case, because creating it takes most of the time.
+    let empty = tempfile::tempdir().expect("a folder");
+    database(empty.path()).await.close().await;
     // There the thread and the process are due at the same time, and which of
     // them is faster depends on the disk.
     let is_race = |case: &Value| case["name"] == "the last thread is idle";
     for case in cases().into_iter().filter(|case| !is_race(case)) {
         let folder = tempfile::tempdir().expect("a folder");
-        let options = talia_store::Options::new(talia_store::StateDir::new(folder.path()));
-        let store = talia_store::Store::open(options).await.expect("a database");
+        for file in std::fs::read_dir(empty.path()).expect("a folder") {
+            let file = file.expect("a file");
+            let copy = folder.path().join(file.file_name());
+            std::fs::copy(file.path(), copy).expect("a copy");
+        }
+        let store = database(folder.path()).await;
         let env = Env {
             clock: Arc::new(ManualClock::at(0)),
             uuids: Arc::new(CountingUuids::default()),

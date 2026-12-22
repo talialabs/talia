@@ -773,3 +773,62 @@ fn the_feature_names_what_it_needs() {
     missing.sort();
     assert_eq!(missing.len(), 5, "{missing:#?}");
 }
+
+/// A turn that starts while its thread is being unloaded waits for that, or it
+/// would run on a thread the agent has just dropped.
+#[tokio::test]
+async fn a_turn_waits_for_an_unload_that_has_begun() {
+    let world = World::new();
+    world.behave(|behaviour| {
+        behaviour.features.unload_thread = true;
+        behaviour.unload_hangs = true;
+    });
+    let session = world.open("thread:1", S).await;
+    world.open("thread:2", S).await;
+    session.start_turn(turn("thread:2", P2, 1)).await.unwrap();
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    world.agent(0).emit(terminal(P1, 1)).await;
+    world.clock.advance(Duration::from_secs(2 * 60)).await;
+
+    let next = tokio::spawn(async move { session.start_turn(turn("thread:1", P1, 2)).await });
+    world.settle().await;
+    assert_eq!(world.agent(0).fake.calls().len(), 2);
+    // The agent has ten seconds.
+    world.clock.advance(Duration::from_secs(10)).await;
+    next.await.unwrap().unwrap();
+    world.behave(|behaviour| behaviour.unload_hangs = false);
+    world.clock.advance(Duration::from_secs(10 * 60)).await;
+    let mut calls = Vec::new();
+    world.behave(|behaviour| calls.append(&mut behaviour.calls));
+    assert_eq!(calls, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn no_timer_outlives_its_session() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.features.unload_thread = true);
+    for _ in 0..2 {
+        let session = world.open("thread:1", S).await;
+        session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+        world.agent(world.agents() - 1).emit(terminal(P1, 1)).await;
+        world.settle().await;
+        assert_eq!(
+            world.clock.sleepers(),
+            2,
+            "one for the process and one for the thread"
+        );
+        world.release(S, MANUAL).await;
+        world.settle().await;
+        assert_eq!(world.clock.sleepers(), 0);
+    }
+    let session = world.open("thread:1", S).await;
+    let hold = world.manager.hold_for_turn(&id(S), &id(P1), 2).await;
+    drop(session);
+    // Without a runtime, as when the server's own is going away.
+    std::thread::spawn(move || drop(hold)).join().unwrap();
+    world.settle().await;
+    assert_eq!(world.clock.sleepers(), 1);
+    world.manager.shutdown().await;
+    world.settle().await;
+    assert_eq!(world.clock.sleepers(), 0);
+}
