@@ -27,7 +27,6 @@ mod plans;
 mod present;
 mod session;
 mod steers;
-mod wakeups;
 mod subagents;
 mod suggestion;
 mod text;
@@ -36,6 +35,7 @@ mod tools;
 mod turn;
 mod usage;
 mod wakes;
+mod wakeups;
 mod workflow;
 
 pub use api::{

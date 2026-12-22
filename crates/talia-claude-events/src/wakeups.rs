@@ -76,7 +76,9 @@ impl Scheduled {
         let due = result.and_then(|result| result.get("scheduledFor")?.as_f64());
         self.early = false;
         #[allow(clippy::cast_possible_truncation)]
-        let due = due.filter(|due| returned == 1 && *due > 0.0).map(|due| due as i64);
+        let due = due
+            .filter(|due| returned == 1 && *due > 0.0)
+            .map(|due| due as i64);
         self.wakeup = due;
         false
     }

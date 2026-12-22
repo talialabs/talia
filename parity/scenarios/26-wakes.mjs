@@ -39,6 +39,18 @@ export default {
       await stands(label);
     };
 
+    // The restart comes early: a pairing link it writes is compared by the
+    // minutes since the run began.
+    await ask("a job", "PARITY CRON");
+    await woken("the job ran");
+    await thread.close();
+
+    await t.restart();
+    await t.connect("reconnect");
+    thread = await watch();
+    await ask("after the restart", "PARITY hello after");
+    await t.claudeReceived((entry) => entry.prompt?.includes("Scheduled job"), "word of the lost job");
+
     await ask("a command", "PARITY BACKGROUND");
     await woken("the command ended");
     await ask("a monitor", "PARITY MONITOR");
@@ -50,15 +62,6 @@ export default {
     await woken("the monitor ended");
     await ask("a wakeup", "PARITY WAKEUP");
     await woken("the wakeup");
-    await ask("a job", "PARITY CRON");
-    await woken("the job ran");
-    await thread.close();
-
-    await t.restart();
-    await t.connect("reconnect");
-    thread = await watch();
-    await ask("after the restart", "PARITY hello after");
-    await t.claudeReceived((entry) => entry.prompt?.includes("Scheduled job"), "word of the lost job");
     await thread.close();
   },
 };
