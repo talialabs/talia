@@ -109,7 +109,9 @@ pub fn outcome(text: &str) -> Option<Outcome> {
         match character {
             '"' => break,
             '\\' => match characters.next() {
-                Some((next, escaped)) if !matches!(escaped, '\n' | '\r' | '\u{2028}' | '\u{2029}') => {
+                Some((next, escaped))
+                    if !matches!(escaped, '\n' | '\r' | '\u{2028}' | '\u{2029}') =>
+                {
                     end = next + escaped.len_utf8();
                 }
                 _ => break,

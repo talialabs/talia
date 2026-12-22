@@ -32,7 +32,7 @@ const MOST_OUTPUT: usize = 8 * 1024 * 1024;
 /// `resolveProviderProbeTimeoutMs`: the variable can only make it longer.
 fn within(env: &Env, default: Duration) -> Duration {
     let set = var(env, "T3CODE_FX_PROBE_TIMEOUT_MS");
-    let set = set.and_then(|text| trim(&text).parse::<u64>().ok());
+    let set = set.and_then(|text| trim(text).parse::<u64>().ok());
     let longer = set.filter(|&ms| ms <= i32::MAX as u64);
     longer.map_or(default, |ms| default.max(Duration::from_millis(ms)))
 }
@@ -68,9 +68,7 @@ pub async fn default_choice(instance: &Instance, cwd: &str, clock: &dyn Clock) -
     let limit = within(env, ANSWER);
     let args = ["status", "--json"];
     let cwd = Some(Path::new(cwd));
-    let status = models::status(&said(
-        run(instance, &args, env, cwd, limit, clock).await,
-    )?)?;
+    let status = models::status(&said(run(instance, &args, env, cwd, limit, clock).await)?)?;
     Some(Choice {
         backend: Some(status.backend()),
         model: status.model()?.to_owned(),
@@ -83,7 +81,7 @@ static ENDPOINT: LazyLock<Option<Regex>> =
 
 /// Configured endpoints are the `providers` keys of fx's profile settings.
 fn configured_backends(env: &Env) -> Vec<String> {
-    let set = |name: &str| var(env, name).map(|value| trim(&value).to_owned());
+    let set = |name: &str| var(env, name).map(|value| trim(value).to_owned());
     let filled = |name: &str| set(name).filter(|value| !value.is_empty());
     let profile = filled("FX_HOME")
         .map(PathBuf::from)
@@ -251,7 +249,8 @@ impl Status {
         // A ready snapshot replaces the model list, so every backend that may
         // be signed in must have listed.
         let mut listing = backends.iter().filter(|it| it.signed_in != Some(false));
-        let listing_failed = listing.clone().next().is_none() || listing.any(|it| it.models.is_none());
+        let listing_failed =
+            listing.clone().next().is_none() || listing.any(|it| it.models.is_none());
         let signed_in = backends.iter().find(|it| it.signed_in == Some(true));
         let mut auth = models::auth(status.as_ref().and_then(|it| it.auth.as_deref()));
         if auth["status"] != "authenticated"
@@ -283,8 +282,8 @@ impl Status {
                 None => ("ready", None),
             },
         };
-        let full_access = status
-            .is_some_and(|it| it.modes.iter().any(|mode| mode == models::FULL_ACCESS_MODE));
+        let full_access =
+            status.is_some_and(|it| it.modes.iter().any(|mode| mode == models::FULL_ACCESS_MODE));
         Found {
             installed: true,
             version,

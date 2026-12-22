@@ -173,7 +173,10 @@ impl Turn {
     pub fn cancelled(&mut self, incoming: &ToolCall) {
         let before = self.tools.get(&incoming.id);
         let over = before.is_some_and(|call| {
-            matches!(status_name(call.status), "completed" | "failed" | "interrupted")
+            matches!(
+                status_name(call.status),
+                "completed" | "failed" | "interrupted"
+            )
         });
         if self.interrupted && incoming.status == Some(CallStatus::Failed) && !over {
             self.stopped_calls.insert(incoming.id.clone());

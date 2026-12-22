@@ -126,7 +126,11 @@ pub fn was_cancelled(params: &Object) -> bool {
     };
     let content = update.get("content").and_then(Value::as_array);
     let content = content.map_or(&[][..], Vec::as_slice);
-    if content.first().and_then(content_text).is_some_and(says_cancelled) {
+    if content
+        .first()
+        .and_then(content_text)
+        .is_some_and(says_cancelled)
+    {
         return true;
     }
     // fx also calls a real failure indeterminate, whose error may be clipped.
@@ -171,11 +175,7 @@ fn picked(selection: &ModelSelection, id: &str) -> Option<String> {
 }
 
 /// Writes the model of a backend that is selected already.
-async fn write_model(
-    runtime: &Runtime,
-    target: &Choice,
-    is_default: bool,
-) -> Result<(), AcpError> {
+async fn write_model(runtime: &Runtime, target: &Choice, is_default: bool) -> Result<(), AcpError> {
     let options = runtime.config_options();
     let option = select(&options, MODEL_OPTION);
     if current(option).as_deref() == Some(target.model.as_str()) {
@@ -304,7 +304,9 @@ impl Fx {
     }
 
     fn unwritten(&self) -> std::sync::MutexGuard<'_, HashSet<(usize, String)>> {
-        self.unwritten.lock().unwrap_or_else(PoisonError::into_inner)
+        self.unwritten
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -403,9 +405,7 @@ impl Flavor for Fx {
                 "configId": MODE_OPTION,
                 "value": target,
             });
-            runtime
-                .request("session/set_config_option", params)
-                .await?;
+            runtime.request("session/set_config_option", params).await?;
         } else {
             runtime.set_mode(target).await?;
         }

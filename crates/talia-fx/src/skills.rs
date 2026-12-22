@@ -145,7 +145,10 @@ pub fn metadata(contents: &str, folder: &str) -> Option<Metadata> {
         line == "---"
     })?;
     let through: usize = opening.len()
-        + lines[..=closing].iter().map(|line| line.len()).sum::<usize>()
+        + lines[..=closing]
+            .iter()
+            .map(|line| line.len())
+            .sum::<usize>()
         + closing;
     if through + usize::from(!unterminated(closing)) > MAX_FRONTMATTER_BYTES {
         return None;

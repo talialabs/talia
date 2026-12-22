@@ -48,7 +48,9 @@ fn agent(modes: &'static [&'static str], refuses: Option<&'static str>) -> Agent
                 result["agentCapabilities"]["_meta"] = json!({"fx": {"steering": true}});
                 Reply::Result(result)
             }
-            Reply::Result(mut result) if matches!(method, "session/new" | "session/resume") => {
+            Reply::Result(mut result)
+                if matches!(method, "session/new" | "session/load" | "session/resume") =>
+            {
                 for (key, value) in opened(modes).as_object().into_iter().flatten() {
                     result[key] = value.clone();
                 }
@@ -80,7 +82,10 @@ async fn a_new_session_has_its_mode_written_also_when_it_reports_it() {
         .await
         .expect("the session opens");
     let new = agent.heard("session/new").await;
-    assert_eq!(new.params()["_meta"], json!({"fx": {"profileMcpServers": true}}));
+    assert_eq!(
+        new.params()["_meta"],
+        json!({"fx": {"profileMcpServers": true}})
+    );
     assert_eq!(modes_written(&agent).await, ["ask"]);
 }
 
@@ -178,9 +183,9 @@ fn status_of(events: &[AdapterEvent], call: &str) -> Option<String> {
         AdapterEvent::TurnItemUpdated { item, .. } => serde_json::to_value(item).ok(),
         _ => None,
     });
-    let of_call = items.filter(|item| item["nativeItemRef"]["nativeId"] == call);
+    let mut of_call = items.filter(|item| item["nativeItemRef"]["nativeId"] == call);
     of_call
-        .last()
+        .next_back()
         .and_then(|item| item["status"].as_str().map(str::to_owned))
 }
 
@@ -213,6 +218,9 @@ async fn a_call_that_fails_during_stop_is_interrupted_only_if_fx_says_cancelled(
         .expect("it stopped");
     let ended = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
     let events = session.until(ended).await;
-    assert_eq!(status_of(&events, "stopped").as_deref(), Some("interrupted"));
+    assert_eq!(
+        status_of(&events, "stopped").as_deref(),
+        Some("interrupted")
+    );
     assert_eq!(status_of(&events, "broken").as_deref(), Some("failed"));
 }

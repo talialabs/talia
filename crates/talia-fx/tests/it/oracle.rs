@@ -98,7 +98,11 @@ async fn the_check_and_the_default_say_what_upstreams_say() {
             clock: Arc::clone(&clock) as _,
         };
         let pending = comparable(status.pending(0));
-        assert_eq!(pending, comparable(case["initial"].clone()), "{name}, at first");
+        assert_eq!(
+            pending,
+            comparable(case["initial"].clone()),
+            "{name}, at first"
+        );
         let checked = soon(name, status.check(0)).await;
         assert_eq!(
             comparable(checked),
@@ -146,7 +150,11 @@ fn select(id: &str, current: &str, values: &[&str]) -> Value {
         .iter()
         .map(|value| json!({"value": value, "name": value}))
         .collect();
-    let category = if id == "effort" { "thought_level" } else { "model" };
+    let category = if id == "effort" {
+        "thought_level"
+    } else {
+        "model"
+    };
     json!({
         "id": id, "name": id, "category": category, "type": "select",
         "currentValue": current, "options": options,
