@@ -30,10 +30,23 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
 - Checking a credential before a host is saved: `device.easAccount` (`expo.rs`: a saved token,
   `EXPO_TOKEN` or the `eas login` session, then Expo's account query) and
   `device.simlockIdentity` (`accounts.rs`). `tests/upstream/record-accounts.sh` records them.
+- A Simlock gateway as a host (`src/simlock/`, upstream's `SimlockDeviceHost.ts`): the models the
+  pool can lease and its enrolled phones, leasing on open, renewing, returning on shutdown, on
+  the longest lease time and when the server stops, screenshots and agents through `agent-device`
+  on this machine, and the picture and input proxied to the gateway. `configured.rs` adds and
+  drops the hosts as the settings change. Its tests are upstream's, on a fake gateway and a
+  scripted `agent-device`; `tests/it/simlock.rs` lists, opens and returns a lease by the calls.
+  Its answers are not recorded from upstream.
 
 Which token goes to which gateway is decided in `accounts.rs` (`token_for`): a saved or this
 machine's token only to the address with its own origin, and a saved secret that cannot be read
 never replaced by another. Neither error carries anything the other side said, except a role.
+`simlock/host.rs` sends a gateway only the token `token_for` picks for it, and writes it in an
+`agent-device` config that only the user reads, below `<state>/device/simlock/`. That config and
+the one the agents' launchers write for the lease (`<state>/device/hosts/<hash>.json`, also the
+user's alone) go with the lease. Copies stay after a crash, and after a stop that runs out of its
+30 s while `agent-device close` hangs (the lease then ends at the gateway's limit, and the
+`DELETE` fallback may not have run).
 
 Who can reach a port or another machine is decided in `ssh/` (what is run where, and which
 ports are forwarded: nothing is sent to a forwarded port before `ssh` says it holds it, or
@@ -50,8 +63,9 @@ Files that install, delete, stop processes or hold tokens: `toolchain.rs` (insta
 tool versions), `local.rs` (stops a hub or daemon a previous server left), `agent_target.rs`
 (writes a daemon's token to a file), `shim.rs` (writes the launchers and removes those of
 closed sessions, only below `<state>/device/targets`), `ssh/sshDevice.cjs` (installs, stops
-processes and writes tokens on the other machine, below its `~/.t3/device`), `ssh/hosts.rs`
-(removes a dropped host's config file).
+processes and writes tokens on the other machine, below its `~/.t3/device`), `configured.rs`
+(removes a dropped host's config file), `simlock/host.rs` (removes a returned lease's
+directory).
 
 ## Where it differs
 
@@ -82,11 +96,11 @@ real `node`, and checks nothing without one).
 
 ## Missing
 
-- EAS and Simlock hosts themselves (their settings are kept and their credentials checked, but
-  no sessions or leases are started).
-- A walk step with a host over SSH: nothing has run against a real `ssh` or a second machine.
+- The EAS host itself (`EasDeviceHost.ts`, `easProjectId.ts`: its settings are kept and its
+  credential checked, but no sessions are started), so `easHosts` in the state is always empty.
+- A walk step with a host over SSH or a Simlock gateway: nothing has run against a real `ssh`,
+  a second machine or a gateway.
 - No launcher for Windows.
-- A project folder handed to `device.open` (only EAS hosts use it).
 - A close that fails when a thread is deleted or archived is not tried again (upstream's effect
   worker retries it); the other sessions of the thread still close.
 

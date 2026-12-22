@@ -112,8 +112,59 @@ fn machine_token(env: &HostEnv) -> Option<(String, String)> {
         .then(|| (gateway.to_owned(), token.to_owned()))
 }
 
+/// Why a Simlock gateway gave no usable answer, without its own text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GatewayFailure {
+    Unreachable,
+    Status(u16),
+    Unreadable,
+}
+
+impl GatewayFailure {
+    /// `describeGatewayFailure`.
+    pub(crate) fn describe(self, gateway: &str, owner: &str) -> String {
+        match self {
+            Self::Unreachable => format!("Could not reach the Simlock gateway at {gateway}."),
+            Self::Status(401 | 403) => {
+                format!("The Simlock gateway refused the agent token for {owner}.")
+            }
+            Self::Status(status) => {
+                format!("The Simlock gateway at {gateway} answered HTTP {status}.")
+            }
+            Self::Unreadable => {
+                format!("The Simlock gateway at {gateway} sent an answer T3 could not read.")
+            }
+        }
+    }
+}
+
+/// A request to a gateway with a token, and the JSON it answers. A redirect is
+/// not followed, so the token goes nowhere else.
+pub(crate) async fn gateway_request(
+    http: &Http,
+    method: Method,
+    url: &str,
+    token: &str,
+    body: Option<Value>,
+) -> Result<Value, GatewayFailure> {
+    let bearer = format!("Bearer {token}");
+    let mut headers = vec![("authorization", bearer.as_str())];
+    let body = body.map(|body| talia_json::stringify(&body).into_bytes());
+    if body.is_some() {
+        headers.push(("content-type", "application/json"));
+    }
+    let sent = http.send(method, url, &headers, body);
+    let Ok(Ok(reply)) = tokio::time::timeout(GATEWAY_TIMEOUT, sent).await else {
+        return Err(GatewayFailure::Unreachable);
+    };
+    if !reply.ok() {
+        return Err(GatewayFailure::Status(reply.status));
+    }
+    serde_json::from_slice(&reply.body).map_err(|_| GatewayFailure::Unreadable)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum TokenSource {
+pub(crate) enum TokenSource {
     Entered,
     Settings,
     Env,
@@ -131,7 +182,7 @@ impl TokenSource {
 
 /// The saved token, else this machine's; each only for the gateway it belongs
 /// to, so that an address being typed is sent neither.
-async fn token_for(
+pub(crate) async fn token_for(
     env: &HostEnv,
     secrets: Option<&dyn SecretReader>,
     gateway: &str,
@@ -184,32 +235,19 @@ pub(crate) async fn simlock_identity(
         .to_owned());
     };
 
-    let unreachable = || format!("Could not reach the Simlock gateway at {gateway}.");
-    let unreadable =
-        || format!("The Simlock gateway at {gateway} sent an answer T3 could not read.");
+    let owner = match source {
+        TokenSource::Env => "this machine",
+        _ => "this environment",
+    };
     let url = format!(
         "{}/v1/identity",
         gateway.strip_suffix('/').unwrap_or(&gateway)
     );
-    let bearer = format!("Bearer {token}");
-    let headers = [("authorization", bearer.as_str())];
-    let sent = http.send(Method::GET, &url, &headers, None);
-    let Ok(Ok(reply)) = tokio::time::timeout(GATEWAY_TIMEOUT, sent).await else {
-        return Err(unreachable());
-    };
-    if !reply.ok() {
-        return Err(match reply.status {
-            401 | 403 => {
-                let owner = match source {
-                    TokenSource::Env => "this machine",
-                    _ => "this environment",
-                };
-                format!("The Simlock gateway refused the agent token for {owner}.")
-            }
-            status => format!("The Simlock gateway at {gateway} answered HTTP {status}."),
-        });
-    }
-    let identity: Identity = serde_json::from_slice(&reply.body).map_err(|_| unreadable())?;
+    let answer = gateway_request(http, Method::GET, &url, &token, None)
+        .await
+        .map_err(|failure| failure.describe(&gateway, owner))?;
+    let identity: Identity = serde_json::from_value(answer)
+        .map_err(|_| GatewayFailure::Unreadable.describe(&gateway, owner))?;
     if identity.role != "agent" {
         return Err(format!(
             "That is a {} token. Create one with --role agent.",

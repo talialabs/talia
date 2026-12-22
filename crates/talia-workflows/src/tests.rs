@@ -21,6 +21,7 @@ use crate::exec::{Exec, Folder};
 use crate::host::{Host, HostError};
 use crate::{runs, store};
 
+mod steps;
 mod waiting;
 
 /// A step that holds the whole host until the file `gate` is there.

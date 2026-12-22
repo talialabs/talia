@@ -24,23 +24,26 @@ use talia_kernel::{
     Cause, Env, ProjectFolders, Reactor, SecretReader, SettingsReader, SettingsWriter, ThreadShells,
 };
 use talia_mcp::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
-use talia_model::{EventBody, StoredEvent};
+use talia_model::{EventBody, StoredEvent, ThreadId};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
+use crate::configured::ConfiguredHosts;
 use crate::env::{HostEnv, Os};
 use crate::error::DeviceError;
 use crate::host::{DeviceHost, OpenContext};
 use crate::http::Http;
 use crate::local::{LocalConfig, LocalHost, PortSource, reserve_loopback_port};
 use crate::proxy::{HubProxy, ROUTE_PREFIX};
+use crate::service::operations::OpenInput;
 use crate::service::{Deps, DeviceService, Launchers, LocalInstaller};
 use crate::settings::{Flags, Settings};
 use crate::shim::{self, ShimLaunchers};
-use crate::ssh::hosts::SshHosts;
+use crate::simlock::{RENEW_INTERVAL, SimlockContext};
 use crate::ssh::{SshContext, assigned_here};
 use crate::toolchain;
-use crate::tools::{self, DeviceTools};
+use crate::tools::{self, DeviceTools, thread_workspace_root};
 use crate::{accounts, expo};
 
 /// How long stopping what devices had started may hold up the server.
@@ -103,10 +106,6 @@ impl Needs {
             state_dir: options.state_dir.clone(),
         })
     }
-
-    fn ssh_hosts(&self) -> Vec<SshDeviceHostConfig> {
-        self.settings.get().current().device_hosts.clone()
-    }
 }
 
 /// The service, made at its first use: features get their services only after
@@ -115,7 +114,7 @@ impl Needs {
 pub(crate) struct Devices {
     needs: Arc<Needs>,
     service: Arc<OnceCell<Arc<DeviceService>>>,
-    ssh: Arc<OnceCell<Arc<SshHosts>>>,
+    ssh: Arc<OnceCell<Arc<ConfiguredHosts>>>,
 }
 
 impl Devices {
@@ -124,7 +123,7 @@ impl Devices {
         self.parts().await.0
     }
 
-    async fn parts(&self) -> (&Arc<DeviceService>, &Arc<SshHosts>) {
+    async fn parts(&self) -> (&Arc<DeviceService>, &Arc<ConfiguredHosts>) {
         let service = self.local().await;
         let ssh = self
             .ssh
@@ -132,17 +131,32 @@ impl Devices {
                 let needs = &self.needs;
                 let env = needs.host_env();
                 let state_dir = needs.options.get().state_dir.clone();
-                let ssh = Arc::new(SshHosts::new(
+                let ssh = Arc::new(ConfiguredHosts::new(
                     SshContext {
                         env: env.clone(),
                         state_dir,
                         ports: needs.ports.clone(),
                         http: Http::default(),
-                        launchers: Some(needs.launchers(env)),
+                        launchers: Some(needs.launchers(env.clone())),
+                    },
+                    SimlockContext {
+                        env,
+                        state_dir: needs.options.get().state_dir.clone(),
+                        base_dir: needs.options.get().base_dir.clone(),
+                        http: needs.accounts.clone(),
+                        uuids: needs.env.get().uuids.clone(),
+                        settings: {
+                            let reader = needs.settings.get().clone();
+                            Arc::new(move || reader.current())
+                        },
+                        secrets: needs.secrets.get().cloned(),
+                        renew_every: RENEW_INTERVAL,
+                        clock: needs.env.get().clock.clone(),
                     },
                     Arc::new(assigned_here),
                 ));
-                ssh.reconcile(service, needs.ssh_hosts()).await;
+                ssh.reconcile(service, &needs.settings.get().current())
+                    .await;
                 ssh
             })
             .await;
@@ -452,19 +466,27 @@ impl Feature for DeviceFeature {
                     .map_err(refused("DeviceSimlockIdentityError"))
             }
         });
-        unary(
-            app,
-            &devices,
-            "device.open",
-            |service, request| async move {
-                let input = payload(&request)?;
+        let shells = app.wants::<dyn ThreadShells>();
+        let folders = app.wants::<dyn ProjectFolders>();
+        let opening = devices.clone();
+        let (rows, projects) = (shells.clone(), folders.clone());
+        app.unary("device.open", move |request: RpcRequest| {
+            let devices = opening.clone();
+            let (rows, projects) = (rows.clone(), projects.clone());
+            async move {
+                let input: OpenInput = payload(&request)?;
+                let workspace_root = match ThreadId::try_from(input.thread_id.clone()) {
+                    Ok(thread) => thread_workspace_root(rows.get(), projects.get(), &thread).await,
+                    Err(_) => None,
+                };
+                let service = devices.get().await.clone();
                 let session = service
-                    .open(input, OpenContext::default())
+                    .open(input, OpenContext { workspace_root })
                     .await
                     .map_err(fail)?;
                 serde_json::to_value(session).map_err(|error| RpcError::Die(error.to_string()))
-            },
-        );
+            }
+        });
         unary(
             app,
             &devices,
@@ -498,8 +520,6 @@ impl Feature for DeviceFeature {
 
         hub_routes(app, &devices);
         app.reactor(Arc::new(Closed(devices.clone())));
-        let shells = app.wants::<dyn ThreadShells>();
-        let folders = app.wants::<dyn ProjectFolders>();
         for name in tools::NAMES {
             let tool = AgentTool {
                 name,
@@ -519,9 +539,11 @@ impl Feature for DeviceFeature {
             }
         });
 
-        let watched = devices.clone();
+        // Changes of the hosts in progress, which a server that stops waits for.
+        let applying = TaskTracker::new();
+        let watched = (devices.clone(), applying.clone());
         app.on_start(Phase::Background, move |stop: CancellationToken| {
-            let devices = watched.clone();
+            let (devices, applying) = watched.clone();
             async move {
                 // Subscribed here so that no change between start and the first
                 // poll of the task is missed.
@@ -530,10 +552,20 @@ impl Feature for DeviceFeature {
                     while changes.next().await.is_some() {
                         // Nothing to apply while nobody has asked for devices:
                         // the service reads the switches when it is made.
-                        if let Some(service) = devices.service.get() {
-                            service.sync_settings().await;
-                            let (service, ssh) = devices.parts().await;
-                            ssh.reconcile(service, devices.needs.ssh_hosts()).await;
+                        if devices.service.get().is_some() {
+                            let devices = devices.clone();
+                            // A task of its own: the server's stop ends this
+                            // loop, but must not leave a removed host half
+                            // stopped, with what it leased still taken.
+                            let applied = applying.spawn(async move {
+                                let (service, ssh) = devices.parts().await;
+                                service.sync_settings().await;
+                                ssh.reconcile(service, &devices.needs.settings.get().current())
+                                    .await;
+                            });
+                            if applied.await.is_err() {
+                                tracing::warn!("could not apply the device host settings");
+                            }
                         }
                     }
                 }));
@@ -541,7 +573,7 @@ impl Feature for DeviceFeature {
             }
         });
         app.on_stop(move || {
-            let devices = devices.clone();
+            let (devices, applying) = (devices.clone(), applying.clone());
             async move {
                 // Made here if nothing was asked: an agent daemon that a server
                 // which crashed left behind is stopped by the next one to stop.
@@ -549,10 +581,9 @@ impl Feature for DeviceFeature {
                 let service = devices.local().await;
                 // Every stop hook after this one waits for it, and a host that
                 // does not answer is not worth the server's leaving.
-                if tokio::time::timeout(STOP_LIMIT, service.stop_helpers())
-                    .await
-                    .is_err()
-                {
+                applying.close();
+                let stopping = futures_util::future::join(service.stop_helpers(), applying.wait());
+                if tokio::time::timeout(STOP_LIMIT, stopping).await.is_err() {
                     tracing::warn!("gave up stopping what devices had started");
                 }
                 Ok(())
