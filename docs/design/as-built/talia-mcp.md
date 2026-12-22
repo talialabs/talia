@@ -97,12 +97,16 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation, `scratch` without projects) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
+| `t3_thread_launch` with `notifyOnCompletion` on a server without delegation, or `scratch` without projects | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
 
 A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
-`orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
+`orchestrator_capabilities` scans the folder of the calling thread for the models that its own config adds (`talia-cmd-delegation`, `tools/folder.rs`).
+
+`t3_thread_launch` with `reviewPullRequest` only puts a link to the pull request on the new thread (`reviewTarget`, through `AgentLaunch::review_pull_request`); upstream checks nothing out for it, so the workspace and its setup script are those of any launch (`wire/launch-review*.json`).
+
+`t3_thread_configure` to another provider is `provider.switch`; what refuses it (wider modes, a running turn, a waiting rewind, an instance that is off) is compared with upstream (`wire/configure-*.json`). Upstream does not ask whether the instance is signed in.
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
 
@@ -231,7 +235,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - The rest of preview; the rest of devices (interaction, recording).
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
 - MCP apps of Codex sessions.
-- The Stop hook that lets a turn end while a delegated task will still wake the thread.
+- For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
 - 418 of the 2,639 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
