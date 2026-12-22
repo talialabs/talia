@@ -123,6 +123,7 @@ mod tests {
         ThreadView {
             context: None,
             id: "t".into(),
+            turns: Arc::default(),
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),
@@ -135,7 +136,6 @@ mod tests {
             loaded: true,
             problem: None,
             queued: Arc::default(),
-            turns: Arc::default(),
         }
     }
 

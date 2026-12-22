@@ -41,6 +41,8 @@ use crate::thread::SCROLL;
 
 /// The one timer of the window.
 const TIME: WakeKey = WakeKey::new(1);
+/// When the server is next to hear that the open thread is looked at.
+const VISIT: WakeKey = WakeKey::new(2);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -51,6 +53,8 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    /// Stands for the diff of a screen that has none.
+    pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
@@ -228,8 +232,9 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             looks: [Look::new(false), Look::new(true)],
-            dark: None,
+            dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
             store,
@@ -380,6 +385,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.advance();
         changed = true;
     }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.visit(now)
+    {
+        tx.wake_at_unix_key(VISIT, due);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -479,14 +489,19 @@ impl Main {
         {
             let first = first.id.clone();
             self.open_thread(&first);
+            crate::composer::focus(tx);
         }
     }
 
     /// [`Main::show`] before there is a window.
     pub fn show_at_once(&mut self, view: View) {
         self.view = view;
+        self.forget_started();
+        self.launch_again();
         self.settle_requests();
+        self.load_pictures();
         self.refold();
+        self.follow_diff();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -512,6 +527,7 @@ impl Main {
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
+            Event::Fetched { number, bytes } => self.fetched(number, bytes),
             Event::NotAnswered {
                 thread,
                 request,
@@ -543,8 +559,11 @@ impl Main {
     /// The open thread as the sidebar lists it.
     #[must_use]
     pub fn thread_row(&self) -> Option<&ThreadRow> {
-        let row = self.view.shell.thread(self.thread_id()?)?;
-        Some(row)
+        let id = self.thread_id()?;
+        match self.view.shell.thread(id) {
+            Some(row) => Some(row),
+            None => self.threads.row(id),
+        }
     }
 
     /// When the open thread's running turn began, unless it waits for the user.

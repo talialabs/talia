@@ -12,9 +12,15 @@ use talia_native_client::requests::Reply;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, choose, icons, limits};
+use crate::{ask, choose, icons, limits, mentions};
 
 pub const FIELD: &str = "message";
+
+/// Gives the message field the keyboard, as the web app does when a thread is opened
+/// (`useFocusComposerOnThreadOpen`).
+pub fn focus(tx: &mut Tx) {
+    tx.focus_when_shown(FIELD, false);
+}
 
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
@@ -31,6 +37,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .on_key_preview(key)
+        .on_input_selection(typed)
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send(tx);
@@ -92,12 +99,27 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 })
                 .child(written)
                 .child(choose::line(look, main, details))
+                .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
         )
 }
 
-/// The keys the field does not take as text: the other way of sending, and pasting a picture.
+/// The field's text or caret changed.
+fn typed(app: &mut App, _: &mut Tx) {
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.typed(now);
+    }
+}
+
+/// The keys the field does not take as text: those of an open list, the other way of sending, and
+/// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if let Some(main) = app.main_mut()
+        && main.suggestion_key(event, tx)
+    {
+        return true;
+    }
     if !event.mods.cmd {
         return false;
     }
