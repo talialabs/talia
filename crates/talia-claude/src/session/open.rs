@@ -9,6 +9,7 @@ use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Rela
 use talia_kernel::{Cause, cause};
 use talia_prims::js;
 use talia_provider::{AdapterError, RuntimePolicy, StartTurn};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
@@ -408,6 +409,7 @@ impl Shared {
                 initialized: false,
                 stopping: false,
                 background: Background::default(),
+                results: watch::Sender::new(0),
                 closed: closed.clone(),
             });
             live.ready()
