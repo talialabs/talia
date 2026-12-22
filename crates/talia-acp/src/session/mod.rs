@@ -254,19 +254,22 @@ impl Listener for Ear {
         shared.receive(runtime, &params)
     }
 
-    fn notified(&self, method: &str, params: &Value) {
-        let Some(shared) = self.0.upgrade() else {
-            return;
-        };
-        let end = shared.rewritten(|rewrite| rewrite.notified(method, params));
-        if let Some(end) = end.flatten() {
-            shared.update(|state, out, now| state.subagent_over(end, out, now));
-        }
-    }
-
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
         if let Some(shared) = self.0.upgrade() {
             shared.asked(runtime, id, method, params);
+        }
+    }
+
+    fn notification(&self, _runtime: &Arc<Runtime>, method: &str, params: &Value) {
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        if let Some((session, failure)) = shared.adapter.flavor.retry_notice(method, params) {
+            shared.update(|state, out, now| state.retrying(&session, failure, out, now));
+        }
+        let end = shared.rewritten(|rewrite| rewrite.notified(method, params));
+        if let Some(end) = end.flatten() {
+            shared.update(|state, out, now| state.subagent_over(end, out, now));
         }
     }
 

@@ -279,10 +279,15 @@ pub(super) fn resolve(
     let remote = remote(project);
     if let Some(url) = id_argument(input, "url") {
         if let Some(key) = change_request_key(url) {
-            return Ok(Target {
-                key,
-                url: url.to_owned(),
-            });
+            // `canonicalizeGitCafePullRequestUrl`
+            let url = match key.host.as_str() {
+                "git.cafe" | "staging.git.cafe" => format!(
+                    "https://{}/{}/pulls/{}",
+                    key.host, key.repository, key.number
+                ),
+                _ => url.to_owned(),
+            };
+            return Ok(Target { key, url });
         }
         // Any other page, if the pull request is named beside it.
         let parsed = Url::parse(url).map_err(|_| TargetError::UrlInvalid)?;

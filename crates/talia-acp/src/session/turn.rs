@@ -5,8 +5,10 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
-use talia_provider::StartTurn;
+use talia_provider::failure::{FailurePlace, retry_item};
+use talia_provider::{AdapterEvent, StartTurn};
 use tokio_util::sync::CancellationToken;
 
 use super::background::Held;
@@ -101,6 +103,15 @@ pub(crate) struct Turn {
     pub completed_step: Option<Option<String>>,
     /// Finished messages, for the snapshot of the thread.
     pub messages: Vec<Message>,
+    /// The request the agent says it is making again.
+    pub retry: Option<Retry>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Retry {
+    pub failure: ProviderFailure,
+    pub retry: ProviderRetry,
+    pub started: Timestamp,
 }
 
 /// `TOOL_UPDATE_PERSIST_EVERY`
@@ -124,6 +135,42 @@ impl Turn {
             self.echoed = Some(message_id.to_owned());
         }
         self.echoed.as_deref() == Some(message_id)
+    }
+
+    /// `emitProviderRetry`: the row while the agent tries again, and after.
+    pub fn show_retry(&mut self, emit: &mut Emit<'_>, status: ItemStatus) {
+        let Some(state) = self.retry.clone() else {
+            return;
+        };
+        let ordinal = self.ordinal(&format!("terminal-failure:{}", self.id));
+        let place = FailurePlace {
+            id: None,
+            driver: emit.names.driver.clone(),
+            thread: self.input.thread_id.clone(),
+            run: Some(self.input.run_id.clone()),
+            node: Some(self.input.root_node_id.clone()),
+            provider_thread: self.input.provider_thread.id.clone(),
+            provider_turn: self.id.clone(),
+            ordinal: u64::try_from(ordinal).unwrap_or(0),
+        };
+        let now = emit.now;
+        let item = retry_item(
+            place,
+            state.failure,
+            state.retry,
+            status,
+            state.started,
+            now,
+        );
+        emit.out.push(AdapterEvent::TurnItemUpdated {
+            item: Box::new(item),
+            rate_limited: None,
+            retry_model: None,
+            session_scoped: false,
+        });
+        if status != ItemStatus::Running {
+            self.retry = None;
+        }
     }
 
     pub fn new(
@@ -161,6 +208,7 @@ impl Turn {
             boundary,
             completed_step: None,
             messages: Vec::new(),
+            retry: None,
         }
     }
 

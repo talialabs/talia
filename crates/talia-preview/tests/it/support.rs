@@ -59,6 +59,19 @@ impl SessionCheck for Tickets {
         signed_in(bearer.and_then(|value| value.to_str().ok()?.strip_prefix("Bearer ")))
     }
 
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
+    }
+
     async fn authenticate_upgrade(
         &self,
         parts: &Parts,
@@ -195,7 +208,14 @@ pub struct Server {
 impl Server {
     /// With `browser`, installed where the server looks for one.
     pub async fn start(browser: Option<&PathBuf>) -> anyhow::Result<Self> {
-        let home = tempfile::tempdir()?;
+        Self::start_in(tempfile::tempdir()?, browser).await
+    }
+
+    /// With what `home` already holds.
+    pub async fn start_in(
+        home: tempfile::TempDir,
+        browser: Option<&PathBuf>,
+    ) -> anyhow::Result<Self> {
         if let Some(browser) = browser {
             install(home.path(), browser)?;
         }

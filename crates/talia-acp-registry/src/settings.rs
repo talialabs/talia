@@ -150,6 +150,42 @@ impl Instance {
         (!claude).then_some("deferred-proxy")
     }
 
+    /// Mistral Vibe, under one of the names of its command.
+    #[must_use]
+    pub(crate) fn is_vibe(&self) -> bool {
+        let names = ["vibe", "vibe-acp", "mistral-vibe", "mistral-vibe-acp"];
+        self.is_one_of(&["mistral-vibe"], &names)
+    }
+
+    pub(crate) fn is_droid(&self) -> bool {
+        self.is_one_of(&["factory-droid"], &["droid", "factory-droid"])
+    }
+
+    /// OMP, which only a local command is.
+    pub(crate) fn is_omp(&self) -> bool {
+        self.is_one_of(&[], &["omp"])
+    }
+
+    pub(crate) fn is_opencode(&self) -> bool {
+        let ids = ["opencode", "opencode-v2"];
+        self.is_one_of(&ids, &["opencode", "opencode-v2"])
+    }
+
+    /// Whether this is one of the registry's agents `ids`, or a local command
+    /// with one of the names `programs`, with `.exe`, `.cmd` or neither.
+    fn is_one_of(&self, ids: &[&str], programs: &[&str]) -> bool {
+        match (&self.source, self.local_program()) {
+            (Source::Registry(agent), _) => ids.contains(&agent.as_str()),
+            (Source::Local, Some(program)) => {
+                let program = program.to_ascii_lowercase();
+                let bare = program.strip_suffix(".exe");
+                let bare = bare.or_else(|| program.strip_suffix(".cmd"));
+                programs.contains(&bare.unwrap_or(&program))
+            }
+            (Source::Local, None) => false,
+        }
+    }
+
     pub(crate) fn is_copilot(&self) -> bool {
         let programs = ["copilot", "copilot.exe", "copilot.cmd"];
         self.is_agent("github-copilot-cli", &programs)

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AcpError, INVALID_PARAMS};
-use talia_acp::flavor::{Consent, Flavor, Rewrite, Start, SubagentReport};
+use talia_acp::flavor::{Consent, Flavor, Form, Rewrite, Start, SubagentReport};
 use talia_acp::js::Object;
 use talia_acp::model::ToolCall;
 use talia_acp::runtime::{Runtime, model_option, offers};
@@ -20,6 +20,8 @@ use talia_provider::{OpenSession, RuntimePolicy};
 use crate::agents::Shared;
 use crate::configuration;
 use crate::copilot;
+use crate::failures;
+use crate::forms;
 use crate::launch::{self, client_capabilities, client_info};
 use crate::live;
 use crate::settings::Instance;
@@ -96,12 +98,12 @@ impl Flavor for Registry {
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
-        let mut capabilities = capabilities().clone();
-        // Cancelling a Copilot prompt also kills the subagents it started.
+        let mut all = capabilities().clone();
+        // Cancelling a Copilot prompt also kills the background agents it started.
         if self.instance.is_copilot() {
-            capabilities.turns.supports_steering_by_interrupt_restart = false;
+            all.turns.supports_steering_by_interrupt_restart = false;
         }
-        capabilities
+        all
     }
 
     fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
@@ -234,7 +236,13 @@ impl Flavor for Registry {
         let asked = if let Some(option) = option {
             let id = option["id"].as_str().unwrap_or("model");
             if offers(option, model) {
-                Some(runtime.set_config_option(id, &json!(model)).await)
+                let value = json!(model);
+                // Copilot's session names a built-in default, not the model it
+                // runs (github/copilot-cli#5363).
+                Some(match self.instance.is_copilot() {
+                    true => runtime.resend_config_option(id, &value).await,
+                    false => runtime.set_config_option(id, &value).await,
+                })
             } else if custom {
                 // The agent is asked, although it does not list the model.
                 let params =
@@ -277,6 +285,22 @@ impl Flavor for Registry {
 
     fn tool_exposure(&self) -> Option<&'static str> {
         self.instance.tool_exposure()
+    }
+
+    fn elicitation(&self, params: &Object) -> Option<Form> {
+        forms::native(&self.instance, params)
+    }
+
+    fn restarts_after(&self, error: &AcpError) -> bool {
+        self.instance.is_copilot() && failures::lost_session(error)
+    }
+
+    fn prompt_failure(&self, error: &AcpError) -> Option<ProviderFailure> {
+        failures::refused(&self.instance, error)
+    }
+
+    fn retry_notice(&self, method: &str, params: &Value) -> Option<(String, ProviderFailure)> {
+        failures::retrying(&self.instance, method, params)
     }
 
     fn failure(&self, error: &AcpError) -> Option<String> {

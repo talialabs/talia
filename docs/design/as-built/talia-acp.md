@@ -92,13 +92,11 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - Of Copilot, beside subagents: a turn does not end on `assistant.idle` while an
   async shell holds the prompt, a finished background agent does not wake the
   thread, and its compaction notices are not shown.
-- No watch for an agent that has gone silent (upstream has one for Antigravity) and
-  no row for a retry (upstream's from Mistral Vibe).
+- No watch for an agent that has gone silent (upstream has one for Antigravity).
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
 - MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the
-  bridge. Of the ways a call of the server's tools is named, not Kiro's
-  `_meta.kiro`, Hermes' `editor_…` or an `mcp__…` program run in the shell.
+  bridge.
 - Audio in the general prompt.
 
 ## What surprised us
