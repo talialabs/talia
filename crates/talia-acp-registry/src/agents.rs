@@ -3,7 +3,7 @@
 //! `AcpRegistrySupport.ts`).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
@@ -22,6 +22,7 @@ use crate::packages::{Packages, with_first};
 use crate::refusal::Refusal;
 use crate::settings::{Instance, Source};
 use crate::snapshot::Inspection;
+use crate::spawner::RUN_TEMP;
 
 /// Stands in for the registry, for a test on this computer.
 const OTHER_REGISTRY: &str = "TALIA_ACP_REGISTRY_URL";
@@ -35,6 +36,24 @@ pub struct Agents {
     /// By agent: one install, look or removal at a time (`withInstallPermit`).
     /// The lock file of a binary install is for other servers.
     permits: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Where an agent that unpacks itself at every launch does so.
+    temp: Option<PathBuf>,
+}
+
+/// Agents that unpack some 140 MB into the temporary folder at every launch and
+/// leave it there when they are killed.
+const UNPACKING: [&str; 1] = ["antigravity-acp"];
+
+/// A temporary folder for one launch of the agent, which is removed with its
+/// process.
+fn run_temp(root: &Path, env: &mut Env) -> std::io::Result<()> {
+    std::fs::create_dir_all(root)?;
+    let folder = tempfile::Builder::new().prefix("run-").tempdir_in(root)?;
+    let folder = folder.keep();
+    let named = folder.display().to_string();
+    set(env, "TMPDIR", named.as_str());
+    set(env, RUN_TEMP, named);
+    Ok(())
 }
 
 fn find<'a>(index: &'a Index, id: &str) -> Result<&'a Agent, Refusal> {
@@ -91,7 +110,15 @@ impl Agents {
             binaries,
             platform: index::platform(),
             permits: Mutex::default(),
+            temp: None,
         }
+    }
+
+    /// Gives each launch of an agent that needs it a folder below `root`.
+    #[must_use]
+    pub fn with_temp(mut self, root: PathBuf) -> Self {
+        self.temp = Some(root);
+        self
     }
 
     /// Waits for whatever is being done with the agent, however long it takes.
@@ -181,7 +208,7 @@ impl Agents {
     /// (`AcpRegistryManagedBinaryUninstallResult`).
     pub async fn uninstall(&self, id: &str, referenced: bool) -> Result<Value, Refusal> {
         let _permit = self.permit(id).await;
-        let removed = self.binaries.uninstall(id, referenced)?;
+        let removed = self.binaries.uninstall(id, referenced).await?;
         Ok(json!({"agentId": id, "removed": removed}))
     }
 
@@ -339,6 +366,16 @@ impl Agents {
         for (name, value) in extra {
             set(&mut env, name, value.as_str());
         }
+        if let Some(root) = &self.temp
+            && UNPACKING.contains(&agent.id.as_str())
+        {
+            run_temp(root, &mut env).map_err(|_| {
+                Refusal::new(
+                    Reason::InstallFailed,
+                    "Could not create a temp directory for the ACP agent.",
+                )
+            })?;
+        }
         Ok(Command {
             program: program.display().to_string(),
             args: distribution.args().to_vec(),
@@ -397,11 +434,12 @@ impl Shared {
                     Arc::clone(&fetch),
                     Arc::clone(clock),
                 );
-                Agents::new(
+                let agents = Agents::new(
                     catalog,
                     Packages::new(base, Arc::clone(clock)),
                     Binaries::new(base, fetch, Arc::clone(clock)),
-                )
+                );
+                agents.with_temp(base.join("caches").join("acp-registry").join("run"))
             }));
         }
         self.agents.get()
