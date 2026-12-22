@@ -510,12 +510,24 @@ async function longThread(walk) {
 }
 
 /**
+ * Brings the list of threads to the front and answers its button for a new one. A
+ * reload can keep the sidebar put away: it is still there, off to the side of the window.
+ */
+async function showThreads({ page, look }) {
+  const button = page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" });
+  await button.waitFor();
+  if ((await button.boundingBox()).x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await button.boundingBox())?.x >= 0, "the sidebar");
+  return button;
+}
+
+/**
  * Opens a new thread of Claude in the walk's own project, whatever is open now and
  * whatever projects and agents the steps before left behind.
  */
 async function newThread(walk, { account = "Claude" } = {}) {
   const { page, sandbox } = walk;
-  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
+  await (await showThreads(walk)).click();
   // With more projects than one the button asks for one, or takes one by itself.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   if (!(await page.getByRole("option", { name: /^No project/ }).isVisible())) {
@@ -3249,7 +3261,10 @@ async function fx(walk) {
 
   await send(page, "PARITY SUB please");
   await said(page, "The subagent read two files.").waitFor({ timeout: 30_000 });
-  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  // A turn is folded once it ends; until then the last fold is the turn before.
+  const folds = page.getByRole("button", { name: /^Worked for/ });
+  await waitUntil(async () => (await folds.count()) === 2, "the turn with the subagent is over");
+  await folds.last().click();
   await said(page, "Two files read.").waitFor();
   await settle();
   await shoot("fx-subagent");
@@ -4109,6 +4124,8 @@ async function watchedPullRequest(walk) {
     await said(page, HELLO).waitFor();
     await settle();
     await shoot("pull-request-watch-woke");
+    // In the redesign the panel stays beside whatever thread or page comes after.
+    await LOOKS[walk.look].closePanel(page);
   } finally {
     fake.close();
     git("remote", "remove", "origin");
@@ -4461,7 +4478,6 @@ async function openWorkflows({ page, look }) {
 /** Back to a thread, with the sidebar the page of workflows puts away. */
 async function leaveWorkflows(walk) {
   const { page, origin, look, settle } = walk;
-  // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
   await settle(1_000);
   // A page that a step before left in front stays there; a new thread goes before it.
@@ -4470,11 +4486,8 @@ async function leaveWorkflows(walk) {
   await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
-  // A sidebar put away is still there, off to the side of the window.
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  const box = await settings.boundingBox().catch(() => null);
-  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
-  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+  // The steps after go on with the sidebar, which a reload on that page keeps put away.
+  await showThreads(walk);
 }
 
 /** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
