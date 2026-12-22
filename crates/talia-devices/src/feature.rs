@@ -21,7 +21,8 @@ use talia_auth::SessionCheck;
 use talia_contracts::SshDeviceHostConfig;
 use talia_kernel::OrchestrationRegistry as _;
 use talia_kernel::{
-    Cause, Env, ProjectFolders, Reactor, SettingsReader, SettingsWriter, ThreadShells,
+    Cause, DeviceHostFilter, Env, ProjectFolders, Reactor, SettingsReader, SettingsWriter,
+    ThreadShells,
 };
 use talia_mcp::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
 use talia_model::{EventBody, StoredEvent, ThreadId};
@@ -42,7 +43,7 @@ use crate::service::{Deps, DeviceService, Launchers, LocalInstaller};
 use crate::settings::{Flags, Settings};
 use crate::shim::{self, ShimLaunchers};
 use crate::simlock::{RENEW_INTERVAL, SimlockContext};
-use crate::ssh::{SshContext, assigned_here};
+use crate::ssh::{LocalAddresses, SshContext, assigned_here, other_machines};
 use crate::toolchain;
 use crate::tools::{self, DeviceTools, thread_workspace_root};
 use crate::{accounts, expo};
@@ -221,6 +222,17 @@ impl Devices {
                 .await
             })
             .await
+    }
+}
+
+/// Looks at the SSH hosts a client saves (`ws.ts`, `server.updateSettings`).
+struct Saved(Devices);
+
+#[async_trait]
+impl DeviceHostFilter for Saved {
+    async fn remote_hosts(&self, hosts: Vec<Value>) -> Vec<Value> {
+        let here: LocalAddresses = Arc::new(assigned_here);
+        other_machines(&self.0.needs.host_env(), &here, hosts).await
     }
 }
 
@@ -539,6 +551,7 @@ impl Feature for DeviceFeature {
             |service, request| async move { service.action(payload(&request)?).await.map_err(fail) },
         );
 
+        app.provides::<dyn DeviceHostFilter>(Arc::new(Saved(devices.clone())));
         hub_routes(app, &devices);
         app.reactor(Arc::new(Closed(devices.clone())));
         for name in tools::NAMES {

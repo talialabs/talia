@@ -14,7 +14,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::{Env, SettingsReader};
-use talia_prims::DateTimeUtc;
+use talia_prims::{DateTimeUtc, Zone};
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
 
@@ -98,6 +98,8 @@ pub(crate) struct Engine {
     pub(crate) me: Weak<Engine>,
     /// How many skipped runs are kept is asked of them.
     pub(crate) settings: Option<Arc<dyn SettingsReader>>,
+    /// The server's clock on the wall, which `daily` goes by.
+    pub(crate) zone: Zone,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -139,10 +141,12 @@ impl Engine {
         definitions: Arc<Definitions>,
         changes: broadcast::Sender<String>,
         settings: Option<Arc<dyn SettingsReader>>,
+        zone: Zone,
     ) -> Arc<Self> {
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             settings,
+            zone,
             store,
             env,
             host: host.clone(),
@@ -747,6 +751,7 @@ impl Engine {
     pub(crate) async fn sweep(self: &Arc<Self>) -> Result<(), RunError> {
         self.expire().await?;
         self.places_swept().await?;
+        self.fire_schedules().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered
@@ -807,6 +812,7 @@ impl Engine {
     /// one, and what waited for a definition goes on.
     pub(crate) async fn reloaded(self: &Arc<Self>) -> Result<(), RunError> {
         hooks::keep(self).await?;
+        self.keep_triggers().await?;
         let registered = self.registered();
         let stale: Vec<String> = locked(&self.drivers)
             .iter()

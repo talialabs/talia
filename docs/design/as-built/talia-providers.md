@@ -12,13 +12,14 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 - **Usage limits** (`usage.rs`, upstream's `applyUsageLimitsUpdate`): a signed-in Claude is asked `get_usage` with its check (4 s), a turn's `rate_limit_event` moves a window (`RateLimitReports`), `server.refreshProviders {limitsOnly}` reads them again, and a client that asks gets `/usage-limits`. Another account in the same instance starts empty.
 - **Refresh**: all at once, requests made during a check share it; a failed check after a ready one keeps the models. Checks run at start and when settings change.
 - **The periodic check** (`registry/periodic.rs`, upstream's `makeManagedServerProvider`): each instance has a timer of its own, by `providerHealthRefreshInterval` as upstream resolves it from the profiles, and runs while a client watches the list. A driver says whether it wants the whole check (`ProviderStatus::checks_on_interval`: Codex only one that is not ready or whose limits could not be read and is not signed out; OpenCode only a list that failed or still loads; every other driver each time) and whether its limits are read alone instead (`rereads_limits`: OpenCode Go's windows, or a failed reading, of a ready signed-in account). A failure over a ready entry is not shown: the next look comes after 30 s and shows what it finds. What a driver records of a discarded failure it does not (`check_deferring`: Codex's and Kiro's model lists).
-- **Folders**: `server.refreshProviders` with an `instanceId` and a `cwd` asks the instance what it offers in that folder (skills from `talia_claude`, slash commands from the CLI run there) and puts it into that instance's `workspaceSnapshots`. The composer's `$` list needs it. Up to 16 folders an instance, good for five minutes; simultaneous requests share one scan. A client that asks on demand gets only the folder it named, and its config stream carries none.
+- **Folders**: `server.refreshProviders` with an `instanceId` and a `cwd` asks the instance what it offers in that folder (skills from `talia_claude`, slash commands from the CLI run there) and puts it into that instance's `workspaceSnapshots`. The composer's `$` list needs it. Up to 16 folders an instance, good for five minutes; simultaneous requests share one scan. A client that asks on demand gets only the folder it named, and its config stream carries none. A thread's worktree that is gone is scanned as its project's folder, kept under the worktree's path with `fallbackCwd` until the folder is back (`WorktreeRestore::scan_directory`).
 - A client that asks on demand, may operate and does not ask for a fresh scan also has the folder's next checkpoint made ready (`CheckpointScopes`), without waiting for it.
+- **Kept status** (`cache.rs`, `providerStatusCache.ts`): after a check or a reading of the limits an instance's entry is written to `<base_dir>/caches/<instance>.json`, and the server's next start shows it until the first check ends.
 - **MCP servers that failed to start**: `mcpStartupFailures` of an instance, from `talia_provider::McpSessions`, for clients with `providers:manage`. A change is sent as `providerStatuses`.
 
 ## Proof
 
-`tests/oracle/regenerate.sh` starts upstream's real server with a private home and about thirty scripted `claude` instances (`tests/fixtures/scenarios.json`) and records `providers`. `tests/it/upstream.rs` builds the same folder and compares every field and the order, apart from `checkedAt`; `usageLimits` is compared for Claude only. `tests/oracle/usage-limits.mjs` records what upstream's functions make of invented answers (`tests/it/usage.rs`). It also records two folders asked on demand. The same script writes `data/disabled.json` and `data/claude-policy.json`. `tests/oracle/interval.mjs` runs upstream's `makeManagedServerProvider` under Effect's test clock over made-up answers and times and records what it asks for and shows, both drivers' rules on every entry, and the interval of the settings; `tests/it/interval.rs` replays it with a `ManualClock`, and Codex's and OpenCode's crates hold their rules against its table.
+`tests/oracle/regenerate.sh` starts upstream's real server with a private home and about thirty scripted `claude` instances (`tests/fixtures/scenarios.json`) and records `providers`. `tests/it/upstream.rs` builds the same folder and compares every field and the order, apart from `checkedAt`; `usageLimits` is compared for Claude only. `tests/oracle/status-cache.mjs` records what upstream shows of a kept entry after a restart (`tests/it/cache.rs`). `tests/oracle/usage-limits.mjs` records what upstream's functions make of invented answers (`tests/it/usage.rs`). It also records two folders asked on demand. The same script writes `data/disabled.json` and `data/claude-policy.json`. `tests/oracle/interval.mjs` runs upstream's `makeManagedServerProvider` under Effect's test clock over made-up answers and times and records what it asks for and shows, both drivers' rules on every entry, and the interval of the settings; `tests/it/interval.rs` replays it with a `ManualClock`, and Codex's and OpenCode's crates hold their rules against its table.
 
 An instance's environment and Claude home are `talia_claude::settings::Instance`, so a probe runs as the sessions do.
 
@@ -28,8 +29,7 @@ An instance's environment and Claude home are `talia_claude::settings::Instance`
 - Every driver but Claude, installation and the look-up of the newest CLI version. Until
   installation and the other sign-ins are built a snapshot says it can do neither, Claude's that it can sign in (`talia-sign-ins`; Cursor's has no `setup` at all: with one the app
   says an API key is set), so the app offers no button that would fail.
-- Of the folder catalogs: a deleted worktree is not replaced by its project's root (`fallbackCwd`), `workspaceRescannedAt` is not sent, the config stream has no digests, and a catalog that is still pending is only tried again when a client asks.
-- No status cache on disk: after a restart an instance is "not checked" until its first check ends.
+- Of the folder catalogs: `workspaceRescannedAt` is not sent, the config stream has no digests, and a catalog that is still pending is only tried again when a client asks.
 - Upstream also pauses the periodic check by the power state of the machine and the clients; talia asks only whether somebody watches the list. Grok Build's own quick retry (`retryCheckSoon`) comes with Grok Build.
 - Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.
 - A probe does not wait for gateway model discovery after `initialize`, so a gateway's models may appear only at the next check.
@@ -43,7 +43,8 @@ download when one is due and goes on with what is at hand; what the CLI listed
 is kept there for the ids a cloud backend's turns are sent.
 `server.refreshProviders` with `modelCatalogOnly` downloads a manifest that is
 five minutes old and checks everything again when it is another one;
-`refreshModels` downloads at once.
+`refreshModels` downloads at once, and asks each instance that learns its models
+in a session of its own (Antigravity) for them again (`ProviderStatus::refresh_models`).
 
 ## What surprised us
 
@@ -56,4 +57,5 @@ five minutes old and checks everything again when it is another one;
 - `talia-claude`: `catalog::listed()`; its generated catalog also holds `shortName`, `isDefault`, `isLegacy`, `releasedAt` and the version bounds.
 - `talia-claude-cli`: `executable::version_in`, `--version` run in a directory.
 - The hooks: `talia-kernel` `ProviderStatus`, `TextGenerator`, `DriverFactory::{status, text_generator}`. `talia-launch` asks any driver that has a `TextGenerator` for titles, branch names and commit messages, not only Claude.
+- `talia-kernel`: `WorktreeRestore::scan_directory` (the folder itself by default), built in `talia-vcs`.
 - `talia-kernel`: `SettingsReader::changes()`, silent by default. `talia-settings` should implement it, or settings changes are only seen at the next check.

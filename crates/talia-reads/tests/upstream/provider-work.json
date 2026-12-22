@@ -1,0 +1,117 @@
+[
+ {
+  "name": "nothing",
+  "statements": [],
+  "work": false
+ },
+ {
+  "name": "a queued run",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('queued', 't', 0, 'codex', 'queued', '', '{}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "a preparing run",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('preparing', 't', 0, 'codex', 'preparing', '', '{}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "a starting run",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('starting', 't', 0, 'codex', 'starting', '', '{}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "a running run",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('running', 't', 0, 'codex', 'running', '', '{}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "a waiting run",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('waiting', 't', 0, 'codex', 'waiting', '', '{}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "runs that are over",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('completed', 't', 0, 'codex', 'completed', '', '{}')",
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('failed', 't', 1, 'codex', 'failed', '', '{}')",
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('interrupted', 't', 2, 'codex', 'interrupted', '', '{}')",
+   "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, status, requested_at, payload_json) VALUES ('cancelled', 't', 3, 'codex', 'cancelled', '', '{}')"
+  ],
+  "work": false
+ },
+ {
+  "name": "a task that is waited for",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, deleted_at, payload_json) VALUES ('t', 'p', 't', 'codex', 'full-access', 'default', '', '', NULL, '{}')",
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[{\"kind\":\"monitor\",\"awaited\":true}]}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "a subagent",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[{\"kind\":\"subagent\"}]}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "a background task",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[{\"kind\":\"background_task\",\"awaited\":false}]}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "a task nobody waits for",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[{\"kind\":\"monitor\",\"awaited\":false}]}')"
+  ],
+  "work": false
+ },
+ {
+  "name": "one of two is waited for",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[{\"kind\":\"monitor\"},{\"awaited\":true}]}')"
+  ],
+  "work": true
+ },
+ {
+  "name": "no tasks",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[]}')"
+  ],
+  "work": false
+ },
+ {
+  "name": "a payload that is not JSON",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{')"
+  ],
+  "work": false
+ },
+ {
+  "name": "a deleted thread's task",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, deleted_at, payload_json) VALUES ('t', 'p', 't', 'codex', 'full-access', 'default', '', '', 'then', '{}')",
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', 't', 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[{\"kind\":\"monitor\",\"awaited\":true}]}')"
+  ],
+  "work": false
+ },
+ {
+  "name": "a task of no thread",
+  "statements": [
+   "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, status, updated_at, payload_json) VALUES ('p', NULL, 'codex', 'idle', '', '{\"pendingBackgroundTasks\":[{\"kind\":\"monitor\",\"awaited\":true}]}')"
+  ],
+  "work": true
+ }
+]

@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 async-trait.workspace = true
 futures-util.workspace = true
+nix.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }

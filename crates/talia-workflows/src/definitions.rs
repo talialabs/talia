@@ -61,6 +61,13 @@ pub(crate) struct Trigger {
     pub(crate) name: Option<String>,
     /// In words, as the page lists it.
     pub(crate) text: String,
+    /// The same for every spelling of one trigger, and across restarts; a
+    /// webhook has none.
+    #[serde(default)]
+    pub(crate) id: Option<String>,
+    /// A time trigger's `ScheduledTaskSchedule`.
+    #[serde(default)]
+    pub(crate) schedule: Option<Value>,
 }
 
 impl Definition {
@@ -91,6 +98,8 @@ pub(crate) struct Registered {
     pub(crate) definitions: Arc<Vec<Definition>>,
     /// No file defines anything and no run is kept: there is no engine.
     pub(crate) disabled: bool,
+    /// The files have been taken in at least once.
+    pub(crate) loaded: bool,
 }
 
 impl Registered {
@@ -223,6 +232,7 @@ impl Definitions {
             registered: watch::Sender::new(Registered {
                 definitions: Arc::default(),
                 disabled: true,
+                loaded: false,
             }),
             unread: watch::Sender::new(false),
         }
@@ -476,6 +486,7 @@ impl Definitions {
         self.registered.send_replace(Registered {
             definitions: Arc::new(definitions),
             disabled,
+            loaded: true,
         });
     }
 

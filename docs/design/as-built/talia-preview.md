@@ -68,8 +68,6 @@ Less than upstream:
 
 - A frame of another site (out of process) is left empty in a snapshot and cannot be acted in.
 - An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
-- `upload` needs the file input's locator: no file picker is intercepted, so `preview_status`
-  never reports one.
 - The covering element is checked for in the main frame only.
 
 ## Recordings
@@ -99,9 +97,36 @@ serves one to a session with `orchestration:read`, always as an attachment.
 - As upstream, a blank tab sent to a file stays loading until the file is saved, at most 5 s; an
   agent's `preview_open` of a file says so and keeps the tab.
 
-A window that only downloads a file never becomes a tab: every window waits for an address before
-it does (`browser/windows.rs`), which is when upstream's `popup` event fires. A page may have 8 that
-are not tabs, and they close with its tab.
+A window becomes a tab when it has an address or begins a download (`browser/windows.rs`), which is
+when upstream's `popup` event fires; one of a download is an empty tab, and the file is its
+opener's. A page may have 8 that are neither, and they close with its tab.
+
+## Files a page asks for
+
+The browser's own picker is never shown (`browser/chooser.rs`). The viewer who holds the tab is
+offered each one and answers it at `POST /api/preview-stream/upload` (`stream/files.rs`,
+`preview:operate`, 20 files, 100 MB in all); an agent's `upload` without a locator answers it with
+files of the server. The person's files go into the page as bytes, and 50 MB or more is refused
+(409): Playwright takes no more. Unlike upstream, which writes the parts to temporary files and reads
+them back, talia keeps them in memory, so they never reach the server's disk. The offer is looked at
+before the body is read, and two answers to one offer are read at a time.
+
+## HTTP sign-in
+
+A document that asks for a user name and password shows as a dialog of type `auth`
+(`browser/sign_in.rs`). The viewer who holds the tab answers it with the credentials, which go to
+Chromium; talia does not keep, log or say them in a status, and an agent may only turn the prompt
+down. Chromium does keep them, as upstream's does: every tab of the profile, another thread's and an
+agent's too, is signed in to that site until the profile's browser closes. A navigation waited for
+ends with the prompt, and the next navigation gives the prompt up. Only documents are held for this,
+as upstream: what a page loads besides is refused without a word. A held document must not wait for
+a busy page, so those events are answered as they arrive (`Tab::at_once`).
+
+## PDF pages
+
+The headless shell cannot show a PDF. A document of the server's own assets that is one is committed
+as a stand-in at its address, and the client shows the file (`browser/pdf.rs`, answers compared with
+upstream's own). Another PDF is downloaded; so is a pop-up opened straight onto an asset.
 
 ## The browser's download
 
@@ -113,10 +138,10 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- Uploads by the person, with their HTTP route.
-- HTTP sign-in, PDF pages.
-- Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
-  reach the person's clipboard from the other frames (upstream gives each such frame a session).
+- A file picker of a frame of another site that Chromium runs in a process of its own: a click
+  on it does nothing.
+- Copying from such a frame: copy and cut reach the person's clipboard from the other frames
+  (upstream gives each such frame a session).
 
 Less than upstream:
 

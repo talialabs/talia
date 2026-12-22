@@ -68,17 +68,19 @@ impl Shared {
     async fn resume(&self, input: &ResumeThread) -> Result<ProviderThread, AdapterError> {
         let mut thread = input.provider_thread.clone();
         if let Some(native) = native_id(&thread) {
-            let (live, missing) = {
-                let state = self.lock();
-                let live = state
-                    .live
-                    .as_ref()
-                    .is_some_and(|live| live.native == native);
-                (live, state.missing.contains(native))
-            };
+            let live = self
+                .lock()
+                .live
+                .as_ref()
+                .is_some_and(|it| it.native == native);
             // A live CLI has the conversation even before it is written down.
             if !live {
-                if missing {
+                let lost = &self.adapter.missing;
+                if lost
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .contains(native)
+                {
                     return Err(protocol(format!(
                         "Claude Code has no conversation {native} to resume."
                     )));
@@ -112,6 +114,8 @@ impl Shared {
     /// `interruptTurn`.
     async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, AdapterError> {
         let native = native_id(&input.provider_thread);
+        // The CLI that a Stop between turns closes.
+        let mut idle_process = None;
         let (process, native) = {
             let mut state = self.lock();
             let native = native.map(|native| state.events.native_thread_id(native).to_owned());
@@ -126,6 +130,7 @@ impl Shared {
                     self.update(|state, now| state.events.abandon_background(&native, now));
                     return Ok(true);
                 }
+                idle_process = live.map(|live| live.process);
                 (None, Some(native))
             } else if let Some(live) = &state.live {
                 let process = live.process;
@@ -155,8 +160,16 @@ impl Shared {
             // Nothing runs; the next turn gets a new CLI.
             None => {
                 self.close_live().await;
+                // A turn that started meanwhile runs on another CLI, whose
+                // background work goes on.
                 if let Some(native) = native {
-                    self.update(|state, now| state.events.abandon_background(&native, now));
+                    self.update(|state, now| {
+                        let live = state.live.as_ref();
+                        match live.is_none_or(|live| Some(live.process) == idle_process) {
+                            true => state.events.abandon_background(&native, now),
+                            false => Default::default(),
+                        }
+                    });
                 }
                 Ok(true)
             }
