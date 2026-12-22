@@ -2,13 +2,18 @@
 //! sent them, compared with `tests/fixtures/routes.json`.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_claude::ClaudeModels;
 use talia_claude::catalog::Catalog;
 use talia_claude::models::Routes;
 use talia_claude::settings::{Instance, Places, parse_instance, set};
 use talia_claude_cli::Env;
+use talia_claude_cli::fake::Script;
 use talia_model::ModelSelection;
+
+use crate::session::{Scripts, Session, Setup};
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../fixtures/routes.json")).unwrap()
@@ -104,4 +109,40 @@ fn the_clis_ids_reach_the_folders_upstream_sends_them_in() {
         }
     }
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+#[tokio::test]
+async fn a_session_starts_the_cli_with_the_id_it_listed() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    // As the check of the instance leaves it.
+    let (settings, _) = parse_instance(&json!({})).unwrap();
+    let mut env = Env::new();
+    set(&mut env, "HOME", dir.join("home").display().to_string());
+    let places = Places {
+        home: dir.join("home"),
+        managed: dir.join("managed"),
+    };
+    let probe = Instance::new(settings, &[], &env, places);
+    let listed = fixture()["lists"]["bedrock"].as_array().unwrap().clone();
+    let models = Arc::new(ClaudeModels::bundled());
+    let key = probe.model_settings_key(dir.join("state").to_str());
+    models.routes("claudeAgent").record(listed, key);
+
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let scripts = Scripts::default();
+    let script = Script::new().initialize().expect_user();
+    scripts.push(script.send(init).send(result));
+    let setup = Setup {
+        selection: json!({"model": "claude-opus-5-5"}),
+        models: Some(models),
+        ..Setup::default()
+    };
+    let mut session = Session::open(dir, setup, scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let args = &session.scripts.played.commands()[0].args;
+    assert!(args.contains(&"--model=opus".to_owned()), "{args:?}");
 }

@@ -93,6 +93,8 @@ pub struct Setup {
     pub imported: Option<Arc<dyn ImportedWork>>,
     /// The server's `promptSuggestionsEnabled`.
     pub suggestions: bool,
+    /// The server's models; `None` for those of the build.
+    pub models: Option<Arc<ClaudeModels>>,
 }
 
 struct Settings(Arc<ServerSettings>);
@@ -119,6 +121,7 @@ impl Default for Setup {
             mcp: None,
             imported: None,
             suggestions: false,
+            models: None,
         }
     }
 }
@@ -265,7 +268,7 @@ impl Session {
             imported: setup.imported.clone(),
             rate_limits: None,
             settings: Some(settings(setup.suggestions)),
-            models: Arc::new(ClaudeModels::bundled()),
+            models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))
