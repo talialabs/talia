@@ -62,6 +62,8 @@ const LOOKS = {
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
     /** The folder, in the editor of the server's machine. */
     openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    /** What a settings page shows: the settings are a page of their own. */
+    settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
     /** The terminal is below the conversation, so both are in sight. */
@@ -74,6 +76,8 @@ const LOOKS = {
   redesign: {
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The settings are a dialog over the thread, whose card may still be loading behind it. */
+    settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** The process id is part of the name's cell. */
@@ -1648,7 +1652,7 @@ const BROKEN =
  * for nothing that is missing without a reason.
  */
 async function everySettingsPage(walk) {
-  const { page, origin, settle, shoot, sandbox } = walk;
+  const { page, origin, settle, shoot, sandbox, detail } = walk;
   const server = (name) => JSON.stringify({ mcpServers: { [name]: { command: name } } });
   writeFileSync(join(sandbox.home, ".claude.json"), server("walk-server"));
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
@@ -1666,12 +1670,20 @@ async function everySettingsPage(walk) {
 
   const wrong = [];
   const check = async (name) => {
-    const body = await page.locator("body").innerText();
+    const shown = LOOKS[walk.look].settingsShown(page);
+    await shown.first().waitFor();
+    const body = (await shown.allInnerTexts()).join("\n");
     for (const line of body.split("\n").map((line) => line.trim())) {
       if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
-    const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
-    if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
+    const spinners = shown.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true });
+    const spinning = await spinners.count();
+    if (spinning > 0) {
+      wrong.push(`${name}: ${spinning} spinners or placeholders`);
+      // Which ones, and what they are part of.
+      const where = (all) => all.map((one) => one.parentElement.parentElement.outerHTML.slice(0, 600));
+      detail(`${name}: ${(await spinners.evaluateAll(where)).join("\n  ")}`);
+    }
     await shoot(`settings-${name}`);
   };
   const visit = async (name) => {
