@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use talia_claude::launch;
 use talia_prims::{DateTimeUtc, js};
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 
 /// The arguments of Pi whose next word is their value, not one of ours.
 const WITH_VALUES: [&str; 21] = [
@@ -123,7 +123,7 @@ pub(crate) fn parse(
         session: Arc::clone(session),
         totals,
         cost,
-        fast: false,
+        speed: Speed::Standard,
         calls: 0,
     });
 }

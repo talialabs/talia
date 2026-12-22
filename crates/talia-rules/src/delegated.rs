@@ -4,11 +4,13 @@
 use std::collections::HashSet;
 
 use talia_contracts::{
+    OrchestrationV2DelegatedCompletionCohortDisposition as Disposition,
+    OrchestrationV2DelegatedCompletionTaskDeliveryState as Delivery,
     OrchestrationV2NotificationSource as NotificationSource,
     OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome,
     OrchestrationV2SubagentOrigin as Origin,
 };
-use talia_model::{Message, NodeId, Run, RunId, RunStatus, Subagent, Timestamp};
+use talia_model::{Message, NodeId, Run, RunId, RunStatus, Subagent, Thread, Timestamp};
 use talia_prims::js;
 
 use crate::runs::run_ran_after;
@@ -57,6 +59,30 @@ pub fn cancelled_app_owned_task(task: &Subagent, now: Timestamp) -> Subagent {
         },
     ));
     task
+}
+
+/// Whether a delegated task's result will still wake the thread
+/// (`delegatedTaskWillWake`).
+#[must_use]
+pub fn delegated_task_will_wake(thread: &Thread, runs: &[Run], subagents: &[Subagent]) -> bool {
+    thread.archived_at.is_none()
+        && thread.deleted_at.is_none()
+        && subagents.iter().any(|task| {
+            let run = runs
+                .iter()
+                .find(|run| Some(&run.id) == task.run_id.as_ref());
+            let delivery = task.completion_delivery.as_ref().and_then(Option::as_ref);
+            task.origin == Origin::AppOwned
+                && task.status.is_work_active()
+                && run.is_some_and(|run| {
+                    let owed = run.delegated_completion.as_ref().and_then(Option::as_ref);
+                    owed.is_none_or(|owed| owed.disposition == Disposition::Open)
+                })
+                && !matches!(
+                    delivery.map(|delivery| delivery.state),
+                    Some(Delivery::Acknowledged | Delivery::Delivered | Delivery::Disposed)
+                )
+        })
 }
 
 /// `title.replace(/\s+/g, " ").trim()`.

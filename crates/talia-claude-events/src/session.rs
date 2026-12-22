@@ -6,6 +6,7 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use talia_claude_cli::Message;
+use talia_contracts::OrchestrationV2ProviderGoalStatus;
 use talia_contracts::OrchestrationV2ProviderThreadStatus as ThreadStatus;
 use talia_contracts::{
     OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget, TrimmedNonEmptyString,
@@ -800,6 +801,17 @@ impl ClaudeEvents {
         }
     }
 
+    /// The thread of the live CLI, while a goal keeps Claude going there.
+    #[must_use]
+    pub fn goal_thread(&self) -> Option<ThreadId> {
+        let native = &self.process.as_ref()?.native_thread_id;
+        let goal = self.goals.get(native)?.as_ref()?;
+        if goal.status != OrchestrationV2ProviderGoalStatus::Active {
+            return None;
+        }
+        self.known_thread(native)?.app_thread_id.clone()
+    }
+
     pub(crate) fn known_thread(&self, native_thread_id: &str) -> Option<&ProviderThread> {
         self.threads.get(native_thread_id)
     }
@@ -1063,7 +1075,7 @@ impl ClaudeEvents {
     }
 
     /// `claudeContextWindow`: the catalog's, else the one the CLI reported.
-    pub(crate) fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
+    pub fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.config.models.context_window(selection).or_else(|| {
             let model = self.config.models.api_model_id(selection);
             self.windows

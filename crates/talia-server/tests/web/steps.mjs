@@ -22,7 +22,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
-import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
+import { openAi } from "./openai.mjs";
+import { antigravityReleases, codexReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -1904,24 +1905,65 @@ async function codexLogin(walk) {
   await settle();
 }
 
-/** An account whose login the server would keep cannot run yet, and the form for it says so. */
-async function accountThatCannotRun(walk) {
-  const { page, origin, settle, shoot } = walk;
-  await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Add provider" }).first().click();
-  await settle();
-  await shoot("account-form");
-  await page.getByRole("button", { name: "Connect a ChatGPT account instead" }).click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await settle();
-  await shoot("account-that-cannot-run");
-  await page.getByText(/^This ChatGPT account cannot be used yet/).first().waitFor();
-  await page.getByRole("button", { name: "Finish later" }).click();
-  await page.goto(origin);
-  await newThread(walk);
-  await modelMenu(page);
-  await settle();
-  await shoot("account-that-cannot-run-picker");
+/**
+ * A ChatGPT account whose login the server keeps, on a machine that has no
+ * `codex`: it is added, the server downloads a Codex of its own, the person
+ * signs in, and a thread is answered. The release and OpenAI are servers on
+ * this machine.
+ */
+async function keptChatGptAccount(walk) {
+  const releases = await codexReleases();
+  const openai = await openAi({
+    email: "chatgpt@localhost",
+    model: { slug: "gpt-parity", display_name: "GPT Parity" },
+  });
+  try {
+    const its = await walk.another("chatgpt", {
+      env: {
+        TALIA_CODEX_RELEASES: releases.base,
+        TALIA_CODEX_PIN: releases.pin,
+        TALIA_CHATGPT_SIGN_IN: openai.base,
+      },
+    });
+    const page = await walk.open(undefined, its.origin);
+    const mine = { ...walk, page, origin: its.origin, token: its.token, sandbox: its.sandbox };
+    mine.shoot = (name) => walk.shoot(name, page);
+    const { settle, shoot } = mine;
+    await signIn(mine);
+    await addProject(mine);
+    // The sign-in page and the address it sends the browser back to are not the app's.
+    await page.context().route(`${openai.base}**`, (route) => route.continue());
+    await page.context().route(/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback/, (route) => route.continue());
+
+    await page.goto(`${its.origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add provider" }).first().click();
+    await settle();
+    await shoot("kept-account-form");
+    await page.getByRole("button", { name: "Connect a ChatGPT account instead" }).click();
+    // The app sets the account up by itself: it has Codex downloaded, opens
+    // OpenAI's page, and says when the sign-in there is done.
+    const popup = page.waitForEvent("popup", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const opened = await popup;
+    await page.getByText("Your ChatGPT plan is connected").waitFor({ timeout: 60_000 });
+    await opened.close();
+    await settle();
+    await shoot("kept-account-signed-in");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const own = join(its.sandbox.base, "tools", "codex", releases.version, "bin", "codex");
+    assert.ok(existsSync(own), "the server downloaded its own Codex");
+
+    await page.goto(its.origin);
+    await newThread(mine);
+    await pickAccount(mine, "ChatGPT - Personal", /^GPT Parity/);
+    await send(page, "PARITY hello");
+    await said(page, "Parity says hello.").waitFor({ timeout: 60_000 });
+    await settle();
+    await shoot("kept-account-answer");
+  } finally {
+    releases.close();
+    openai.close();
+  }
 }
 
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
@@ -5408,7 +5450,7 @@ const STEPS = [
   { name: "a provider's update", run: providerUpdate, needs: ["add a project"], ours: true },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
-  { name: "an account that cannot run yet", run: accountThatCannotRun, needs: ["add a project"], ours: true },
+  { name: "a ChatGPT account that the server keeps", run: keptChatGptAccount, ours: true },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */

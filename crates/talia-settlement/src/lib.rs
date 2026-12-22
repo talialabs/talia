@@ -1,9 +1,11 @@
 //! What the server does by itself for the user: threads that have gone quiet
-//! are settled (`orchestration-v2/ThreadSettlementService.ts`).
+//! are settled (`orchestration-v2/ThreadSettlementService.ts`) and compacted
+//! before their prompt cache expires (`IdleCompactionService.ts`).
 
 mod candidate;
 mod command;
 mod foreground;
+mod idle;
 mod limit_worker;
 pub mod limits;
 mod links;
@@ -17,6 +19,7 @@ use std::sync::Arc;
 
 pub use candidate::{Candidate, QuietRun, candidates};
 pub use command::{AutoSettle, Waiting};
+pub use idle::{IdleCompaction, IdleServices};
 pub use limit_worker::{LimitRecovery, RecoveryServices};
 pub use links::{Chain, resolve_chains, visible};
 pub use service::{Services, Settlement, closes_a_pull_request};

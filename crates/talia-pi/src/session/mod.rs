@@ -10,13 +10,14 @@ mod finalize;
 mod fork;
 mod items;
 mod native;
+mod outside;
 mod prompts;
 mod pump;
 mod runtime;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use indexmap::IndexMap;
@@ -169,6 +170,10 @@ struct Turn {
     unread_steers: VecDeque<MessageId>,
     stop_refs: Option<Option<TreeRefs>>,
     reported_model: Option<String>,
+    /// Its prompt took over work Pi had started by itself.
+    adopted_wake: bool,
+    /// Why Pi refused that prompt, which outlasts what the work reports.
+    rejected: Option<ProviderFailure>,
 }
 
 impl Turn {
@@ -188,8 +193,9 @@ impl Turn {
 struct NativeThread {
     record: ProviderThread,
     turn: Option<Turn>,
-    /// The last turn to end, where late extension output goes.
-    settled: Option<Turn>,
+    /// The last turn to end, one of [`State::past`], where late extension
+    /// output goes.
+    settled: Option<ProviderTurnId>,
     /// Files an extension moved this thread off.
     superseded: HashSet<String>,
 }
@@ -242,6 +248,13 @@ struct State {
     registration_attempted: bool,
     last_file: Option<String>,
     out_of_turn_errors: Vec<Value>,
+    /// Work Pi started by itself that no turn has taken yet.
+    wake: Option<outside::Wake>,
+    next_wake: u64,
+    /// The calls that run, and the turn each began in.
+    open_tools: HashMap<String, ProviderTurnId>,
+    /// Turns that are over and can still be spoken of.
+    past: Vec<Turn>,
     /// Which Pi is the live one: a replaced one's end is not the session's.
     generation: u64,
 }
@@ -423,6 +436,8 @@ struct Shared {
     rolling_back: AtomicBool,
     /// Every sent prompt has been acknowledged.
     drained: Notify,
+    /// The wake a run is asked for, 0 for none. Read without the lock.
+    asked: Arc<AtomicU64>,
     ended: CancellationToken,
 }
 

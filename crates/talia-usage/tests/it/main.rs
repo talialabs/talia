@@ -106,6 +106,11 @@ impl Server {
             let text = text.as_str().context("no text")?;
             write(&root.join(name), zstd::encode_all(text.as_bytes(), 0)?)?;
         }
+        for (name, text) in recorded["programs"].as_object().into_iter().flatten() {
+            write(&root.join(name), text.as_str().context("no text")?)?;
+            let run = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+            std::fs::set_permissions(root.join(name), run)?;
+        }
         for (name, statements) in recorded["databases"].as_object().into_iter().flatten() {
             let file = root.join(name);
             std::fs::create_dir_all(file.parent().context("no folder")?)?;

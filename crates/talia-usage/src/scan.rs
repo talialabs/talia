@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
+use crate::antigravity;
 use crate::opencode;
 use crate::records::{Format, Names, Provider, Record};
 
@@ -29,6 +30,7 @@ pub(crate) struct Transcript {
 pub(crate) struct Library {
     files: HashMap<(Provider, PathBuf), Saved>,
     databases: opencode::Databases,
+    conversations: antigravity::Databases,
     names: Names,
 }
 
@@ -157,6 +159,22 @@ fn merged_within(records: Vec<Record>) -> Vec<Record> {
 }
 
 impl Library {
+    /// Antigravity's conversation folders, read together. Blocks.
+    pub(crate) fn conversations(
+        &mut self,
+        roots: &[PathBuf],
+        since: i64,
+        keep_since: i64,
+    ) -> Vec<Folder> {
+        antigravity::read(
+            roots,
+            since,
+            keep_since,
+            &mut self.conversations,
+            &mut self.names,
+        )
+    }
+
     /// The records of the transcripts below `folder` written to since `since`.
     /// Blocks.
     ///

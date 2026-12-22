@@ -288,7 +288,7 @@ impl Flavor for Antigravity {
         Some(Box::new(ReplyBoundary::default()))
     }
 
-    fn compacts(&self) -> bool {
+    fn compacts_by_command(&self) -> bool {
         true
     }
 
