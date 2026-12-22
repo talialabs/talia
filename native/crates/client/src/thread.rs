@@ -896,7 +896,7 @@ impl ThreadFold {
     }
 
     /// Upstream's `shared/orchestrationV2Timeline.ts`.
-    fn is_visible(&self, entry: &Entry) -> bool {
+    fn is_visible(&self, entry: &Entry, starting: Option<&str>) -> bool {
         if !entry.local {
             return true;
         }
@@ -906,7 +906,7 @@ impl ThreadFold {
         let run = self.runs.iter().rfind(|run| run.id == *run_id);
         match run.map(run_status) {
             Some(RunStatus::RolledBack) => return false,
-            Some(RunStatus::Held) if entry.wire.queued => return false,
+            Some(RunStatus::Held) if entry.wire.queued && starting != Some(run_id) => return false,
             _ => {}
         }
         if entry.wire.kind != "run_interrupt_result" {
@@ -926,9 +926,28 @@ impl ThreadFold {
             })
     }
 
+    /// A run sent while nothing ran, which the server queues for the moment the turn before
+    /// takes to store its checkpoint. It is about to start, so for the user it does not wait.
+    /// (The web lists it in the queue for that moment.)
+    fn starting(&self) -> Option<&str> {
+        let mut waiting = self.runs.iter().filter(|run| run.status == "queued");
+        let run = waiting.next().filter(|_| waiting.next().is_none())?;
+        let asked = run.requested_at.as_ref()?;
+        let after_the_others = self.runs.iter().all(|other| {
+            run_status(other) != RunStatus::Running
+                && (other.started_at.is_none()
+                    || other
+                        .completed_at
+                        .as_ref()
+                        .is_some_and(|done| done <= asked))
+        });
+        (run.queue_held != Some(true) && after_the_others).then_some(run.id.as_str())
+    }
+
     /// What the user wrote for the runs that wait, as the web lists them.
-    fn queued(&self) -> Arc<[Queued]> {
-        let waiting = self.runs.iter().filter(|run| run.status == "queued");
+    fn queued(&self, starting: Option<&str>) -> Arc<[Queued]> {
+        let waiting = { self.runs.iter() }
+            .filter(|run| run.status == "queued" && starting != Some(run.id.as_str()));
         let listed = waiting.filter_map(|run| {
             let id = run.user_message_id.as_ref()?;
             let (text, attachments) = self.said.get(id)?;
@@ -950,15 +969,16 @@ impl ThreadFold {
 
     #[must_use]
     pub fn view(&self) -> ThreadView {
+        let starting = self.starting();
         let items = self.entries.iter().filter_map(|entry| {
             let item = entry.item.as_ref()?;
-            self.is_visible(entry).then(|| Arc::clone(item))
+            self.is_visible(entry, starting).then(|| Arc::clone(item))
         });
         ThreadView {
             id: self.id.clone(),
             items: items.collect(),
             runs: self.runs.iter().map(run_times).collect(),
-            queued: self.queued(),
+            queued: self.queued(starting),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),

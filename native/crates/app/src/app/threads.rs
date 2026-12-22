@@ -151,7 +151,7 @@ impl Main {
     /// Tells the server that the open thread has been seen. Returns when to be asked again.
     pub fn visit(&mut self, now: Millis) -> Option<Millis> {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        if self.threads.away || !connected {
+        if self.threads.away || !connected || self.page().is_some() {
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
@@ -199,6 +199,11 @@ impl Main {
         let shell = &self.view.shell;
         { &mut self.threads.drafts }
             .retain(|draft| draft.stage != Stage::Started || shell.thread(&draft.row.id).is_none());
+    }
+
+    /// What was being written for a project that is gone.
+    pub(super) fn drop_drafts_of(&mut self, project: &str) {
+        { &mut self.threads.drafts }.retain(|draft| draft.row.project_id != project);
     }
 
     /// A new thread in the project of the open one, else of the newest, else the first there is.

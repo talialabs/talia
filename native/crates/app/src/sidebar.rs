@@ -18,8 +18,9 @@ use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::find_view;
 use crate::icons;
+use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::settings_page;
+use crate::pages_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -109,7 +110,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
-        .child(settings_page::footer(look))
+        .child(pages_view::footer(look, main))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -219,13 +220,13 @@ fn search(look: &Look, main: &Main) -> El {
         .leading_icon_size(14.0)
         .clear_button_label("Clear search")
         .on_change(find_view::changed)
-        .on_key_preview(find_view::key)
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => &mut main.search,
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
         .key(find_view::FIELD)
+        .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
     let new = tool(
@@ -241,23 +242,7 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
-    // With no project there is nothing to filter by, and only the way to add one.
-    let projects = if main.view.shell.projects.is_empty() {
-        tool(
-            look,
-            "add-project",
-            &icons::FOLDER_PLUS,
-            "Add project",
-            true,
-            |app, _| {
-                if let Some(main) = app.main_mut() {
-                    main.open_add_project();
-                }
-            },
-        )
-    } else {
-        find_view::scope_button(look, main)
-    };
+    let projects = find_view::scope_button(look, main);
     row()
         .px(8.0)
         .pt(4.0)

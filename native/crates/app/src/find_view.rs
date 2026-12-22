@@ -10,21 +10,13 @@ use talia_native_client::wire::Project;
 use crate::app::find::Found;
 use crate::app::{App, Main, Screen};
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::{composer, icons, sidebar};
+use crate::{icons, sidebar};
 
 /// The button of the project filter.
-pub const SCOPE: &str = "project-scope";
+pub const SCOPE: &str = "project-list";
 
 /// The key of the search field.
 pub const FIELD: &str = "search";
-
-/// Brings the keyboard to the sidebar's search, showing the sidebar if it is put away.
-pub fn focus_search(app: &mut App, tx: &mut Tx) {
-    if let Some(main) = app.main_mut() {
-        main.sidebar_hidden = false;
-        tx.focus_when_shown(FIELD, false);
-    }
-}
 
 /// The field was edited.
 pub fn changed(app: &mut App, tx: &mut Tx) {
@@ -34,48 +26,14 @@ pub fn changed(app: &mut App, tx: &mut Tx) {
     }
 }
 
-/// Return, the arrows and Escape in the field. True when the key is taken.
-pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let mods = event.mods;
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    if mods.cmd || mods.alt || mods.shift {
-        return false;
-    }
-    let searching = !main.thread_query().is_empty();
-    match event.key {
-        Key::Escape => {
-            if searching {
-                main.clear_search();
-            } else {
-                composer::focus(tx);
-            }
-            true
-        }
-        Key::Down | Key::Up if searching => {
-            if let Some(id) = main.search_move(event.key == Key::Down) {
-                tx.scroll_into_view(row_key(&id));
-            }
-            true
-        }
-        Key::Enter if searching => {
-            main.open_highlighted();
-            show(main, tx);
-            true
-        }
-        _ => false,
-    }
-}
-
 /// After a result was opened: brings the found message into sight.
-fn show(main: &mut Main, tx: &mut Tx) {
+pub(crate) fn show(main: &mut Main, tx: &mut Tx) {
     if let Some(found) = main.take_found() {
         tx.scroll_center(found);
     }
 }
 
-fn row_key(thread: &str) -> String {
+pub(crate) fn row_key(thread: &str) -> String {
     format!("found:{thread}")
 }
 
@@ -102,7 +60,7 @@ pub fn scope_button(look: &Look, main: &Main) -> El {
         .center()
         .role("button")
         .label(name)
-        .expanded(main.find.menu)
+        .expanded(main.places.menu)
         .hover_fill(look.hover)
         .child(sign)
         .on_press(|app: &mut App| {
@@ -121,7 +79,7 @@ fn menu_query(app: &mut App) -> &mut TextEdit {
 
 fn close(app: &mut App) {
     if let Some(main) = app.main_mut() {
-        main.find.menu = false;
+        main.close_projects();
     }
 }
 
@@ -182,14 +140,31 @@ fn project_line(look: &Look, main: &Main, project: &Project) -> El {
     let id = project.id.clone();
     let on = main.scoped_projects().iter().any(|one| one.id == id);
     let sign = sidebar::badge(look, &project.title);
+    let settings = {
+        let id = id.clone();
+        el().key(format!("manage:{id}"))
+            .size(22.0, 22.0)
+            .radius(5.0)
+            .center()
+            .role("button")
+            .label(format!("Project settings for {}", project.title))
+            .hover_fill(look.hover)
+            .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.edit_project(&id);
+                }
+            })
+    };
     choice(look, format!("scope:{id}"), &project.title, sign, Some(on))
+        .child(settings)
         .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &id))
 }
 
-/// The list of the projects, under the button.
-pub fn scope_menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    if !main.find.menu || main.sidebar_hidden {
-        return;
+/// The list of the projects, under the button (`SidebarProjectScopeMenu`).
+pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
+    if !main.places.menu || main.sidebar_hidden {
+        return None;
     }
     let look = app.look(dark);
     let field = TextInput::new(&main.find.menu_query)
@@ -213,16 +188,18 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             escape
         });
     let query = find::fold(&main.find.menu_query.text);
-    let mut lines = vec![field];
+    let mut lines = Vec::new();
     if query.is_empty() {
         let add = icon(&icons::FOLDER_PLUS, 16.0).color(look.muted);
         lines.push(
-            choice(look, "scope-add".into(), "Add project", add, None).on_press(|app: &mut App| {
-                close(app);
-                if let Some(main) = app.main_mut() {
-                    main.open_add_project();
-                }
-            }),
+            choice(look, "add-project".into(), "Add project", add, None).on_press(
+                |app: &mut App| {
+                    close(app);
+                    if let Some(main) = app.main_mut() {
+                        main.open_add_project();
+                    }
+                },
+            ),
         );
         let all = main.scoped_projects().is_empty();
         let folder = icon(&icons::FOLDER, 16.0).color(look.muted);
@@ -252,33 +229,34 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         );
     }
     lines.extend(found);
-    let scrim = el()
-        .key("scope-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .anchored_backdrop(SCOPE)
-        .on_press(close);
     let list = col()
-        .key("scope-menu")
-        .role("menu")
-        .label("Projects")
-        .anchored(SCOPE, rune::Side::Bottom, rune::Align::Start, 4.0)
-        .w(240.0)
-        .max_h(360.0)
+        .key("scope-rows")
+        .max_h(320.0)
+        .min_h(0.0)
+        .gap(1.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .px(4.0)
-        .py(4.0)
-        .gap(1.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.edge)
-        .box_shadow(look.raised_shadow)
         .children(lines);
-    layer.push(scrim);
-    layer.push(list);
+    Some(
+        col()
+            .key("project-list-menu")
+            .role("menu")
+            .label("Projects")
+            .anchored_fit(SCOPE, rune::Side::Bottom, rune::Align::Start, 4.0)
+            .w(264.0)
+            .px(4.0)
+            .py(4.0)
+            .gap(1.0)
+            .radius(10.0)
+            .fill(look.raised)
+            .border(1.0, look.line)
+            .box_shadow(look.raised_shadow)
+            .hit()
+            .modal(true, close)
+            .child(field)
+            .child(list),
+    )
 }
 
 /// What stands where the filter or the server leaves no thread to list (`showEmptyState`).
@@ -341,18 +319,11 @@ pub fn results(app: &App, main: &Main, dark: bool) -> El {
                     .wrap(),
             );
     }
-    let highlighted = main.highlighted(&results.rows);
-    let rows = results.rows.iter().enumerate().map(|(index, found)| {
+    let highlighted = main.found_thread();
+    let rows = results.rows.iter().map(|found| {
         let chosen = main.thread_id() == Some(&found.thread.id);
-        let lit = index == highlighted || chosen;
-        result(
-            look,
-            app,
-            found,
-            &results.hit_query,
-            lit,
-            index == highlighted,
-        )
+        let next = highlighted.as_deref() == Some(&found.thread.id);
+        result(look, app, found, &results.hit_query, next || chosen, next)
     });
     col()
         .key("search-results")
@@ -397,7 +368,7 @@ fn result(look: &Look, app: &App, found: &Found, query: &str, lit: bool, next: b
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.open_found(&id);
+                main.open_result(&id);
                 // The field keeps the keyboard, as in the web app.
                 show(main, tx);
             }
