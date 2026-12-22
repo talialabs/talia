@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use super::sign_in::DialogAnswer;
 use super::tab::Tab;
 use super::text;
 use crate::address;
@@ -275,6 +276,7 @@ impl Viewer {
         }
         tab.broadcast_control();
         viewer.push(Output::Message(tab.viewport_message()));
+        tab.push_chooser();
 
         let frames = Arc::clone(&viewer);
         let page = Arc::clone(tab);
@@ -630,7 +632,7 @@ impl Viewer {
     }
 
     /// One message of the viewer's socket. What it may not do is ignored.
-    pub(crate) async fn input(&self, tab: &Arc<Tab>, sessions: &Sessions, message: &Value) {
+    pub async fn input(&self, tab: &Arc<Tab>, sessions: &Sessions, message: &Value) {
         if !self.can_operate || !message.is_object() {
             return;
         }
@@ -657,6 +659,7 @@ impl Viewer {
                     std::task::Poll::Ready(taken) => taken?,
                     std::task::Poll::Pending => taking.await?,
                 }
+                tab.push_chooser();
             }
             "releaseControl" => {
                 if tab.control.release(&self.id).await {
@@ -669,8 +672,15 @@ impl Viewer {
                     && let Some(accept) = message["accept"].as_bool()
                 {
                     // Not queued: what is running may be waiting for this answer.
-                    tab.answer_dialog(accept, message["promptText"].as_str())
-                        .await?;
+                    let text = |name: &str| message[name].as_str();
+                    tab.answer_dialog(DialogAnswer {
+                        accept,
+                        prompt_text: text("promptText"),
+                        auth_challenge_id: text("authChallengeId"),
+                        username: text("username"),
+                        password: text("password"),
+                    })
+                    .await?;
                 }
             }
             _ => match merged(message) {
@@ -754,6 +764,8 @@ impl Viewer {
                 if let Some(url) = message["url"].as_str()
                     && let Ok(url) = address::normalize(url)
                 {
+                    // A script that holds the page would keep it where it is.
+                    tab.leave_busy_page(Duration::MAX).await;
                     // A stalled page load must not block a corrected address.
                     let tab = Arc::clone(tab);
                     tokio::spawn(async move {

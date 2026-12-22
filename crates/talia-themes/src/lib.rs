@@ -266,7 +266,7 @@ impl EnvironmentThemes for Themes {
     }
 }
 
-/// `environmentThemesUpdated`
+/// `environmentThemesUpdated`.
 fn event(themes: &[Value]) -> Value {
     json!({ "version": 1, "type": "environmentThemesUpdated", "payload": { "themes": themes } })
 }
