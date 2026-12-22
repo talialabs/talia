@@ -171,6 +171,7 @@ impl RollbackCommands {
             reads: reads.clone(),
             shells: self.services.shells.clone(),
             projects: self.services.projects.clone(),
+            imported: self.services.imported.clone(),
         }
     }
 

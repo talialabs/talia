@@ -141,6 +141,7 @@ impl Feature for CheckpointsFeature {
             policy: app.wants::<dyn PolicyResolver>(),
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ThreadShells>(),
+            imported: app.wants::<dyn ImportedWork>(),
         };
         let commands = Arc::new(RollbackCommands::new(rollback.clone()));
         app.command("checkpoint.rollback", commands.clone());
