@@ -254,7 +254,7 @@ impl Agent {
         self.log().processes[process].left.cancel();
     }
 
-    /// How many processes were started.
+    /// A variable the process was started with.
     #[must_use]
     pub fn environment(&self, process: usize, name: &str) -> Option<String> {
         let log = self.log();
@@ -262,6 +262,8 @@ impl Agent {
         value.to_str().map(str::to_owned)
     }
 
+    /// How many processes were started.
+    #[must_use]
     pub fn processes(&self) -> usize {
         self.log().processes.len()
     }
@@ -406,6 +408,7 @@ pub struct Plain {
     /// Native sessions that may not be reopened.
     pub refused: Vec<String>,
     pub mcp_over_http: bool,
+    pub tool_exposure: Option<&'static str>,
     /// Called just before each prompt is sent.
     pub before_prompt: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -438,6 +441,10 @@ impl Flavor for Plain {
 
     fn mcp_over_http(&self) -> bool {
         self.mcp_over_http
+    }
+
+    fn tool_exposure(&self) -> Option<&'static str> {
+        self.tool_exposure
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

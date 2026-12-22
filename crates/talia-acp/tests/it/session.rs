@@ -767,6 +767,14 @@ fn greeting(http: bool) -> Agent {
 /// The `mcpServers` of a new session of a thread that has the server's tools
 /// and one of the user's that the server is signed in to.
 async fn servers_given(http: bool, mcp_over_http: bool) -> Vec<Value> {
+    let flavor = Plain {
+        mcp_over_http,
+        ..Plain::default()
+    };
+    servers_of(http, flavor).await
+}
+
+async fn servers_of(http: bool, flavor: Plain) -> Vec<Value> {
     let endpoint = "http://127.0.0.1:4321/mcp";
     let mcp = McpSessions::default();
     let routed = json!({"type": "http", "url": format!("{endpoint}/up/notes")});
@@ -789,10 +797,6 @@ async fn servers_given(http: bool, mcp_over_http: bool) -> Vec<Value> {
         missing_tools: Default::default(),
     });
     let agent = greeting(http);
-    let flavor = Plain {
-        mcp_over_http,
-        ..Plain::default()
-    };
     let input = open_input("full-access", None);
     let _session = Session::open_with(&agent, flavor, input, Arc::new(mcp))
         .await
@@ -898,4 +902,26 @@ async fn an_agent_asked_to_end_is_killed_only_when_it_stays() {
     clock.advance(Duration::from_secs(1)).await;
     soon("the kill", ending).await.unwrap();
     assert!(agent.is_killed(0));
+}
+
+#[tokio::test]
+async fn the_bridge_to_the_servers_own_tools_is_told_to_list_them_behind_tool_call() {
+    let told = |mode: &'static str| async move {
+        let flavor = Plain {
+            tool_exposure: Some(mode),
+            ..Plain::default()
+        };
+        let servers = servers_of(false, flavor).await;
+        let of = |server: &Value| {
+            let env = server["env"].as_array().unwrap().iter();
+            let mut told = env.filter(|pair| pair["name"] == "T3_ACP_MCP_TOOL_EXPOSURE");
+            told.next().map(|pair| pair["value"].clone())
+        };
+        servers.iter().map(of).collect::<Vec<_>>()
+    };
+    // Not the bridge to the user's server, which is listed in full.
+    let proxy = [Some(json!("deferred-proxy")), None];
+    assert_eq!(told("deferred-proxy").await, proxy);
+    // Copilot's way: the server hears it over HTTP, the bridge says nothing.
+    assert_eq!(told("deferred").await, [None, None]);
 }
