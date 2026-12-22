@@ -74,6 +74,30 @@ async fn a_session_replaced_in_its_browser_ends_its_sockets() {
     ends(&socket).await;
 }
 
+/// The upgrade is answered after `connected`, so a long write, such as the
+/// rewrite of a database, must not hold it up.
+#[tokio::test]
+async fn a_socket_opens_while_a_long_write_goes_on() {
+    let server = Server::unscripted().await;
+    let who = server.sign_in().await;
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let long = server
+        .store
+        .exclusive(move |_| -> Result<(), talia_store::Error> {
+            let _ = held.recv();
+            Ok(())
+        });
+    let session = Server::session(&who.id);
+    let limit = Duration::from_secs(10);
+    let connection = tokio::time::timeout(limit, server.sessions.connected(&session)).await;
+    let connection = connection.expect("the socket waited for the write");
+    release.send(()).unwrap();
+    long.await.unwrap();
+    server.settled().await;
+    assert!(last_connected(&server, &who).await.is_some());
+    drop(connection);
+}
+
 #[tokio::test]
 async fn an_expiring_session_ends_its_sockets() {
     let server = Server::unscripted().await;

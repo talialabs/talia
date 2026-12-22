@@ -6,6 +6,7 @@ mod dump;
 mod histories;
 mod ownership;
 mod parity;
+mod reclaim;
 mod store;
 
 use talia_store::rusqlite::Connection;
