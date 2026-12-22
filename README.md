@@ -6,7 +6,7 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
-  <img src="progress/calls-light.svg" width="760" alt="149 of 281 calls work on talia, over time">
+  <img src="progress/calls-light.svg" width="760" alt="161 of 281 calls work on talia, over time">
 </picture>
 
 <picture>
@@ -27,7 +27,7 @@ Calls differ in size and importance, and a few won’t be built, so this isn’t
 
 Found in review and being fixed. Tests passing doesn’t cover them.
 
-- Google Antigravity: a permission can still be answered after Stop, a session can resume in the wrong folder, and child processes can outlive it. Don’t use it yet.
+- Google Antigravity has only been tested with a scripted agent, not yet with the real one.
 
 ## The native app
 
@@ -35,5 +35,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 12:30 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 149/19/2071/901/app-a-thread-dark.png,app-a-thread-light.png/263 -->
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 13:00 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 161/27/2071/912/app-a-thread-dark.png,app-a-thread-light.png/190 -->
