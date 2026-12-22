@@ -6,6 +6,7 @@
 //! or a failed step, is followed by another one that gets the same answers.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -27,7 +28,7 @@ use crate::{store, view};
 const END_AFTER: [u64; 4] = [5 * 60, 20 * 60, 80 * 60, 5 * 60 * 60];
 /// How long a cancel waits for the cleanup before it answers.
 const CANCEL_WAITS: Duration = Duration::from_secs(30);
-/// How long a body has to unwind before its host is replaced.
+/// How long a body has to unwind before the server stops waiting for word.
 const INTERRUPT_LIMIT: Duration = Duration::from_secs(10);
 const INTERRUPT_AGAIN: Duration = Duration::from_secs(1);
 pub(crate) const ASK_LIMIT: Duration = Duration::from_secs(30);
@@ -59,7 +60,7 @@ struct Driver {
     again: bool,
     /// The definition of the pass under way.
     tag: String,
-    load: u64,
+    revision: u64,
 }
 
 pub(crate) struct Engine {
@@ -72,6 +73,8 @@ pub(crate) struct Engine {
     /// The cancelled runs whose cleanup is under way.
     ending: Mutex<HashSet<String>>,
     pub(crate) rates: Rates,
+    /// Set by [`Engine::stop`]: nothing is driven after it.
+    closed: AtomicBool,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -122,6 +125,7 @@ impl Engine {
             drivers: Mutex::default(),
             ending: Mutex::default(),
             rates: Rates::default(),
+            closed: AtomicBool::new(false),
         });
         let calls: Arc<dyn Calls> = engine.clone();
         host.answer_with(Arc::downgrade(&calls));
@@ -215,6 +219,12 @@ impl Engine {
                         Some(found) => definition = found.clone(),
                         None => return Err(HostError::Failed(error)),
                     }
+                    // The pass under way is of what it is sent now.
+                    if let Some(run) = more["run"].as_str()
+                        && let Some(driver) = locked(&self.drivers).get_mut(run)
+                    {
+                        driver.revision = definition.revision;
+                    }
                 }
                 answer => return answer,
             }
@@ -287,6 +297,9 @@ impl Engine {
     /// Drives the run, unless something does already.
     pub(crate) fn dispatch(self: &Arc<Self>, run_id: &str) {
         let mut drivers = locked(&self.drivers);
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
         if let Some(driver) = drivers.get_mut(run_id) {
             driver.again = true;
             return;
@@ -298,7 +311,7 @@ impl Engine {
                 interrupt,
                 again: false,
                 tag: String::new(),
-                load: 0,
+                revision: 0,
             },
         );
         tokio::spawn(self.clone().drive(run_id.to_owned(), interrupted));
@@ -345,7 +358,7 @@ impl Engine {
         }
         if let Some(driver) = locked(&self.drivers).get_mut(run_id) {
             driver.tag.clone_from(&row.engine_tag);
-            driver.load = definition.load;
+            driver.revision = definition.revision;
         }
         let input = self.input(run_id).await?;
         let request = self.ask(
@@ -429,10 +442,23 @@ impl Engine {
         interrupt.closed().await;
     }
 
-    /// Ends every pass, for a server that stops or a switch turned off.
+    /// Ends every pass and the host, for a server that stops or a switch turned
+    /// off.
     pub(crate) async fn stop(&self) {
-        let running: Vec<String> = locked(&self.drivers).keys().cloned().collect();
-        futures_util::future::join_all(running.iter().map(|run_id| self.interrupt(run_id))).await;
+        let running: Vec<String> = {
+            let drivers = locked(&self.drivers);
+            self.closed.store(true, Ordering::Release);
+            drivers.keys().cloned().collect()
+        };
+        let unwound =
+            futures_util::future::join_all(running.iter().map(|run_id| self.interrupt(run_id)));
+        tokio::select! {
+            _ = unwound => {}
+            () = self.env.clock.sleep(INTERRUPT_LIMIT) => {}
+        }
+        // What still runs is inside a step that does not return: it ends with
+        // its host.
+        self.host.close().await;
     }
 
     // ---- what a person does
@@ -520,6 +546,9 @@ impl Engine {
     }
 
     async fn end_cancelled(&self, run_id: &str) -> Result<(), RunError> {
+        if self.closed.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let tag = self.require(run_id).await?.engine_tag;
         let has_cleanup = |registered: &Registered| {
             registered
@@ -641,7 +670,7 @@ impl Engine {
                 !driver.tag.is_empty()
                     && registered
                         .get(&driver.tag)
-                        .is_none_or(|definition| definition.load != driver.load)
+                        .is_none_or(|definition| definition.revision != driver.revision)
             })
             .map(|(run_id, _)| run_id.clone())
             .collect();

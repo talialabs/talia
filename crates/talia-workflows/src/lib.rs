@@ -12,6 +12,8 @@ mod runs;
 mod service;
 mod store;
 mod streams;
+#[cfg(test)]
+mod tests;
 mod view;
 mod watcher;
 

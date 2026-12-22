@@ -35,7 +35,6 @@ pub(crate) struct Ports {
 pub(crate) struct Live {
     pub(crate) definitions: Arc<Definitions>,
     engine: Arc<Engine>,
-    host: Arc<Host>,
     watching: JoinHandle<()>,
     going: JoinHandle<()>,
 }
@@ -123,7 +122,6 @@ impl Service {
                 self.switch.send_replace(Switch::On(Arc::new(Live {
                     definitions,
                     engine,
-                    host,
                     watching,
                     going,
                 })));
@@ -339,7 +337,7 @@ const SWEEP_EVERY: Duration = Duration::from_secs(15);
 
 /// Goes on with the runs: now, whenever the definitions change, and every so
 /// often.
-async fn keep_going(engine: Arc<Engine>, env: Arc<Env>) {
+pub(crate) async fn keep_going(engine: Arc<Engine>, env: Arc<Env>) {
     let mut registered = engine.definitions.registered();
     loop {
         if let Err(error) = engine.reloaded().await {
@@ -365,7 +363,6 @@ async fn stop_live(live: &Live) {
     live.watching.abort();
     live.going.abort();
     live.engine.stop().await;
-    live.host.stop().await;
 }
 
 fn off_problem() -> WorkflowDefinitionProblem {

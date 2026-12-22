@@ -2,6 +2,7 @@
 //! runs meanwhile. Upstream: `workflows/WorkflowRuntime.ts`, `make`.
 
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,6 +47,10 @@ pub(crate) struct Definition {
     /// The load it came from, which the host runs it by.
     #[serde(skip)]
     pub(crate) load: u64,
+    /// What its file and that file's imports said, which a second load of the
+    /// same text does not change.
+    #[serde(skip)]
+    pub(crate) revision: u64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -192,6 +197,8 @@ struct Files {
     /// Why nothing can be run: no Node.js, or too old a one.
     runtime: Option<Problem>,
     loads: u64,
+    /// The host process everything was last loaded into anew.
+    host: u64,
 }
 
 pub(crate) struct Definitions {
@@ -241,10 +248,16 @@ impl Definitions {
         files.runtime.as_ref().map(Problem::told)
     }
 
-    /// Loads every file anew, for a host that was started again.
+    /// Loads every file anew, once for a host that was started again, however
+    /// many runs find that out.
     pub(crate) async fn forget(&self) {
-        self.files.lock().await.seen.clear();
-        self.reload().await;
+        let mut files = self.files.lock().await;
+        let started = self.host.started();
+        if files.host != started {
+            files.host = started;
+            files.seen.clear();
+            self.reload_held(&mut files).await;
+        }
     }
 
     /// Takes in what is in the folder now; also the first load.
@@ -322,10 +335,10 @@ impl Definitions {
             }
             changed = true;
             let loaded = self.load(files, &self.folder.path(name), name).await;
+            let held = snapshot(&source, &loaded.helpers);
+            let revision = hashed(&held);
             if !loaded.unasked {
-                files
-                    .seen
-                    .insert(name.clone(), snapshot(&source, &loaded.helpers));
+                files.seen.insert(name.clone(), held);
             }
             files.helpers.insert(name.clone(), loaded.helpers);
             match loaded.definitions {
@@ -338,6 +351,13 @@ impl Definitions {
                     files.pending.shift_remove(name);
                 }
                 Ok(definitions) => {
+                    let definitions: Loaded = definitions
+                        .iter()
+                        .map(|definition| Definition {
+                            revision,
+                            ..definition.clone()
+                        })
+                        .collect();
                     files.broken.shift_remove(name);
                     files.pending.insert(name.clone(), Some(definitions));
                 }
@@ -382,7 +402,7 @@ impl Definitions {
                     None => next.shift_remove(name),
                 };
             }
-            problems = between(&gathered(&next), &unfinished, &files.good);
+            problems = between(&gathered(&next), unfinished.as_deref(), &files.good);
             for found in &problems {
                 let changing: Vec<&String> = found
                     .files
@@ -514,7 +534,10 @@ impl Definitions {
                 let loaded: Loaded = definitions.into();
                 // Alone, a file can only be wrong by defining a version twice.
                 let alone = [(name.to_owned(), loaded.clone())];
-                match between(&alone, &[], &IndexMap::new()).into_iter().next() {
+                match between(&alone, Some(&[]), &IndexMap::new())
+                    .into_iter()
+                    .next()
+                {
                     Some(twice) => Err(Problem::of(twice.message).in_file(name)),
                     None => Ok(loaded),
                 }
@@ -540,7 +563,8 @@ impl Definitions {
 
     /// What each run that has something left to do is a run of: one that has not
     /// ended, or one cancelled whose cleanup is not done.
-    async fn unfinished(&self) -> Vec<String> {
+    /// `None` when that cannot be read, and then no version may go.
+    async fn unfinished(&self) -> Option<Vec<String>> {
         let on_end: Vec<String> = self
             .registered
             .borrow()
@@ -564,10 +588,10 @@ impl Definitions {
                 Ok(tags)
             });
         match read.await {
-            Ok(tags) => tags,
+            Ok(tags) => Some(tags),
             Err(error) => {
                 tracing::warn!(%error, "the unfinished workflow runs could not be read");
-                Vec::new()
+                None
             }
         }
     }
@@ -670,10 +694,14 @@ impl Definitions {
     ) -> Vec<Problem> {
         let mut after = files.good.clone();
         change(&mut after);
-        between(&gathered(&after), &self.unfinished().await, &files.good)
-            .into_iter()
-            .map(|found| Problem::of(found.message))
-            .collect()
+        between(
+            &gathered(&after),
+            self.unfinished().await.as_deref(),
+            &files.good,
+        )
+        .into_iter()
+        .map(|found| Problem::of(found.message))
+        .collect()
     }
 
     /// What keeps a change to `name` from running, once it is made on disk.
@@ -782,8 +810,10 @@ struct Unfinished(String);
 impl talia_store::FromRow for Unfinished {
     fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
         let workflow: String = row.get(0)?;
-        let version: i64 = row.get(1)?;
-        Ok(Self(tag(&workflow, &version.into())))
+        // Any number, as a definition may give any: `1.5` is a version.
+        let version: f64 = row.get(1)?;
+        let version = Number::from_f64(version).unwrap_or_else(|| 0.into());
+        Ok(Self(tag(&workflow, &version)))
     }
 }
 
@@ -832,6 +862,12 @@ fn snapshot(source: &str, helpers: &[String]) -> String {
     talia_json::stringify(&Value::Array(all))
 }
 
+fn hashed(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
 /// What would run with these files, in the order of their names.
 fn gathered(files: &IndexMap<String, Loaded>) -> Vec<(String, Loaded)> {
     let mut all: Vec<(String, Loaded)> = files
@@ -846,7 +882,7 @@ fn gathered(files: &IndexMap<String, Loaded>) -> Vec<(String, Loaded)> {
 /// ended (`definitionProblems`).
 fn between(
     files: &[(String, Loaded)],
-    unfinished: &[String],
+    unfinished: Option<&[String]>,
     before: &IndexMap<String, Loaded>,
 ) -> Vec<Between> {
     let mut defined: IndexMap<String, Vec<&str>> = IndexMap::new();
@@ -856,9 +892,34 @@ fn between(
         }
     }
     let mut waiting: IndexMap<&str, usize> = IndexMap::new();
-    for tag in unfinished {
+    for tag in unfinished.unwrap_or_default() {
         if !defined.contains_key(tag) {
             *waiting.entry(tag).or_default() += 1;
+        }
+    }
+    let holding = |tag: &str| {
+        before
+            .iter()
+            .filter(|(_, definitions)| definitions.iter().any(|d| d.tag() == tag))
+            .map(|(name, _)| name.clone())
+            .collect()
+    };
+    // With the runs unread, any version may have one.
+    let mut unread: IndexMap<String, Between> = IndexMap::new();
+    if unfinished.is_none() {
+        for definition in before.values().flat_map(|definitions| definitions.iter()) {
+            let tag = definition.tag();
+            if !defined.contains_key(&tag) {
+                let message = format!(
+                    "{tag} cannot be taken away just now: whether a run of it has not ended could not be read."
+                );
+                let found = Between {
+                    message,
+                    files: holding(&tag),
+                    clash: false,
+                };
+                unread.insert(tag, found);
+            }
         }
     }
     let twice = defined
@@ -885,14 +946,10 @@ fn between(
             "{tag} is no longer defined, and {runs} of its runs {} not ended. Keep that version until they end, or cancel them first.",
             if *runs == 1 { "has" } else { "have" }
         ),
-        files: before
-            .iter()
-            .filter(|(_, definitions)| definitions.iter().any(|d| d.tag() == *tag))
-            .map(|(name, _)| name.clone())
-            .collect(),
+        files: holding(tag),
         clash: false,
     });
-    twice.chain(dropped).collect()
+    twice.chain(dropped).chain(unread.into_values()).collect()
 }
 
 #[cfg(test)]

@@ -152,7 +152,7 @@ pub(crate) fn run(row: &RunRow, registered: &Registered) -> WorkflowRun {
     WorkflowRun {
         run_id: row.run_id.clone(),
         workflow: row.workflow.clone(),
-        version: num(row.version),
+        version: Number::new(row.version),
         title: row.title.clone(),
         status: status(&row.status),
         detail: row.detail.clone(),

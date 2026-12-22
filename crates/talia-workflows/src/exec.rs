@@ -13,10 +13,16 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::process::{Child, Command};
 
 /// The oldest Node that runs a `.ts` file as it is.
 pub(crate) const NODE_NEEDED: &str = "Node.js 22.18 or newer";
+
+/// The variable the host and all it starts carry, and the file that says which
+/// process group was last started with which value of it.
+const MARK: &str = "TALIA_WORKFLOW_HOST";
+const RECORD: &str = "group";
 
 /// The host's two files, built into the server.
 const HOST: &str = include_str!("../host/host.mjs");
@@ -75,8 +81,13 @@ impl Exec {
     }
 
     /// Starts the host, which answers on lines that begin with `marker`. It and
-    /// whatever it starts are one process group, and it ends with its stdin.
-    pub(crate) fn start(&self, marker: &str) -> io::Result<Child> {
+    /// whatever it starts are one process group, marked with `mark`, and it
+    /// ends with its requests.
+    ///
+    /// The requests are written to the child's stdin, which a shell moves to
+    /// descriptor 3 before it becomes `node`: a program that a step starts with
+    /// `stdio: "inherit"` would read them otherwise.
+    pub(crate) fn start(&self, marker: &str, mark: &str) -> io::Result<Child> {
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -84,9 +95,12 @@ impl Exec {
         put(&self.host_dir.join("vendor.mjs"), VENDOR)?;
         let host = self.host_dir.join("host.mjs");
         put(&host, HOST)?;
-        Command::new(&self.node)
+        let child = Command::new("/bin/sh")
+            .args(["-c", r#"exec "$0" "$1" "$2" 3<&0 </dev/null"#])
+            .arg(&self.node)
             .arg(&host)
             .arg(marker)
+            .env(MARK, mark)
             // The test sign-in is the one thing of the server's environment
             // that a workflow has no business with.
             .env_remove("TALIA_TEST_SESSION")
@@ -95,13 +109,60 @@ impl Exec {
             .stderr(Stdio::piped())
             .process_group(0)
             .kill_on_drop(true)
-            .spawn()
+            .spawn()?;
+        if let Some(group) = child.id() {
+            put(&self.host_dir.join(RECORD), &format!("{group} {mark}"))?;
+        }
+        Ok(child)
+    }
+
+    /// Ends what is left of a host whose server died: it may still be inside a
+    /// step that does not return, which would then run beside its own second
+    /// try. A group id may be another's by now, so the group is ended only when
+    /// a process of it carries the mark it was started with. Needs `/proc`.
+    pub(crate) fn end_left(&self) {
+        let Ok(record) = std::fs::read_to_string(self.host_dir.join(RECORD)) else {
+            return;
+        };
+        let Some((group, mark)) = record.split_once(' ') else {
+            return;
+        };
+        let Some(group) = group.parse().ok().and_then(Pid::from_raw) else {
+            return;
+        };
+        if marked(group, mark)
+            && let Err(error) = kill_process_group(group, Signal::KILL)
+        {
+            tracing::warn!(%error, "an old workflow host could not be ended");
+        }
     }
 
     /// The program's name, for a message.
     pub(crate) fn program(&self) -> String {
         self.node.to_string_lossy().into_owned()
     }
+}
+
+/// Whether a process of `group` was started with `mark`.
+fn marked(group: Pid, mark: &str) -> bool {
+    let wanted = format!("{MARK}={mark}").into_bytes();
+    let Ok(processes) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    processes.flatten().any(|entry| {
+        group_of(&entry.path()) == Some(group.as_raw_nonzero().get())
+            && std::fs::read(entry.path().join("environ"))
+                .is_ok_and(|held| held.split(|byte| *byte == 0).any(|line| line == wanted))
+    })
+}
+
+/// The process group a `/proc` entry says it is of. `getpgid` cannot be asked:
+/// a kernel thread's group is 0, which it takes for impossible.
+fn group_of(process: &Path) -> Option<i32> {
+    let stat = std::fs::read_to_string(process.join("stat")).ok()?;
+    // The name, in brackets, may itself have spaces and brackets.
+    let (_, rest) = stat.rsplit_once(')')?;
+    rest.split_ascii_whitespace().nth(2)?.parse().ok()
 }
 
 /// Writes one of the host's own files, readable by this user only.

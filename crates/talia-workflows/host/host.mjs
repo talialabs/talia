@@ -2,12 +2,14 @@
 // files, which are programs, with the rights of the server's user. Only
 // `src/exec.rs` starts it, and only on files of the workflows folder.
 //
-// The server sends one JSON request per line on stdin. An answer is one line on
+// The server sends one JSON request per line on descriptor 3, so that stdin is
+// free for what a step starts and reads nothing. An answer is one line on
 // stdout that starts with the marker given as the first argument; whatever else
 // a workflow or a program it starts prints there is the server's to log.
 import * as NodeAsyncHooks from "node:async_hooks";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
+import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
@@ -787,7 +789,10 @@ const operations = {
 
 // Files load one at a time: the globals are the whole process's.
 let queue = Promise.resolve();
-NodeReadline.createInterface({ input: process.stdin, crlfDelay: Infinity })
+NodeReadline.createInterface({
+  input: new NodeNet.Socket({ fd: 3, readable: true, writable: false }),
+  crlfDelay: Infinity,
+})
   .on("line", (line) => {
     const request = JSON.parse(line);
     if (request.reply !== undefined) {

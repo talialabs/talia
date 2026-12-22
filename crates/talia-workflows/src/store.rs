@@ -22,7 +22,7 @@ const OPEN_QUESTION_RUNS: &str =
 pub(crate) struct RunRow {
     pub(crate) run_id: String,
     pub(crate) workflow: String,
-    pub(crate) version: i64,
+    pub(crate) version: f64,
     pub(crate) engine_tag: String,
     pub(crate) title: String,
     pub(crate) status: String,
