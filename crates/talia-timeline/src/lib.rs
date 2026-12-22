@@ -24,6 +24,7 @@ pub mod wire;
 pub use detail::{detail, turn_item};
 pub use error::{Error, Result};
 pub use item::Item;
+pub use text::grapheme_prefix;
 pub use projection::{Projection, VisibleItem};
 pub use read::{
     DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window, thread_records,

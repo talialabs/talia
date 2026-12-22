@@ -1,0 +1,380 @@
+// talia: records what upstream answers for t3_thread_list and t3_thread_read over a small set of
+// stored threads. Not upstream code. See record.sh.
+//
+// The orchestrator, the projections and the MCP server are upstream's, over an in-memory
+// database. Projects are two made-up rows.
+//
+// Writes wire/thread-tools.json: the events it started from and each call with its result.
+import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { it } from "@effect/vitest";
+import {
+  EventId,
+  MessageId,
+  NodeId,
+  OrchestrationV2DomainEvent,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  RunAttemptId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { HttpBody, HttpClient, HttpRouter } from "effect/http";
+
+import { HistoryReads } from "../diagnostics/HistoryReads.ts";
+import { PeerLinks } from "../peer/PeerLinks.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
+import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { ProjectService } from "../project/ProjectService.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as McpHttpServer from "./McpHttpServer.ts";
+import type * as McpInvocationContext from "./McpInvocationContext.ts";
+import * as McpSessionRegistry from "./McpSessionRegistry.ts";
+import { header, parseBody, writeJson } from "./TaliaMcpDump.ts";
+import { environmentId, layerOutsideClients, toolHandlerServices } from "./TaliaMcpServices.ts";
+
+const instanceId = ProviderInstanceId.make("codex");
+const driver = ProviderDriverKind.make("codex");
+const modelSelection = { instanceId, model: "gpt-5.4" };
+const at = (minutes: number) =>
+  DateTime.makeUnsafe(`2026-01-01T00:${String(minutes).padStart(2, "0")}:00.000Z`);
+
+const scope: McpInvocationContext.McpThreadInvocationScope = {
+  environmentId,
+  requestNamespace: "namespace-talia",
+  thread: {
+    threadId: ThreadId.make("t-running"),
+    providerSessionId: "namespace-talia",
+    providerInstanceId: instanceId,
+  },
+  client: undefined,
+  capabilities: new Set(["orchestration"] as const),
+  issuedAt: 1,
+};
+
+const stubAdapter: ProviderAdapter.ProviderAdapter["Service"] = {
+  instanceId,
+  driver,
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+  openSession: () => Effect.die("the thread recorder opens no provider session"),
+};
+
+const seed: Array<OrchestrationV2DomainEvent> = [];
+let events = 0;
+const event = (type: string, threadId: string, payload: unknown, minutes = 0) => {
+  seed.push({
+    id: EventId.make(`seed:${++events}`),
+    type,
+    threadId: ThreadId.make(threadId),
+    occurredAt: at(minutes),
+    payload,
+  } as OrchestrationV2DomainEvent);
+};
+
+const thread = (id: string, minutes: number, over: Record<string, unknown> = {}) =>
+  event(
+    "thread.created",
+    id,
+    {
+      id: ThreadId.make(id),
+      projectId: ProjectId.make("project:one"),
+      title: `Thread ${id}`,
+      providerInstanceId: instanceId,
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+      activeProviderThreadId: null,
+      lineage: { rootThreadId: ThreadId.make(id), parentThreadId: null, relationshipToParent: null },
+      forkedFrom: null,
+      createdAt: at(0),
+      updatedAt: at(minutes),
+      archivedAt: null,
+      settledOverride: null,
+      settledAt: null,
+      lastVisitedAt: null,
+      deletedAt: null,
+      ...over,
+    },
+    minutes,
+  );
+
+const run = (threadId: string, ordinal: number, status: string, minutes: number) =>
+  event(
+    status === "running" ? "run.created" : "run.updated",
+    threadId,
+    {
+      id: RunId.make(`run:${threadId}:${ordinal}`),
+      threadId: ThreadId.make(threadId),
+      ordinal,
+      providerInstanceId: instanceId,
+      modelSelection,
+      providerThreadId: null,
+      userMessageId: MessageId.make(`message:${threadId}:${ordinal}`),
+      rootNodeId: NodeId.make(`node:${threadId}:${ordinal}`),
+      activeAttemptId: RunAttemptId.make(`attempt:${threadId}:${ordinal}`),
+      status,
+      requestedAt: at(minutes),
+      startedAt: at(minutes),
+      completedAt: status === "running" ? null : at(minutes + 1),
+      checkpointId: null,
+      contextHandoffId: null,
+    },
+    minutes,
+  );
+
+const item = (
+  threadId: string,
+  runOrdinal: number,
+  ordinal: number,
+  body: Record<string, unknown>,
+) => {
+  const id = TurnItemId.make(`item:${threadId}:${ordinal}`);
+  event("turn-item.updated", threadId, {
+    id,
+    threadId: ThreadId.make(threadId),
+    runId: RunId.make(`run:${threadId}:${runOrdinal}`),
+    nodeId: NodeId.make(`node:${threadId}:${runOrdinal}`),
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal,
+    status: "completed",
+    title: null,
+    startedAt: at(ordinal),
+    completedAt: at(ordinal),
+    updatedAt: at(ordinal),
+    ...body,
+  });
+};
+const said = (threadId: string, runOrdinal: number, ordinal: number, text: string) =>
+  item(threadId, runOrdinal, ordinal, {
+    type: "user_message",
+    messageId: MessageId.make(`message:${threadId}:${ordinal}`),
+    text,
+    attachments: [],
+    createdBy: "user",
+    creationSource: "web",
+    inputIntent: "turn_start",
+  });
+const answered = (threadId: string, runOrdinal: number, ordinal: number, text: string) =>
+  item(threadId, runOrdinal, ordinal, {
+    type: "assistant_message",
+    messageId: MessageId.make(`message:${threadId}:${ordinal}`),
+    text,
+    streaming: false,
+  });
+const ran = (threadId: string, runOrdinal: number, ordinal: number, input: string, output: string) =>
+  item(threadId, runOrdinal, ordinal, {
+    type: "command_execution",
+    input,
+    output,
+    exitCode: 0,
+  });
+
+const child = (parent: string, relationshipToParent: string) => ({
+  rootThreadId: ThreadId.make(parent),
+  parentThreadId: ThreadId.make(parent),
+  relationshipToParent,
+});
+
+thread("t-running", 50);
+run("t-running", 1, "running", 50);
+said("t-running", 1, 1, "List the threads.");
+
+thread("t-done", 40, { title: "Ärger with the flaky test" });
+run("t-done", 1, "completed", 10);
+said("t-done", 1, 1, "Fix the flaky test.");
+ran("t-done", 1, 2, "npm test", "1 failed");
+answered("t-done", 1, 3, "The test waited on a timer.");
+run("t-done", 2, "completed", 20);
+said("t-done", 2, 4, "Now push it. " + "y".repeat(900));
+answered("t-done", 2, 5, "Pushed. " + "é".repeat(700));
+
+thread("t-failed", 30, { runtimeMode: "approval-required" });
+run("t-failed", 1, "failed", 30);
+thread("t-idle", 20);
+thread("t-settled", 19, { settledOverride: "settled", settledAt: at(19) });
+thread("t-snoozed", 18, {
+  snoozedUntil: DateTime.makeUnsafe("2030-01-01T00:00:00.000Z"),
+  snoozedAt: at(18),
+});
+thread("t-archived", 17, { archivedAt: at(17) });
+thread("t-sub", 16, { lineage: child("t-running", "subagent"), createdBy: "agent" });
+thread("t-side", 15, {
+  lineage: { ...child("t-running", "fork"), sideChat: true },
+});
+thread("t-elsewhere", 14, { projectId: ProjectId.make("project:two") });
+thread("t-deleted", 13, { deletedAt: at(13) });
+thread("t-worktree", 12, { branch: "fix/one", worktreePath: "/work/one" });
+
+const read = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_read", label, arguments: args }) as const;
+const list = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_list", label, arguments: args }) as const;
+
+const calls = [
+  list("the caller's project", {}),
+  list("everywhere", { allProjects: true, limit: 50 }),
+  list("another project", { projectId: "project:two" }),
+  list("a project that is not there", { projectId: "project:none" }),
+  list("a page", { limit: 3 }),
+  list("the next page", { limit: 3, cursor: 3 }),
+  list("by title", { titleContains: "ärger" }),
+  list("by status", { statuses: ["failed", "idle"] }),
+  list("settled", { settled: true }),
+  list("not snoozed", { snoozed: false, limit: 50 }),
+  list("snoozed", { snoozed: true }),
+  list("with subagents", { includeSubagents: true, limit: 50 }),
+  list("archived", { archived: true }),
+  read("the calling thread", {}),
+  read("a finished thread", { threadId: "t-done" }),
+  read("both runs", { threadId: "t-done", runLimit: 2 }),
+  read("with activity", { threadId: "t-done", view: "activity", runLimit: 2 }),
+  read("the newest item", { threadId: "t-done", limit: 1 }),
+  read("before it", { threadId: "t-done", limit: 2, beforePosition: 4 }),
+  read("after the first", { threadId: "t-done", limit: 2, afterPosition: 0 }),
+  read("cut short", { threadId: "t-done", maxCharsPerItem: 100 }),
+  read("one item from within", { threadId: "t-done", itemId: "item:t-done:5", textOffset: 6 }),
+  read("an item that is not there", { threadId: "t-done", itemId: "item:none" }),
+  read("a thread without a run", { threadId: "t-idle" }),
+  read("a deleted thread", { threadId: "t-deleted" }),
+  read("a thread that is not there", { threadId: "t-none" }),
+  read("a link for an id", { threadId: `t3-thread://v2/${environmentId}/t-done` }),
+];
+
+const projects = Layer.mock(ProjectService)({
+  getById: (id) =>
+    Effect.succeed(
+      id === "project:one" || id === "project:two"
+        ? Option.some({ id, title: String(id), workspaceRoot: "/work" } as never)
+        : Option.none(),
+    ),
+});
+
+const services = () => {
+  const layerDb = SqlitePersistence.layerMemory;
+  const layerProjection = ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provide(layerDb),
+  );
+  const layerCore = ProviderReplayHarness.layerWithRegistry(
+    { name: "talia-threads" },
+    ProviderAdapterRegistry.layerFromAdapters([stubAdapter]),
+    { databaseLayer: layerDb, runEffectWorker: false },
+  );
+  const layerThreads = ThreadManagementService.layer.pipe(
+    Layer.provideMerge(layerCore),
+    Layer.provide(
+      LegacyV1ThreadImporter.layer.pipe(Layer.provide(layerCore), Layer.provide(layerDb)),
+    ),
+    Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDb))),
+    Layer.provideMerge(ServerSettings.layerTest()),
+  );
+  return Layer.mergeAll(
+    NodeCrypto.layer,
+    layerDb,
+    layerCore,
+    layerProjection,
+    layerThreads,
+    projects,
+    Layer.succeed(HistoryReads, null),
+    // No environment is linked.
+    Layer.mock(PeerLinks)({ get: () => Effect.succeed(Option.none()) }),
+  );
+};
+
+it.live(
+  "talia: threads",
+  () =>
+    Effect.gen(function* () {
+      const real = yield* Layer.build(services());
+      const mocked = yield* Layer.build(toolHandlerServices);
+      // The real services win over the mocks of the same kind.
+      const context = Context.merge(mocked, real);
+      const projections = Context.get(context, ProjectionStore.ProjectionStoreV2);
+      for (const one of seed) yield* projections.apply(one);
+
+      const registry = Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+        resolve: (presented) => Effect.succeed(presented === "tokentalia" ? scope : undefined),
+      });
+      const server = McpHttpServer.layer.pipe(
+        Layer.provide(registry),
+        Layer.provide(layerOutsideClients),
+        Layer.provide(Layer.succeedContext(context)),
+      );
+      yield* HttpRouter.serve(server, {
+        disableListenLog: true,
+        disableLogger: process.env.TALIA_MCP_LOG !== "1",
+      }).pipe(Layer.build);
+
+      const http = yield* HttpClient.HttpClient;
+      let nextId = 1;
+      const post = (body: unknown, session?: string) =>
+        http.post("/mcp", {
+          headers: {
+            accept: "application/json, text/event-stream",
+            authorization: "Bearer tokentalia",
+            ...(session === undefined ? {} : { "mcp-session-id": session }),
+          },
+          body: HttpBody.text(JSON.stringify(body), "application/json"),
+        });
+      const recorded: Array<unknown> = [];
+      for (const given of calls) {
+        const opened = yield* post({
+          jsonrpc: "2.0",
+          id: nextId++,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "talia-recorder", version: "1.0.0" },
+          },
+        });
+        const session = opened.headers["mcp-session-id"];
+        const answer = yield* post(
+          {
+            jsonrpc: "2.0",
+            id: nextId++,
+            method: "tools/call",
+            params: { name: given.tool, arguments: given.arguments },
+          },
+          session,
+        );
+        const parsed = parseBody(answer.headers["content-type"], yield* answer.text);
+        const body = parsed.value as { readonly result?: unknown; readonly error?: unknown };
+        recorded.push({
+          ...given,
+          ...(body.error === undefined ? { result: body.result } : { error: body.error }),
+        });
+      }
+      const encode = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2DomainEvent));
+      writeJson("wire/thread-tools.json", {
+        ...header(),
+        environmentId,
+        seed: seed.map((one) => encode(one)),
+        calls: recorded,
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
+  120_000,
+);

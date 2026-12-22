@@ -8,5 +8,6 @@ mod html;
 mod listings;
 mod secrets;
 mod support;
+mod threads;
 mod tools;
 mod wire;
