@@ -47,8 +47,6 @@ fn values() -> Vec<(&'static str, Value)> {
                 "nextCursors": {}, "scopes": [],
             }),
         ),
-        ("peerLinks.list", json!({ "links": [] })),
-        ("peerLinks.names", json!({ "links": [] })),
         (
             "mcpGateway.servers",
             json!({ "enabled": false, "servers": [] }),

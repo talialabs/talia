@@ -5,10 +5,13 @@
 //! Upstream: `SessionStore.ts`, `PairingGrantStore.ts`, `EnvironmentAuth.ts`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::Connection;
 use serde::Serialize;
-use talia_contracts::{AuthEnvironmentScope as Scope, ServerAuthSessionMethod as Method};
+use talia_contracts::{
+    AuthEnvironmentScope as Scope, RuntimeMode, ServerAuthSessionMethod as Method,
+};
 use talia_kernel::Env;
 use talia_prims::{DateTimeUtc, Random, js};
 use talia_store::WriteTx;
@@ -32,11 +35,12 @@ const CODE_LENGTH: usize = 12;
 const APPROVAL_CODES: [&str; 5] = ["READ", "SUPERVISED", "EDITS", "AUTO", "FULL"];
 
 const STARTUP_SUBJECT: &str = "administrative-bootstrap";
-const PAIRING_SUBJECT: &str = "one-time-token";
-/// Codes that let one agent sign in. talia makes none; upstream may have.
-const APPROVAL_SUBJECT: &str = "mcp-approval:";
-/// Sessions of agents, which are only good for the MCP endpoint.
-const AGENT_SUBJECT: &str = "mcp-client";
+pub(crate) const PAIRING_SUBJECT: &str = "one-time-token";
+/// Codes with one purpose: `mcp-approval:<access>` lets an agent sign in (talia
+/// makes none; upstream may have), `mcp-approval:peer-link:<access>` a link.
+pub(crate) const APPROVAL_SUBJECT: &str = "mcp-approval:";
+/// Sessions of agents and links, which are only good for the MCP endpoint.
+pub(crate) const AGENT_SUBJECT: &str = "mcp-client";
 /// Sessions of upstream's development token, which talia does not have.
 const DEVELOPMENT_SESSION: &str = "dev-auth-";
 
@@ -58,6 +62,8 @@ pub(crate) struct Core {
     pub cookies: CookieNames,
     pub descriptor: Descriptor,
     pub changes: Changes,
+    /// How often "revoke all others" ran: a sign-in approved before it fails.
+    pub revocations: AtomicU64,
 }
 
 /// A session a request showed a good token for.
@@ -86,7 +92,7 @@ pub(crate) struct Code {
     pub credential: String,
 }
 
-fn later(time: DateTimeUtc, millis: i64) -> DateTimeUtc {
+pub(crate) fn later(time: DateTimeUtc, millis: i64) -> DateTimeUtc {
     DateTimeUtc::from_millis(time.millis() + millis).unwrap_or(time)
 }
 
@@ -97,7 +103,7 @@ fn date(claim: f64) -> Result<DateTimeUtc> {
 }
 
 /// The row of a session that is neither revoked nor expired.
-fn live(conn: &Connection, id: &str, now: DateTimeUtc) -> Result<Session> {
+pub(crate) fn live(conn: &Connection, id: &str, now: DateTimeUtc) -> Result<Session> {
     let row = rows::session(conn, id)?.ok_or(AuthError::Invalid("unknown session"))?;
     if row.revoked_at.is_some() {
         return Err(AuthError::Ended(Ended::Revoked));
@@ -115,15 +121,28 @@ fn refuse_agents(session: Verified) -> Result<Verified> {
     Ok(session)
 }
 
+fn is_code(text: &str) -> bool {
+    text.len() == CODE_LENGTH
+        && text
+            .bytes()
+            .all(|byte| CODE_ALPHABET.contains(&byte.to_ascii_uppercase()))
+}
+
+/// Whether this is a code to approve an agent's sign-in, such as `AUTO-…`.
+pub(crate) fn is_approval_code(credential: &str) -> bool {
+    js::trim(credential)
+        .split_once('-')
+        .is_some_and(|(level, code)| {
+            is_code(code)
+                && APPROVAL_CODES
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(level))
+        })
+}
+
 /// Codes are read off a screen: case does not matter, nor grouping such as
 /// `XXXX-XXXX-XXXX`. Anything else is taken as it is.
 fn code_as_issued(credential: &str) -> String {
-    let is_code = |text: &str| {
-        text.len() == CODE_LENGTH
-            && text
-                .bytes()
-                .all(|byte| CODE_ALPHABET.contains(&byte.to_ascii_uppercase()))
-    };
     let compact: String = credential
         .chars()
         .filter(|ch| *ch != '-' && !js::is_js_whitespace(*ch))
@@ -131,15 +150,8 @@ fn code_as_issued(credential: &str) -> String {
     if is_code(&compact) {
         return compact.to_ascii_uppercase();
     }
-    let trimmed = js::trim(credential);
-    let approval = trimmed.split_once('-').is_some_and(|(level, code)| {
-        is_code(code)
-            && APPROVAL_CODES
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(level))
-    });
-    if approval {
-        trimmed.to_ascii_uppercase()
+    if is_approval_code(credential) {
+        js::trim(credential).to_ascii_uppercase()
     } else {
         credential.to_owned()
     }
@@ -151,7 +163,7 @@ impl Core {
     }
 
     /// Publishes `changes` when `tx` commits, and never if it does not.
-    fn announce(self: &Arc<Self>, tx: &mut WriteTx<'_>, changes: Vec<Change>) {
+    pub(crate) fn announce(self: &Arc<Self>, tx: &mut WriteTx<'_>, changes: Vec<Change>) {
         let core = Arc::clone(self);
         tx.after_commit(move || {
             for change in &changes {
@@ -163,7 +175,11 @@ impl Core {
         });
     }
 
-    fn check_claims(&self, conn: &Connection, claims: &SessionClaims) -> Result<Verified> {
+    pub(crate) fn check_claims(
+        &self,
+        conn: &Connection,
+        claims: &SessionClaims,
+    ) -> Result<Verified> {
         let now = self.now();
         let row = rows::session(conn, claims.sid.as_str())?
             .ok_or(AuthError::Invalid("unknown session"))?;
@@ -256,6 +272,33 @@ impl Core {
         client: Client,
         replaces: Option<&str>,
     ) -> Result<Issued> {
+        self.issue_as(tx, method, subject, scopes, client, replaces, None)
+    }
+
+    /// The session of a link, whose agents go as far as `ceiling`.
+    pub(crate) fn issue_link(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        scopes: Vec<Scope>,
+        client: Client,
+        ceiling: Option<RuntimeMode>,
+    ) -> Result<Issued> {
+        let subject = AGENT_SUBJECT.to_owned();
+        let method = Method::BearerAccessToken;
+        self.issue_as(tx, method, subject, scopes, client, None, Some(ceiling))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn issue_as(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        method: Method,
+        subject: String,
+        scopes: Vec<Scope>,
+        client: Client,
+        replaces: Option<&str>,
+        link: Option<Option<RuntimeMode>>,
+    ) -> Result<Issued> {
         let now = self.now();
         let session = Session {
             id: self.env.uuids.v4(),
@@ -277,8 +320,8 @@ impl Core {
             scopes: session.scopes.clone(),
             method,
             jkt: None,
-            plk: None,
-            rtc: None,
+            plk: link.map(|_| 1),
+            rtc: link.flatten(),
             iat: claim(now),
             exp: claim(session.expires_at),
         })?;
@@ -311,14 +354,47 @@ impl Core {
         credential: &str,
         requested: Option<&[Scope]>,
     ) -> Result<Link> {
-        let now = self.now();
         let credential = code_as_issued(credential);
-        if let Some(link) = rows::consume_link(tx, &credential, requested, now)? {
+        if let Some(link) = rows::consume_link(tx, &credential, requested, self.now())? {
             self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
             return Ok(link);
         }
+        self.why_not(tx, &credential, |link| {
+            requested.is_none_or(|wanted| wanted.iter().any(|one| link.scopes.contains(one)))
+        })
+    }
+
+    /// Spends a code that has every scope of `required`, or was made for `subject`.
+    pub(crate) fn consume_all(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        credential: &str,
+        required: &[Scope],
+        subject: &str,
+    ) -> Result<Link> {
+        let credential = code_as_issued(credential);
+        let now = self.now();
+        if let Some(link) = rows::consume_link_with(tx, &credential, required, subject, now)? {
+            // Codes with a purpose are not in the list clients see.
+            if !link.subject.starts_with(APPROVAL_SUBJECT) {
+                self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
+            }
+            return Ok(link);
+        }
+        self.why_not(tx, &credential, |link| {
+            required.iter().all(|one| link.scopes.contains(one))
+        })
+    }
+
+    fn why_not(
+        &self,
+        conn: &Connection,
+        credential: &str,
+        grants: impl Fn(&Link) -> bool,
+    ) -> Result<Link> {
+        let now = self.now();
         let refused = |why| Err(AuthError::Invalid(why));
-        let Some(link) = rows::link_by_credential(tx, &credential)? else {
+        let Some(link) = rows::link_by_credential(conn, credential)? else {
             return refused("unknown pairing code");
         };
         if link.revoked_at.is_some() {
@@ -333,7 +409,7 @@ impl Core {
         if link.proof_key.is_some() {
             return refused("pairing code bound to a key");
         }
-        if requested.is_some_and(|wanted| !wanted.iter().any(|one| link.scopes.contains(one))) {
+        if !grants(&link) {
             return Err(AuthError::ScopeNotGranted);
         }
         refused("pairing code for something else")
@@ -414,12 +490,13 @@ impl Core {
         code
     }
 
-    fn create_code(
+    pub(crate) fn create_code(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         subject: &str,
         scopes: Vec<Scope>,
         label: Option<String>,
+        ttl: Option<i64>,
     ) -> Result<Code> {
         let id = self.env.uuids.v4();
         let credential = self.random_code();
@@ -431,7 +508,7 @@ impl Core {
             label,
             proof_key: None,
             created_at: now,
-            expires_at: later(now, CODE_TTL),
+            expires_at: later(now, ttl.unwrap_or(CODE_TTL)),
             consumed_at: None,
             revoked_at: None,
             needs_approval: false,
@@ -439,7 +516,10 @@ impl Core {
             requested_client: None,
         };
         rows::insert_link(tx, &link, &credential)?;
-        self.announce(tx, vec![Change::LinkUpserted(link.clone())]);
+        // Codes with a purpose are not in the list clients see.
+        if !subject.starts_with(APPROVAL_SUBJECT) {
+            self.announce(tx, vec![Change::LinkUpserted(link.clone())]);
+        }
         Ok(Code { link, credential })
     }
 
@@ -453,12 +533,12 @@ impl Core {
         label: Option<String>,
     ) -> Result<Code> {
         live(tx, caller, self.now())?;
-        self.create_code(tx, PAIRING_SUBJECT, scopes, label)
+        self.create_code(tx, PAIRING_SUBJECT, scopes, label, None)
     }
 
     /// The code in the address a starting server prints.
     pub(crate) fn create_startup_code(self: &Arc<Self>, tx: &mut WriteTx<'_>) -> Result<Code> {
-        self.create_code(tx, STARTUP_SUBJECT, scopes::administrative(), None)
+        self.create_code(tx, STARTUP_SUBJECT, scopes::administrative(), None, None)
     }
 
     pub(crate) fn revoke_code(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<bool> {
@@ -503,9 +583,13 @@ impl Core {
         {
             return self.revoke_device(tx, &key);
         }
-        let revoked = rows::revoke_session(tx, target, self.now())?;
+        self.end_session(tx, target)
+    }
+
+    pub(crate) fn end_session(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<bool> {
+        let revoked = rows::revoke_session(tx, id, self.now())?;
         if revoked {
-            self.announce(tx, vec![Change::SessionRemoved(target.to_owned())]);
+            self.announce(tx, vec![Change::SessionRemoved(id.to_owned())]);
         }
         Ok(revoked)
     }
@@ -516,6 +600,7 @@ impl Core {
         tx: &mut WriteTx<'_>,
         caller: &str,
     ) -> Result<usize> {
+        self.revocations.fetch_add(1, Ordering::SeqCst);
         let now = self.now();
         let key = rows::proof_key_of_session(tx, caller)?;
         let mut changes: Vec<Change> = rows::revoke_unspent_links_except(tx, key.as_deref(), now)?
@@ -534,7 +619,7 @@ impl Core {
 
     /// The session as the list of clients shows it, if it still does: one that
     /// has expired stays while it holds a socket.
-    fn listed(&self, conn: &Connection, id: &str) -> Result<Option<Change>> {
+    pub(crate) fn listed(&self, conn: &Connection, id: &str) -> Result<Option<Change>> {
         let connected = self.changes.is_connected(id);
         let now = self.now();
         Ok(rows::session(conn, id)?

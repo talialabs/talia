@@ -2913,6 +2913,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-peers"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "hmac",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "rusqlite",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-settings",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-placeholders"
 version = "0.0.0"
 dependencies = [
@@ -3276,6 +3310,7 @@ dependencies = [
  "talia-launch",
  "talia-log",
  "talia-mcp",
+ "talia-peers",
  "talia-placeholders",
  "talia-prims",
  "talia-projects",
