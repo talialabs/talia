@@ -34,7 +34,7 @@ pub(crate) struct Ports {
 /// What runs while the switch is on.
 pub(crate) struct Live {
     pub(crate) definitions: Arc<Definitions>,
-    engine: Arc<Engine>,
+    pub(crate) engine: Arc<Engine>,
     watching: JoinHandle<()>,
     going: JoinHandle<()>,
 }
@@ -167,11 +167,11 @@ impl Service {
         }
     }
 
-    async fn on(&self) -> Result<Arc<Live>, Error> {
+    pub(crate) async fn on(&self) -> Result<Arc<Live>, Error> {
         self.live().await.ok_or(Error::Off)
     }
 
-    fn registered(live: &Live) -> Registered {
+    pub(crate) fn registered(live: &Live) -> Registered {
         live.definitions.registered().borrow().clone()
     }
 
