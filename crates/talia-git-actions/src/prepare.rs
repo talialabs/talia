@@ -5,6 +5,11 @@
 //! What is on this machine only is never dropped: a branch of the user's own is
 //! moved by a fast-forward, or from a commit that was published, and a checkout
 //! with changes is left as it is.
+//!
+//! Unlike upstream, this server may run beside the one its data was imported
+//! from, whose agents it does not see ([`ImportedWork`]). A worktree of that one
+//! is neither moved nor set up again, and a folder that both have is switched
+//! only when nothing in it is uncommitted.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,7 +26,7 @@ use talia_git::{
     GitDriver, InWorktree, Invoke, LocalStatusOptions, NewWorktree, Refresh, Refreshed, Worktree,
     sanitize_branch_fragment,
 };
-use talia_kernel::{NamedPullRequest, PullRequestCheckout};
+use talia_kernel::{ImportedWork, NamedPullRequest, PullRequestCheckout};
 use talia_model::ThreadId;
 use talia_vcs::GitActionHost;
 use tokio_util::sync::CancellationToken;
@@ -45,6 +50,7 @@ pub(crate) struct PullRequestThreads {
     pub services: Shared,
     pub host: Want<dyn GitActionHost>,
     pub checkout: Want<dyn PullRequestCheckout>,
+    pub imported: Want<dyn ImportedWork>,
 }
 
 impl PullRequestThreads {
@@ -82,6 +88,7 @@ impl PullRequestThreads {
         let preparation = Preparation {
             checkouts: self.checkouts(&input.cwd, self.services.get().git.clone()),
             host: self.host.get().cloned(),
+            imported: self.imported.get().cloned(),
             thread: input.thread_id.flatten(),
             reference: normalized(input.reference.as_str()).to_owned(),
             local: input.mode == Mode::Local,
@@ -349,6 +356,7 @@ fn repository_of(url: &str) -> String {
 struct Preparation {
     checkouts: Checkouts,
     host: Option<Arc<dyn GitActionHost>>,
+    imported: Option<Arc<dyn ImportedWork>>,
     /// The thread that will work there, whose setup script is started.
     thread: Option<ThreadId>,
     reference: String,
@@ -401,7 +409,7 @@ impl Preparation {
     async fn prepare(&self, root: &str) -> Done<Value> {
         let pull = self.checkouts.pull_request(&self.reference).await?;
         let prepared = match self.local {
-            true => self.in_folder(&pull).await?,
+            true => self.in_folder(&pull, Path::new(root)).await?,
             false => self.in_worktree(&pull, Path::new(root)).await?,
         };
         let marked = self
@@ -419,13 +427,28 @@ impl Preparation {
         }))
     }
 
+    /// Whether an agent of the server that the data was imported from may be at
+    /// work in the checkout at `root`.
+    fn is_shared(&self, root: &Path) -> bool {
+        let imported = self.imported.as_ref();
+        imported.is_some_and(|imported| imported.has_folder(root))
+    }
+
     /// Checks the pull request out in the project's own folder.
-    async fn in_folder(&self, pull: &NamedPullRequest) -> Done<Prepared> {
+    async fn in_folder(&self, pull: &NamedPullRequest, root: &Path) -> Done<Prepared> {
         let cwd = self.cwd();
         if self.git().has_tracked_changes(cwd).await? {
             let number = pull.number;
             let detail = format!(
                 "This repository has uncommitted changes. Commit or stash them before checking out pull request #{number} here, or check it out in its own folder."
+            );
+            return Err(self.refused(cwd, &detail, None));
+        }
+        // A new file may be what an agent of the other server is writing.
+        if self.is_shared(root) && self.has_new_files(root).await? {
+            let number = pull.number;
+            let detail = format!(
+                "This repository is also used by the server that this data was imported from, and it has files that are not committed. Commit or remove them before checking out pull request #{number} here, or check it out in its own folder."
             );
             return Err(self.refused(cwd, &detail, None));
         }
@@ -443,6 +466,14 @@ impl Preparation {
             branch,
             worktree: None,
         })
+    }
+
+    /// Files git does not know, whatever the user has it show.
+    async fn has_new_files(&self, root: &Path) -> Done<bool> {
+        let operation = "GitManager.preparePullRequestThread.newFiles";
+        let args = ["status", "--porcelain", "--untracked-files=normal"];
+        let status = self.git().run(Invoke::new(operation, root, args)).await?;
+        Ok(!status.stdout.trim().is_empty())
     }
 
     /// `moveToPullRequestHead`: a branch that was behind follows, if that loses
@@ -646,6 +677,13 @@ impl Preparation {
     /// that loses nothing (`reuseExistingWorktree`).
     async fn reuse(&self, path: &str, pull: &NamedPullRequest, branch: &str) -> Prepared {
         let cwd = Path::new(path);
+        if self.is_shared(cwd) {
+            return Prepared {
+                branch: branch.to_owned(),
+                worktree: Some(path.to_owned()),
+                on_head: self.is_at_head(cwd, pull, branch).await,
+            };
+        }
         // Before the fetch below moves it: tells a rewritten head from commits
         // made here.
         let upstream_before = self.checkouts.commit(cwd, "@{upstream}").await;
@@ -677,6 +715,22 @@ impl Preparation {
             worktree: Some(path.to_owned()),
             on_head: refreshed.on_target,
         }
+    }
+
+    /// Whether the worktree is where [`Self::reuse`] would bring it; it stays as
+    /// it is. When not, the page warns that its code may differ.
+    async fn is_at_head(&self, cwd: &Path, pull: &NamedPullRequest, branch: &str) -> bool {
+        let compared = async {
+            let target = self.reuse_target(cwd, pull, branch).await?;
+            let head = self.git().resolve_commit(cwd, "HEAD").await?;
+            let current = self.git().head_ref_branch(cwd).await?;
+            Ok::<bool, Failed>(head == target && current.as_deref() == Some(branch))
+        };
+        compared.await.unwrap_or_else(|error| {
+            let error = error.message;
+            tracing::warn!(branch, error, "could not compare a worktree");
+            false
+        })
     }
 
     /// The pull request's own ref, the only thing that surely names its head;

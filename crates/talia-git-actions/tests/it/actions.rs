@@ -1,7 +1,7 @@
 //! What the recorded cases cannot show: a written message, what is asked of the
 //! checkout, and a client that leaves.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result, ensure};
@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use talia_app::{Feature, Registry, RpcError, RpcSink, SinkClosed};
 use talia_git::WorktreeSettings;
 use talia_kernel::{
-    DispatchError, DispatchOptions, Dispatched, Dispatcher, ModelQuestion, SourceControlModel,
-    ThreadGuard,
+    DispatchError, DispatchOptions, Dispatched, Dispatcher, ImportedWork, ModelQuestion,
+    SourceControlModel, ThreadGuard,
 };
 use talia_model::{ClientCommand, Command, ThreadId};
 use talia_vcs::{CheckoutLease, GitActionHost, Leases};
@@ -378,5 +378,124 @@ async fn a_checkout_ends_well_without_its_client() -> Result<()> {
     heard.refreshed.notified().await;
     let state = server.sh("cd linked && git status --porcelain --branch")?;
     ensure!(state == "## topic...origin/topic\n", "{state}");
+    Ok(())
+}
+
+/// The folders of a server that the data was imported from.
+#[derive(Clone, Default)]
+struct Beside(Arc<Mutex<Vec<PathBuf>>>);
+
+impl Beside {
+    fn uses(&self, folders: &[&str]) {
+        let folders = folders.iter().map(PathBuf::from).collect();
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = folders;
+    }
+}
+
+impl ImportedWork for Beside {
+    fn has_thread(&self, _: &ThreadId) -> bool {
+        false
+    }
+
+    fn has_native_session(&self, _: &str) -> bool {
+        false
+    }
+
+    fn has_folder(&self, folder: &Path) -> bool {
+        let folders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        folders.iter().any(|one| one.starts_with(folder))
+    }
+}
+
+impl Feature for Beside {
+    fn name(&self) -> &'static str {
+        "beside"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn ImportedWork>(Arc::new(self.clone()));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_of_the_other_server_stays_as_it_is() -> Result<()> {
+    let worktrees = tempfile::tempdir()?;
+    let heard = Arc::new(Heard {
+        worktrees: worktrees.path().canonicalize()?,
+        ..Heard::default()
+    });
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let beside = Beside::default();
+    let server = Server::with_github(&[&host, &beside]).await?;
+    propose(&server)?;
+    let set_up = || {
+        let set_up = heard.set_up.lock().unwrap_or_else(PoisonError::into_inner);
+        set_up.len()
+    };
+    let made = server.call(PREPARE, prepare(&server, "worktree")).await;
+    let path = made["value"]["worktreePath"].as_str().context("a path")?;
+    ensure!(set_up() == 1);
+    // The pull request goes on, and the branch here follows nothing.
+    server.sh(&format!(
+        r#"cd linked && git switch -q --detach topic && git commit -q --allow-empty -m Later
+git push -q origin HEAD:topic HEAD:refs/pull/3/head
+printf '{{"pulls":[{{"number":3,"repo":"acme/linked","title":"More","head":"topic","base":"main","sha":"%s"}}]}}' \
+  "$(git rev-parse HEAD)" > ../github.json
+git switch -q main && git -C '{path}' branch -q --unset-upstream"#
+    ))?;
+    let state = format!(
+        "git -C '{path}' log -1 --format=%s && git -C '{path}' status --porcelain --branch"
+    );
+    let before = server.sh(&state)?;
+    ensure!(before == "More\n## topic\n", "{before}");
+
+    beside.uses(&[path]);
+    let theirs = server.call(PREPARE, prepare(&server, "worktree")).await;
+    ensure!(theirs["value"]["worktreePath"] == path, "{theirs}");
+    // What the page warns about.
+    ensure!(theirs["value"]["isOnPullRequestHead"] == false, "{theirs}");
+    ensure!(server.sh(&state)? == before);
+    ensure!(set_up() == 1);
+
+    // One of this server's own is moved, as upstream does.
+    beside.uses(&[]);
+    let ours = server.call(PREPARE, prepare(&server, "worktree")).await;
+    ensure!(ours["value"]["isOnPullRequestHead"] == true, "{ours}");
+    ensure!(server.sh(&state)? == "Later\n## topic...origin/topic\n");
+    ensure!(set_up() == 2);
+
+    // And nothing is said about one of theirs that is up to date.
+    beside.uses(&[path]);
+    let theirs = server.call(PREPARE, prepare(&server, "worktree")).await;
+    ensure!(theirs["value"] == ours["value"], "{theirs}");
+    ensure!(set_up() == 2);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_of_both_servers_is_switched_only_when_all_is_committed() -> Result<()> {
+    let beside = Beside::default();
+    let server = Server::with_github(&[&beside]).await?;
+    propose(&server)?;
+    let folder = format!("{}/linked", server.root);
+    beside.uses(&[&folder]);
+    // Also when the user has git not mention new files.
+    server.sh("cd linked && git config status.showUntrackedFiles no && echo new > new")?;
+    let refused = server.call(PREPARE, prepare(&server, "local")).await;
+    let detail = refused["cause"][0]["error"]["detail"].as_str();
+    ensure!(
+        detail.is_some_and(|detail| detail.contains("files that are not committed")),
+        "{refused}"
+    );
+    let state = "cd linked && git branch --show-current && git branch --list topic";
+    ensure!(server.sh(state)? == "main\n");
+
+    server.sh("cd linked && rm new")?;
+    let done = server.call(PREPARE, prepare(&server, "local")).await;
+    ensure!(done["value"]["isOnPullRequestHead"] == true, "{done}");
+    ensure!(server.sh("git -C linked branch --show-current")? == "topic\n");
     Ok(())
 }

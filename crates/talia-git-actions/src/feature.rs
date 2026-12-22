@@ -10,7 +10,7 @@ use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts::DateTimeUtc;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    Dispatcher, Env, PullRequestCheckout, PullRequestCreation, Reads, SettingsReader,
+    Dispatcher, Env, ImportedWork, PullRequestCheckout, PullRequestCreation, Reads, SettingsReader,
     SourceControlModel,
 };
 use talia_store::Store;
@@ -201,6 +201,7 @@ impl Feature for GitActionsFeature {
             services: services.clone(),
             host: app.wants::<dyn GitActionHost>(),
             checkout: app.wants::<dyn PullRequestCheckout>(),
+            imported: app.wants::<dyn ImportedWork>(),
         };
         let resolving = threads.clone();
         app.unary("git.resolvePullRequest", move |request: RpcRequest| {
