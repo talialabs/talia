@@ -216,6 +216,8 @@ struct State {
     /// `None` once the session is closed.
     out: Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>,
     session: ProviderSession,
+    /// The session as last sent, readable without the lock.
+    shown: Arc<StdMutex<ProviderSession>>,
     thread: Option<NativeThread>,
     prompts: IndexMap<RuntimeRequestId, prompts::Pending>,
     approvals: HashSet<String>,
@@ -314,9 +316,17 @@ impl State {
 
     fn patch_session(&mut self, patch: Value) {
         if let Some(changed) = patched(&self.driver, &self.session, patch) {
-            self.session = changed;
-            self.emit(AdapterEvent::SessionUpdated(Box::new(self.session.clone())));
+            self.set_session(changed);
         }
+    }
+
+    fn set_session(&mut self, session: ProviderSession) {
+        self.shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone_from(&session);
+        self.session = session;
+        self.emit(AdapterEvent::SessionUpdated(Box::new(self.session.clone())));
     }
 
     /// `updateProviderSession`.
@@ -408,6 +418,7 @@ struct Shared {
     activating: watch::Sender<bool>,
     /// Held while the thread is registered, which may replace a Pi that fails.
     lifecycle: Mutex<()>,
+    shown: Arc<StdMutex<ProviderSession>>,
     /// A rollback is changing Pi's session.
     rolling_back: AtomicBool,
     /// Every sent prompt has been acknowledged.

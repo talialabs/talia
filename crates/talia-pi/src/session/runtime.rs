@@ -1,7 +1,7 @@
 //! The session as the orchestrator uses it: turns, steering, Stop and answers.
 
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -291,10 +291,12 @@ impl Shared {
         let Some(thread) = state.thread.as_mut() else {
             return Err(self.protocol("Pi session has no registered thread"));
         };
+        // The turn is named after the thread as it stood: a fork's first turn
+        // after the fork's own record, not the row the server made for it.
+        let native = format!("{}:attempt:{}", thread.record.id, input.attempt_id);
         let reference = thread.record.native_thread_ref.clone();
         thread.record = input.provider_thread.clone();
         thread.record.native_thread_ref.clone_from(&reference);
-        let native = format!("{}:attempt:{}", thread.record.id, input.attempt_id);
         let id = derive::provider_turn(&driver, &native);
         let record = json!({
             "id": id,
@@ -510,7 +512,10 @@ impl Shared {
                 }
             }
         }
+        // Under the lock, so that what Pi still wrote of the turn is handled
+        // once it is gone and nothing more is asked of it.
         self.connection().terminate().await;
+        drop(state);
         Ok(())
     }
 
@@ -622,6 +627,14 @@ impl SessionRuntime for Session {
 
     fn provider_session(&self) -> &ProviderSession {
         &self.opened
+    }
+
+    fn shown_session(&self) -> ProviderSession {
+        self.shared
+            .shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     fn features(&self) -> SessionFeatures {

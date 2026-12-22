@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { eventOf, openThread, runIs, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
 
-/** What Pi was asked to do with its sessions. */
+/** The Pis that held a session, and what they were asked to do with it. */
 function asked(t) {
   const path = join(dirname(t.project), "pi.log");
   if (!existsSync(path)) return [];
@@ -13,8 +13,10 @@ function asked(t) {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line))
-    .filter((entry) => ["switch_session", "new_session", "fork"].includes(entry.command))
-    .map((entry) => entry.command);
+    .filter((entry) =>
+      entry.start ? !entry.ephemeral : ["switch_session", "new_session", "fork"].includes(entry.command),
+    )
+    .map(({ pid: _pid, ...entry }) => entry);
 }
 
 /** A turn and the checkpoint after it. */

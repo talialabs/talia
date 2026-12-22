@@ -180,11 +180,13 @@ pub(crate) async fn open(
             }
         }
     });
+    let shown = Arc::new(StdMutex::new(session.clone()));
     let state = State {
         driver: instance.driver.clone(),
         env: instance.host.env.clone(),
         out: Some(out),
         session,
+        shown: Arc::clone(&shown),
         thread: None,
         prompts: IndexMap::new(),
         approvals: HashSet::new(),
@@ -221,6 +223,7 @@ pub(crate) async fn open(
         state: Mutex::new(state),
         activating: watch::Sender::new(session_path.is_some()),
         lifecycle: Mutex::new(()),
+        shown,
         rolling_back: AtomicBool::new(false),
         drained: Notify::new(),
         ended: CancellationToken::new(),
@@ -248,8 +251,7 @@ impl State {
         };
         fields.insert("updatedAt".to_owned(), json!(self.now()));
         if let Ok(changed) = record::<ProviderSession>(&self.driver, session) {
-            self.session = changed;
-            self.emit(AdapterEvent::SessionUpdated(Box::new(self.session.clone())));
+            self.set_session(changed);
         }
     }
 

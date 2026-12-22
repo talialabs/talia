@@ -22,7 +22,7 @@
 // Every start and command is written to `$PARITY_SANDBOX/pi.log`.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const VERSION = "1.4.0";
@@ -126,7 +126,13 @@ if (!ephemeral && valueOf("--session") !== undefined) {
 } else {
   newSession();
 }
-log({ start: true, ephemeral, resumed: valueOf("--session") !== undefined });
+log({
+  start: true,
+  ephemeral,
+  resumed: valueOf("--session") !== undefined,
+  forked: valueOf("--fork") !== undefined,
+  file: ephemeral ? undefined : basename(session.file),
+});
 
 const send = (record) => process.stdout.write(`${JSON.stringify(record)}\n`);
 const reply = (request, data, error) =>
@@ -175,8 +181,12 @@ const say = (text) => {
   block("text", text);
   end();
 };
-const toolStart = (id, name, input) =>
+// A call starts a moment after what was said before it: items are listed by when
+// they started, and in the same millisecond by their ids.
+const toolStart = async (id, name, input) => {
+  await delay(10);
   send({ type: "tool_execution_start", toolCallId: id, toolName: name, args: input });
+};
 const toolEnd = (id, name, text, isError = false, details) =>
   send({
     type: "tool_execution_end",
@@ -259,7 +269,7 @@ async function run(text) {
     block("text", "Running the command.");
     end("toolUse");
     const id = call("bash");
-    toolStart(id, "bash", { command: "echo parity" });
+    await toolStart(id, "bash", { command: "echo parity" });
     send({
       type: "tool_execution_update",
       toolCallId: id,
@@ -272,21 +282,21 @@ async function run(text) {
   } else if (text.includes("PARITY ITEMS")) {
     say("Looking around.");
     const read = call("read");
-    toolStart(read, "read", { path: "README.md" });
+    await toolStart(read, "read", { path: "README.md" });
     toolEnd(read, "read", "# parity\n");
     const edit = call("edit");
-    toolStart(edit, "edit", { path: "README.md", edits: [{ oldText: "parity", newText: "pi" }] });
+    await toolStart(edit, "edit", { path: "README.md", edits: [{ oldText: "parity", newText: "pi" }] });
     toolEnd(edit, "edit", "Successfully replaced 1 block in README.md.", false, {
       diff: "-1 # parity\n+1 # pi",
     });
     const other = call("lookup");
-    toolStart(other, "lookup", { word: "parity" });
+    await toolStart(other, "lookup", { word: "parity" });
     toolEnd(other, "lookup", "found it");
     say("Done with the items.");
   } else if (text.includes("PARITY HOLD")) {
     say("Holding until interrupted.");
     const id = call("bash");
-    toolStart(id, "bash", { command: "sleep 600" });
+    await toolStart(id, "bash", { command: "sleep 600" });
     await stopped;
     toolEnd(id, "bash", "Command aborted", true);
     begin();
@@ -305,7 +315,7 @@ async function run(text) {
     begin();
     block("text", "I need to run a command.");
     end("toolUse");
-    toolStart(id, "bash", { command: "touch asked" });
+    await toolStart(id, "bash", { command: "touch asked" });
     const answered = await ask({
       id: `ask-${turns}`,
       method: "confirm",

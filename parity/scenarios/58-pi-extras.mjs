@@ -13,7 +13,10 @@ export default {
     textGenerationModelSelection: { instanceId: "pi", model: "anthropic/claude-parity" },
     promptSuggestionsEnabled: false,
   },
-  racing: { "provider-session.updated": "written by the session as it opens while the run's start stores its own events" },
+  racing: {
+    "provider-session.updated": "written by the session as it opens while the run's start stores its own events",
+    "thread.metadata-updated": "the title is written by a pi of its own while the run stores its events",
+  },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
