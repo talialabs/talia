@@ -29,7 +29,8 @@ pub enum RestoreFailure {
 
 impl Checkpoints {
     /// Puts files and index back to a checkpoint. A restore that fails or is
-    /// cancelled puts back how the folder was before it.
+    /// cancelled puts back the contents from before it. What was staged is not
+    /// staged any more in either case: a checkpoint does not know it.
     pub async fn restore(
         &self,
         scope: &CheckpointScope,
