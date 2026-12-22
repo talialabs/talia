@@ -25,6 +25,8 @@ pub(crate) struct RunRecords {
     pub run: Run,
     pub root_node: Node,
     pub checkpoint_scope: CheckpointScopeId,
+    /// Where the agent works.
+    pub folder: String,
     /// Without the service nothing would ever take the effect, and a capture
     /// that never ends holds back the next run.
     pub captures_checkpoints: bool,

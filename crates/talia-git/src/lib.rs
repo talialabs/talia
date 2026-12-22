@@ -10,6 +10,7 @@ mod core;
 mod diffs;
 mod driver;
 mod error;
+mod git_text;
 mod gitmodules;
 mod naming;
 mod patch_path;

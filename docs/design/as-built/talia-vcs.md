@@ -2,7 +2,7 @@
 
 ## What exists
 
-- `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`.
+- `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`: the local part, and after a run the remote part with the branch's pull request, asked again where there was none.
 - `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`, `workspace.scanFolders` (`scan.rs`; `tests/upstream/scan.sh` records upstream's answers for 14 folders).
 - A worktree's threads follow its branch (`broadcaster/sync.rs`, upstream's `WorktreeBranchSync.ts`): every branch a status read finds is recorded with `thread.metadata.update` on the threads of that folder. The cleanup does the same for a worktree it keeps because the branch moved (`storageCleanup.ts` `followBranch`). `tests/upstream/branch-sync.sh` records upstream's commands.
 - `orchestration.getWorktreeThreadIds` (`places.rs`): the threads of a worktree, archived ones too, so that the app asks "Delete the worktree too?" with the last one.

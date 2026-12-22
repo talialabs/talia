@@ -2,6 +2,7 @@
 //! (`tests/upstream/record.sh`).
 
 mod files;
+mod host_media;
 mod icons;
 mod intake;
 mod server;

@@ -4,7 +4,7 @@
 //!
 //! - [`Checkpoints`]: the snapshots. It is the kernel's `CheckpointScopes`.
 //! - [`CaptureEffect`]: the effect `checkpoint.capture`.
-//! - [`Refreshes`]: the git status clients see, read again after a capture.
+//! - [`Refreshes`]: what clients see of the folder, read again after a capture.
 //! - [`Diffs`]: what turns changed, for the web app.
 //! - [`RollbackCommands`] and [`RollbackEffect`]: going back to a checkpoint.
 //!
@@ -31,7 +31,7 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink,
+    BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink, FileIndex,
     FolderLeases, ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads,
     RootScopeInput, Sessions, ThreadRepositories, ThreadShells, VcsStatusRefresh,
 };
@@ -42,7 +42,7 @@ use tokio_util::task::TaskTracker;
 
 pub use capture::{CaptureEffect, CaptureError};
 pub use diff::{DiffError, Diffs};
-pub use refresh::Refreshes;
+pub use refresh::{RefreshPorts, Refreshes};
 pub use request::RollbackCommands;
 pub use restore::{RestoreError, RestoreFailure};
 pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
@@ -153,10 +153,12 @@ impl Feature for CheckpointsFeature {
             sink: app.needs::<dyn EventSink>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             delegation: app.wants::<dyn DelegationHooks>(),
-            refreshes: Refreshes::new(
-                app.wants::<dyn VcsStatusRefresh>(),
-                app.wants::<dyn ProjectFolders>(),
-            ),
+            refreshes: Refreshes::new(RefreshPorts {
+                status: app.wants::<dyn VcsStatusRefresh>(),
+                files: app.wants::<dyn FileIndex>(),
+                projects: app.wants::<dyn ProjectFolders>(),
+                shells: app.wants::<dyn ThreadShells>(),
+            }),
         };
         let options = app.needs::<ServerOptions>();
         let checkpoints = Arc::new(SharedCheckpoints::new(

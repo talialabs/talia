@@ -18,6 +18,7 @@ use talia_model::*;
 use tokio_util::sync::CancellationToken;
 
 use crate::records::{Place, turn_item};
+use crate::refresh::AfterCapture;
 use crate::repositories::{
     AT_ONCE, CapturedRun, Nested, RepositoryCapture, Whereabouts, recorded_scope,
 };
@@ -410,7 +411,7 @@ impl CaptureEffect {
         if cancelled.is_cancelled() {
             return Ok(());
         }
-        self.refresh(thread_id, scope_id).await?;
+        self.refresh(thread_id, run_id, scope_id).await?;
         self.recover_task(thread_id, run_id).await
     }
 
@@ -418,6 +419,7 @@ impl CaptureEffect {
     async fn refresh(
         &self,
         thread_id: &ThreadId,
+        run_id: &RunId,
         scope_id: &CheckpointScopeId,
     ) -> Result<(), CaptureError> {
         let refreshes = &self.services.refreshes;
@@ -427,12 +429,30 @@ impl CaptureEffect {
         let reads = self.services.reads.get();
         let fields = [RecordField::CheckpointScopes];
         let found = reads.thread_records(thread_id, &fields, RecordFilter::default());
-        let found = found.await?;
-        let mut scopes = found.checkpoint_scopes.into_iter();
-        if let Some(scope) = scopes.find(|scope| scope.id == *scope_id) {
-            refreshes.start(scope.cwd.to_string());
+        let scopes = found.await?.checkpoint_scopes;
+        let Some(scope) = scopes.iter().find(|scope| scope.id == *scope_id) else {
+            return Ok(());
+        };
+        let mut tracked: Vec<_> = scopes
+            .iter()
+            .filter(|scope| scope.repository_path.is_some())
+            .collect();
+        if !tracked.is_empty() {
+            let fields = [RecordField::Checkpoints];
+            let found = reads.thread_records(thread_id, &fields, RecordFilter::default());
+            let taken = found.await?.checkpoints;
+            tracked.retain(|scope| {
+                taken.iter().any(|checkpoint| {
+                    checkpoint.scope_id == scope.id && checkpoint.run_id.as_ref() == Some(run_id)
+                })
+            });
         }
-        refreshes.find_repository(found.thread.project_id);
+        refreshes.start(AfterCapture {
+            thread_id: thread_id.clone(),
+            run_id: run_id.clone(),
+            cwd: scope.cwd.to_string(),
+            repositories: tracked.iter().map(|scope| scope.cwd.to_string()).collect(),
+        });
         Ok(())
     }
 

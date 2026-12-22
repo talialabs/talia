@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{Need, RpcError, RpcRequest, Want};
 use talia_checkpoints::{
-    CaptureEffect, Checkpoints, Diffs, Refreshes, Services, SharedCheckpoints,
+    CaptureEffect, Checkpoints, Diffs, RefreshPorts, Refreshes, Services, SharedCheckpoints,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::{CountingUuids, FakeReads, FakeSink, id};
@@ -293,7 +293,7 @@ impl Server {
             stored: Stored(Arc::new(Mutex::new(records))),
             sink: FakeSink::default(),
             delegation: Want::absent(),
-            refreshes: Refreshes::new(Want::absent(), Want::absent()),
+            refreshes: Refreshes::new(RefreshPorts::default()),
             meanwhile: None,
             cancel: CancellationToken::new(),
         }
