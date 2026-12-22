@@ -134,8 +134,12 @@ impl IdleCompaction {
             if !claude || mode == Mode::Off || !enabled(&thread) {
                 return Ok(());
             }
-            let next = self.next_scheduled_run(thread_id, &run.user_message_id);
-            let next_run = next.await?;
+            // It waits for a run of the task that is under way, which a stop
+            // of the server must not.
+            let next_run = tokio::select! {
+                () = replaced.cancelled() => return Ok(()),
+                next = self.next_scheduled_run(thread_id, &run.user_message_id) => next?,
+            };
             if mode != Mode::BeforeCacheExpires && next_run.is_none() {
                 return Ok(());
             }

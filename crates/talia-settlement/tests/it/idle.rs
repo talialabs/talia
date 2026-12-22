@@ -157,6 +157,9 @@ impl ThreadTasks for World {
     /// What `talia-schedules` answers for the case's task.
     async fn next_run_in(&self, _: &str, thread_id: &ThreadId) -> Result<Option<i64>, Cause> {
         let task = &self.task;
+        if task["lastRunStatus"] == "running" {
+            std::future::pending::<()>().await;
+        }
         let continues = task["enabled"] == true
             && task["threadId"] == thread_id.as_str()
             && task["threadMode"] == "continue";
@@ -272,5 +275,22 @@ async fn it_compacts_when_upstream_does_and_reads_what_upstream_reads() -> Resul
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A task whose run never ends, as when the server stops in the middle of it.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_the_run_of_a_task() -> Result<()> {
+    let fixture: Value = serde_json::from_str(FIXTURE)?;
+    let now = fixture["now"].as_i64().context("now")?;
+    let cases = fixture["cases"].as_array().context("cases")?;
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "task-after-the-cache");
+    let mut case = case.context("the case")?.clone();
+    case["task"]["lastRunStatus"] = "running".into();
+    let stopped = tokio::time::timeout(Duration::from_secs(10), replay(&case, now)).await;
+    let world = stopped.context("the service stops")??;
+    assert!(lock(&world.sent).is_empty());
     Ok(())
 }
