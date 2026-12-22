@@ -35,6 +35,8 @@ auto-vacuum (its copy in a temporary file, not in memory as other temporary tabl
   at 97 MB).
 - It asks for upstream's room: 1.1 times the live pages, twice that where the temporary folder is on the same
   volume. The estimate leaves out how much the database file itself grows by pages that are only in the log.
+- How long writes wait: 14 s for a database of 2.1 GB, nearly all of it in use (made up: 450,000 rows of 4 KB
+  and 40,000 messages; SQLite optimized as in a release, 16 cores with other work on them).
 - `VACUUM` is one transaction. A server killed halfway or a disk that fills leaves the database as it was, and
   the log is emptied again after a failure, so a full disk gets its room back.
 - A stop waits for the whole rewrite. A second signal ends the server at once, which is safe for the file.
