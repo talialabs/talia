@@ -91,7 +91,8 @@ jobs:
         with:
           browser: "false"
       - run: cargo build --locked -p talia-server
-      - run: parity/run --all --jobs 4 --known --talia target/debug/talia --no-write --verbose --keep --dump "$RUNNER_TEMP/dump"
+      # Two at a time, four servers: more would tell a busy runner from an idle one.
+      - run: parity/run --all --jobs 2 --known --talia target/debug/talia --no-write --verbose --keep --dump "$RUNNER_TEMP/dump"
         timeout-minutes: 15
       - if: failure()
         uses: actions/upload-artifact@v4
