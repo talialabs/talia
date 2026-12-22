@@ -239,7 +239,7 @@ pub fn remap_context(context: &mut Value, before: &[Value], after: &[Value]) {
         .zip(after)
         .map(|(before, after)| (text(before, "id"), text(after, "id")))
         .collect();
-    let records = context["records"].as_array_mut();
+    let records = context.get_mut("records").and_then(Value::as_array_mut);
     for record in records.into_iter().flatten() {
         if record["kind"] != "image" && record["kind"] != "file" {
             continue;

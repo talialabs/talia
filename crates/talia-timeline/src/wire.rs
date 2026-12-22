@@ -383,6 +383,8 @@ pub fn context_handoff(handoff: &mut ContextHandoff) {
     handoff.summary_text = String::new();
     if let Some(Some(delivery)) = handoff.delivery.as_mut() {
         delivery.item_ids = Vec::new();
+        delivery.omitted_item_ids = None;
+        delivery.run_id = None;
     }
 }
 

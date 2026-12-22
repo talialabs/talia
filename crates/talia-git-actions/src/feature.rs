@@ -9,14 +9,13 @@ use serde::de::DeserializeOwned;
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts::DateTimeUtc;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, SettingsReader, SourceControlModel};
 use talia_store::Store;
 use talia_vcs::GitActionHost;
 
 use crate::review::Review;
 use crate::stacked::StackedActions;
 use crate::workspaces::Workspaces;
-use crate::writer::CommitWriter;
 
 /// The server's own state files, which no file read serves
 /// (`auth/serverInternalPaths.ts`).
@@ -193,7 +192,7 @@ impl Feature for GitActionsFeature {
         let actions = StackedActions {
             services,
             host: app.wants::<dyn GitActionHost>(),
-            writer: app.wants::<dyn CommitWriter>(),
+            model: app.wants::<dyn SourceControlModel>(),
         };
         app.stream("git.runStackedAction", actions);
     }

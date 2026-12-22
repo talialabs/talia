@@ -461,8 +461,12 @@ pub fn add_command(providers: &mut [Value]) {
         })
         .filter_map(|provider| provider["driver"].as_str().map(str::to_owned))
         .collect();
-    let add = |commands: &mut Value| {
-        let Some(commands) = commands.as_array_mut() else {
+    // `get_mut`, as an index would write `null` where there was nothing.
+    let add = |holder: &mut Value| {
+        let Some(commands) = holder
+            .get_mut("slashCommands")
+            .and_then(Value::as_array_mut)
+        else {
             return;
         };
         commands.retain(|command| command["name"] != COMMAND);
@@ -478,11 +482,12 @@ pub fn add_command(providers: &mut [Value]) {
         {
             continue;
         }
-        add(&mut provider["slashCommands"]);
-        if let Some(folders) = provider["workspaceSnapshots"].as_array_mut() {
-            for folder in folders {
-                add(&mut folder["slashCommands"]);
-            }
+        add(provider);
+        if let Some(folders) = provider
+            .get_mut("workspaceSnapshots")
+            .and_then(Value::as_array_mut)
+        {
+            folders.iter_mut().for_each(add);
         }
     }
 }

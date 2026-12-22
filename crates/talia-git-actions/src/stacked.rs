@@ -16,6 +16,7 @@ use talia_git::{
     RemoteStatusOptions, Stage, StatusDetails, resolve_auto_feature_branch_name,
     sanitize_feature_branch_name,
 };
+use talia_kernel::SourceControlModel;
 use talia_vcs::GitActionHost;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
@@ -25,7 +26,8 @@ use crate::errors;
 use crate::failed::{Failed, manager, unwritten};
 use crate::feature::{Shared, decode};
 use crate::words::{Message, description, progress_line, typed_message};
-use crate::writer::{CommitQuestion, CommitWriter};
+use crate::workspaces::Workspaces;
+use crate::writing::{Writing, Written};
 
 const WORKFLOW: &str = "GitWorkflowService.runStackedAction";
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -35,7 +37,7 @@ const INDEX_SYNC_FAILED: &str =
 pub(crate) struct StackedActions {
     pub services: Shared,
     pub host: Want<dyn GitActionHost>,
-    pub writer: Want<dyn CommitWriter>,
+    pub model: Want<dyn SourceControlModel>,
 }
 
 #[async_trait]
@@ -53,7 +55,8 @@ impl Streaming for StackedActions {
             git: services.git.with_cancel(stop.clone()),
             gh: services.has_program("gh"),
             host: self.host.get().cloned(),
-            writer: self.writer.get().cloned(),
+            model: self.model.get().cloned(),
+            workspaces: services.workspaces.clone(),
             teller: Teller {
                 events,
                 head: [
@@ -133,7 +136,8 @@ struct Action {
     git: GitDriver,
     gh: bool,
     host: Option<Arc<dyn GitActionHost>>,
-    writer: Option<Arc<dyn CommitWriter>>,
+    model: Option<Arc<dyn SourceControlModel>>,
+    workspaces: Workspaces,
     teller: Teller,
     cwd: PathBuf,
     input: GitRunStackedActionInput,
@@ -524,28 +528,40 @@ impl Action {
                 branch: name,
             }));
         }
-        let Some(writer) = &self.writer else {
+        let Some(model) = &self.model else {
             return Err(unwritten(
                 "This server cannot write a commit message yet. Type one and try again.",
             ));
         };
-        let question = CommitQuestion {
-            cwd: self.cwd.clone(),
-            branch: branch.map(str::to_owned),
-            staged_summary: context.staged_summary,
-            staged_patch: context.staged_patch,
-            include_branch,
-            project_id: id(&self.input.project_id),
-            thread_id: id(&self.input.thread_id),
+        let written = async {
+            let writing = self.writing(Arc::clone(model)).await?;
+            let (summary, patch) = (&context.staged_summary, &context.staged_patch);
+            let written = writing.commit(branch, summary, patch, include_branch);
+            written.await.map_err(unwritten)
         };
-        let written = tokio::select! {
-            written = writer.write(question) => written.map_err(unwritten)?,
+        let Written { message, branch } = tokio::select! {
+            written = written => written?,
             () = self.stop.cancelled() => return Err(RpcError::Interrupted.into()),
         };
-        Ok(Some(Suggestion {
-            message: tidied(&written.subject, &written.body),
-            branch: written.branch,
-        }))
+        Ok(Some(Suggestion { message, branch }))
+    }
+
+    /// Who writes for this action, in the style its project wants.
+    async fn writing(&self, model: Arc<dyn SourceControlModel>) -> Result<Writing, Failed> {
+        let settings = serde_json::to_value(&*self.workspaces.settings.current())
+            .map_err(|error| RpcError::Die(error.to_string()))?;
+        let cwd = self.input.cwd.as_str();
+        let project_id = self
+            .workspaces
+            .project_of(id(&self.input.thread_id), id(&self.input.project_id), cwd)
+            .await;
+        Ok(Writing {
+            model,
+            git: self.git.clone(),
+            settings,
+            cwd: self.cwd.clone(),
+            project_id,
+        })
     }
 
     /// `runFeatureBranchStep`: makes and checks out a branch for the commit.
@@ -727,29 +743,6 @@ impl Action {
 fn id<T: serde::Serialize>(id: &Option<Option<T>>) -> Option<String> {
     let value = serde_json::to_value(id.as_ref()?.as_ref()?).ok()?;
     value.as_str().map(str::to_owned)
-}
-
-/// A written message as upstream tidies it (`sanitizeCommitMessage`).
-fn tidied(subject: &str, body: &str) -> Message {
-    let first = subject.trim().lines().next().unwrap_or_default().trim();
-    let first = first.trim_end_matches('.').trim();
-    let mut units = 0;
-    let cut: String = first
-        .chars()
-        .take_while(|c| {
-            units += c.len_utf16();
-            units <= 72
-        })
-        .collect();
-    let cut = cut.trim_end();
-    Message {
-        subject: if cut.is_empty() {
-            "Update project files".to_owned()
-        } else {
-            cut.to_owned()
-        },
-        body: body.trim().to_owned(),
-    }
 }
 
 fn push_step(pushed: &Pushed) -> Value {
