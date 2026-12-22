@@ -4,13 +4,13 @@
 use std::time::{Duration, Instant};
 
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, WheelEvent};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, terminal_scenes};
 use talia_native_client::Store;
 use talia_native_client::terminal::Color;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, News};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
 use crate::{FRAME, enter, scene, settle};
@@ -143,6 +143,30 @@ fn a_terminal_is_closed_only_after_the_question() {
     assert_eq!(closed[0]["terminalId"], "term-1");
     assert_eq!(closed[0]["deleteHistory"], true);
     assert!(runtime.find("right-panel").is_none());
+}
+
+/// The server closes the shells of a settled thread itself and keeps what they printed.
+#[test]
+fn a_shell_the_server_closed_keeps_its_history() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let attached = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "terminal.attach" => Some(*number),
+        _ => None,
+    });
+    let number = attached.expect("the terminal is followed");
+    let closed = json!({"type": "closed", "threadId": "t1", "terminalId": "term-1"});
+    runtime.update(|app, _| {
+        let news = News::Values(vec![closed]);
+        { app.main_mut().expect("main") }.heard(Event::Streamed { number, news });
+    });
+    settle(&mut runtime);
+    assert!(runtime.find(SCREEN).is_none(), "its tab goes");
+    assert!(calls(&runtime, "terminal.close").is_empty());
 }
 
 /// The middle of a cell of the grid, a quarter from its left or right edge.

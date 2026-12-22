@@ -355,6 +355,8 @@ pub struct Run {
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    /// Whether the run waits for a word from the user, as after Stop.
+    pub queue_held: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

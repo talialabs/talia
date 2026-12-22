@@ -4,13 +4,14 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
+    Color, Cursor, Drag, El, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
 use crate::app::terminal::Pressed;
 use crate::app::{App, Main};
+use crate::keys;
 use crate::look::{Look, SMALL};
 
 /// The web app's code font, without the joining of letters.
@@ -295,12 +296,11 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
 /// Control belongs to the shell.
 pub fn toggle_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
-    let letter = match &event.key {
-        Key::Command(c) => c.to_string(),
-        Key::Text(text) => text.to_ascii_lowercase(),
-        _ => return false,
+    let toggles = match keys::letter(event) {
+        Some('j') => !mods.alt,
+        Some('t') => mods.alt,
+        _ => false,
     };
-    let toggles = (letter == "j" && !mods.alt) || (letter == "t" && mods.alt);
     if !(mods.cmd || mods.ctrl) || mods.shift || !toggles {
         return false;
     }
