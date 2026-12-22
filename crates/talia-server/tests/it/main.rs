@@ -1,6 +1,7 @@
 mod boot;
 mod client;
 mod clone_killed;
+mod commands;
 mod first_turn;
 mod install;
 mod lan;
