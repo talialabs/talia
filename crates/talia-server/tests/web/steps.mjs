@@ -662,8 +662,12 @@ async function changes(walk) {
   await LOOKS[walk.look].closePanel(page);
 }
 
-async function openSettings({ page }, name) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+async function openSettings(walk, name) {
+  const { page } = walk;
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  // The step before may have left a page that has no sidebar, or one not drawn yet.
+  if (!(await settings.isVisible())) await home(walk);
+  await settings.click();
   await page.getByRole("button", { name, exact: true }).click();
 }
 
@@ -686,7 +690,6 @@ async function set({ page }, setting, value) {
 async function settings(walk) {
   const { page, settle, shoot } = walk;
   const setting = "Default permissions";
-  await home(walk);
   await openSettings(walk, "Threads");
   await set(walk, setting, "Supervised");
   await settle(800);
@@ -740,7 +743,6 @@ async function home({ page, origin, settle }) {
 
 /** What a message does that is sent while the agent works. */
 async function followUp(walk, does) {
-  await home(walk);
   await openSettings(walk, "Chat");
   await set(walk, "Follow-up behavior", does);
   await closeSettings(walk);
@@ -950,7 +952,8 @@ async function deleteWithWorktree(walk) {
   await shoot("delete-the-worktree-too");
   await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   await shoot("worktree-deleted");
-  assert.ok(!existsSync(folder), "the worktree is gone");
+  // The server removes it after the dialog has closed.
+  await waitUntil(() => !existsSync(folder), "the worktree is gone", A_LATER_LOOK);
   assert.ok(!git(sandbox.project, "worktree", "list").includes(folder), "for git too");
   assert.equal(git(sandbox.project, "rev-parse", `refs/heads/${branch}`), commit, "the branch and its commit stay");
 
@@ -2152,6 +2155,8 @@ async function diagnostics(walk) {
     await LOOKS[walk.look].showTerminal(page);
     await prompt(page);
   }
+  // A terminal left in front would be in front of every later step.
+  await LOOKS[walk.look].showConversation(page, tab);
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
   assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
