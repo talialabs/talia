@@ -5,10 +5,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use talia_app::{Feature, Need, Registry, ServerOptions};
-use talia_kernel::{Env, OrchestrationRegistry, SettingsReader};
+use talia_kernel::{Env, OrchestrationRegistry, ScriptTerminals, SettingsReader};
 
 use crate::lifecycle::{Cleanup, Settlement};
 use crate::manager::{Config, Terminals};
+use crate::port::Port;
 use crate::rpc;
 use crate::shell::Environment;
 
@@ -81,6 +82,7 @@ impl Feature for TerminalFeature {
         rpc::register(app, &services);
         app.effect("terminal.cleanup", Arc::new(Cleanup(services.clone())));
         app.reactor(Arc::new(Settlement(services.clone())));
+        app.provides::<dyn ScriptTerminals>(Arc::new(Port(services.clone())));
         let stopped = services.clone();
         app.on_stop(move || {
             let services = stopped.clone();

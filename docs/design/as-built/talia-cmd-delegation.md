@@ -1,0 +1,30 @@
+# talia-cmd-delegation (T30a)
+
+An agent hands work to a child thread and hears of its result.
+
+## What exists
+
+- **Commands** (`request.rs`, `wake.rs`): `delegated_task.request`, `.wake-policy`, `.completion-delivery.acknowledge`, `.completion-delivery.dispose` and `notification.delivery.accept`.
+- **The result** (`hooks.rs`, `complete.rs`, `plan.rs`, `offer.rs`, `settle.rs`): when a child's run ends, its task gets the result under the parent's lock. The parent is woken by a message of its own, at most one at a time for the tasks of one run (the "cohort"). What finishes meanwhile goes into the next one.
+- **Follow-ups** (`followup.rs`, `DelegationHooks::message_sent`): a message to a child that has given its result, from a person or an agent, is a new task of the parent, which is woken by the answer.
+- **Stop** (`disposal.rs`, `stop.rs`): `DelegationHooks::parent_stopped` drops the results a stopped thread waits for, in the same commit. The effect `delegated-tasks.stop` then stops the children.
+- **The agents' tools** (`tools/`): the kernel's `DelegatedTasks`, which talia-mcp serves as `delegate_task`, `task_status` and `task_cancel`.
+
+## Proof
+
+`tests/upstream/*.mjs` are cases for `tools/upstream-decide`: upstream's orchestrator, or its `OrchestratorMcpService`, decides on a prepared database. The tests load the same tables, run the same command and compare events, effects and answers. `talia-server`'s `first_turn::delegated` has the scripted `claude` call the tool on the real `/mcp`, and be woken.
+
+## Missing
+
+- A wake is not accepted when its turn restarts (`refuse_delegated_result` in `talia-cmd-message/src/steer.rs`).
+- Refused in words, not built: a worktree of its own for the child (`isolation: "worktree"`) and linked environments (`target.environmentId`). A result shared by several environments is not handed on when a wake is stopped.
+- Models that a folder's own config adds are not offered: there are no snapshots by folder (`withWorkspaceModels`).
+- Groups of tasks, and children that were running when the server stopped (T30b).
+- No test: the paths that try again in `hooks.rs` and `offer.rs`, the `delegated-tasks.stop` effect, and most of `settle.rs`. The cases `acknowledge-unobserved-late` (no events) and `accept-wake-next` (one event) prove little.
+
+## What surprised
+
+- A call that waits may answer before the parent's task has its result, so `resultContextTransferId` can be `null`. Upstream reads again on the child's events too, and answers early in the same way.
+- A task whose parent waits in the call starts with the wake policy `settled_only`. It becomes `always` only when the wait ends without a result, also when the agent gives up on the call. So `delegate_task` works on in a task of its own after the call is dropped.
+- With `always`, a result that comes while the parent works on something else is read in that turn. With `settled_only` it waits as a queued run.
+- Repeating a call with its `clientRequestId` answers from the stored events of the first one, before its arguments are checked again.

@@ -14,6 +14,8 @@ use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
 
 mod complete;
+mod disposal;
+mod followup;
 mod hooks;
 mod offer;
 mod plan;

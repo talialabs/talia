@@ -11,6 +11,7 @@ mod file_errors;
 mod git;
 mod host;
 mod internal_paths;
+mod known;
 mod metadata;
 mod mime;
 mod nested;
@@ -18,17 +19,21 @@ mod node_path;
 mod read;
 mod search;
 mod workspace_paths;
+mod write;
 
 use std::sync::Arc;
 
-use serde_json::Value;
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions};
-use talia_kernel::Env;
+use serde_json::{Value, json};
+use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
+use talia_kernel::{Env, SettingsReader};
+use talia_store::Store;
 use tokio::sync::Semaphore;
 
 use crate::errno::lossy;
+use crate::file_errors::FileError;
 use crate::git::Git;
 use crate::internal_paths::Internal;
+use crate::known::Known;
 use crate::search::{ContentQuery, ContentResult, Indexes, Kind};
 
 /// What the requests are answered from.
@@ -42,6 +47,8 @@ pub struct Files {
     links: Arc<Semaphore>,
     git: Git,
     indexes: Indexes,
+    store: Need<Store>,
+    settings: Want<dyn SettingsReader>,
 }
 
 impl Files {
@@ -49,12 +56,16 @@ impl Files {
     pub fn new(
         env: Need<Env>,
         options: Need<ServerOptions>,
+        store: Need<Store>,
+        settings: Want<dyn SettingsReader>,
         home: String,
         process_cwd: String,
     ) -> Arc<Self> {
         Arc::new(Self {
             git: Git::new(env.clone(), options.clone()),
             indexes: Indexes::default(),
+            store,
+            settings,
             env,
             options,
             home,
@@ -89,6 +100,40 @@ impl Files {
             .map_err(|error| {
                 RpcError::Fail(error.wire("ProjectReadFileError", "read", &cwd, &path))
             })
+    }
+
+    /// `projects.writeFile`.
+    pub async fn write_file(&self, payload: &Value) -> Result<Value, RpcError> {
+        let request = write::Request {
+            cwd: text(payload, "cwd")?,
+            path: text(payload, "relativePath")?,
+            contents: text(payload, "contents")?,
+        };
+        let (cwd, path) = (request.cwd.clone(), request.path.clone());
+        let refused = |error: FileError| {
+            RpcError::Fail(error.wire("ProjectWriteFileError", "write", &cwd, &path))
+        };
+        let known = Arc::new(Known {
+            store: self.store.clone(),
+            settings: self.settings.clone(),
+            git: self.git.clone(),
+            home: self.home.clone(),
+            process_cwd: self.process_cwd.clone(),
+            worktrees: lossy(&self.options.get().base_dir.join("worktrees")),
+        });
+        if let Some(refusal) = known.refusal(&cwd).await {
+            return Err(refused(FileError::UnknownWorkspace(refusal)));
+        }
+        let process_cwd = self.process_cwd.clone();
+        let written = search::blocking(move || write::write(&request, &process_cwd))
+            .await
+            .map_err(refused)?;
+        // A new file changes what there is to find; the watcher sees new
+        // contents by itself.
+        if written.created {
+            self.refresh(&cwd, false).await;
+        }
+        Ok(json!({ "relativePath": written.relative }))
     }
 
     /// `projects.searchEntries`.
@@ -235,6 +280,8 @@ impl Feature for FilesFeature {
         let files = Files::new(
             app.needs(),
             app.needs(),
+            app.needs(),
+            app.wants(),
             std::env::home_dir()
                 .map(|home| lossy(&home))
                 .unwrap_or_default(),
@@ -246,6 +293,11 @@ impl Feature for FilesFeature {
         app.unary("projects.readFile", move |request: RpcRequest| {
             let files = Arc::clone(&service);
             async move { files.read_file(&request.payload).await }
+        });
+        let service = Arc::clone(&files);
+        app.unary("projects.writeFile", move |request: RpcRequest| {
+            let files = Arc::clone(&service);
+            async move { files.write_file(&request.payload).await }
         });
         let service = Arc::clone(&files);
         app.unary("projects.searchEntries", move |request: RpcRequest| {

@@ -12,9 +12,21 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | Tools | State |
 | --- | --- |
 | `send_to_user` | works |
+| `html_render` | works; no `heights`, as upstream without a browser |
+| `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the other 96 | not built, not listed |
+| the other 94 | not built, not listed |
+
+## The instructions
+
+The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
+
+## HTML pages
+
+`page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
+
+`html_preview` says "not available on <platform>: Chrome for Testing has no headless shell for it". That is what upstream says with no browser build, and it is not literally true on linux-x64. A browser needs to be added here.
 
 ## The port for delegated tasks
 
@@ -22,13 +34,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
+`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. For the HTML tools it records what upstream makes of some 130 pages and paths (`html_pages.json`, compared by `page::tests`) and 32 calls (`wire/html-tools.json`, compared by `it::html`). `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
 
 ## Missing
 
 - `t3_background_wait`: needs a method on the live session (`SessionRuntime`, talia-claude and `talia-sessions`' `exposed.rs`) for `awaitBackgroundTasks`, and the hold on the turn.
 - `request_secret`: needs the `SecretRequests` service.
-- `html_render`: works without a browser upstream too (it then has no `heights`), so it needs only the page clean-up of `HtmlRender.ts` and the attachment folder. `html_preview` needs Chrome.
+- A headless browser: `html_preview` has no screenshot and pages have no measured heights.
+- `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The `t3_thread_*` tools. Uncompiled drafts of `t3_thread_list` and `t3_thread_read` are on the local branch `wip/talia-mcp-thread-tools`.
 - Launching threads, scheduled tasks, projects, worktrees, links, themes; preview, devices, issues and pull requests are other tasks.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
@@ -41,4 +54,5 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 - Upstream refuses a call to a tool the caller is not listed exactly like one that does not exist.
 - A caller counts as working while a subagent of it still runs in the background, also without an active run.
-- The instructions Claude gets with the server name `delegate_task` whether or not it is listed.
+- `html_preview` fails in a shape of its own, also for arguments that do not fit: a result with `_tag: "AiError"`, not a `-32602` error.
+- `regress` looks for `[\s\S]*?` to the end of the text at every attempt, which made a large page quadratic. The patterns say `(?:\s|\S)*?`.

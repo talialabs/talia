@@ -34,6 +34,24 @@ impl Protocol {
 }
 
 const SERVER_NAME: &str = "T3 Code";
+
+/// The tools upstream registers apart because they answer with images, and what
+/// their errors call the work they did.
+fn image_operation(tool: &str) -> Option<&'static str> {
+    (tool == "html_preview").then_some("preview")
+}
+
+/// How such a tool fails (`imageToolFailure`).
+pub(crate) fn image_failure(operation: &str, tag: &str, message: &str) -> ToolOutput {
+    let error = json!({
+        "_tag": tag, "operation": operation, "failureCount": 1, "message": message,
+    });
+    ToolOutput {
+        content: vec![json!({ "type": "text", "text": message })],
+        structured: Some(json!({ "error": error })),
+    }
+}
+
 /// Marks a result that is an error of the tool.
 const TOOL_ERROR: &str = "website.effect/toolError";
 const INTERNAL_TOOL_ERROR: &str = "Tool execution failed due to an internal server error.";
@@ -149,6 +167,15 @@ impl CallResult {
     }
 }
 
+impl CallResult {
+    fn failed(output: ToolOutput) -> Self {
+        Self {
+            is_error: true,
+            ..output.into()
+        }
+    }
+}
+
 impl From<ToolOutput> for CallResult {
     fn from(output: ToolOutput) -> Self {
         Self {
@@ -165,15 +192,7 @@ impl Methods<'_> {
     /// The tools this caller can call.
     fn callable(&self) -> impl Iterator<Item = &'static Definition> {
         DEFINITIONS.iter().filter(|definition| {
-            let name = definition.name.as_str();
-            let built = name == TOOL_SEARCH || name == TOOL_CALL;
-            (built
-                || self
-                    .tools
-                    .0
-                    .get(name)
-                    .is_some_and(|tool| tool.is_available()))
-                && self.caller.sees(definition.listed_to)
+            self.tools.offers(&definition.name) && self.caller.sees(definition.listed_to)
         })
     }
 
@@ -344,7 +363,17 @@ impl Methods<'_> {
         let refused = |problem| {
             Refused::InvalidArguments(format!("Invalid parameters for tool '{name}': {problem}"))
         };
-        let arguments = definition.check(arguments).map_err(refused)?;
+        let arguments = match definition.check(arguments) {
+            Ok(arguments) => arguments,
+            Err(problem) => match (image_operation(name), refused(problem)) {
+                (Some(operation), Refused::InvalidArguments(message)) => {
+                    let message = format!("Toolkit.{name}.handle: {message}");
+                    let failure = image_failure(operation, "AiError", &message);
+                    return Ok(CallResult::failed(failure));
+                }
+                (_, refused) => return Err(refused),
+            },
+        };
         let result = match self.tools.0.get(name) {
             Some(tool) => {
                 let caller = Arc::clone(self.caller);
@@ -359,6 +388,7 @@ impl Methods<'_> {
                 json!({ "kind": "failure", "tag": tag }),
             )),
             Err(ToolError::InvalidArguments(problem)) => Err(refused(problem)),
+            Err(ToolError::Result(output)) => Ok(CallResult::failed(output)),
             Err(ToolError::Internal(error)) => {
                 tracing::error!(tool = name, error, "an MCP tool failed");
                 let about = json!({ "kind": "internal" });

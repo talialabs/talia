@@ -66,6 +66,9 @@ pub struct McpSession {
     pub capabilities: BTreeSet<McpCapability>,
     pub subagent: bool,
     pub tools: McpTools,
+    /// Upstream's tools this server does not offer yet. The instructions an
+    /// agent gets leave out what speaks of them.
+    pub missing_tools: BTreeSet<&'static str>,
 }
 
 /// The MCP session of each thread that has one. Whoever issues the credentials

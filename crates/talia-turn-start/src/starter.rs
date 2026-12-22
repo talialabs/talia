@@ -29,6 +29,7 @@ use crate::delivery::{DeliverySession, Inline, Prompt};
 use crate::failure::{self, Class};
 use crate::handoff::Recovery;
 use crate::load::Loaded;
+use crate::rewound::Rewound;
 use crate::settle::{Ending, Starting, settle};
 use crate::{checks, notes, prompt, records};
 
@@ -85,6 +86,7 @@ pub(crate) struct Start {
     pub commands: HashSet<MessageId>,
     /// History that earlier starts prepared and no agent took.
     pub carried: Vec<ContextHandoff>,
+    pub rewound: Rewound,
     pub recovery: tokio::sync::OnceCell<Option<Recovery>>,
 }
 
@@ -247,8 +249,10 @@ impl Start {
         let commands = records.messages.iter();
         let commands = commands.filter(|message| prompt::is_slash_command(message));
         let commands = commands.map(|message| message.id.clone()).collect();
+        let rewound = Rewound::of(records, run, &provider_thread, &commands);
         Some(Self {
-            carried: checks::pending_handoffs(records, run, &provider_thread, &commands),
+            carried: checks::pending_handoffs(records, run, &provider_thread, &commands, &rewound),
+            rewound,
             recovery: tokio::sync::OnceCell::new(),
             commands,
             session_id: provider_thread.provider_session_id.clone()?,
@@ -667,12 +671,19 @@ impl Start {
             let (run, attempt, root_node, thread) = running;
             let mut events =
                 self.running_events(&session, &run, &attempt, &root_node, &thread, now);
-            let at_run_start = item.as_ref().map(|_| self.recovered_item_place());
+            let mut at_run_start = item.as_ref().map(|_| self.recovered_item_place());
             if let Some(item) = item {
                 let body = EventBody::TurnItemUpdated(Box::new(item));
                 let draft = self.draft(now, body).run(run.id.clone());
                 // After the records of the session, ahead of the run's.
                 events.insert(2, draft);
+            }
+            for item in self.moved_item(now).await? {
+                if let TurnItem::Handoff(item) = &item {
+                    at_run_start = Some((run.id.clone(), item.id.clone()));
+                }
+                let body = EventBody::TurnItemUpdated(Box::new(item));
+                events.push(self.draft(now, body).run(run.id.clone()));
             }
             let events = events.into_iter();
             let events = events.map(|draft| draft.with_id(self.env().event_id()));
@@ -798,6 +809,9 @@ impl Start {
         thread.status = ProviderThreadStatus::Active;
         thread.created_at = stored.created_at;
         thread.updated_at = now;
+        if let Some(handoff) = &self.rewound.handoff {
+            run.context_handoff_id = Some(handoff.id.clone());
+        }
         run.status = RunStatus::Running;
         run.started_at = run.started_at.or(Some(now));
         let mut attempt = self.starting.attempt.clone();

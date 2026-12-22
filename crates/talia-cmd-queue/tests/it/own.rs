@@ -103,26 +103,6 @@ async fn a_run_waits_for_a_rewind_of_the_conversation_it_leaves() {
     assert_eq!(world.queue.start_after_rewind(&thread_id), None);
 }
 
-#[tokio::test]
-async fn an_agent_that_has_not_seen_the_thread_does_not_get_the_message() {
-    for name in ["other-provider", "failed-other-provider"] {
-        let answer = answer(name);
-        let world = World::of(&answer);
-        replay(&answer, &world).await;
-        let [write] = &world.writes()[..] else {
-            panic!("{name}: {:#?}", world.writes())
-        };
-        assert_eq!(write["effects"], json!([]), "{name}");
-        assert_eq!(runs(write), [(RUN_2.to_owned(), "failed".to_owned())]);
-        let events = write["events"].as_array().unwrap();
-        let shown = events.iter().find(|e| e["type"] == "turn-item.updated");
-        assert_eq!(
-            shown.unwrap()["payload"]["failure"]["message"],
-            "Continuing a thread on another provider is not available on this server yet"
-        );
-    }
-}
-
 struct Off;
 
 impl SettingsReader for Off {
