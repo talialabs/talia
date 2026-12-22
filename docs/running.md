@@ -222,6 +222,9 @@ installs of the development tools.)
   [how](design/as-built/talia-antigravity.md#what-differs-from-upstream).
 - **Claude's sessions from the terminal** are not taken over by the first screen's "Find my
   projects": it adds the projects and says that the history was not imported.
+- **The browser preview and device views**, and MCP apps.
+- **From the app:** signing in to GitHub or another host (use `gh auth login` in a terminal),
+  publishing a repository, signing in to an MCP server, updating talia or an agent.
 - **Usage** and the limits beside threads are Claude's only.
 - **Webhooks** of scheduled tasks. **Workflows** (Settings → Labs) start only by a webhook and
   cannot wait, ask or run agent steps; they need Node 22.18 or newer.
