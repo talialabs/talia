@@ -31,6 +31,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-run-output = { path = "../talia-run-output" }
+talia-schedules = { path = "../talia-schedules" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
