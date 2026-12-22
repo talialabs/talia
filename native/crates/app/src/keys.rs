@@ -4,40 +4,17 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, composer, right_panel, terminal_view};
+use crate::{ask, keyboard_view, right_panel, terminal_view};
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if ask::key(app, event, tx)
         || terminal_view::toggle_key(app, event, tx)
         || right_panel::key(app, event, tx)
+        || keyboard_view::key(app, event, tx)
     {
         return true;
     }
     let mods = event.mods;
-    // `chat.new`, wherever the keyboard is.
-    let new = |typed: &str| {
-        typed.eq_ignore_ascii_case("n") && !mods.shift
-            || typed.eq_ignore_ascii_case("o") && mods.shift
-    };
-    if mods.cmd
-        && !mods.alt
-        && matches!(&event.key, Key::Text(typed) if new(typed))
-        && let Some(main) = app.main_mut()
-    {
-        main.new_thread();
-        composer::focus(tx);
-        return true;
-    }
-    // `thread.settle` and `thread.pin`, on the open thread.
-    if mods.cmd
-        && mods.shift
-        && !mods.alt
-        && let Key::Text(typed) = &event.key
-        && let Some(main) = app.main_mut()
-        && main.thread_key(typed)
-    {
-        return true;
-    }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.
     if tx.focused().is_some() || mods.cmd || mods.alt || mods.shift {
         return false;

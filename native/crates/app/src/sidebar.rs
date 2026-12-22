@@ -14,9 +14,11 @@ use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::app::keyboard::matches;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::icons;
+use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page;
 
@@ -57,9 +59,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let query = main.search.text.trim().to_lowercase();
     let searching = !query.is_empty();
     let listed = if searching {
-        these(&|row| {
-            row.title.to_lowercase().contains(&query) || row.project.to_lowercase().contains(&query)
-        })
+        these(&|row| matches(row, &query))
     } else {
         these(&|row| row.section == Section::Active)
     };
@@ -229,6 +229,7 @@ fn search(look: &Look, main: &Main) -> El {
         })
         .build(&look.kit)
         .key("search")
+        .on_key_preview(keyboard_view::search_key)
         .fill(look.panel)
         .radius(8.0);
     let new = tool(
@@ -285,7 +286,9 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     return el();
                 };
                 let look = app.look(dark);
-                let chosen = main.thread_id() == Some(&thread.id);
+                // While a search is on, the mark is on the result that Return opens.
+                let found = main.found_thread();
+                let chosen = found.as_deref().or(main.thread_id()) == Some(&thread.id);
                 let when = when(thread, app.now);
                 let version = (
                     (
