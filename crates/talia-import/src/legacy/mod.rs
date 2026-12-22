@@ -7,11 +7,15 @@
 mod records;
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use talia_app::{Need, Phase, Registry};
-use talia_kernel::{Cause, Env, EventSink, KeyedLocks, LegacyTranscripts, Write, cause};
+use serde_json::json;
+use talia_app::{Need, Phase, Registry, Want};
+use talia_kernel::{
+    Cause, Env, EventSink, KeyedLocks, LegacyTranscripts, LifecycleNotices, Write, cause,
+};
 use talia_model::*;
 use talia_store::rusqlite::{Connection, Row, params};
 use talia_store::{Store, WriteTx};
@@ -562,10 +566,16 @@ pub(crate) fn register(app: &mut Registry) {
         app.needs::<Env>(),
     ));
     app.provides::<dyn LegacyTranscripts>(importer.clone());
-    let shells = Arc::clone(&importer);
+    // For the clients' "Migrating threads" toast: how many there were to do.
+    let notices = app.wants::<dyn LifecycleNotices>();
+    let found = Arc::new(AtomicI64::new(0));
+    let shells = (Arc::clone(&importer), notices.clone(), Arc::clone(&found));
     app.on_start(Phase::Recover, move |_stop| {
-        let importer = Arc::clone(&shells);
+        let (importer, notices, found) = shells.clone();
         async move {
+            let pending = importer.pending().await?;
+            found.store(pending, Ordering::Relaxed);
+            tell(&notices, "running", pending);
             let converted = importer.reconcile_shells().await?;
             if converted.threads > 0 {
                 tracing::info!(
@@ -578,7 +588,8 @@ pub(crate) fn register(app: &mut Registry) {
         }
     });
     app.on_start(Phase::Background, move |stop| {
-        let importer = Arc::clone(&importer);
+        let (importer, notices, found) =
+            (Arc::clone(&importer), notices.clone(), Arc::clone(&found));
         tokio::spawn(async move {
             let converted = tokio::select! {
                 () = stop.cancelled() => return,
@@ -591,7 +602,17 @@ pub(crate) fn register(app: &mut Registry) {
                     "converted the transcripts of old threads"
                 );
             }
+            tell(&notices, "complete", found.load(Ordering::Relaxed));
         });
         async { Ok(()) }
     });
+}
+
+fn tell(notices: &Want<dyn LifecycleNotices>, status: &str, total: i64) {
+    if let Some(notices) = notices.get()
+        && total > 0
+    {
+        let payload = json!({ "status": status, "totalThreadCount": total });
+        notices.publish_notice("legacyThreadMigration", payload);
+    }
 }

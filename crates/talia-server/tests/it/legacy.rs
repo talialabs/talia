@@ -3,9 +3,17 @@
 //! work came to it.
 
 use std::process::Stdio;
+use std::sync::Arc;
 
-use serde_json::json;
-use talia_contracts_rpc::{OrchestrationDispatchCommandRpc, OrchestrationSubscribeThreadRpc};
+use serde_json::{Value, json};
+use talia_app::Need;
+use talia_contracts_rpc::{
+    OrchestrationDispatchCommandRpc, OrchestrationSubscribeThreadRpc, SubscribeServerLifecycleRpc,
+};
+use talia_import::LegacyImporter;
+use talia_kernel::{Env, EventSink};
+use talia_log::Log;
+use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_store::rusqlite::{Connection, params};
 use talia_store::{Options, StateDir, Store};
 
@@ -21,9 +29,36 @@ fn text(index: usize) -> String {
     format!("Old message {index}")
 }
 
+/// How far T3 Code got with the old thread before it was quit.
+#[derive(Clone, Copy)]
+enum Shells {
+    /// The thread is listed, with its latest messages only.
+    Made,
+    Not,
+}
+
+/// The first step of the conversion, which makes what upstream's makes
+/// (`talia-import`, `tests/it/legacy.rs`).
+async fn make_shells(store: &Store) {
+    let env = Env {
+        uuids: Arc::new(Uuids::new(
+            Arc::new(SystemRandom),
+            Arc::new(SystemClock::new()),
+        )),
+        clock: Arc::new(SystemClock::new()),
+    };
+    let sink: Arc<dyn EventSink> = Arc::new(Log::new(store.clone(), env.clone()));
+    let importer = LegacyImporter::new(
+        Need::ready(Arc::new(store.clone())),
+        Need::ready(sink),
+        Need::ready(Arc::new(env)),
+    );
+    importer.reconcile_shells().await.expect("the shells");
+}
+
 /// The home of a T3 Code whose database is new enough and still has a thread of
 /// the old format.
-async fn old_home(home: &Home) -> std::path::PathBuf {
+async fn old_home(home: &Home, shells: Shells) -> std::path::PathBuf {
     let source = home.path().join("source");
     let state = StateDir::new(source.join("userdata"));
     let store = Store::open(Options::new(state)).await.expect("a database");
@@ -65,12 +100,15 @@ async fn old_home(home: &Home) -> std::path::PathBuf {
         })
         .await
         .expect("the old rows");
+    if let Shells::Made = shells {
+        make_shells(&store).await;
+    }
     store.close().await;
     source
 }
 
-async fn import(home: &Home) {
-    let source = old_home(home).await;
+async fn import(home: &Home, shells: Shells) {
+    let source = old_home(home, shells).await;
     let imported = tokio::process::Command::new(env!("CARGO_BIN_EXE_talia"))
         .env_clear()
         .env("PATH", path())
@@ -112,15 +150,36 @@ async fn opened(client: &mut Client) -> Vec<String> {
         .collect()
 }
 
+/// What the clients' toast is told last.
+async fn migration(client: &mut Client) -> Value {
+    let (id, mut items) = client
+        .open::<SubscribeServerLifecycleRpc>(json!({}))
+        .await
+        .expect("the lifecycle");
+    loop {
+        for item in items {
+            let item = serde_json::to_value(item).expect("JSON");
+            if item["type"] == "legacyThreadMigration" && item["payload"]["status"] == "complete" {
+                return item["payload"].clone();
+            }
+        }
+        items = client.items::<SubscribeServerLifecycleRpc>(&id).await;
+    }
+}
+
 #[tokio::test]
 async fn an_old_thread_has_its_messages_after_an_import() {
     let home = Home::new();
-    import(&home).await;
+    import(&home, Shells::Made).await;
     let server = Server::start(&home).await;
     let mut client = Client::connect(&server).await;
 
     let expected: Vec<String> = (0..MESSAGES).map(text).collect();
     assert_eq!(opened(&mut client).await, expected);
+    assert_eq!(
+        migration(&mut client).await,
+        json!({"status": "complete", "totalThreadCount": 1})
+    );
     drop(client);
     server.stop().await;
 
@@ -135,7 +194,7 @@ async fn an_old_thread_has_its_messages_after_an_import() {
 #[tokio::test]
 async fn what_is_written_before_the_conversion_comes_after_the_old_messages() {
     let home = Home::new();
-    import(&home).await;
+    import(&home, Shells::Not).await;
     // The background work cannot finish this thread.
     database(&home)
         .execute_batch(
