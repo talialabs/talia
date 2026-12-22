@@ -23,6 +23,8 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-shell = { path = "../talia-shell" }
+talia-store = { path = "../talia-store" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -30,6 +32,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tempfile.workspace = true
 
 [[test]]
 name = "it"

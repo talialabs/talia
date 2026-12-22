@@ -18,6 +18,7 @@ mod registry;
 mod rpc;
 mod sessions;
 mod tool;
+mod tools;
 
 pub use agent_tools::{expand_references, resolve as resolve_agent_tools};
 pub use caller::Caller;
@@ -25,3 +26,4 @@ pub use catalogue::{DEFINITIONS, Definition, ListedTo};
 pub use feature::McpFeature;
 pub use registry::{Grant, Registry as Credentials};
 pub use tool::{Tool, ToolCall, ToolError, ToolOutput, Tools, add_tool};
+pub use tools::AgentToolsFeature;

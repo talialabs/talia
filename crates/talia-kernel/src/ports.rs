@@ -568,6 +568,56 @@ impl Drop for McpLease {
     }
 }
 
+/// The agent that calls one of the server's own tools: the thread of an
+/// `McpInvocationScope`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentCaller {
+    pub thread_id: ThreadId,
+    pub instance_id: ProviderInstanceId,
+    /// `requestNamespace`: ids made from a key of the agent start with it, so
+    /// that a repeated call finds what the first one did.
+    pub request_namespace: String,
+}
+
+/// `OrchestratorMcpFailure`: why a tool refused, in words for the agent.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct AgentToolFailure {
+    /// One of upstream's, such as `task_not_found`.
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// The tasks an agent hands to others (`delegateTask`, `taskStatus` and
+/// `cancelTask` of `OrchestratorMcpService.ts`). Always `wants`: without it
+/// agents are not offered these tools. `talia-mcp` calls it.
+///
+/// The arguments fit the tool's input schema, without the ones that were
+/// `null`. `talia-mcp` has checked that the caller's agent still works
+/// (`actsAsCaller`). The result has the fields of the tool's output schema, in
+/// any order. A call is dropped when the agent gives up on it.
+#[async_trait]
+pub trait DelegatedTasks: Send + Sync {
+    /// `delegate_task`. With `mode: "wait"` it takes as long as upstream waits.
+    async fn delegate(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+    /// `task_status`. It also takes the result as read.
+    async fn status(
+        &self,
+        caller: &AgentCaller,
+        task_id: &NodeId,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+    /// `task_cancel`.
+    async fn cancel(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+}
+
 /// Ends the hold when dropped.
 pub struct TurnHold(pub Option<Box<dyn FnOnce() + Send + Sync>>);
 
