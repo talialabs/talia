@@ -6,6 +6,7 @@
 #![cfg(target_os = "linux")]
 
 mod machine;
+mod up;
 
 use std::net::TcpListener;
 
@@ -49,7 +50,7 @@ async fn install_writes_enables_and_starts() {
     assert!(!said.contains("Here:"), "{said}");
 }
 
-fn options(machine: &Machine) -> Install {
+pub fn options(machine: &Machine) -> Install {
     let Command::Install(options) = machine.install() else {
         unreachable!()
     };

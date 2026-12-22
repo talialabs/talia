@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
-use talia_service::{Around, Command, Install, Refused};
+use talia_service::{Answer, Around, Command, Install, Refused};
 use tempfile::TempDir;
 
 /// Notes what it is asked. `state` is what it says of the unit; a start makes
@@ -128,6 +128,7 @@ impl Machine {
                 },
                 exposure: |host, _| (host != "127.0.0.1").then(|| "Warning: open\n".to_owned()),
                 progress: |_| {},
+                ask: |_, _| Answer::Nobody,
             },
             port: free_port(),
             dir,

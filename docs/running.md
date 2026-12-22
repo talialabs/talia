@@ -112,6 +112,11 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
 - `service uninstall` stops talia and removes the service; your data stays.
 
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
+local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Then `pair`
+gives the code for the device. `status` shows what is set, with `--json` for scripts.
+
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
 

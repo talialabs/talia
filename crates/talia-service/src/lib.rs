@@ -9,6 +9,7 @@
 mod server;
 mod systemd;
 mod unit;
+mod up;
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -23,6 +24,7 @@ pub use crate::systemd::is_inside;
 use crate::systemd::{Manager, State};
 use crate::unit::EVERYWHERE;
 pub use crate::unit::{ENVIRONMENT_FILE, UNIT};
+pub use crate::up::Up;
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
 /// link, and the service runs through it: a restart takes what it points to.
@@ -80,6 +82,23 @@ pub enum Command {
     Restart,
     Stop,
     Uninstall,
+    /// `talia up`: who can reach the service, and the service if there is none.
+    Up(Up),
+    /// `talia status`, for the data in this folder.
+    Overview {
+        base_dir: PathBuf,
+        json: bool,
+    },
+}
+
+/// What came of a question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Said(bool),
+    /// Somebody was there and gave none.
+    Left,
+    /// There is no terminal.
+    Nobody,
 }
 
 /// What the commands see of the machine.
@@ -112,6 +131,27 @@ pub struct Around {
     pub exposure: fn(&str, bool) -> Option<String>,
     /// Hears what is waited for.
     pub progress: fn(&str),
+    /// Asks a question, with the answer of an empty line.
+    pub ask: fn(&str, bool) -> Answer,
+}
+
+impl Around {
+    fn program(&self) -> PathBuf {
+        self.home.join(APP).join("talia")
+    }
+
+    /// A command of the installed talia, as somebody would type it.
+    fn command(&self, words: &str) -> String {
+        format!("{} {words}", shown(&self.home, &self.program()))
+    }
+
+    /// The option that names the data folder, unless it is the usual one.
+    fn folder_words(&self, options: &Install) -> String {
+        if options.base_dir == self.home.join(".talia") {
+            return String::new();
+        }
+        format!(" --base-dir {}", shown(&self.home, &options.base_dir))
+    }
 }
 
 /// Does what was asked and gives what to tell.
@@ -121,9 +161,18 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
             "Run this as yourself, without sudo: the service would be root's otherwise.".to_owned(),
         ));
     }
-    let manager = Manager::reach(around).await?;
+    let manager = match (Manager::reach(around).await, &command) {
+        (Ok(manager), _) => manager,
+        (Err(why), Command::Up(up)) => return Ok(up::up_without(up, around, &why)),
+        (Err(_), Command::Overview { base_dir, json }) => {
+            return Ok(up::status_without(base_dir, *json));
+        }
+        (Err(why), _) => return Err(why),
+    };
     let service = Service { around, manager };
     match command {
+        Command::Up(up) => service.up(&up).await,
+        Command::Overview { base_dir, json } => service.overview(&base_dir, json),
         Command::Install(options) => service.install(&options).await,
         Command::Status => service.status().await,
         Command::Restart => service.restart().await,
@@ -174,17 +223,16 @@ fn indented(lines: &[String]) -> String {
 
 impl Service<'_> {
     fn program(&self) -> PathBuf {
-        self.around.home.join(APP).join("talia")
+        self.around.program()
     }
 
-    /// A command of the installed talia, as somebody would type it.
     fn command(&self, words: &str) -> String {
-        format!("{} {words}", shown(&self.around.home, &self.program()))
+        self.around.command(words)
     }
 
     /// The command that prints a way in to this service.
     fn pair(&self, options: &Install) -> String {
-        let folder = self.folder_words(options);
+        let folder = self.around.folder_words(options);
         self.command(&format!("pair{folder}"))
     }
 
@@ -210,6 +258,16 @@ impl Service<'_> {
                 path.display()
             ))),
         }
+    }
+
+    fn other_folder(&self, before: &Install, now: &Install) -> Refused {
+        Refused(format!(
+            "The service already runs with the data in {}, and there is one service for each \
+             user. To use {} instead, run `{}` first; the data stays.",
+            before.base_dir.display(),
+            now.base_dir.display(),
+            self.command("service uninstall")
+        ))
     }
 
     fn not_installed(&self) -> Refused {
@@ -353,13 +411,7 @@ impl Service<'_> {
         if let Some(before) = &before
             && before.base_dir != options.base_dir
         {
-            return Err(Refused(format!(
-                "The service already runs with the data in {}, and there is one service for each \
-                 user. To use {} instead, run `{}` first; the data stays.",
-                before.base_dir.display(),
-                options.base_dir.display(),
-                self.command("service uninstall")
-            )));
+            return Err(self.other_folder(before, options));
         }
         let state = self.manager.state().await?;
         let ours = before.as_ref().filter(|_| state.is_up());
@@ -658,15 +710,6 @@ impl Service<'_> {
         ))
     }
 
-    /// The option that names the data folder, unless it is the usual one.
-    fn folder_words(&self, options: &Install) -> String {
-        let home = &self.around.home;
-        if options.base_dir == home.join(".talia") {
-            return String::new();
-        }
-        format!(" --base-dir {}", shown(home, &options.base_dir))
-    }
-
     /// The options as somebody would type them, for `serve` or for `service
     /// install`.
     fn words(&self, options: &Install) -> String {
@@ -676,7 +719,7 @@ impl Service<'_> {
         } else if options.host != "127.0.0.1" {
             words.push_str(&format!(" --host {}", options.host));
         }
-        words.push_str(&self.folder_words(options));
+        words.push_str(&self.around.folder_words(options));
         if let Some(folder) = &options.static_dir {
             words.push_str(&format!(
                 " --static-dir {}",

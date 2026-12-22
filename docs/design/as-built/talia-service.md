@@ -14,6 +14,9 @@ user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: 
 - `server.rs`: the record `server-runtime.json`, the ownership lock, the last errors of the log, the
   program of a process.
 - `lib.rs`: the commands and what they say.
+- `up.rs`: `talia up` and `talia status` (upstream's `cli/up.ts`): whether other devices can reach the
+  service. The choice is `--lan` in the unit, and `up` installs again with that alone changed. `status
+  --json` has upstream's keys, with `connect: null` as in its builds without T3 Connect.
 - In `talia-server`: `options.rs` reads the options of `install` with the server's own parser and
   without the shell's variables; `service.rs` says what the process is; `--service` is how the unit
   starts the server.
@@ -55,6 +58,11 @@ unit is there, because it would be down after its next restart.
 - Upstream turns lingering on by itself where it can. talia says the command.
 - Upstream's service prints its pairing link into its log.
 - `install` takes all options from its command line; upstream's come from `service.env` and flags of `up`.
+  So a `T3CODE_LAN` or `T3CODE_HOST` in `service.env` changes nothing, and `status` does not look for it.
+- `up` asks one question with yes or no; upstream shows a list to tick, with T3 Connect in it. On a new
+  machine `up --yes` installs nothing, as upstream's does without T3 Connect.
+- `up` without a terminal on a machine that has a service changes nothing that is not named, but starts a
+  service that is down and takes a version that was installed since, as upstream's.
   `service.env` in the data folder also exists here, read by systemd (`EnvironmentFile`), not by talia.
 - After `daemon-reload` upstream's script gives systemd-oomd its watch back (`RESTORE_OOMD_WATCH`). Kept
   word for word: without it, installing talia would switch off that protection for T3 Code as well.
@@ -66,11 +74,11 @@ In the order in which a person would miss it:
 1. An update from the web app, with the way back when the new version does not start (`service update`,
    `serviceLauncher.ts`, `serverInstallation`). talia has no releases yet.
 2. macOS (launchd). There, `talia service` says that it needs systemd.
-3. `talia up`, which asks how other devices reach the server.
-4. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`): the
-   memory limit has another owner.
-5. After an update that changes the unit itself, only `service install` writes the new one.
-6. Windows.
+3. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`): the
+   memory limit has another owner. Upstream reserves memory for the server alone, which needs its agents in
+   a scope of their own: here they share the service's group.
+4. After an update that changes the unit itself, only `service install` writes the new one.
+5. Windows.
 
 ## Proof
 
