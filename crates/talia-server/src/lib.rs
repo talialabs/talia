@@ -7,12 +7,14 @@ mod core;
 mod features;
 mod front;
 pub mod listing;
+pub mod logfile;
 mod methods;
 pub mod options;
 mod run;
 mod runtime_state;
 pub mod shell;
 mod test_session;
+pub mod version;
 mod watch;
 mod ws;
 

@@ -21,6 +21,15 @@ talia's access to upstream's SQLite database, `<state-dir>/statev2.sqlite`.
   `cjk_bigrams` must hold. Whoever writes messages has to set both, as
   upstream's `ProjectionStore` does; no trigger computes them.
 
+## The copy before migrating
+
+With `Options::backup` set, as the server sets it, a database that exists and has
+migrations pending is first copied to `statev2.sqlite.before-<first pending>` with
+SQLite's backup in one step, mode 0600, under the ownership lock. It asks for one
+and a half times the database's size, as `talia import` does, and fails the start
+if that is not there. The newest two copies are kept. `talia import` does not set
+it: its copy is the app's own database. Upstream makes no such copy.
+
 ## Migrations
 
 All 173, with upstream's ledger rows. `upstream/gen-migrations.mjs` records the

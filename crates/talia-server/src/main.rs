@@ -3,34 +3,77 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use talia_server::logfile::LogFile;
 use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
 use talia_server::shell::leave_agent;
+use talia_server::version;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing::{Level, Subscriber};
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::{FilterExt as _, LevelFilter, filter_fn};
+use tracing_subscriber::layer::{Layer as _, SubscriberExt as _};
 use tracing_subscriber::util::SubscriberInitExt as _;
+use tracing_subscriber::{EnvFilter, fmt, registry};
 
-/// What the program writes to its log.
-fn log(level: Level) -> impl Subscriber + Send + Sync {
+/// The target of a panic in the log: the terminal has Rust's own message.
+const PANIC: &str = "panic";
+
+/// What the program writes to its log: to the terminal at `level`, and to
+/// `file` from info up, whatever the terminal shows. Finer levels would put
+/// whole requests of libraries into it.
+fn log(level: Level, file: Option<LogFile>) -> impl Subscriber + Send + Sync {
     let filter = EnvFilter::builder()
         .with_default_directive(level.into())
         .from_env_lossy();
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
+    let terminal = fmt::layer()
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal())
-        .finish()
+        .with_filter(filter.and(filter_fn(|about| about.target() != PANIC)));
+    let file = file.map(|file| {
+        fmt::layer()
+            .with_writer(move || file.clone())
+            .with_ansi(false)
+            .with_filter(LevelFilter::INFO)
+    });
+    registry().with(terminal).with(file)
+}
+
+/// Starts the log, with the file in `state_dir` if it can be had.
+fn start_log(options: &Options, version: &str) {
+    let file = LogFile::open(&options.server.state_dir);
+    let (file, failed) = match file {
+        Ok(file) => (Some(file), None),
+        Err(error) => (None, Some(error)),
+    };
+    log(options.log_level, file).init();
+    if let Some(error) = failed {
+        tracing::warn!(%error, "there is no log file, only this terminal");
+    }
+    let shown = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        tracing::error!(target: PANIC, "{panic}");
+        shown(panic);
+    }));
+    tracing::info!("{}", version.replace('\n', ", "));
+    if let Some(folder) = &options.server.static_dir {
+        tracing::info!("web app files from {}", folder.display());
+    }
 }
 
 fn main() -> ExitCode {
     // Before anything else reads the environment.
-    if let Err(error) = tracing::subscriber::with_default(log(Level::INFO), leave_agent) {
+    if let Err(error) = tracing::subscriber::with_default(log(Level::INFO, None), leave_agent) {
         eprintln!(
             "Could not start again outside the T3 Code agent whose shell this is: {error}. \
              Start talia from a terminal of your own."
         );
         return ExitCode::from(1);
     }
+    // Looked up once, with its links resolved: the files beside it are those of
+    // this build, whatever a link points to later.
+    let program = std::env::current_exe()
+        .and_then(|program| program.canonicalize())
+        .ok();
+    let version = version::of(program.as_deref());
     let command = std::env::current_dir()
         .map_err(anyhow::Error::from)
         .and_then(|cwd| {
@@ -38,9 +81,7 @@ fn main() -> ExitCode {
                 env: &|name| std::env::var(name).ok(),
                 home: std::env::home_dir(),
                 cwd,
-                program: std::env::current_exe()
-                    .and_then(|program| program.canonicalize())
-                    .ok(),
+                program,
             };
             Ok(parse(std::env::args_os().skip(1), &around)?)
         });
@@ -57,12 +98,16 @@ fn main() -> ExitCode {
             print!("{USAGE}");
             return ExitCode::SUCCESS;
         }
+        Ok(Command::Version) => {
+            println!("{version}");
+            return ExitCode::SUCCESS;
+        }
         Err(error) => {
             eprintln!("{error}\n\n{USAGE}");
             return ExitCode::from(1);
         }
     };
-    log(options.log_level).init();
+    start_log(&options, &version);
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

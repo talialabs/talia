@@ -3,19 +3,12 @@
 
 use serde_json::{Map, Value, json};
 use talia_contracts::DateTimeUtc;
+use talia_kernel::FolderCatalog;
 
 /// `MAX_WORKSPACE_SNAPSHOTS_PER_PROVIDER`.
 const MOST: usize = 16;
 /// `PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS`.
 const FRESH_MILLIS: i64 = 5 * 60_000;
-
-/// What a scan of a folder found.
-pub struct Scan {
-    pub skills: Value,
-    /// Without an answer from the CLI in that folder, the machine's.
-    pub slash_commands: Value,
-    pub pending: bool,
-}
 
 /// The folders asked for, the latest last.
 #[derive(Default)]
@@ -50,7 +43,7 @@ impl Folders {
     }
 
     /// `upsertProviderWorkspaceSnapshot`. `started` is when the scan began.
-    pub fn insert(&mut self, cwd: &str, scan: Scan, started: i64) {
+    pub fn insert(&mut self, cwd: &str, scan: FolderCatalog, started: i64) {
         let known = self
             .find(cwd)
             .filter(|_| scan.pending)

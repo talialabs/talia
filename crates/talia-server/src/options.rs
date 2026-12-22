@@ -48,6 +48,7 @@ Usage: talia [start|serve] [options] [cwd]
                      (T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD)
   --log-level <level>  T3CODE_LOG_LEVEL. Default: info
   -h, --help
+  --version          the commit and web app this package was built from
 
   import copies the projects, threads and settings of an installed app to try
   talia with them. That app may go on running; nothing of it is changed.
@@ -87,6 +88,7 @@ pub enum Command {
     Import(Import),
     Methods(crate::listing::Show),
     Help,
+    Version,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -174,6 +176,7 @@ struct Flags {
     command: Option<String>,
     cwd: Option<String>,
     help: bool,
+    version: bool,
     values: Vec<(&'static str, String)>,
 }
 
@@ -192,6 +195,7 @@ impl Flags {
             command: None,
             cwd: None,
             help: false,
+            version: false,
             values: Vec::new(),
         };
         let mut arguments = arguments.into_iter().map(|argument| {
@@ -237,6 +241,7 @@ impl Flags {
                 match name {
                     "" => only_cwd = true,
                     "help" => flags.help = true,
+                    "version" => flags.version = true,
                     _ if UNBUILT.contains(&name) => {
                         return Err(UsageError(format!(
                             "--{name} is not available on this server yet"
@@ -350,6 +355,9 @@ pub fn parse(
     if flags.help {
         return Ok(Command::Help);
     }
+    if flags.version {
+        return Ok(Command::Version);
+    }
     // The option, else the variable, and the name to blame for a bad value.
     let given = |option: &str, variable: &str| {
         flags
@@ -380,9 +388,12 @@ pub fn parse(
         }
     };
     around.refuse_the_other_home(&base_dir)?;
+    // Looked up once: a `talia-app` link that `scripts/install` switches later
+    // must not change the files of a server that runs.
+    let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
     let beside_program = || {
         let folder = around.program.as_deref()?.parent()?.join(WEB_FOLDER);
-        folder.join("index.html").is_file().then_some(folder)
+        folder.join("index.html").is_file().then(|| real(folder))
     };
 
     let headless = flags.command.as_deref() == Some("serve");
@@ -416,7 +427,7 @@ pub fn parse(
                 None => around.cwd.clone(),
             },
             static_dir: match flags.get("static-dir") {
-                Some(named) => Some(path(named)?),
+                Some(named) => Some(real(path(named)?)),
                 None => beside_program(),
             },
             no_browser,
@@ -470,6 +481,7 @@ mod tests {
         match parse(arguments.split_whitespace().map(OsString::from), &around) {
             Ok(Command::Run(options)) => Ok(*options),
             Ok(Command::Help) => Err("help".to_owned()),
+            Ok(Command::Version) => Err("version".to_owned()),
             Ok(Command::Import(_)) => Err("import".to_owned()),
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
             Err(error) => Err(error.to_string()),
@@ -604,6 +616,40 @@ mod tests {
         assert_eq!(read(&[]), Some(web));
         let named = read(&["--static-dir", "other"]);
         assert_eq!(named, Some("/work/other".into()));
+    }
+
+    #[test]
+    fn links_to_the_web_app_are_followed_once() {
+        let folder = tempfile::tempdir().unwrap();
+        let top = folder.path().canonicalize().unwrap();
+        for name in ["old/web", "new/web"] {
+            std::fs::create_dir_all(top.join(name)).unwrap();
+            std::fs::write(top.join(name).join("index.html"), "").unwrap();
+        }
+        let link = top.join("app");
+        std::os::unix::fs::symlink(top.join("old"), &link).unwrap();
+        let around = Surroundings {
+            env: &|_| None,
+            home: Some("/home/u".into()),
+            cwd: top.clone(),
+            program: Some(link.join("talia")),
+        };
+        let read = |arguments: &[&str]| match parse(arguments.iter().map(OsString::from), &around) {
+            Ok(Command::Run(options)) => options.server.static_dir,
+            other => panic!("{other:?}"),
+        };
+        let old = Some(top.join("old/web"));
+        assert_eq!(read(&[]), old);
+        assert_eq!(read(&["--static-dir", "app/web"]), old);
+    }
+
+    #[test]
+    fn version_needs_nothing_else() {
+        assert_eq!(read("--version", &[]).unwrap_err(), "version");
+        assert_eq!(
+            read("serve --base-dir ~/.t3 --version", &[]).unwrap_err(),
+            "version"
+        );
     }
 
     #[test]

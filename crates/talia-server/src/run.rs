@@ -196,6 +196,12 @@ async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::R
             .to_string_lossy()
             .into_owned(),
     );
+    let copying = Arc::clone(&stage);
+    store.backup = Some(Box::new(move |what| {
+        tracing::info!("{what}");
+        // A copy takes a while: the listener can be there for it.
+        copying.send_replace(Stage::Opening(None));
+    }));
     store.progress = Box::new(move |progress| {
         stage.send_replace(Stage::Opening(Some(progress.into())));
     });

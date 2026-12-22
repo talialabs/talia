@@ -8,21 +8,23 @@ mod policy;
 pub mod probe;
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_claude::{launch, settings};
 use talia_claude_cli::Env;
+use talia_kernel::{FolderCatalog, ProviderStatus};
 use talia_prims::js;
 use tokio::task::JoinSet;
 
 use crate::config::Instance;
-use crate::folders;
 use crate::host::Host;
 use crate::usage::{self, Limits};
 
 /// The instance as the adapter sees it: its settings, the environment of its
 /// processes and its Claude home. `Err` says why the entry does not read.
-pub fn read(host: &Host, instance: &Instance) -> Result<settings::Instance, String> {
+fn read(host: &Host, instance: &Instance) -> Result<settings::Instance, String> {
     let entry = serde_json::to_value(&instance.entry).map_err(|error| error.to_string())?;
     let (mut settings, variables) =
         settings::parse_instance(&entry).map_err(|error| error.to_string())?;
@@ -58,7 +60,7 @@ struct Found {
 
 /// An account's limits and the display name the stream's overage bucket
 /// belongs to.
-pub type Reading = (Limits, Option<String>);
+type Reading = (Limits, Option<String>);
 
 impl Found {
     fn unchecked(models: Vec<Value>, message: &str) -> Self {
@@ -77,19 +79,94 @@ impl Found {
     }
 }
 
+/// Claude's [`ProviderStatus`]. Every check reads the instance's files anew.
+pub struct Status {
+    host: Host,
+    instance: Instance,
+    /// The name the stream's overage bucket goes by, from the last reading.
+    overage_included: Mutex<Option<String>>,
+}
+
+impl Status {
+    /// `Err` says why the entry does not read.
+    pub fn new(host: Host, instance: Instance) -> Result<Self, String> {
+        read(&host, &instance)?;
+        Ok(Self {
+            host,
+            instance,
+            overage_included: Mutex::default(),
+        })
+    }
+
+    fn read(&self) -> Option<settings::Instance> {
+        read(&self.host, &self.instance).ok()
+    }
+
+    fn overage_included(&self) -> MutexGuard<'_, Option<String>> {
+        self.overage_included
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn learn(&self, (limits, overage_included): Reading) -> Value {
+        let failed = limits
+            .unavailable
+            .as_ref()
+            .is_some_and(|unavailable| unavailable.reason == usage::Reason::ProbeFailed);
+        if !failed {
+            *self.overage_included() = overage_included;
+        }
+        json!(limits)
+    }
+}
+
+#[async_trait]
+impl ProviderStatus for Status {
+    fn pending(&self, now: i64) -> Value {
+        self.read()
+            .map_or(Value::Null, |claude| pending(&self.instance, &claude, now))
+    }
+
+    async fn check(&self, now: i64) -> Value {
+        let Some(claude) = self.read() else {
+            return self.pending(now);
+        };
+        let (mut snapshot, reading) = check(&self.host, &self.instance, &claude, now).await;
+        if let Some(reading) = reading {
+            snapshot["usageLimits"] = self.learn(reading);
+        }
+        snapshot
+    }
+
+    async fn limits(&self, now: i64) -> Option<Value> {
+        let claude = self.read()?;
+        Some(self.learn(limits(&self.host, &claude, now).await))
+    }
+
+    fn reported(&self, info: &Value) -> Option<Value> {
+        let window = usage::event_window(info, self.overage_included().as_deref())?;
+        Some(json!([window]))
+    }
+
+    async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
+        let commands = &machine["slashCommands"];
+        Some(folder(&self.host, self.read()?, cwd, commands).await)
+    }
+}
+
 /// The snapshot of an instance before its first check.
-pub fn pending(instance: &Instance, claude: &settings::Instance, now: i64) -> Value {
+fn pending(instance: &Instance, claude: &settings::Instance, now: i64) -> Value {
     let message = if instance.enabled() {
         NOT_CHECKED
     } else {
         DISABLED
     };
     let models = models::with_custom(models::all(now), &claude.settings.custom_models);
-    snapshot(instance, claude, Found::unchecked(models, message), now)
+    snapshot(instance, claude, Found::unchecked(models, message))
 }
 
 /// Runs the CLI and says what the instance can do.
-pub async fn check(
+async fn check(
     host: &Host,
     instance: &Instance,
     claude: &settings::Instance,
@@ -100,12 +177,12 @@ pub async fn check(
     }
     let mut found = look(host, claude, now).await;
     let limits = found.limits.take();
-    let checked = snapshot(instance, claude, found, now);
+    let checked = snapshot(instance, claude, found);
     (enrich(checked, now), limits)
 }
 
 /// The limits alone, for when somebody asks for them again.
-pub async fn limits(host: &Host, claude: &settings::Instance, now: i64) -> Reading {
+async fn limits(host: &Host, claude: &settings::Instance, now: i64) -> Reading {
     let auth_env = launch_auth_env(host, &claude.settings.launch_args);
     let executable = &claude.settings.binary_path;
     let ask = probe::Ask::Usage;
@@ -115,12 +192,12 @@ pub async fn limits(host: &Host, claude: &settings::Instance, now: i64) -> Readi
 
 /// `probeClaudeWorkspaceSnapshot`: the skills and commands of one folder.
 /// `machine` are the commands found outside of any.
-pub async fn folder(
+async fn folder(
     host: &Host,
     claude: settings::Instance,
     cwd: &str,
     machine: &Value,
-) -> folders::Scan {
+) -> FolderCatalog {
     // A folder that is gone never answers; to call it pending would have the
     // web app ask for ever.
     let exists = tokio::fs::try_exists(cwd).await.unwrap_or(true);
@@ -139,7 +216,7 @@ pub async fn folder(
     let cwd = cwd.to_owned();
     let skills = tokio::task::spawn_blocking(move || claude.skills(Some(&cwd))).await;
     let commands = commands.map(|answer| slash_commands(&answer.commands));
-    folders::Scan {
+    FolderCatalog {
         skills: json!(skills.unwrap_or_default()),
         pending: exists && commands.is_none(),
         slash_commands: match commands {
@@ -371,12 +448,10 @@ fn slash_commands(commands: &[Value]) -> Vec<Value> {
     listed.into_iter().map(|(_, command)| command).collect()
 }
 
-fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found, now: i64) -> Value {
+fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found) -> Value {
     let enabled = instance.enabled();
     let mut out = json!({
-        "instanceId": instance.id.as_str(),
-        "driver": instance.driver(),
-        "displayName": instance.display_name().unwrap_or("Claude"),
+        "displayName": "Claude",
         "continuation": {"groupKey": claude.continuation_key()},
         "showInteractionModeToggle": true,
         "reportsContextWindow": true,
@@ -388,14 +463,10 @@ fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found, now:
         "version": found.version,
         "status": if enabled { found.status } else { "disabled" },
         "auth": found.auth,
-        "checkedAt": crate::iso(now),
         "models": found.models,
         "slashCommands": found.slash_commands,
         "skills": [],
     });
-    if let Some(color) = instance.accent_color() {
-        out["accentColor"] = color.into();
-    }
     if let Some(message) = found.message {
         out["message"] = message.into();
     }
