@@ -33,6 +33,7 @@ icons! {
     ATTACH r#"<path d="M13 7.5l-5 5a3 3 0 0 1-4.25-4.25l5.5-5.5a2 2 0 0 1 2.85 2.85L6.75 11a1 1 0 0 1-1.45-1.4l4.95-4.95"/>"#
     PICTURE r#"<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12l3.5-3.25L9 11l2-1.75 2.5 2.25"/>"#
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
+    WRAP r#"<path d="M2 4h12M2 8h10a2 2 0 0 1 0 4H9.5M11 10.5L9.5 12l1.5 1.5M2 12h4.5"/>"#
     CHEVRON r#"<path d="M6.25 4.25L10 8l-3.75 3.75"/>"#
     CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#

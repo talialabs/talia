@@ -124,11 +124,13 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     root: main.thread_row().map(|row| &*row.root),
                     tight,
                     pictures: main.sent_pictures(),
+                    code: &main.code_blocks,
                 };
                 // The row of a running turn counts seconds.
                 let now = matches!(entry.row, Row::Working { paused: None, .. })
                     .then_some(app.now / 1_000);
-                let deps = (entry.version, dark, now, tight, main.pictures_arrived());
+                let drawn = (main.pictures_arrived(), main.code_blocks.version());
+                let deps = (entry.version, dark, now, tight, drawn);
                 let card = (first_sent == Some(index))
                     .then(|| main.setup_card())
                     .flatten();
