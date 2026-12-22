@@ -1,0 +1,209 @@
+//! A server with everything a decision needs, on the tables an answer starts
+//! from, with its clock.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use talia_app::{App, Feature, Need, Registry, Want, assemble};
+use talia_cmd_control::CmdControl;
+use talia_cmd_delegation::CmdDelegation;
+use talia_cmd_message::CmdMessage;
+use talia_cmd_queue::CmdQueue;
+use talia_engine::EngineFeature;
+use talia_fold::Fold;
+use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink, Reads};
+use talia_kernel::{PolicyResolver, Sessions};
+use talia_log::LogFeature;
+use talia_model::*;
+use talia_prims::{ManualClock, UuidSource};
+use talia_provider::AdapterCatalog;
+use talia_reads::ReadsFeature;
+use talia_store::rusqlite::types::Value as Sqlite;
+use talia_store::rusqlite::{Row, params_from_iter};
+use talia_store::{Options, StateDir, Store};
+use tempfile::TempDir;
+
+use crate::agents::{Agents, Alive, Folder};
+
+pub fn answer(name: &str) -> Value {
+    let path = format!(
+        "{}/tests/upstream/expected/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    serde_json::from_str(&text).unwrap()
+}
+
+/// Ids that look like UUIDs, one after the other.
+#[derive(Default)]
+struct Numbered(AtomicU64);
+
+impl UuidSource for Numbered {
+    fn v4(&self) -> String {
+        let next = self.0.fetch_add(1, Ordering::Relaxed);
+        format!("ffffffff-0000-4000-8000-{next:012x}")
+    }
+    fn v7(&self) -> String {
+        let next = self.0.fetch_add(1, Ordering::Relaxed);
+        format!("ffffffff-0000-7000-8000-{next:012x}")
+    }
+}
+
+pub struct Services {
+    pub dispatcher: Need<dyn Dispatcher>,
+    pub delegation: Want<dyn DelegationHooks>,
+    pub reads: Need<dyn Reads>,
+    pub sink: Need<dyn EventSink>,
+}
+
+/// What the rest of the server provides.
+struct Rest {
+    store: Arc<Store>,
+    clock: ManualClock,
+    agents: Arc<Agents>,
+    sessions: Arc<Alive>,
+    services: Mutex<Option<Services>>,
+}
+
+impl Feature for Rest {
+    fn name(&self) -> &'static str {
+        "test"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<Store>(self.store.clone());
+        app.provides(Arc::new(Env {
+            clock: Arc::new(self.clock.clone()),
+            uuids: Arc::new(Numbered::default()),
+        }));
+        app.provides::<dyn AdapterCatalog>(self.agents.clone());
+        app.provides::<dyn PolicyResolver>(Arc::new(Folder));
+        app.provides::<dyn Sessions>(self.sessions.clone());
+        *self.services.lock().unwrap() = Some(Services {
+            dispatcher: app.needs(),
+            delegation: app.wants(),
+            reads: app.needs(),
+            sink: app.needs(),
+        });
+    }
+}
+
+pub struct World {
+    pub services: Services,
+    pub clock: ManualClock,
+    store: Arc<Store>,
+    _app: App,
+    _home: TempDir,
+}
+
+impl World {
+    pub async fn of(answer: &Value) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::open(Options::new(StateDir::new(home.path()))).await;
+        let store = Arc::new(store.unwrap());
+        fill(&store, &answer["before"]["tables"]).await;
+        let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
+        let clock = ManualClock::at(now.epoch_millis());
+        let rest = Rest {
+            store: store.clone(),
+            clock: clock.clone(),
+            agents: Arc::new(Agents::of(answer)),
+            sessions: Arc::new(Alive::of(answer)),
+            services: Mutex::default(),
+        };
+        let app = assemble(&[
+            &rest,
+            &Fold,
+            &LogFeature,
+            &ReadsFeature,
+            &CmdMessage,
+            &CmdControl,
+            &CmdQueue,
+            &CmdDelegation,
+            &EngineFeature,
+        ]);
+        let app = app.unwrap_or_else(|problems| panic!("{problems:?}"));
+        Self {
+            services: rest.services.lock().unwrap().take().unwrap(),
+            clock,
+            store,
+            _app: app,
+            _home: home,
+        }
+    }
+
+    pub async fn dispatch(&self, command: Command) -> Result<Dispatched, DispatchError> {
+        let dispatcher = self.services.dispatcher.get();
+        dispatcher.dispatch(command, Default::default()).await
+    }
+
+    /// The rows of a table, as upstream's tool writes them.
+    pub async fn rows(&self, query: &str) -> Vec<Value> {
+        let query = query.to_owned();
+        let rows = self.store.read(move |connection| {
+            let mut statement = connection.prepare(&query)?;
+            let names: Vec<String> = { statement.column_names().into_iter() }
+                .map(str::to_owned)
+                .collect();
+            let rows = statement.query_map([], |row| read_row(&names, row))?;
+            Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+        });
+        rows.await.unwrap()
+    }
+}
+
+fn read_row(names: &[String], row: &Row<'_>) -> Result<Value, talia_store::rusqlite::Error> {
+    let mut out = serde_json::Map::new();
+    for (index, name) in names.iter().enumerate() {
+        let value = match row.get::<_, Sqlite>(index)? {
+            Sqlite::Null => Value::Null,
+            Sqlite::Integer(number) => json!(number),
+            Sqlite::Real(number) => json!(number),
+            Sqlite::Text(text) => json!(text),
+            Sqlite::Blob(_) => json!("blob"),
+        };
+        out.insert(name.clone(), value);
+    }
+    Ok(Value::Object(out))
+}
+
+/// Puts the rows into a database this server's migrations made. Its triggers
+/// have already run where the rows come from.
+async fn fill(store: &Store, tables: &Value) {
+    let tables = tables.as_object().unwrap().clone();
+    let done = store.write(move |tx| -> Result<(), talia_store::Error> {
+        let triggers = "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'";
+        let triggers = { tx.prepare(triggers)? }
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<Vec<(String, String)>, _>>()?;
+        for (name, _) in &triggers {
+            tx.execute_batch(&format!("DROP TRIGGER \"{name}\""))?;
+        }
+        for (name, rows) in &tables {
+            tx.execute_batch(&format!("DELETE FROM \"{name}\""))?;
+            for row in rows.as_array().unwrap() {
+                let row = row.as_object().unwrap();
+                let columns: Vec<&str> = row.keys().map(String::as_str).collect();
+                let places = vec!["?"; columns.len()].join(", ");
+                let columns = columns.join(", ");
+                let sql = format!("INSERT INTO \"{name}\" ({columns}) VALUES ({places})");
+                tx.execute(&sql, params_from_iter(row.values().map(column)))?;
+            }
+        }
+        for (_, sql) in &triggers {
+            tx.execute_batch(sql)?;
+        }
+        Ok(())
+    });
+    done.await.unwrap();
+}
+
+fn column(value: &Value) -> Sqlite {
+    match value {
+        Value::Null => Sqlite::Null,
+        Value::Number(number) if number.is_i64() => Sqlite::Integer(number.as_i64().unwrap()),
+        Value::Number(number) => Sqlite::Real(number.as_f64().unwrap()),
+        Value::String(text) => Sqlite::Text(text.clone()),
+        other => panic!("unexpected column value {other}"),
+    }
+}

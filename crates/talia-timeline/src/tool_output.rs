@@ -18,7 +18,7 @@ const MAX_ENVELOPE_DEPTH: u32 = 4;
 const MAX_ENVELOPE_NODES: i64 = 128;
 const SEND_TO_USER_MAX_LENGTH: usize = 4_000;
 const TERMINAL_OUTPUT_MARKER: &str = "\nCommand output:\n";
-const MCP_APP_OUTPUT_KEY: &str = "t3McpApp";
+pub(crate) const MCP_APP_OUTPUT_KEY: &str = "t3McpApp";
 
 /// Upstream writes its patterns without the `u` flag: case folds and classes
 /// are the ASCII ones.
@@ -377,7 +377,7 @@ fn mcp_app_permissions(value: &Value) -> Option<Value> {
 }
 
 /// `readMcpAppReference`.
-fn mcp_app_reference(value: &Value) -> Option<Value> {
+pub(crate) fn mcp_app_reference(value: &Value) -> Option<Value> {
     let object = value.as_object()?;
     let name = |key: &str| {
         object
@@ -405,6 +405,74 @@ fn mcp_app_reference(value: &Value) -> Option<Value> {
         reference.insert("prefersBorder".into(), border.clone());
     }
     Some(reference.into())
+}
+
+/// The most images of one output a client can ask for (`MAX_TOOL_OUTPUT_IMAGES`).
+const MAX_IMAGES: usize = 8;
+
+/// `readToolOutputImage`: the block's type in lower case, and whether it
+/// carries the image's bytes.
+fn output_image(block: &Value) -> Option<(String, bool)> {
+    let block = block.as_object()?;
+    if block.get("type").and_then(Value::as_str) != Some("image") {
+        return None;
+    }
+    let source = block.get("source").and_then(Value::as_object);
+    let (mime_type, data) = match source {
+        Some(source) if source.get("type").and_then(Value::as_str) != Some("base64") => {
+            return None;
+        }
+        Some(source) => (source.get("media_type"), source.get("data")),
+        None => (block.get("mimeType"), block.get("data")),
+    };
+    // Raster types only, so that an agent's SVG or HTML is never served inline.
+    let mime_type = mime_type?.as_str()?.to_lowercase();
+    matches!(
+        mime_type.as_str(),
+        "image/gif" | "image/jpeg" | "image/png" | "image/webp"
+    )
+    .then(|| (mime_type, data.is_some_and(Value::is_string)))
+}
+
+/// The types of an output's images, in the order their asset index counts
+/// (`toolOutputImages`).
+pub(crate) fn output_images(output: &Value) -> Vec<String> {
+    let blocks = match output {
+        Value::Array(blocks) => blocks.as_slice(),
+        Value::Object(object) => match object.get("content") {
+            Some(Value::Array(blocks)) => blocks.as_slice(),
+            _ => std::slice::from_ref(output),
+        },
+        other => std::slice::from_ref(other),
+    };
+    blocks
+        .iter()
+        .filter_map(output_image)
+        .map(|(mime_type, _)| mime_type)
+        .take(MAX_IMAGES)
+        .collect()
+}
+
+/// `omitToolOutputImageData`: an image block with bytes keeps only its type.
+pub(crate) fn omit_image_data(output: Value) -> Value {
+    fn omit(block: Value) -> Value {
+        match output_image(&block) {
+            Some((mime_type, true)) => json!({ "type": "image", "mimeType": mime_type }),
+            _ => block,
+        }
+    }
+    match output {
+        Value::Array(blocks) => blocks.into_iter().map(omit).collect(),
+        Value::Object(mut object) if object.get("content").is_some_and(Value::is_array) => {
+            if let Some(Value::Array(blocks)) = object.get_mut("content") {
+                for block in blocks {
+                    *block = omit(block.take());
+                }
+            }
+            Value::Object(object)
+        }
+        other => omit(other),
+    }
 }
 
 /// The list of threads a batch reported, when every entry is readable.

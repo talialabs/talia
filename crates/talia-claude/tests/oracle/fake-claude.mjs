@@ -6,7 +6,9 @@
 // process. `{"ask": request}` asks the client and waits for its answer, unless
 // it has `"wait": false`: then only until the question is shown. `{"withdraw": n}`
 // takes the nth question back. `{"interrupted": messages}` is what it says after it
-// answered an interrupt.
+// answered an interrupt, and `{"moved": messages}` after it moved a call to the
+// background. `{"sleep": ms}` gives a step that writes nothing the time to end.
+// `{"refuse": subtype}` makes it refuse requests of that kind.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
@@ -34,6 +36,7 @@ save();
 
 const write = (message) => fs.writeSync(1, `${JSON.stringify(message)}\n`);
 let prompts = 0;
+let latest = "";
 const session = () => {
   const at = record.argv.findIndex((word) => word === "--session-id" || word === "--resume");
   if (at !== -1) return record.argv[at + 1];
@@ -43,6 +46,8 @@ const session = () => {
 let asked = 0;
 const answers = new Map();
 let afterInterrupt = [];
+let afterMove = [];
+const refused = new Set();
 const answered = (id) =>
   new Promise((resolve) => {
     answers.set(id, resolve);
@@ -55,7 +60,22 @@ const perform = async (steps, prompt) => {
       afterInterrupt = step.interrupted;
       continue;
     }
+    if ("moved" in step) {
+      afterMove = step.moved;
+      continue;
+    }
+    if ("refuse" in step) {
+      refused.add(step.refuse);
+      continue;
+    }
     if ("kill" in step) process.kill(process.pid, step.kill);
+    if ("sleep" in step) {
+      await new Promise((resolve) => setTimeout(resolve, step.sleep));
+      // For the test, which waits here for the same lines instead.
+      record.lines.push({ type: "woke" });
+      save();
+      continue;
+    }
     if ("stderr" in step) fs.writeSync(2, step.stderr);
     else if ("ask" in step) {
       const id = `ask-${asked++}`;
@@ -78,12 +98,20 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   record.lines.push(message);
   save();
   if (message.type === "control_request") {
+    const { request_id } = message;
+    const { subtype } = message.request;
     write({
       type: "control_response",
-      response: { subtype: "success", request_id: message.request_id, response: {} },
+      response: refused.has(subtype)
+        ? { subtype: "error", request_id, error: "Refused" }
+        : { subtype: "success", request_id, response: {} },
     });
-    if (message.request.subtype === "interrupt") perform(afterInterrupt, "");
+    if (subtype === "interrupt") perform(afterInterrupt, "");
+    if (subtype === "background_tasks") perform(afterMove, latest);
   }
   if (message.type === "control_response") answers.get(message.response.request_id)?.();
-  if (message.type === "user") void perform(play[prompts++] ?? [], message.uuid);
+  if (message.type === "user") {
+    latest = message.uuid;
+    void perform(play[prompts++] ?? [], latest);
+  }
 }).on("close", () => process.exit(0));

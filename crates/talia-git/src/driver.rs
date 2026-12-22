@@ -266,6 +266,14 @@ impl GitDriver {
         Ok((!name.is_empty()).then(|| name.to_owned()))
     }
 
+    /// Whether `cwd` is in a repository without a commit. `false` as well when
+    /// the repository is broken.
+    pub async fn has_no_commits(&self, cwd: &Path) -> Result<bool> {
+        let args = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"];
+        let invoke = Invoke::new("WorkspaceFolders.list.hasCommits", cwd, args).allow_failure();
+        Ok(self.vcs.run(invoke).await?.exit_code == 1)
+    }
+
     pub async fn init_repository(&self, cwd: &Path) -> Result<()> {
         self.vcs
             .run(
@@ -428,7 +436,7 @@ pub(crate) async fn real_path(path: &Path) -> PathBuf {
 }
 
 /// Joins and folds `.` and `..`, as Node's `path.resolve` does.
-pub(crate) fn resolve_path(base: &Path, path: &str) -> PathBuf {
+pub fn resolve_path(base: &Path, path: &str) -> PathBuf {
     let mut result = PathBuf::new();
     for component in base.join(path).components() {
         match component {

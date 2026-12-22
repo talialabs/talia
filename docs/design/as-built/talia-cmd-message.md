@@ -9,6 +9,8 @@ engine commits, and checks receipts, mode limits and the mode ceiling before it 
 | `dispatch.rs` | reads the thread, wakes and names it, settles how the message is delivered |
 | `start.rs` | the run starts now, or once its workspace is ready (`defer_start`) |
 | `queue.rs` | the run waits behind an active one |
+| `steer.rs` | the message joins the running turn, or stops it and goes on as the run's next attempt |
+| `ask.rs` | reads and questions to agents that several of these need |
 | `records.rs` | run, attempt, node, scope and message of a new run, shared by both |
 | `guards.rs`, `refuse.rs` | refusals: upstream's own, and what is not built |
 
@@ -24,33 +26,45 @@ Services are all `wants`. Without `AdapterCatalog` or `PolicyResolver` every mes
 `Sessions` answers whether a session still has background work, `QueueControl::start_after_rewind`
 which queued run goes first, `WorkspaceHolds` whether a worktree is still being set up.
 
+While a turn runs, the message joins it (`deliveryIntent: "auto"`, what the web UI sends, or
+`steer_active`): message and card, then the effect `provider-turn.steer`. An agent that reports what
+it took gets a pending card. Instead of joining, the message waits in the queue for a compaction or a
+sign-out, behind other agents' messages, for another provider, and in a scheduled task's case for
+whatever it would disturb. An agent that cannot take input is stopped and goes on with the message as
+the run's next attempt (`provider-turn.restart`), or, if it cannot do that either, the message is
+first in the queue. `/goal` stops the turn it changes. A message the agent did not take comes back
+(`steerFollowUpOfRunId`) as a queued run behind what was queued before it, unless a Stop reached its
+run. An answer to a question (`Decide::preserve_queue_hold`) leaves a held queue held.
+
 ## Refused, "… is not available on this server yet"
 
-- Anything that joins the running turn: steering, restarting, `/goal` that must stop the turn. The
-  web UI sends `deliveryIntent: "auto"`, which steers a running Claude turn, so **a message during a
-  turn is refused until T25** unless the user queues it.
-- Context for a new run: forks, merge-backs, another provider on a started conversation, imported
-  history without a native thread (T28).
-- Notifications, delegated results, continuation after a restart or a usage limit, unread steers
-  sent again, plans, `outputSchema`, guest messages, compaction before the cache expires.
+- Context for a new run: forks, merge-backs, another provider on a started conversation (also when the
+  running turn would restart there), imported history without a native thread (T28).
+- Notifications, delegated results, continuation after a restart or a usage limit, plans,
+  `outputSchema`, guest messages, compaction before the cache expires.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 - Resuming a run while the thread waits for a rewind or a worktree.
-- A message with quotes (`t3-citation:`) of more than about 17,000 characters: upstream measures it
-  with the quotes written out, which `talia-rules` cannot do. Shorter ones cannot reach the limit.
+- Restarting a run that carries a delegated task's result.
 
-Not refused but absent: the caller option `preserveQueueHold`, which answering an asynchronous
-question needs.
+Different from upstream without a refusal:
+
+- A message for a turn that is still starting is stored with `steerWhenReadyRunId`, but nothing moves
+  it into the turn once that runs: it is sent as the next turn. This comes with
+  `queued-message.promote-to-steer`.
+- `Decide::mode_limit` is taken as it is. Upstream first lowers it to the managed ceiling
+  (`narrowToCeiling`); the engine should do that once there is a `ManagedCeiling`.
 
 ## Proof
 
 `tests/upstream/regenerate.sh` runs `cases.mjs` through `tools/upstream-decide`. The tests compare
 every event with its id, every effect and every error. The big read of a decision must be the read
 upstream made and is answered with upstream's rows, so a decision that needs a row upstream left out
-fails.
+fails. Goals and answers run `talia-cmd-control`'s handler too. `talia-server`'s `first_turn` sends a
+message into a running turn of the scripted `claude`.
 
 Written from the code but not compared: a session with background work, `defer_start` on a thread
-that already ran, the resume notice after a usage limit or a missing folder,
-and a queued run whose provider was removed.
+that already ran, the resume notice after a usage limit or a missing folder, a queued run whose
+provider was removed, and a turn that restarts on another instance which shares its conversation.
 
 ## Surprises
 
@@ -64,3 +78,8 @@ and a queued run whose provider was removed.
   whose `contextId` breaks the pattern, so it is stored here.
 - The kernel says "Orchestration thread X was not found."; upstream says "No orchestration
   projection exists for thread X.". The test allows for it.
+- A goal that stops the turn runs `run.interrupt` inside the decision. If that is refused, its events
+  are dropped, a warning is logged and the message is queued all the same.
+- A refused message with files is an `OrchestratorCommandRejectedError` upstream. The engine makes it
+  one, after the receipt; the handler answers a dispatch error.
+- Upstream's refusal to steer names `providerInstanceId` literally, not its value.

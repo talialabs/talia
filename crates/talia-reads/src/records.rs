@@ -301,8 +301,11 @@ impl Read<'_> {
         }
         let adds_a_run = executed || (statuses.is_some() && latest);
         let by_id = adds_a_run || self.selected.is_some() || filter.run_for_message_id.is_some();
-        let mut sql = Sql::new("SELECT payload_json FROM orchestration_v2_projection_runs WHERE");
-        sql.push(&format!("{} =", thread_column(by_id)))
+        let mut sql = Sql::new("SELECT payload_json FROM orchestration_v2_projection_runs");
+        if filter.delegated_deliveries_only && !by_id {
+            sql.push("INDEXED BY orchestration_v2_projection_runs_delegated_delivery_idx");
+        }
+        sql.push(&format!("WHERE {} =", thread_column(by_id)))
             .bind(self.id);
         if let Some(floor) = floor {
             sql.push("AND (status <> 'completed' OR ordinal >=")
@@ -320,6 +323,13 @@ impl Read<'_> {
         }
         if let Some(selected) = &self.selected {
             sql.push("AND run_id IN").each(selected)?;
+        }
+        if filter.delegated_deliveries_only {
+            sql.push(
+                "AND CASE WHEN json_valid(payload_json)
+                THEN json_type(payload_json, '$.delegatedCompletion.delivery') = 'object'
+                ELSE 0 END",
+            );
         }
         if let Some(message_id) = &filter.run_for_message_id {
             sql.push(
@@ -498,6 +508,7 @@ impl Read<'_> {
         if empty(&filter.subagent_ids)
             || empty(&filter.subagent_run_ids)
             || empty(&filter.subagent_statuses)
+            || empty(&filter.subagent_child_thread_ids)
         {
             return Ok(Vec::new());
         }
@@ -506,7 +517,9 @@ impl Read<'_> {
         );
         sql.push(&format!(
             "{} =",
-            thread_column(filter.subagent_ids.is_some())
+            thread_column(
+                filter.subagent_ids.is_some() || filter.subagent_child_thread_ids.is_some()
+            )
         ))
         .bind(self.id);
         if let Some(statuses) = &filter.subagent_statuses {
@@ -514,6 +527,9 @@ impl Read<'_> {
         }
         if let Some(ids) = &filter.subagent_ids {
             sql.push("AND subagent_id IN").each(ids)?;
+        }
+        if let Some(children) = &filter.subagent_child_thread_ids {
+            sql.push("AND child_thread_id IN").each(children)?;
         }
         if let Some(run_ids) = &filter.subagent_run_ids {
             sql.push("AND run_id IN").each(run_ids)?;

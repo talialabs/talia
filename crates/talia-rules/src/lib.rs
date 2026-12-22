@@ -5,17 +5,21 @@
 //! several takes [`talia_model::ThreadRecords`], of which the lists it names
 //! must have been read.
 
+mod assistant_citations;
 mod background;
 mod commands;
 mod compaction;
+mod composer_context;
 mod context;
 mod delegated;
 mod errors;
+mod graphemes;
 mod interrupt;
 mod mailbox;
 mod messages;
 mod model_selection;
 mod model_switch;
+mod notification;
 mod policy;
 mod providers;
 mod pull_request_wakes;
@@ -27,9 +31,11 @@ mod tool_names;
 mod turn_items;
 mod usage;
 
+pub use assistant_citations::*;
 pub use background::*;
 pub use commands::*;
 pub use compaction::*;
+pub use composer_context::*;
 pub use context::*;
 pub use delegated::*;
 pub use errors::*;
@@ -38,6 +44,7 @@ pub use mailbox::*;
 pub use messages::*;
 pub use model_selection::*;
 pub use model_switch::*;
+pub use notification::*;
 pub use policy::*;
 pub use providers::*;
 pub use pull_request_wakes::*;

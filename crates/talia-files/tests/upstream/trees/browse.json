@@ -1,0 +1,111 @@
+[
+ {
+  "path": "project/alpha",
+  "dir": true
+ },
+ {
+  "path": "project/Beta",
+  "dir": true
+ },
+ {
+  "path": "project/beta2",
+  "dir": true
+ },
+ {
+  "path": "project/beta10",
+  "dir": true
+ },
+ {
+  "path": "project/.hidden",
+  "dir": true
+ },
+ {
+  "path": "project/.Beta-hidden",
+  "dir": true
+ },
+ {
+  "path": "project/trailing ",
+  "dir": true
+ },
+ {
+  "path": "project/\u00e9clair",
+  "dir": true
+ },
+ {
+  "path": "project/Zeta",
+  "dir": true
+ },
+ {
+  "path": "project/_under",
+  "dir": true
+ },
+ {
+  "path": "project/9",
+  "dir": true
+ },
+ {
+  "path": "project/10",
+  "dir": true
+ },
+ {
+  "path": "project/alpha/inner",
+  "dir": true
+ },
+ {
+  "path": "project/\u00df-sharp",
+  "dir": true
+ },
+ {
+  "path": "project/ssh",
+  "dir": true
+ },
+ {
+  "path": "project/file.txt",
+  "text": "x\n"
+ },
+ {
+  "path": "project/link-to-dir",
+  "link": "alpha"
+ },
+ {
+  "path": "project/link-to-file",
+  "link": "file.txt"
+ },
+ {
+  "path": "project/link-dangling",
+  "link": "nope"
+ },
+ {
+  "path": "project/loop-a",
+  "link": "loop-b"
+ },
+ {
+  "path": "project/loop-b",
+  "link": "loop-a"
+ },
+ {
+  "path": "project/noaccess/below",
+  "dir": true
+ },
+ {
+  "path": "project/noaccess",
+  "dir": true,
+  "mode": 0
+ },
+ {
+  "path": "home/Documents",
+  "dir": true
+ },
+ {
+  "path": "home/code",
+  "dir": true
+ },
+ {
+  "path": "home/.config",
+  "dir": true
+ },
+ {
+  "path": "home/.cache",
+  "dir": true
+ }
+]

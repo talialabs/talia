@@ -11,6 +11,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::handler::Handler as _;
 use axum::http::{HeaderMap, header};
+use axum::middleware::from_fn;
 use axum::routing::{MethodRouter, any_service};
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, ServerOptions, assemble};
@@ -89,6 +90,62 @@ impl Feature for Surroundings {
     }
 }
 
+/// The letter whose long runs the recordings write as `~Z<length>~`.
+const RUN: char = 'Z';
+
+fn expanded(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("~Z") {
+        out.push_str(before);
+        let digits = after.find(|ch: char| !ch.is_ascii_digit()).unwrap_or(0);
+        match after[..digits].parse() {
+            Ok(length) if after[digits..].starts_with('~') => {
+                out.extend(std::iter::repeat_n(RUN, length));
+                rest = &after[digits + 1..];
+            }
+            _ => {
+                out.push_str("~Z");
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn condensed(text: &str) -> String {
+    let mut out = String::new();
+    let mut run = 0;
+    let flush = |out: &mut String, run: usize| {
+        if run >= 100 {
+            out.push_str(&format!("~Z{run}~"));
+        } else {
+            out.extend(std::iter::repeat_n(RUN, run));
+        }
+    };
+    for ch in text.chars() {
+        if ch == RUN {
+            run += 1;
+            continue;
+        }
+        flush(&mut out, run);
+        run = 0;
+        out.push(ch);
+    }
+    flush(&mut out, run);
+    out
+}
+
+fn expand_all(value: &mut Value) {
+    match value {
+        Value::String(text) if text.contains("~Z") => *text = expanded(text),
+        Value::Array(items) => items.iter_mut().for_each(expand_all),
+        Value::Object(object) => object.values_mut().for_each(expand_all),
+        _ => {}
+    }
+}
+
 /// A server over a recording's rows, signing key and time of day.
 async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
     let directory = tempfile::tempdir()?;
@@ -103,8 +160,10 @@ async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
     let clock = Arc::new(ManualClock::at(
         recording["now"].as_i64().unwrap_or_default(),
     ));
+    let mut rows = recording["rows"].clone();
+    expand_all(&mut rows);
     let surroundings = Surroundings {
-        store: open(&state, &recording["rows"]).await?,
+        store: open(&state, &rows).await?,
         env: Env {
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone())),
             clock,
@@ -131,6 +190,8 @@ async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
     for route in &app.http {
         router = router.route(&route.path, route.handler.clone());
     }
+    // What `talia-server` puts around every route.
+    let router = router.layer(from_fn(talia_web::around_routes));
     Ok((directory, any_service(router)))
 }
 
@@ -196,15 +257,13 @@ async fn answer(router: MethodRouter, request: Request) -> anyhow::Result<(Value
         }
     }
     let mut answer = json!({ "status": status, "headers": kept });
-    // Only a body that is there says anything about how it is framed.
-    if status == 200 {
-        let framing = if headers.contains_key(header::CONTENT_LENGTH) {
-            "length"
-        } else {
-            "chunked"
-        };
-        answer["framing"] = framing.into();
-    }
+    // With a length, or without one: the server then sends chunks.
+    let framing = if headers.contains_key(header::CONTENT_LENGTH) {
+        "length"
+    } else {
+        "chunked"
+    };
+    answer["framing"] = framing.into();
     Ok((answer, body))
 }
 
@@ -254,12 +313,10 @@ async fn check(name: &str, recording: &str) -> anyhow::Result<()> {
             .unwrap_or_default();
         if let Some(fields) = expected.as_object_mut() {
             fields.shift_remove("body");
-            if fields["status"] != 200 {
-                fields.shift_remove("framing");
-            }
         }
         let request = request(&recorded["request"])?;
         let (actual, body) = answer(router.clone(), request).await?;
+        let body = condensed(&body);
         let case = format!("{name}: {}", recorded["name"].as_str().unwrap_or_default());
         if actual != expected {
             failures.push(format!("{case}: {actual}, expected {expected}"));
@@ -289,6 +346,7 @@ macro_rules! recordings {
 
 recordings!(
     synthetic: "synthetic",
+    history: "history",
     claude_message_steering: "claudeAgent-message_steering",
     claude_multi_turn: "claudeAgent-multi_turn",
     claude_subagent: "claudeAgent-subagent",

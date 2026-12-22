@@ -172,6 +172,27 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "projectSettingsOverrides": {
+    "p": {
+     "responseStreamingMode": "paragraph"
+    }
+   },
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "projectSettingsOverrides": {
+     "p": {
+      "responseStreamingMode": "paragraph"
+     }
+    },
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
