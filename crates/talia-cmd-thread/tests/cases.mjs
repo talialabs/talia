@@ -160,6 +160,11 @@ add("provider-new", fresh, command("thread.model-selection.set", { modelSelectio
 add("provider-finished", finished, command("thread.model-selection.set", { modelSelection: codex }), both);
 add("provider-running", turn, command("thread.model-selection.set", { modelSelection: codex }), both);
 add("provider-unknown", fresh, command("thread.model-selection.set", { modelSelection: { instanceId: "nowhere", model: "m" } }));
+// What `t3_thread_configure` sends for another provider instance.
+add("switch-new", fresh, command("provider.switch", { modelSelection: codex }), both);
+add("switch-finished", finished, command("provider.switch", { modelSelection: codex }), both);
+add("switch-running", turn, command("provider.switch", { modelSelection: codex }), both);
+add("switch-same-instance", turn, command("provider.switch", { modelSelection: sonnet }));
 
 everywhere("runtime-mode", "thread.runtime-mode.set", { runtimeMode: "approval-required" });
 add("runtime-mode-finished", finished, command("thread.runtime-mode.set", { runtimeMode: "approval-required" }));

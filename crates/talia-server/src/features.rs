@@ -65,6 +65,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_host::HostFeature::default()),
         Box::new(talia_telemetry::TelemetryFeature::default()),
+        Box::new(talia_themes::ThemesFeature),
         Box::new(talia_workflows::WorkflowsFeature),
         Box::new(talia_devices::DeviceFeature::default()),
         Box::new(talia_preview::PreviewFeature::default()),
