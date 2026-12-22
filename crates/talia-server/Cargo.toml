@@ -32,7 +32,7 @@ axum.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
 regex.workspace = true
-rustix = { workspace = true, features = ["system"] }
+rustix = { workspace = true, features = ["process", "system", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
@@ -93,6 +93,7 @@ talia-run = { path = "../talia-run" }
 talia-schedules = { path = "../talia-schedules" }
 talia-schema = { path = "../talia-schema" }
 talia-search = { path = "../talia-search" }
+talia-service = { path = "../talia-service" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
 talia-settlement = { path = "../talia-settlement" }
