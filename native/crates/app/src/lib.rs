@@ -30,6 +30,7 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+pub mod git_actions;
 pub mod icons;
 pub mod keys;
 pub mod kit;
@@ -42,6 +43,7 @@ pub mod pairing;
 pub mod panel;
 pub mod plan;
 pub mod printed;
+pub mod project_menu;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
@@ -185,7 +187,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
+        .children(project_menu::menu(look, main))
+        .children(project_menu::dialog(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
+        .children(git_actions::layers(app, main, dark))
 }
