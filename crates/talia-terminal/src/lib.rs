@@ -6,6 +6,7 @@ mod feature;
 pub mod files;
 pub mod history;
 mod label;
+mod lifecycle;
 mod manager;
 pub mod output;
 pub mod process;

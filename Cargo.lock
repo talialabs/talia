@@ -3073,6 +3073,7 @@ dependencies = [
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "tempfile",
  "thiserror 2.0.21",
