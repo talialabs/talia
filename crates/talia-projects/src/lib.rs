@@ -7,6 +7,7 @@ mod delete;
 mod error;
 mod feed;
 mod folders;
+mod http;
 mod log;
 mod monogram;
 mod paths;
@@ -18,9 +19,11 @@ mod service;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use axum::http::Method;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_app::{EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions};
+use talia_auth::SessionCheck;
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::{Cause, ProjectFolders};
 use talia_model::ProjectId;
@@ -78,8 +81,8 @@ impl Projects {
     }
 }
 
-/// `projects.mutate`, `ProjectFolders`, the sidebar's projects and the bootstrap
-/// project.
+/// `projects.mutate`, the same over HTTP with the list of projects,
+/// `ProjectFolders`, the sidebar's projects and the bootstrap project.
 pub struct ProjectsFeature;
 
 impl Feature for ProjectsFeature {
@@ -102,6 +105,21 @@ impl Feature for ProjectsFeature {
         app.provides::<Projects>(Arc::clone(&projects));
         app.slot::<EnvironmentCapabilities>()
             .announce(&["projectOrganization"]);
+        let services = http::Services {
+            auth: app.needs::<dyn SessionCheck>(),
+            env: app.needs(),
+            projects: Arc::clone(&projects),
+        };
+        app.http(
+            Method::GET,
+            "/api/projects",
+            http::list_route(services.clone()),
+        );
+        app.http(
+            Method::POST,
+            "/api/projects/mutate",
+            http::mutate_route(services),
+        );
         let service = Arc::clone(&projects);
         app.unary("projects.mutate", move |request| {
             rpc::mutate(Arc::clone(&service), request)
