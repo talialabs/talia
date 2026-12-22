@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
-use talia_kernel::ImportedWork;
+use talia_kernel::{ImportedWork, RateLimitReports};
 use talia_model::ThreadId;
 use talia_prims::Random;
 use talia_provider::{Continuations, McpSessions};
@@ -33,6 +33,8 @@ pub struct Host {
     pub continuations: Arc<Continuations>,
     /// Threads and sessions that another server goes on with.
     pub imported: Option<Arc<dyn ImportedWork>>,
+    /// Who is told what a turn says the account has left.
+    pub rate_limits: Option<Arc<dyn RateLimitReports>>,
 }
 
 impl Host {
@@ -55,6 +57,7 @@ impl Host {
             mcp,
             continuations,
             imported: None,
+            rate_limits: None,
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {
                     marker: Some(marker),
