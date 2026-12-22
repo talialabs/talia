@@ -270,7 +270,7 @@ ignored-file-search-reaches-large-inventory	not looked into
 labs-boring-sidebar-read-only-in-project	not looked into
 long-pr-description-keeps-video-preview	not looked into
 pr-video-url-inside-inline-code	not looked into
-returning-to-draft-finds-new-tracked-repository	not looked into
+returning-to-draft-finds-new-tracked-repository	upstream's server fails it here too, on the same screen: the workspace chip it waits for is not shown once the folders are read
 volta-script-shim-offers-volta-update	not looked into
 pi-catalog-gap-keeps-chosen-model	OpenCode and Pi providers not built
 failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
