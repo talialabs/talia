@@ -1331,7 +1331,11 @@ async function pullRequestsPage(walk) {
     await settle();
     await shoot("pull-request-commented");
     assert.ok(fake.asked.includes("PullRequestCore"), "the pull request is read from GitHub");
-    const calls = walk.calls.lines().filter((line) => /pullRequests\./.test(line) && /^(FAILS|missing)/.test(line));
+    // A thread of the step before is linked to a pull request that this GitHub does not have.
+    const calls = walk.calls.list
+      .filter(({ method, status }) => method.startsWith("pullRequests.") && (status === "FAILS" || status === "missing"))
+      .filter(({ payload }) => !JSON.stringify(payload).includes("acme/walk"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(calls, [], "every call of the page is answered");
   } finally {
     fake.close();

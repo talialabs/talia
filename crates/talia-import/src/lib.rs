@@ -213,7 +213,7 @@ impl Plan {
             progress("Upgrading the copy");
         }
         let store = Store::open(options).await?;
-        progress("Stopping what goes on in the other app");
+        progress("Ending in the copy what was still running");
         let parked = self.park(&store, env, now).await;
         store.close().await;
         let (shared, stopped, projects, threads) = parked?;
