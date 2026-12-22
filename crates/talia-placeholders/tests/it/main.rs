@@ -46,10 +46,6 @@ fn recorded() -> Value {
 /// answer leaves out.
 fn allowed(method: &str, mut theirs: Value) -> Value {
     match method {
-        // Trackers nobody is signed in to.
-        "issueTrackers.list" => {
-            theirs["trackers"] = json!([]);
-        }
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
         "preview.list" => theirs["serverEpoch"] = json!("00000000-0000-0000-0000-000000000000"),

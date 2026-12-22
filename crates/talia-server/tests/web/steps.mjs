@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
+import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -107,6 +108,9 @@ const LOOKS = {
 };
 
 export const looks = Object.keys(LOOKS);
+
+/** The cleanup rule looks 2, 10 and 60 seconds after a change; a folder still in use at first goes later. */
+const A_LATER_LOOK = 30_000;
 
 async function waitUntil(done, what, limit = 10_000) {
   const until = Date.now() + limit;
@@ -763,7 +767,7 @@ async function storageCleanup(walk) {
   await to("Worktrees");
   const rule = page.getByRole("switch", { name: "Delete worktrees with deleted threads" });
   await rule.click();
-  await waitUntil(isGone(left), "the worktree of a deleted thread to go by itself");
+  await waitUntil(isGone(left), "the worktree of a deleted thread to go by itself", A_LATER_LOOK);
   await settle();
   await shoot("cleanup-rule");
   await to("Maintenance");
@@ -778,7 +782,7 @@ async function storageCleanup(walk) {
 
   rmSync(join(changed, "parity.txt"));
   await deleteNow.click();
-  await waitUntil(isGone(changed), "the folder to go without the file");
+  await waitUntil(isGone(changed), "the folder to go without the file", A_LATER_LOOK);
   await settle();
   assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
   // The rule also runs by itself. If it did just before or after the click, the last run removed nothing.
@@ -793,7 +797,7 @@ async function storageCleanup(walk) {
   await deleteThread(walk);
   const question = page.getByRole("alertdialog").filter({ hasText: WORKTREE_TOO });
   if (await question.count()) await answerWorktreeToo(walk, "Cancel");
-  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for");
+  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for", A_LATER_LOOK);
 
   await openSettings(walk, "Worktrees");
   await rule.click();
@@ -1389,7 +1393,6 @@ const SETTINGS = [
  * harm. Any other one fails the step.
  */
 const UNANSWERED = {
-  "issueTrackers.list": "no issue trackers, and the page lists none",
   "mcpGateway.servers": "the gateway is off, which is what the answer says",
   // The next two come from a thread an earlier step left open behind the settings.
   "orchestration.subscribePromptSuggestion": "nothing suggests a next prompt",
@@ -1860,6 +1863,83 @@ async function issuesPage(walk) {
 }
 
 /**
+ * Linear: a key is entered in the settings, the project is bound to a team, its
+ * issues list on the issues page, and the key is taken away again.
+ */
+async function issueTrackers(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const fake = await serveLinear();
+  // Read as the server starts, by upstream's too.
+  sandbox.env.T3CODE_LINEAR_API_URL = fake.url;
+  const secret = join(sandbox.base, "userdata", "secrets", "issue-tracker-bGluZWFy-token.bin");
+  try {
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/settings/source-control`);
+    const details = page.getByRole("button", { name: "Toggle Linear details" });
+    await details.click();
+    await page.getByRole("button", { name: "Toggle Jira details" }).waitFor();
+    const key = page.getByLabel("Personal API key");
+    await key.fill(LINEAR.wrongKey);
+    await key.press("Enter");
+    const refused = page.locator("span[role=alert]");
+    await refused.waitFor();
+    assert.ok(!(await refused.innerText()).includes(LINEAR.wrongKey), "the key is not shown");
+    assert.ok(!existsSync(secret), "a refused key is not kept");
+    await settle();
+    await shoot("linear-refused");
+    await key.fill(LINEAR.key);
+    await key.press("Enter");
+    const disconnect = page.getByRole("button", { name: "Disconnect Linear" });
+    await disconnect.waitFor();
+    assert.equal(statSync(secret).mode & 0o777, 0o600, "only the owner reads the key");
+    await page.getByLabel(/^Linear team for /).first().click();
+    await page.getByRole("option", { name: LINEAR.team }).click();
+    await page.keyboard.press("Escape");
+    await waitUntil(
+      () => walk.calls.list.some((call) => call.method === "issueTrackers.bindProject" && call.status === "ok"),
+      "the project is bound",
+    );
+    await settle();
+    await shoot("linear-connected");
+    await page.goto(`${origin}/issues`);
+    await page.getByText(LINEAR.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("linear-issues");
+    await page.getByText(LINEAR.row, { exact: true }).first().click();
+    await page.getByText(LINEAR.body, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("linear-issue");
+    await page.getByPlaceholder("Leave a comment").fill(LINEAR.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.asked.includes("T3CommentCreate"), "the comment reaches Linear");
+    await settle();
+    await page.goto(`${origin}/settings/source-control`);
+    await details.click();
+    await disconnect.click();
+    await disconnect.waitFor({ state: "hidden" });
+    await waitUntil(() => !existsSync(secret), "the key is removed");
+    await settle();
+    await shoot("linear-disconnected");
+    const mine = walk.calls.list.slice(before).filter(({ method }) => /^issue(s|Trackers)\./.test(method));
+    const failed = mine.filter(({ status }) => status === "FAILS" || status === "missing");
+    assert.deepEqual(
+      failed.map(({ method, status }) => `${status} ${method}`),
+      ["FAILS issueTrackers.connect"],
+      "only the wrong key is refused",
+    );
+    const said = JSON.stringify(mine.map(({ detail, answer, first }) => [detail, answer, first]));
+    assert.ok(!said.includes(LINEAR.key) && !said.includes(LINEAR.wrongKey), "no answer holds a key");
+    const log = readFileSync(sandbox.serverLog, "utf8");
+    assert.ok(!log.includes(LINEAR.key) && !log.includes(LINEAR.wrongKey), "nor does the log");
+    await page.goto(origin);
+  } finally {
+    delete sandbox.env.T3CODE_LINEAR_API_URL;
+    fake.close();
+  }
+}
+
+/**
  * A pull request is opened as a thread: from its page in a worktree and with a
  * task for the agent, and from the branch list of a new thread in the folder.
  */
@@ -2266,6 +2346,7 @@ const STEPS = [
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
+  { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
