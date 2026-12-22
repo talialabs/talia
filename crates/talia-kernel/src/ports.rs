@@ -722,6 +722,8 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// Everything is looked at and nothing removed.
+    pub dry_run: bool,
     pub kept_since: KeptSince,
 }
 
@@ -745,6 +747,10 @@ pub enum WorktreeRemoval {
     Removed {
         bytes: Option<u64>,
         /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+    /// What a dry run says of one that would be removed.
+    WouldRemove {
         shipped: Option<String>,
     },
 }

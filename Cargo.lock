@@ -4296,6 +4296,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64",
+ "flate2",
  "futures-util",
  "serde",
  "serde_json",
@@ -4314,6 +4315,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

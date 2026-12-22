@@ -7,6 +7,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use serde_json::json;
 use talia_kernel::{UnneededWorktree, WorktreePlace, WorktreeRemoval};
+use talia_model::ProjectId;
 use talia_store::Query as _;
 
 use crate::cleanup::due;
@@ -44,7 +45,10 @@ fn worktree(server: &Server, branch: &str, at: &str) -> Result<UnneededWorktree>
 #[tokio::test]
 async fn worktrees_go_from_the_folders_that_the_settings_name() -> Result<()> {
     let server = server().await?;
-    for (branch, at) in [("a", "now/repo/a"), ("b", "before/repo/b")] {
+    for (branch, at) in [
+        ("a", "now/repo/a-0123456789abcdef"),
+        ("b", "before/repo/b-0123456789abcdef"),
+    ] {
         let request = worktree(&server, branch, at)?;
         server.sh(&format!("echo new > {}/new", request.path))?;
         let reason = kept(server.cleanup.remove(request.clone()).await);
@@ -58,8 +62,16 @@ async fn worktrees_go_from_the_folders_that_the_settings_name() -> Result<()> {
         assert!(!Path::new(&request.path).exists());
     }
     // Where this server makes none, and could make none again.
-    let others = ["now/c", "now/repo/deep/d", "elsewhere/repo/e"];
-    for (branch, at) in ["c", "d", "e"].into_iter().zip(others) {
+    let others = [
+        ("c", "now/c-0123456789abcdef"),
+        ("d", "now/repo/deep/d-0123456789abcdef"),
+        ("e", "elsewhere/repo/e-0123456789abcdef"),
+        // Those that somebody made by hand beside its own.
+        ("f", "now/repo/f"),
+        ("g", "now/repo/g-0123456789abcde"),
+        ("h", "now/repo/h-0123456789ABCDEF"),
+    ];
+    for (branch, at) in others {
         let request = worktree(&server, branch, at)?;
         assert_eq!(kept(server.cleanup.remove(request.clone()).await), OUTSIDE);
         assert!(Path::new(&request.path).join("a").exists());
@@ -70,7 +82,7 @@ async fn worktrees_go_from_the_folders_that_the_settings_name() -> Result<()> {
 #[tokio::test]
 async fn but_not_if_t3_code_has_that_folder_too() -> Result<()> {
     let server = server().await?;
-    let request = worktree(&server, "a", "now/repo/a")?;
+    let request = worktree(&server, "a", "now/repo/a-0123456789abcdef")?;
     server.sh(&format!(
         "mkdir -p {0}/.t3/userdata; echo '{{\"worktreesDirectory\": \"~/now\"}}' \
          > {0}/.t3/userdata/settings.json",
@@ -93,7 +105,7 @@ async fn but_not_if_t3_code_has_that_folder_too() -> Result<()> {
 #[tokio::test]
 async fn nor_from_a_home_inside_a_worktree() -> Result<()> {
     let server = server().await?;
-    let request = worktree(&server, "a", "now/repo/a")?;
+    let request = worktree(&server, "a", "now/repo/a-0123456789abcdef")?;
     server.sh("echo 'gitdir: elsewhere' > ../.git")?;
     assert_eq!(kept(server.cleanup.remove(request.clone()).await), OUTSIDE);
     assert!(Path::new(&request.path).join("a").exists());
@@ -245,5 +257,56 @@ async fn who_uses_such_a_folder_keeps_it() -> Result<()> {
     let place = server.cleanup.place(&request.path).await;
     assert!(matches!(place, WorktreePlace::Scratch(_)));
     assert!(Path::new(&request.path).exists());
+    Ok(())
+}
+
+/// A turn that starts while its folder goes waits for the end of it, and only
+/// that turn.
+#[tokio::test]
+async fn a_turn_does_not_start_in_a_folder_that_goes() -> Result<()> {
+    let server = server().await?;
+    let mine = scratch(&server, "mine");
+    server.sh(&format!("mkdir -p {}", mine.path))?;
+    let own = format!("{}/worktrees/repo/a", server.base);
+    server.sh(&format!("cd repo; git worktree add -q -b a {own}"))?;
+    let mut linked = due(&server, &own);
+    "a".clone_into(&mut linked.branch);
+    let project = ProjectId::new("project")?;
+
+    for mut request in [linked, mine] {
+        let path = request.path.clone();
+        let (entered, is_in) = tokio::sync::oneshot::channel();
+        let (go, may_go) = tokio::sync::oneshot::channel::<()>();
+        let hold = Arc::new(std::sync::Mutex::new(Some((entered, may_go))));
+        request.kept_since = Arc::new(move || {
+            let held = hold.lock().expect("lock").take();
+            Box::pin(async move {
+                if let Some((entered, may_go)) = held {
+                    entered.send(()).ok();
+                    may_go.await.ok();
+                }
+                None
+            })
+        });
+        let cleanup = Arc::clone(&server.cleanup);
+        let removal = tokio::spawn(async move { cleanup.remove(request).await });
+        is_in.await?;
+
+        let (leases, id, folder) = (Arc::clone(&server.leases), project.clone(), path.clone());
+        let turn = tokio::spawn(async move { leases.start_turn(&id, Some(&folder)).await });
+        // As long as others take, who start in other folders.
+        for other in 0..20 {
+            let other = format!("{}/scratch/other-{other}", server.base);
+            drop(server.leases.start_turn(&project, Some(&other)).await);
+        }
+        assert!(!turn.is_finished(), "{path}");
+        go.send(()).ok();
+        let outcome = removal.await?;
+        assert!(
+            matches!(outcome, WorktreeRemoval::Removed { .. }),
+            "{outcome:?}"
+        );
+        drop(turn.await?);
+    }
     Ok(())
 }

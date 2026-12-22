@@ -38,6 +38,7 @@ pub fn due(server: &Server, path: &str) -> UnneededWorktree {
         threads: Vec::new(),
         keep_ignored_files: false,
         only_if: None,
+        dry_run: false,
         kept_since: Arc::new(|| Box::pin(async { None })),
     }
 }

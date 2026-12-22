@@ -92,12 +92,11 @@ impl Services {
             return Err(kept("folder moved since check"));
         }
         let bytes = self.unneeded_scratch(&real, request).await?;
+        if request.dry_run {
+            return Ok(WorktreeRemoval::WouldRemove { shipped: None });
+        }
         let removed = tokio::task::spawn_blocking(move || remove_folder(&real)).await;
         removed.map_err(failed)?.map_err(failed)?;
-        tracing::info!(
-            folder = request.path,
-            "removed an empty folder of a thread without a project"
-        );
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
             shipped: None,

@@ -465,6 +465,27 @@ async fn a_dry_run_leaves_the_folders_and_says_which() -> Result<()> {
     server.sh("test -d $BASE/scratch/old")
 }
 
+/// The rule that would remove it, not the time that it also was idle for.
+#[tokio::test]
+async fn a_dry_run_gives_the_reason_of_the_rule_about_commits() -> Result<()> {
+    let server = Server::with(rules(json!({ "worktreeUnchanged": true })), true).await?;
+    let archived = json!({ "archivedAt": server.iso(1) });
+    server.thread("same", 1, archived.clone()).await?;
+    server.thread("ahead", 1, archived).await?;
+    server.sh("cd $BASE/worktrees/repo/ahead; git commit -q --allow-empty -m two")?;
+    let outcomes = server.outcomes().await?;
+    assert_eq!(
+        outcomes["same"],
+        "kept: Would be removed: no commits beyond the project branch"
+    );
+    assert_eq!(
+        outcomes["ahead"],
+        "kept: Has commits beyond the default branch"
+    );
+    assert!(server.is_there("same"));
+    Ok(())
+}
+
 /// A thread without a branch that named another folder never had it.
 #[tokio::test]
 async fn a_deleted_thread_without_a_branch_has_no_worktree() -> Result<()> {

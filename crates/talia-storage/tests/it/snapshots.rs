@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result, ensure};
 use async_trait::async_trait;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_git::{GitDriver, GitSettings, checkpoint_ref};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
@@ -23,6 +23,8 @@ use talia_storage::snapshots::{Cleaned, Doomed, Snapshots};
 use talia_store::rusqlite::{params_from_iter, types};
 use talia_store::{Options, Query as _, StateDir, Store};
 use tokio_util::sync::CancellationToken;
+
+use crate::fixture::Server;
 
 #[derive(Deserialize)]
 struct Recorded {
@@ -49,7 +51,7 @@ struct Left {
     checkpoint_scopes: BTreeSet<String>,
 }
 
-struct Locks(Arc<KeyedLocks<ThreadId>>);
+pub struct Locks(pub Arc<KeyedLocks<ThreadId>>);
 
 #[async_trait]
 impl Dispatcher for Locks {
@@ -386,5 +388,163 @@ async fn a_deletion_waits_for_what_else_works_on_the_thread() -> Result<()> {
         .await?;
     drop(held);
     assert_eq!(deletion.await, Cleaned::default());
+    Ok(())
+}
+
+/// What was logged while it lives.
+#[derive(Clone, Default)]
+pub struct Log(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("lock").extend(line);
+        Ok(line.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Log {
+    /// Until what it returns is dropped.
+    pub fn listen(&self) -> tracing::subscriber::DefaultGuard {
+        let writer = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    pub fn take(&self) -> String {
+        let log = std::mem::take(&mut *self.0.lock().expect("lock"));
+        String::from_utf8(log).expect("text")
+    }
+}
+
+/// Without any rule on, as the whole feature does it.
+#[tokio::test]
+async fn a_dry_sweep_names_what_the_real_one_deletes() -> Result<()> {
+    let log = Log::default();
+    let _logs = log.listen();
+    for dry_run in [true, false] {
+        let server = Server::with(json!({}), dry_run).await?;
+        server.thread("gone", 9, json!({})).await?;
+        server.thread("live", 9, json!({})).await?;
+        let names = [
+            server.snapshot("gone").await?,
+            server.snapshot("live").await?,
+        ];
+        server.delete("gone").await?;
+        let before = server.snapshots().await?;
+        server.run().await?;
+        let logged = log.take();
+        let left = server.snapshots().await?;
+        for name in &names[0][..1] {
+            assert!(logged.contains(name), "{logged}");
+            assert_eq!(left.0.contains(name), dry_run, "{name}");
+        }
+        assert!(
+            logged.contains("scope:gone") && logged.contains("/root/repo/.git"),
+            "{logged}"
+        );
+        assert!(
+            !logged.contains("scope:live") && !logged.contains(&names[1][0]),
+            "{logged}"
+        );
+        assert_eq!(logged.contains("removed undo snapshots"), !dry_run);
+        if dry_run {
+            assert_eq!(left, before);
+        } else {
+            assert!(left.0.contains(&names[1][0]));
+            assert_eq!(left.1, ["scope:live"]);
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_sweep_knows_which_threads_were_imported() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.thread("imported", 9, json!({})).await?;
+    let names = server.snapshot("imported").await?;
+    server.delete("imported").await?;
+    server.run().await?;
+    let left = server.snapshots().await?;
+    assert_eq!(left.0, names[..1], "the first is the other server's too");
+    assert_eq!(left.1, ["scope:imported"]);
+    Ok(())
+}
+
+/// The threads of such a copy live on in the original, and so do their refs.
+#[tokio::test]
+async fn a_home_inside_a_worktree_deletes_no_snapshots() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.thread("gone", 9, json!({})).await?;
+    server.snapshot("gone").await?;
+    server.delete("gone").await?;
+    let before = server.snapshots().await?;
+    server.sh("echo 'gitdir: elsewhere' > $BASE/../.git")?;
+    server.run().await?;
+    assert_eq!(server.snapshots().await?, before);
+    server.sh("rm $BASE/../.git")?;
+    server.run().await?;
+    assert_ne!(server.snapshots().await?, before);
+    Ok(())
+}
+
+/// The other repository's refs go; the rows stay to find the ones that are left.
+#[tokio::test(flavor = "multi_thread")]
+async fn rows_stay_while_git_fails_in_one_of_two_repositories() -> Result<()> {
+    let world = World::new().await?;
+    let whole = world.left().await?;
+    let name = refs_of("deleted").remove(0);
+    world.sh(&format!("git -C many update-ref {name} HEAD"))?;
+    let many = world.root.join("many").to_string_lossy().into_owned();
+    let further = "UPDATE orchestration_v2_projection_checkpoint_scopes
+        SET payload_json = json_set(payload_json, '$.cwd', ?1)
+        WHERE thread_id = 'deleted'";
+    world.write(further.to_owned(), vec![many.into()]).await?;
+    let plan = world.plan().await?;
+    let doomed = of(&plan, "deleted").context("no plan")?.clone();
+    assert_eq!(doomed.repositories.len(), 2);
+    assert_eq!(doomed.scopes, ["scope:deleted"]);
+
+    for repository in ["repo", "many"] {
+        let lock = format!("{repository}/.git/{name}.lock");
+        world.sh(&format!("mkdir -p $(dirname {lock}); touch {lock}"))?;
+        world.clean(std::slice::from_ref(&doomed)).await;
+        let left = world.left().await?;
+        assert!(
+            left.checkpoint_scopes == whole.checkpoint_scopes,
+            "{repository}"
+        );
+        assert!(left.checkpoints == whole.checkpoints, "{repository}");
+        world.sh(&format!("rm {lock}"))?;
+    }
+    // One whose refs cannot be listed.
+    world.sh("mv many/.git/HEAD many/.git/away; echo broken > many/.git/HEAD")?;
+    let plan = world.plan().await?;
+    assert!(of(&plan, "deleted").is_none_or(|doomed| doomed.scopes.is_empty()));
+    world.clean(&plan).await;
+    let left = world.left().await;
+    world.sh("mv many/.git/away many/.git/HEAD")?;
+    drop(left);
+    assert!(
+        world
+            .left()
+            .await?
+            .checkpoint_scopes
+            .contains("scope:deleted")
+    );
+    world.clean(&world.plan().await?).await;
+    assert!(
+        !world
+            .left()
+            .await?
+            .checkpoint_scopes
+            .contains("scope:deleted")
+    );
     Ok(())
 }

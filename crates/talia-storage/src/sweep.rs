@@ -10,6 +10,7 @@ use talia_contracts_rpc::{
     StorageCleanupReportEntryKind as Kind, StorageCleanupReportEntryOutcome as Outcome,
     StorageCleanupReportTrigger,
 };
+use talia_git::is_home_in_worktree;
 use talia_kernel::{
     Env, Sessions, SettingsReader, TerminalActivity, ThreadShells, WorkspaceHolds, WorktreeCleanup,
 };
@@ -18,10 +19,13 @@ use tokio_util::sync::CancellationToken;
 
 use crate::files::{Files, Removed, remove_old};
 use crate::rules::DAY_MS;
-use crate::snapshots::{Cleaned, Snapshots};
+use crate::snapshots::{Cleaned, Refs, Snapshots};
 use crate::worktrees::{Swept, clean, plain_entry};
 
 const MOST_ENTRIES: usize = 200;
+
+/// In one entry of the log, which has a limit.
+const NAMES: usize = 100;
 
 pub(crate) struct Ports {
     pub store: Store,
@@ -46,6 +50,11 @@ async fn old_snapshots(ports: &Ports, stopping: &CancellationToken) {
     let Some(snapshots) = &ports.snapshots else {
         return;
     };
+    if is_home_in_worktree(&ports.home) {
+        // The refs are in a repository that the original server uses too, and
+        // are those of its threads.
+        return;
+    }
     let plan = match snapshots.plan().await {
         Ok(plan) => plan,
         Err(error) => {
@@ -68,6 +77,16 @@ async fn old_snapshots(ports: &Ports, stopping: &CancellationToken) {
                 dry_run = ports.dry_run,
                 "undo snapshots go: their thread was deleted"
             );
+        }
+        for Refs { common, names, .. } in &doomed.repositories {
+            for names in names.chunks(NAMES) {
+                let names = names.join(" ");
+                tracing::info!(thread, repository = %common.display(), names, "undo snapshots that go");
+            }
+        }
+        for scopes in doomed.scopes.chunks(NAMES) {
+            let scopes = scopes.join(" ");
+            tracing::info!(thread, scopes, "undo snapshots whose rows go");
         }
         for reason in &doomed.kept {
             tracing::debug!(thread, reason, "undo snapshots of a deleted thread stay");

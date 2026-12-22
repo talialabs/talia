@@ -252,7 +252,6 @@ async fn clean_one(
         // `judge` keeps those.
         Due::NotYet(_) => return Ok(()),
     };
-    let dry_run = ports.dry_run.then(|| reason.clone());
     let (again, asked) = (Arc::clone(ports), Arc::new(candidate.clone()));
     let threads = candidate.threads.iter().filter(|bound| !bound.deleted);
     let request = UnneededWorktree {
@@ -262,11 +261,11 @@ async fn clean_one(
         threads: threads.map(|bound| bound.thread.clone()).collect(),
         keep_ignored_files: keep_when == WorktreeKeepWhen::AnyLocalFiles,
         only_if,
+        dry_run: ports.dry_run,
         // Everything is judged anew, by the settings and the threads as they are then.
         kept_since: Arc::new(move || {
             let (ports, candidate) = (Arc::clone(&again), Arc::clone(&asked));
             let (branch, root) = (branch.clone(), root.clone());
-            let dry_run = dry_run.clone();
             Box::pin(async move {
                 match judge(&ports, &candidate).await {
                     Err(error) => Some(error.to_string()),
@@ -286,10 +285,7 @@ async fn clean_one(
                             && of == root
                             && now == keep_when
                             && (rule.is_none() || rule == only_if);
-                        if is_same {
-                            return dry_run.map(|why| format!("would be removed: {why}"));
-                        }
-                        Some("thread or cleanup settings changed since check".into())
+                        (!is_same).then(|| "thread or cleanup settings changed since check".into())
                     }
                 }
             })
@@ -307,10 +303,25 @@ async fn clean_one(
             entry.outcome = Outcome::Failed;
             entry.reason = sentence(&reason);
         }
+        WorktreeRemoval::WouldRemove { shipped } => {
+            let why = shipped.unwrap_or(reason);
+            tracing::info!(
+                path = candidate.path,
+                reason = why,
+                "would remove a folder nobody needs"
+            );
+            entry.reason = format!("Would be removed: {why}");
+        }
         WorktreeRemoval::Removed { bytes, shipped } => {
+            let why = shipped.unwrap_or(reason);
+            tracing::info!(
+                path = candidate.path,
+                reason = why,
+                "removed a folder nobody needs"
+            );
             entry.outcome = Outcome::Removed;
             entry.bytes = bytes.map(number);
-            entry.reason = sentence(&shipped.unwrap_or(reason));
+            entry.reason = sentence(&why);
         }
     }
     swept.entries.push(entry);
