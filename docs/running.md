@@ -1,10 +1,7 @@
-# Running talia
-
-talia runs Claude. Threads of Codex and other agents are there after an import, to read and to
-go on with Claude: click the model below the message field, choose Claude and one of its
-models, and send. Claude gets what was said so far. Without that, a message there is not sent:
-"No orchestration provider adapter is registered for codex." "Set up Codex", which the page
-offers, does not work yet. T3 Code stays as it is, and going back to it is just using it.
+talia runs Claude and Codex, with the logins you already have. Threads of other agents that
+came with an import can be read, and go on with Claude or Codex: click the model below the
+message field, choose one, and send; it is given what was said so far. T3 Code stays as it
+is, and going back to it is just using it. What does not work yet is [below](#what-does-not-work-yet).
 
 The commands below take `~/.local/share/talia-app`, the installed version (see
 [Updating](#updating)), as given. Do not build it again before the first try: that takes ten
@@ -162,8 +159,8 @@ in what both work with:
   with the import or that has something to lose. Settings → Maintenance → "Last run" says of each
   worktree why it stayed or went.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
-- Claude's sessions: the first message in an imported thread goes on in a copy of the
-  session (`--fork-session`), so both apps can continue the same thread, each its own way.
+- Claude's sessions and Codex's conversations: the first message in an imported thread goes on
+  in a copy, so both apps can continue the same thread, each its own way.
 - Turns that ran, queued messages, scheduled tasks, pull request watches and delegated
   tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted", and
   scheduled tasks are switched off.
@@ -214,5 +211,22 @@ Nothing else is installed: no service, nothing that starts by itself. To remove 
 delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
 
-What is missing is in `docs/design/as-built/`; the server names each call that nobody
-answers yet in its output (`methods: missing …`).
+## What does not work yet
+
+- **Codex accounts that were added with "add account"** in T3 Code or here: their login is kept
+  by the server that added them. Accounts that `codex` itself holds work, also several with
+  homes of their own.
+- **Other agents.** Antigravity (an `agy` on the `PATH`) and ACP agents that you add with a
+  command of their own are built too, but Cursor, OpenCode and the rest are not, nor installing
+  agents or finding them in the ACP Registry. Antigravity has to be signed in once in a terminal:
+  [how](design/as-built/talia-antigravity.md#what-differs-from-upstream).
+- **Claude's sessions from the terminal** are not taken over by the first screen's "Find my
+  projects": it adds the projects and says that the history was not imported.
+- **Usage** and the limits beside threads are Claude's only.
+- **Webhooks** of scheduled tasks. **Workflows** (Settings → Labs) start only by a webhook and
+  cannot wait, ask or run agent steps; they need Node 22.18 or newer.
+- **Pull requests and the git menu** are GitHub's only; issues also from GitLab, Jira and Linear.
+- A title, commit message or branch name is written by Claude, also for a Codex thread.
+
+The rest is in `docs/design/as-built/`. The server names each call that nobody answers yet in
+its output (`methods: missing …`), and `talia methods --missing` lists them.
