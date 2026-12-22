@@ -785,6 +785,17 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal>;
+    /// The repositories that the worktree of a delegated task names, for a parent
+    /// in `worktree` or else in the project's folder; `None` leaves them to the
+    /// launch (`childWorktreeRepositories`). Refused when the worktree would hold
+    /// none of them, in words for the agent that delegates.
+    async fn child_repositories(
+        &self,
+        _project_id: &ProjectId,
+        _worktree: Option<&str>,
+    ) -> Result<Option<Vec<String>>, WorktreeRefusal> {
+        Ok(None)
+    }
     /// The base of a worktree for a task that a thread of the project delegates:
     /// what the parent has checked out, in `worktree` or else in the project's
     /// folder. It is `branch`, the parent's, while that points there, else the
