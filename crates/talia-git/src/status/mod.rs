@@ -541,7 +541,7 @@ impl GitDriver {
         let mut read = parse::Porcelain::parse(&status.stdout, options.include_divergence);
         if let Some(marker) = read.marker.take() {
             // git also accepts `(detached)` as a branch name.
-            let branch = or_default(self.current_branch(cwd).await)?;
+            let branch = or_default(self.head_branch(cwd).await)?;
             read.branch = branch.filter(|branch| *branch == marker);
         }
         // git omits `branch.ab` when the upstream ref is gone, and also on an
@@ -651,7 +651,7 @@ impl GitDriver {
     }
 
     /// The branch `HEAD` names, or `None` when detached or unreadable.
-    pub async fn current_branch(&self, cwd: &Path) -> Result<Option<String>> {
+    pub(crate) async fn head_branch(&self, cwd: &Path) -> Result<Option<String>> {
         let exec = Exec::new(
             "GitVcsDriver.statusDetails.markerBranch",
             cwd,
