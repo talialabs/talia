@@ -4,7 +4,10 @@
 //! gives the row made up here, so that the message field, its pictures, its draft and its lists
 //! work for it as for every other thread.
 
-use rune::Tx;
+pub mod menu;
+mod setup;
+
+use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -28,6 +31,9 @@ pub struct State {
     visits: Visits,
     /// The window is not the one the user is at.
     away: bool,
+    setup: Option<setup::Watch>,
+    row_menu: Option<(String, PointerPress)>,
+    rename: Option<menu::Rename>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +56,8 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// A new worktree is made for it, which the server tells about as it goes.
+    prepares: bool,
 }
 
 struct Launching {
@@ -121,6 +129,11 @@ impl State {
 
     fn find_mut(&mut self, id: &str) -> Option<&mut Draft> {
         self.drafts.iter_mut().find(|draft| draft.row.id == id)
+    }
+
+    fn prepares(&self, id: &str) -> bool {
+        self.find(id)
+            .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
     }
 
     /// The row of a thread the list does not have.
@@ -223,6 +236,7 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                prepares: false,
             };
             draft.aim(
                 &project,
@@ -382,7 +396,9 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
+            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
         }
+        self.watch_setup();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;

@@ -39,15 +39,18 @@ pub mod pairing;
 pub mod panel;
 pub mod printed;
 pub mod right_panel;
+mod row_menu;
 pub mod rows;
 pub mod scenes;
 pub mod settings_page;
 pub mod settings_scenes;
+mod setup_card;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod tables;
 pub mod thread;
+mod threads_scenes;
 
 use app::{App, Screen};
 
@@ -134,6 +137,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(draft) => new_thread::view(app, main, draft, dark),
         None => thread::view(app, main, dark, details || open),
     };
+    let mut menus = Vec::new();
+    row_menu::view(app, main, dark, &mut menus);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
@@ -158,4 +163,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(media::preview(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(menus)
 }

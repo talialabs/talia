@@ -348,7 +348,8 @@ impl App {
                 None => next(row.at),
             })
             .min();
-        let second = { main.works_since() }.map(|_| self.now - self.now % 1_000 + 1_000);
+        let second = { main.works_since().or_else(|| main.setup_since()) }
+            .map(|_| self.now - self.now % 1_000 + 1_000);
         ages.into_iter().chain(second).chain(main.advance_at).min()
     }
 
@@ -510,6 +511,7 @@ impl Main {
         self.view = view;
         self.forget_started();
         self.launch_again();
+        self.watch_setup();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();
