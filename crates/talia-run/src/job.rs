@@ -10,8 +10,8 @@ use std::time::Duration;
 use futures_util::FutureExt;
 use talia_app::{Need, Want};
 use talia_kernel::{
-    Cause, CheckpointScopes, Env, EventSink, ReadError, RunControls, Sessions, SettingsReader,
-    SinkError, Write, cause,
+    Cause, CheckpointScopes, DelegateLaunches, Env, EventSink, ReadError, RunControls, Sessions,
+    SettingsReader, SinkError, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailureInput, FailurePlace, known_message, provider_failure};
@@ -30,6 +30,7 @@ pub(crate) struct Services {
     pub checkpoints: Want<dyn CheckpointScopes>,
     /// What MCP apps told the model, which goes with each turn.
     pub app_notes: Want<dyn AppContextNotes>,
+    pub launches: Want<dyn DelegateLaunches>,
     pub tasks: TaskTracker,
     /// The server is stopping: runs are left as they are, and the recovery at
     /// the next start settles them.

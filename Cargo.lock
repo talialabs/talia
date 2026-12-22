@@ -3994,6 +3994,7 @@ dependencies = [
  "talia-kernel",
  "talia-kiro",
  "talia-launch",
+ "talia-launch-slots",
  "talia-log",
  "talia-mcp",
  "talia-memory",

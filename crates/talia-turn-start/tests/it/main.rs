@@ -4,6 +4,7 @@
     reason = "the error type is the provider interface's"
 )]
 
+mod admission;
 mod effects;
 mod refusals;
 mod upstream;

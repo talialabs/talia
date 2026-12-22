@@ -9,6 +9,7 @@
 //! - `fork`: the first turn of a forked thread, and what a side chat is told of
 //!   its parent.
 //! - `dropped`: stopped turns that the agent did not keep.
+//! - `admission`: a delegated task waits until its model can take it.
 //! - `checks`: what is refused before that.
 //! - `worktree`: brings back a folder that is gone.
 //! - `context`, `prompt`, `notes`: what is sent.
@@ -26,6 +27,7 @@
     reason = "the error type is the provider interface's"
 )]
 
+mod admission;
 mod checks;
 mod context;
 mod controls;
@@ -48,8 +50,8 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
-    ContextHandoffs, Env, EventSink, OrchestrationRegistry, PolicyResolver, Reads, RunExecutor,
-    Sessions, SignInGate, TurnStarter, WorktreeRestore,
+    ContextHandoffs, DelegateLaunches, Env, EventSink, OrchestrationRegistry, PolicyResolver,
+    Reads, RunExecutor, Sessions, SignInGate, TurnStarter, WorktreeRestore,
 };
 
 pub use effects::{RestartTurn, StartTurnEffect};
@@ -70,6 +72,8 @@ pub struct Services {
     pub worktrees: Want<dyn WorktreeRestore>,
     /// Without it nobody signs out by typing `/logout`.
     pub sign_ins: Want<dyn SignInGate>,
+    /// Without it delegated tasks start all at once.
+    pub launches: Want<dyn DelegateLaunches>,
 }
 
 /// Provides [`TurnStarter`] and handles the two effects that start turns.
@@ -91,6 +95,7 @@ impl Feature for TurnStartFeature {
             handoffs: app.wants::<dyn ContextHandoffs>(),
             worktrees: app.wants::<dyn WorktreeRestore>(),
             sign_ins: app.wants::<dyn SignInGate>(),
+            launches: app.wants::<dyn DelegateLaunches>(),
         };
         let starter = Arc::new(Starter::new(services.clone()));
         app.provides::<dyn TurnStarter>(starter.clone());

@@ -26,6 +26,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_sign_ins::SignInsFeature),
         Box::new(talia_install::InstallFeature),
+        // Its start hook must have run when the recovery starts turns again.
+        Box::new(talia_launch_slots::LaunchSlotsFeature),
         // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),

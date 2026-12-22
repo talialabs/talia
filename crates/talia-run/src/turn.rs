@@ -268,6 +268,8 @@ impl Turn {
             _ => {}
         }
         if let Some(terminal) = terminal {
+            let completed = matches!(terminal.status, TerminalStatus::Completed { .. });
+            self.job.launch_over(completed).await;
             self.finalize(&terminal, None).await?;
         }
         let delivered = delivered.is_some();
@@ -521,6 +523,7 @@ impl Turn {
     pub async fn end_after(&mut self, error: Cause) {
         let job = Arc::clone(&self.job);
         let run = &job.origin.run;
+        job.launch_over(false).await;
         let at = job.now();
         let (detached, lost) = match error.downcast_ref() {
             Some(AdapterError::EventStream {
