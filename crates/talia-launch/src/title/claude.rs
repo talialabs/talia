@@ -161,7 +161,7 @@ impl ClaudeTitles {
             if attachment["type"] != "image" {
                 continue;
             }
-            let Some(path) = crate::attachments::path_of(&self.attachments_dir, attachment) else {
+            let Some(path) = talia_web::claims::path_of(&self.attachments_dir, attachment) else {
                 continue;
             };
             let Ok(bytes) = tokio::fs::read(path).await else {
