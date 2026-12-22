@@ -10,9 +10,10 @@ What the server does to a live session after a command was stored.
   events, then sends `thread.background-work.settle`. An agent that does not
   confirm gets `thread.interrupt.unresponsive` instead. Also stops one of the
   agent's own subagents.
-- `provider-turn.steer`: a message for the turn that runs. When the turn has
-  completed or the agent declines, `message.dispatch` queues it as a turn of its
-  own; other failures are repeated. Results of delegated tasks are sent only
+- `provider-turn.steer`: a message for the turn that runs, with its chips and
+  quoted answers written out (`talia_rules::project_composer_context_for_provider`).
+  When the turn has completed or the agent declines, `message.dispatch` queues
+  it as a turn of its own; other failures are repeated. Results of delegated tasks are sent only
   while the parent still waits for them, then `notification.delivery.accept`.
 - `provider-session.apply-model-selection` and
   `provider-session.apply-thread-title`: only for a live session whose
@@ -32,9 +33,6 @@ What the server does to a live session after a command was stored.
 ## What is missing
 
 - `provider-session.detach`.
-- Links to attached context (`projectComposerContextForProvider`). A steer with
-  one starts a turn of its own instead, and `talia-turn-start` refuses that with
-  a message.
 - Notes of MCP apps (`McpAppModelContext`): a steer carries none.
 - Nothing provides `ManagedCeiling`, `InstanceModes`, `ThreadFolders` or
   `ForgeEnvironment` yet. The policy treats them as absent: no managed limit,

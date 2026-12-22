@@ -17,7 +17,10 @@ Turns a stored run in status `starting` into a running turn. Upstream:
 - `load.rs`: ensure, resume, or replace a native session the agent lost.
 - `controls.rs`: `RunControls`, with the move to a new native session when the
   loss only shows when the prompt is sent.
-- `prompt.rs`, `notes.rs`: the text the agent gets.
+- `prompt.rs`, `notes.rs`: the text the agent gets. Chips and quoted answers in
+  a message are written out by
+  `talia_rules::project_composer_context_for_provider`; only the expanded quotes
+  count against the length limit, as upstream counts.
 - `handoff.rs`, `history.rs`: what the agent missed. Messages of runs that ended
   before the agent took them go along with the next message, as text, with their
   files. When the native session is gone or cannot be trusted, a new one gets a
@@ -43,9 +46,6 @@ where possible. The first two are the rest of T28.
   switch, a side chat.
 - A lost native session of a forked thread, whose conversation starts in another
   thread. With attempts left it is loaded again first.
-- Links to composer context and quoted answers (`t3-context://`,
-  `t3-citation://`). The web app writes these for chips (images too) and
-  quotes; upstream's `projectComposerContextForProvider` turns them into text.
 
 ## What is missing without an error
 

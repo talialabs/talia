@@ -9,8 +9,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
 use talia_contracts_rpc::{
-    OrchestrationDispatchCommandRpc, OrchestrationGetFullThreadDiffRpc,
-    OrchestrationGetTurnDiffRpc, ProjectsMutateRpc,
+    AssetsPersistChatAttachmentsRpc, OrchestrationDispatchCommandRpc,
+    OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, ProjectsMutateRpc,
 };
 use talia_store::rusqlite::{Connection, OpenFlags};
 
@@ -362,13 +362,22 @@ impl Steps<'_> {
     }
 
     async fn send_as(&mut self, name: &str, text: &str, mode: &str) -> String {
-        self.dispatch(json!({
+        let message = json!({"text": text, "attachments": []});
+        self.send_message(name, message, mode).await
+    }
+
+    /// `message` holds the words, the attachments and, if any, the context.
+    async fn send_message(&mut self, name: &str, message: Value, mode: &str) -> String {
+        let mut command = json!({
             "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
             "commandId": format!("command-{name}"), "threadId": THREAD,
-            "messageId": format!("message-{name}"), "text": text, "attachments": [],
+            "messageId": format!("message-{name}"),
             "dispatchMode": {"type": mode},
-        }))
-        .await;
+        });
+        for (key, value) in message.as_object().into_iter().flatten() {
+            command[key] = value.clone();
+        }
+        self.dispatch(command).await;
         let stored = Stored::read(self.home);
         let message = format!("message-{name}");
         let run = stored
@@ -491,6 +500,110 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
     let problems = Stored::read(&home).problems(&log.text());
     assert_eq!(problems, none, "{}", log.text());
+}
+
+/// A 1x1 PNG.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// The prompts the scripted `claude` was given, as it wrote them down.
+fn prompts(home: &Home) -> Vec<Value> {
+    let projects = home.path().join("home/.claude/projects");
+    let folders = std::fs::read_dir(projects).expect("the transcripts");
+    let files = folders
+        .filter_map(Result::ok)
+        .filter_map(|folder| std::fs::read_dir(folder.path()).ok())
+        .flatten()
+        .filter_map(Result::ok);
+    files
+        .filter_map(|file| std::fs::read_to_string(file.path()).ok())
+        .flat_map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>())
+        .map(|line| talia_json::parse(&line).expect("JSON"))
+        .filter(|line| line["type"] == "user")
+        .collect()
+}
+
+#[tokio::test]
+async fn a_message_with_an_image_or_a_file_mention_reaches_the_agent() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let kept = path
+        .client
+        .call::<AssetsPersistChatAttachmentsRpc>(json!({
+            "threadId": THREAD, "messageId": "message-image",
+            "attachments": [{"type": "image", "name": "shot.png", "mimeType": "image/png",
+                "sizeBytes": 70, "dataUrl": format!("data:image/png;base64,{PNG}")}],
+        }))
+        .await;
+    let kept = kept.unwrap_or_else(|| panic!("{}\n{}", path.client.report, path.trouble()));
+    let kept = serde_json::to_value(kept).expect("JSON")["attachments"].take();
+    let message = json!({
+        "text": "Look at ![shot.png](t3-context://v1/image/img_1) first.",
+        "attachments": kept,
+        "context": {"version": 1, "records": [{
+            "version": 1, "contextId": "img_1", "label": "shot.png", "kind": "image",
+            "attachmentId": kept[0]["id"], "name": "shot.png", "mimeType": "image/png",
+            "sizeBytes": 70,
+        }]},
+    });
+    let image = path
+        .send_message("image", message, "start_immediately")
+        .await;
+    let end = watch.ended(&mut path.client, &image).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let message = json!({
+        "text": "Now read [queue.rs](t3-context://v1/mention/mention_1).",
+        "attachments": [],
+        "context": {"version": 1, "records": [{
+            "version": 1, "contextId": "mention_1", "label": "queue.rs", "kind": "mention",
+            "path": "src/queue.rs",
+        }]},
+    });
+    let mention = path
+        .send_message("mention", message, "start_immediately")
+        .await;
+    let end = watch.ended(&mut path.client, &mention).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+
+    let prompts = prompts(&home);
+    let contents: Vec<String> = prompts
+        .iter()
+        .map(|line| talia_json::stringify(&line["message"]["content"]))
+        .collect();
+    let [first, second] = &contents[..] else {
+        panic!("two prompts: {contents:?}");
+    };
+    for part in [
+        "Look at [Image: shot.png; ref=img_1] first.",
+        "<t3_context version=",
+        "[Attached image \\\"shot.png\\\" is saved at: ",
+        PNG,
+    ] {
+        assert!(first.contains(part), "{part} is not in {first}");
+    }
+    for part in [
+        "Now read [Mention: queue.rs; ref=mention_1].",
+        "path: src/queue.rs",
+    ] {
+        assert!(second.contains(part), "{part} is not in {second}");
+    }
+    assert!(!second.contains("t3-context://"), "{second}");
 }
 
 #[tokio::test]
