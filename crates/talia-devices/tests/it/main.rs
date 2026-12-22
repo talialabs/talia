@@ -5,4 +5,5 @@ mod agents;
 mod fakes;
 mod panel;
 mod proxy;
+mod ssh;
 mod tools;

@@ -8,15 +8,10 @@ not listed stay open and silent through `talia-app`.
 
 ## What is still a placeholder
 
-`talia methods --placeholder` lists them. "Home" is an imported T3 Code home.
-"No task" means nobody was given it yet (2026-12-22).
+`talia methods --placeholder` lists them: what talia refuses on purpose. No method waits for a task
+(2026-12-22).
 
-| Method | Built by | True with several Claude accounts, MCP servers, worktrees, a home? |
-| --- | --- | --- |
-| `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
-
-The trace diagnostics answer is registered by `talia-host`, the
-rest here. This crate also still registers `orchestration.subscribeShell`,
+This crate also still registers `orchestration.subscribeShell`,
 `getArchivedShellSnapshot`, `getOlderSettledThreads`, `getThreadTitles`,
 `subscribeAuthAccess`, `server.getSettings` and `server.refreshProviders`;
 features answer all of those.
