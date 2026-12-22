@@ -1174,7 +1174,12 @@ const record = (
   seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
   adapters?: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]>,
   /** Instances that are switched off, and rows the store holds beside the threads. */
-  extra: { readonly off?: ReadonlyArray<string>; readonly rows?: ReadonlyArray<string> } = {},
+  extra: {
+    readonly off?: ReadonlyArray<string>;
+    readonly rows?: ReadonlyArray<string>;
+    /** What the provider list says, when it is not the usual one. */
+    readonly providers?: typeof providers;
+  } = {},
 ) =>
     Effect.gen(function* () {
       const base = services(settings, adapters, extra.off);
@@ -1226,7 +1231,19 @@ const record = (
       );
       const mocked = yield* Layer.build(toolHandlerServices);
       // The real services win over the mocks of the same kind.
-      const context = Context.merge(mocked, real);
+      const merged = Context.merge(mocked, real);
+      const listed = extra.providers;
+      const context =
+        listed === undefined
+          ? merged
+          : Context.merge(
+              merged,
+              yield* Layer.build(
+                Layer.mock(ProviderRegistry)({
+                  getProviders: Effect.succeed(listed as never),
+                }),
+              ),
+            );
       if (file.startsWith("wire/attachment-")) {
         const folder = Context.get(context, ServerConfig.ServerConfig).attachmentsDir;
         NodeFS.mkdirSync(folder, { recursive: true });
@@ -1365,7 +1382,7 @@ const record = (
               },
             }
           : {}),
-        providers,
+        providers: extra.providers ?? providers,
         seed: seeded.map((one) => encode(one)),
         ...(extra.off === undefined ? {} : { off: extra.off }),
         projects: rows,
@@ -1813,6 +1830,12 @@ thread("t-narrow", 40, { runtimeMode: "approval-required", interactionMode: "pla
 run("t-narrow", 1, "running", 40);
 thread("t-narrow-idle", 41, { runtimeMode: "approval-required", interactionMode: "plan" });
 thread("t-narrow-code", 42, { runtimeMode: "approval-required" });
+// Holds a mode of its agent already, which its user picked.
+thread("t-narrow-held", 44, {
+  runtimeMode: "approval-required",
+  interactionMode: "plan",
+  modelSelection: { ...modelSelection, options: [{ id: "_t3/session-mode", value: "yolo" }] },
+});
 thread("t-rewinding", 43, { rollbackRequestId: rewindCommand });
 const ofRefusals = seed.splice(fromRefusals);
 const refusalSeed = [...seed, ...ofRefusals];
@@ -1824,6 +1847,42 @@ const rewinding = `INSERT INTO orchestration_v2_effect_outbox
     'running', '2026-01-01T00:00:00.000Z', 'another', '2099-01-01T00:00:00.000Z',
     '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`;
 const elsewhere = { instanceId: "opencode", model: "mine" };
+
+// The other provider's model also says which of its options set its agent's own mode.
+const modes = [
+  {
+    type: "select",
+    id: "agent",
+    label: "Agent",
+    role: "mode",
+    options: [
+      { id: "build", label: "Build" },
+      { id: "yolo", label: "Yolo" },
+    ],
+  },
+  { type: "boolean", id: "auto", label: "Auto", role: "mode" },
+];
+const moded = providers.map((provider) =>
+  provider.instanceId !== "opencode"
+    ? provider
+    : {
+        ...provider,
+        models: provider.models.map((model) =>
+          model.slug !== "mine"
+            ? model
+            : {
+                ...model,
+                capabilities: {
+                  optionDescriptors: [...model.capabilities!.optionDescriptors!, ...modes],
+                },
+              },
+        ),
+      },
+) as typeof providers;
+const picking = (options: Record<string, unknown>) => ({
+  threadId: "t-narrow-idle",
+  modelSelection: { ...elsewhere, options },
+});
 
 const narrow: McpInvocationContext.McpThreadInvocationScope = {
   ...scope,
@@ -1850,6 +1909,20 @@ it.live(
           threadId: "t-narrow-idle",
           modelSelection: { ...elsewhere, options: { "_t3/session-mode": "yolo" } },
         }),
+        configure("a mode option of the other provider", picking({ agent: "yolo" })),
+        configure("a mode switch of the other provider", picking({ auto: true })),
+        configure("a mode it holds, carried to another provider", {
+          threadId: "t-narrow-held",
+          modelSelection: { ...elsewhere, options: { "_t3/session-mode": "yolo" } },
+        }),
+        configure("a mode it holds, kept on its own provider", {
+          threadId: "t-narrow-held",
+          modelSelection: {
+            instanceId: "codex",
+            model: "gpt-5.4-mini",
+            options: { "_t3/session-mode": "yolo" },
+          },
+        }),
         configure("its own thread while its turn runs", { modelSelection: elsewhere }),
         configure("a thread no wider than itself", {
           threadId: "t-narrow-idle",
@@ -1859,6 +1932,7 @@ it.live(
       ],
       refusalSeed,
       [stubAdapter, { ...stubAdapter, instanceId: other }],
+      { providers: moded },
     ),
   120_000,
 );
@@ -1897,3 +1971,42 @@ it.live(
     ),
   120_000,
 );
+
+// A thread that reviews a pull request holds a link to it; nothing is checked out for it.
+const reviewing: McpInvocationContext.McpThreadInvocationScope = {
+  ...scope,
+  capabilities: new Set(["orchestration", "pull-requests"] as const),
+};
+const review = (label: string, key: string, url: string, over: Record<string, unknown> = {}) =>
+  launch(label, { message: "Review it.", reviewPullRequest: url, clientRequestId: key, ...over });
+
+it.live(
+  "talia: a thread that reviews a pull request",
+  () =>
+    record("wire/launch-review.json", {}, reviewing, [
+      review("a pull request of GitHub", "review-1", "https://github.com/Acme/Widgets/pull/7"),
+      review("the same again", "review-1", "https://github.com/Acme/Widgets/pull/7"),
+      review("a page within it", "review-2", "  https://github.com/acme/widgets/pull/7/files?w=1  "),
+      review("a merge request", "review-3", "https://gitlab.com/group/sub/widgets/-/merge_requests/3"),
+      review("another forge's", "review-4", "https://git.cafe/acme/widgets/pull/4"),
+      review("its page within", "review-10", "https://Git.Cafe/Acme/Widgets/pull/4/files?x=1"),
+      review("a page that is none", "review-5", "https://example.org/acme/widgets"),
+      review("an issue", "review-6", "https://github.com/acme/widgets/issues/7"),
+      review("no address", "review-7", "pull request 7"),
+      review("nothing", "review-8", ""),
+      review("in a scratch folder", "review-9", "https://github.com/acme/widgets/pull/8", {
+        scratch: true,
+      }),
+    ]),
+  120_000,
+);
+
+it.live(
+  "talia: a review without pull request access",
+  () =>
+    record("wire/launch-review-denied.json", {}, scope, [
+      review("without the access", "review-1", "https://github.com/acme/widgets/pull/7"),
+    ]),
+  120_000,
+);
+

@@ -3,12 +3,13 @@
 use std::convert::Infallible;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_claude_cli::Query;
 use talia_claude_cli::transcripts::TranscriptState;
-use talia_claude_events::{TurnError, Unmatched};
+use talia_claude_events::{SubagentEnd, TurnError, Unmatched};
 use talia_kernel::cause;
 use talia_model::*;
 use talia_prims::js;
@@ -18,6 +19,9 @@ use tokio_util::sync::CancellationToken;
 use super::open::turn_error;
 use super::{Shared, native_id, record};
 use crate::adapter::{DRIVER, driver, protocol};
+
+/// How long the CLI has to say how a subagent it was told to stop ended.
+const STOP_CONFIRMED: Duration = Duration::from_secs(2);
 
 pub(super) struct ClaudeSession(Arc<Shared>);
 
@@ -243,6 +247,7 @@ impl SessionRuntime for ClaudeSession {
             await_background_tasks: true,
             background_tasks_end_with_process: true,
             stop_task: true,
+            stop_subagent: true,
             ..SessionFeatures::default()
         }
     }
@@ -271,6 +276,62 @@ impl SessionRuntime for ClaudeSession {
             .events
             .workflow_stop_answered(&task, stopped.is_ok());
         stopped.map_err(|error| protocol(error.to_string()))
+    }
+
+    /// Tells the CLI to stop one subagent and waits for its word on how that
+    /// ended (`stopSubagent`). `None` when it was taken up again meanwhile.
+    async fn stop_subagent(
+        &self,
+        input: StopSubagent,
+    ) -> Result<Option<SubagentOutcome>, AdapterError> {
+        let task = input.native_task_id;
+        let unknown =
+            || protocol("Claude subagent has no known owning task to confirm its outcome.");
+        let app_thread = input.provider_thread.app_thread_id.ok_or_else(unknown)?;
+        let outcome = |end: SubagentEnd| SubagentOutcome {
+            status: end.status,
+            completed_at: end.completed_at,
+            result: end.result,
+        };
+        let mut moved = self.0.moved.subscribe();
+        let (started_at, query) = {
+            let state = self.0.lock();
+            let found = state.events.subagent_to_stop(&app_thread, &task);
+            let found = found.ok_or_else(unknown)?;
+            // A Stop that was asked before the subagent was taken up again is
+            // not for what it does now.
+            if input
+                .requested_at
+                .is_some_and(|asked| found.started_at > Some(asked))
+            {
+                return Ok(None);
+            }
+            if let Some(end) = found.end {
+                return Ok(Some(outcome(end)));
+            }
+            let query = found.process.and_then(|process| state.query_of(process));
+            (found.started_at, query)
+        };
+        let query = query.ok_or_else(|| {
+            protocol("Claude subagent has no live owning query with task stopping support.")
+        })?;
+        let confirmed = async {
+            query.stop_task(&task).await.ok()?;
+            loop {
+                let found = self.0.lock().events.subagent_to_stop(&app_thread, &task)?;
+                if let Some(end) = found.end {
+                    return Some((found.started_at, end));
+                }
+                moved.changed().await.ok()?;
+            }
+        };
+        let clock = &self.0.adapter.host.env.clock;
+        let confirmed = talia_prims::clock::timeout(&**clock, STOP_CONFIRMED, confirmed).await;
+        let Some((started, end)) = confirmed.flatten() else {
+            let why = "Claude subagent Stop was not confirmed by a native outcome.";
+            return Err(protocol(why));
+        };
+        Ok((started == started_at).then(|| outcome(end)))
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {

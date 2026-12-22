@@ -119,6 +119,8 @@ struct Shared {
     turns: tokio::sync::Mutex<()>,
     /// The timer has to look again.
     changed: Arc<Notify>,
+    /// Told each time the state changed, for who waits for something in it.
+    moved: watch::Sender<()>,
     ended: CancellationToken,
 }
 
@@ -190,6 +192,7 @@ pub(crate) fn open(
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
+        moved: watch::Sender::new(()),
         ended: CancellationToken::new(),
         adapter,
     });
@@ -288,6 +291,7 @@ impl Shared {
             (step.actions, value)
         };
         self.changed.notify_one();
+        self.moved.send_replace(());
         for action in actions {
             self.act(action);
         }
