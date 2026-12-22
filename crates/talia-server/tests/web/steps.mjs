@@ -1620,7 +1620,8 @@ async function accountThatCannotRun(walk) {
   await page.getByRole("button", { name: "Finish later" }).click();
   await page.goto(origin);
   await newThread(walk);
-  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
+  // Another step may have made Codex the first choice.
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
   await settle();
   await shoot("account-that-cannot-run-picker");
 }

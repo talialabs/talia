@@ -63,10 +63,31 @@ It differs from upstream where upstream removes something real or could:
 - A home of a disabled instance is not touched.
 
 An account signed in from the provider settings (`setupMode: "managed"`, what
-"add account" in the web app makes) is refused with a sentence, which the form for
-a new account shows too: `codex` would run with the user's own login instead. All
-other accounts sign in through `talia-sign-ins`. `settings::RUNS_MANAGED` is the one
-switch: once this crate can run such an account, `true` there also opens its sign-in.
+"add account" in the web app makes) has a login that `talia-sign-ins` keeps
+(`managed.rs`). It needs a Codex that the server installs: whoever provides
+`managed::Programs` gives its path and version. Nobody does yet, so such an account
+is refused with a sentence, which the form for a new account shows too; `codex`
+would run with the user's own login instead. Once somebody does, sign-in, sessions
+and checks work, without another switch:
+
+- The Codex runs with OpenAI's token sharing as its provider and asks talia for a
+  token every 30 seconds (`talia-sign-ins`). `ACCESS_TOKEN`, `OPENAI_API_KEY`,
+  `OPENAI_BASE_URL` and the person's own arguments are left out. Every account but
+  `codex` has its home in `<state>/providers/codex/<id>/shadow`.
+- The models are those OpenAI lists for the account (`status/managed.rs`), with what
+  the running Codex says of those it knows.
+- A turn names no service tier, and Codex is not told about agents of its own: they
+  are off, as OpenAI refuses them with a shared subscription.
+- Whatever starts a `codex` (a session, a check, the skills of a folder, a title) gets
+  its instance from `Host::ready`: with the kept login, or not at all. A new caller has
+  to do the same, or the person's own login pays.
+- The program is held while something runs from it.
+- A sign-in or sign-out ends a title that is being written (`Ready::pass`), as it ends
+  the sessions. Checks only start with the login, as upstream's do.
+- Upstream also marks the first state of such an account in its cache. talia does not.
+
+`tests/oracle/managed.mjs` records what upstream's provider list says of such
+accounts; `tests/it/managed.rs` compares. No real Codex has run this way.
 
 Codex lets one app-server write to a thread, for as long as it is loaded there
 (`thread-writer-locks`, which the homes share). So the first account lets go of a

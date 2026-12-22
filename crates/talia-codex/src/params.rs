@@ -24,6 +24,8 @@ const SERVER_ENV: &str = "T3CODE_MCP_SERVER";
 #[derive(Deserialize)]
 struct Texts {
     orchestration: Vec<String>,
+    /// For a Codex whose own agents are switched off.
+    orchestration_alone: Vec<String>,
     runtime: String,
     feedback: Map<String, Value>,
     browser: String,
@@ -375,11 +377,17 @@ fn additional_context(
     turn: &StartTurn,
     mcp: Option<&McpSession>,
     effort: Option<&str>,
+    shares: bool,
 ) -> Map<String, Value> {
     let mut context = Map::new();
     if let Some(mcp) = mcp {
         let missing = &mcp.missing_tools;
-        for (index, section) in TEXTS.orchestration.iter().enumerate() {
+        let sections = if shares {
+            &TEXTS.orchestration_alone
+        } else {
+            &TEXTS.orchestration
+        };
+        for (index, section) in sections.iter().enumerate() {
             let text = offered(section, missing);
             if !text.is_empty() {
                 let key = format!("t3_code_orchestration_{:02}", index + 1);
@@ -418,13 +426,15 @@ fn additional_context(
     context
 }
 
-/// `buildCodexTurnStartParams`, without the input.
+/// `buildCodexTurnStartParams`, without the input. `shares`: the login is a
+/// subscription that is shared with this app.
 pub fn turn_params(
     native_thread: &str,
     turn: &StartTurn,
     models: &[Value],
     mcp: Option<&McpSession>,
     config: Option<&Config>,
+    shares: bool,
 ) -> Map<String, Value> {
     let selection = &turn.model_selection;
     let policy = &turn.runtime_policy;
@@ -434,7 +444,7 @@ pub fn turn_params(
         reviewer,
         sandbox,
     } = permissions(policy);
-    let context = additional_context(turn, mcp, effort.as_deref());
+    let context = additional_context(turn, mcp, effort.as_deref(), shares);
     // Every turn names both modes, or the plan mode would stay on.
     let mut settings = json!({ "model": selection.model });
     let mut params = json!({
@@ -453,7 +463,8 @@ pub fn turn_params(
         params["effort"] = json!(effort);
         settings["reasoning_effort"] = json!(effort);
     }
-    if let Some(tier) = service_tier(selection) {
+    // OpenAI refuses one with a shared subscription.
+    if let Some(tier) = service_tier(selection).filter(|_| !shares) {
         params["serviceTier"] = json!(tier);
     }
     if let Some(descriptor) = default_of(models, selection.model.as_str(), "cyberAccessProgram") {
