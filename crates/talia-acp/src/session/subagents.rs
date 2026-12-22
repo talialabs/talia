@@ -97,7 +97,7 @@ impl Subagent {
 
     /// The thread that started it.
     pub(super) fn parent(&self) -> &Value {
-        &self.record["threadId"]
+        &self.record.task["threadId"]
     }
 
     /// Takes in what its thread was given from its record.
@@ -134,7 +134,7 @@ impl Subagent {
     /// Writes what was learnt into its record alone, which `tell` sends for a
     /// subagent no turn shows.
     pub(super) fn write_again(&mut self, emit: &mut Emit<'_>, tell: bool) {
-        let Value::Object(record) = &mut self.record else {
+        let Value::Object(record) = &mut self.record.task else {
             return;
         };
         record.insert("model".to_owned(), json!(self.report.model));
@@ -144,7 +144,7 @@ impl Subagent {
         }
         record.insert("updatedAt".to_owned(), json!(emit.now));
         if tell {
-            emit.session_subagent(self.record.clone());
+            emit.session_subagent(self.record.task.clone());
         }
     }
 
