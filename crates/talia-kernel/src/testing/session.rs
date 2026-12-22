@@ -24,6 +24,7 @@ pub struct FakeSession {
     session: ProviderSession,
     thread: ProviderThread,
     features: SessionFeatures,
+    background_work: bool,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -44,6 +45,7 @@ impl FakeSession {
             session,
             thread,
             features: SessionFeatures::default(),
+            background_work: false,
             calls,
         };
         (session, send, receive)
@@ -51,6 +53,14 @@ impl FakeSession {
 
     pub fn with_features(self, features: SessionFeatures) -> Self {
         Self { features, ..self }
+    }
+
+    /// The session has background work, whichever thread is asked about.
+    pub fn with_background_work(self, background_work: bool) -> Self {
+        Self {
+            background_work,
+            ..self
+        }
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -77,6 +87,9 @@ impl SessionRuntime for FakeSession {
     }
     fn features(&self) -> SessionFeatures {
         self.features
+    }
+    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
+        self.background_work
     }
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.record(Call::EnsureThread(Box::new(input)));

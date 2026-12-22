@@ -275,6 +275,35 @@ pub(crate) fn message_count(conn: &Connection, thread_id: &ThreadId) -> Result<u
     Ok(u64::try_from(count).unwrap_or(0))
 }
 
+/// `getForkSourceRunIds`: as recorded when the fork was made, or worked out for
+/// one that was stored before.
+pub(crate) fn fork_source_run_ids(
+    conn: &Connection,
+    thread_id: &ThreadId,
+) -> Result<Vec<RunId>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT COALESCE(fork.fork_run_ids_json, (
+            SELECT json_group_array(run.run_id)
+            FROM orchestration_v2_projection_runs AS run
+            WHERE run.thread_id = json_extract(fork.payload_json, '$.forkedFrom.threadId')
+              AND run.ordinal <= (
+                SELECT ordinal FROM orchestration_v2_projection_runs
+                WHERE run_id = json_extract(fork.payload_json, '$.forkedFrom.runId')
+              )
+              AND NOT COALESCE(
+                run.status = 'rolled_back'
+                  AND julianday(run.completed_at) < julianday(fork.created_at), 0
+              )
+        ))
+        FROM orchestration_v2_projection_threads AS fork WHERE fork.thread_id =",
+    );
+    sql.bind(thread_id.as_str());
+    match sql.column::<String>(conn)?.into_iter().next() {
+        Some(ids) => Ok(serde_json::from_str(&ids)?),
+        None => Ok(Vec::new()),
+    }
+}
+
 /// `EffectOutbox.get`, narrowed to the status its callers look at.
 pub(crate) fn effect_is_unsettled(conn: &Connection, effect_id: &str) -> Result<bool, Failure> {
     let mut sql = Sql::new("SELECT 1 FROM orchestration_v2_effect_outbox WHERE effect_id =");

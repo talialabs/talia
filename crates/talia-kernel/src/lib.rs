@@ -21,6 +21,7 @@ mod decide;
 mod effect;
 mod env;
 mod error;
+mod handoffs;
 mod lock;
 mod outbox;
 mod ports;
@@ -38,6 +39,7 @@ pub use effect::{
 };
 pub use env::Env;
 pub use error::{Cause, DispatchError, cause};
+pub use handoffs::*;
 pub use lock::{KeyedLocks, ThreadGuard};
 pub use outbox::{ClaimedEffect, Outbox};
 pub use ports::*;

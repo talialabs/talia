@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use talia_kernel::{Decide, DispatchError, ReadError, cause};
+use talia_kernel::{Decide, DispatchError, HandoffError, ReadError, cause};
 use talia_model::*;
 
 /// The value of a field that may be absent or `undefined`.
@@ -38,5 +38,17 @@ pub(crate) fn projection(thread_id: &ThreadId, error: ReadError) -> DispatchErro
     DispatchError::Projection {
         thread_id: thread_id.clone(),
         cause: Some(cause(error)),
+    }
+}
+
+/// What stands in the way of telling another agent the conversation.
+pub(crate) fn handing_over(
+    cx: &Decide<'_>,
+    command: &Command,
+    error: HandoffError,
+) -> DispatchError {
+    match error {
+        HandoffError::Read(error) => projection(command.thread_id(), error),
+        HandoffError::Refused(cause) => cx.fail(command, cause),
     }
 }

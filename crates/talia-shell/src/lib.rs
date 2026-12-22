@@ -16,6 +16,7 @@ use talia_store::Store;
 mod background;
 mod feature;
 mod http;
+mod identified;
 mod listings;
 mod projects;
 mod read;
@@ -59,6 +60,8 @@ pub enum ReadError {
 /// A snapshot as one subscriber sees it.
 struct Snapshot {
     body: Map<String, Value>,
+    /// The workspace roots whose repository identity has been looked up.
+    resolved_roots: Vec<String>,
     /// Every active subagent thread, the ones left out included.
     subagent_ids: HashSet<String>,
 }
@@ -111,15 +114,17 @@ impl ShellReader {
         }
     }
 
-    async fn projects(&self) -> Result<Vec<Value>, ReadError> {
+    /// The sidebar's projects, and the roots whose identity is looked up.
+    async fn projects(&self) -> Result<(Vec<Value>, Vec<String>), ReadError> {
         let Some(projects) = &self.projects else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         };
-        let listed = projects.list().await.map_err(ReadError::Projects)?;
-        listed
+        let (listed, resolved) = projects.enriched().await.map_err(ReadError::Projects)?;
+        let listed = listed
             .iter()
             .map(|project| Ok(serde_json::to_value(project)?))
-            .collect()
+            .collect::<Result<_, ReadError>>()?;
+        Ok((listed, resolved))
     }
 
     /// `loadSubscriberShellSnapshot`: the active threads and the projects.
@@ -142,7 +147,7 @@ impl ShellReader {
             })
             .await?;
         // Read after the sequence: a change in between is delivered again.
-        let projects = self.projects().await?;
+        let (projects, resolved_roots) = self.projects().await?;
         let facts = facts.unwrap_or_else(|| trim::Facts::of_shells(&shells));
         let (shells, older) = trims.apply(shells, &facts, sequence, now);
         let mut body = Map::new();
@@ -156,6 +161,7 @@ impl ShellReader {
         }
         Ok(Snapshot {
             body,
+            resolved_roots,
             subagent_ids: facts.subagent_ids,
         })
     }

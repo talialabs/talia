@@ -32,8 +32,18 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 
 ## Missing
 
-- `deferWork` and `deferTurns` are not looked at: finished work comes in full.
-- Detached pages: a jump with `detach=1` gets every row on the way.
+- Deferred work (`deferWork`, `deferTurns`, `view=work`) and detached pages
+  (`detach=1`). The web app asks for them: `deferWork=1` and `deferTurns=1` on
+  every `/bounded` and `/history` request, `acceptDeferredWork` and
+  `acceptDeferredTurns` on `subscribeThread`, `detach=1` on a jump to an entry
+  and to the start, and `view=work` only when it opens a fold the server sent.
+  talia does not look at them, so work comes in full, no fold is ever sent and
+  a jump loads every row on the way. A port needs upstream's
+  `threadHistoryPaging.ts` 284-1000 and `shared/turnFoldReplies.ts`, and in
+  `ProjectionStore.ts` the window (4250-4950), the history read (10704-11602)
+  and `readDetachedHistoryPage` (11603). `inline_work_output` is already
+  maintained. Run status, the latest attempt of a row's root node, and the
+  subagent's `workflow` are the other facts the fold needs.
 - The search route.
 - Nothing sends `AdapterEvent::CommandOutput` yet: `talia-claude` has no
   `tailClaudeTaskOutput`, so a Claude command shows its output when it ends.

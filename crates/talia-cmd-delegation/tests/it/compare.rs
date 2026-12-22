@@ -198,7 +198,8 @@ pub async fn command_matches(name: &str) -> World {
     };
     let events = world.rows(&mine("orchestration_events", "sequence")).await;
     same_events(&answer, &events, rows(&answer["events"]));
-    let effects = mine("orchestration_v2_effect_outbox", "rowid");
+    // As upstream's tool reads them: along the index of the command.
+    let effects = mine("orchestration_v2_effect_outbox", "effect_id");
     let effects = world.rows(&effects).await;
     same_effects(&answer, &effects, rows(&answer["effects"]));
     world

@@ -127,10 +127,10 @@ impl DelegationHooks for Delegation {
 
     async fn parent_stopped(
         &self,
-        _cx: &mut Decide<'_>,
-        _command: &Command,
+        cx: &mut Decide<'_>,
+        command: &Command,
     ) -> Result<(), DispatchError> {
-        Ok(())
+        crate::disposal::parent_stopped(cx, command).await
     }
 
     async fn offer_deliveries(&self, lock: &ThreadGuard) -> Result<(), DispatchError> {

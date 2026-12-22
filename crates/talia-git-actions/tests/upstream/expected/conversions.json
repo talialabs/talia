@@ -1,0 +1,733 @@
+[
+ null,
+ null,
+ null,
+ null,
+ null,
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/lines",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/crlf.txt b/crlf.txt\nindex 422c2b7..6a91238 100644\n--- a/crlf.txt\n+++ b/crlf.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+changed\ndiff --git a/lf.txt b/lf.txt\nindex 422c2b7..6a91238 100644\n--- a/lf.txt\n+++ b/lf.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+changed\ndiff --git a/new.txt b/new.txt\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+n\n",
+     "diffHash": "a78bc601f45f2139a803fef157f18ade1067ebcbf2788b61d3f67ba6362ae722",
+     "truncated": false,
+     "files": [
+      {
+       "path": "crlf.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:422c2b7ab3b3c668:wt-cfcc23c4b8a14555-6a14d5efc4c37827:M"
+      },
+      {
+       "path": "lf.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:422c2b7ab3b3c668:wt-cfcc23c4b8a14555-6a14d5efc4c37827:M"
+      },
+      {
+       "path": "new.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-d7fa28c302613754-bf35bd60cebc9b3a:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/attrs",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/d.dat b/d.dat\nindex 16b9d46..78895da 100644\nBinary files a/d.dat and b/d.dat differ\ndiff --git a/f.flt b/f.flt\nindex 5da849b..5d308cd 100644\n--- a/f.flt\n+++ b/f.flt\n@@ -1 +1,2 @@\n ABC\n+DEF\ndiff --git a/k.id b/k.id\nindex bacbd9b..ef2d552 100644\n--- a/k.id\n+++ b/k.id\n@@ -1 +1,2 @@\n v $Id$\n+more\ndiff --git a/kept.txt b/kept.txt\nindex 7898192..422c2b7 100644\n--- a/kept.txt\n+++ b/kept.txt\n@@ -1 +1,2 @@\n a\n+b\ndiff --git a/s.bat b/s.bat\nindex a32055f..46cc8b2 100644\n--- a/s.bat\n+++ b/s.bat\n@@ -1 +1,2 @@\n echo a\n+echo b\n",
+     "diffHash": "ae7d43a0eefdd70930cc30825cec879fc3f3e791be7f16a73ffedaf885eb6f99",
+     "truncated": false,
+     "files": [
+      {
+       "path": "d.dat",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:16b9d46ca2ab51e9:wt-50fdb77c3962e85c-76618c401f80d2cb:M"
+      },
+      {
+       "path": "f.flt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "k.id",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:bacbd9b3b765ccc4:wt-f28c7ff4ce35b493-3c17ad02ef04802e:M"
+      },
+      {
+       "path": "kept.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:78981922613b2afb:wt-58055bdcc73787eb-067e425b16dab689:M"
+      },
+      {
+       "path": "s.bat",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:a32055f47624c6a7:wt-a0432d83d1dff709-468e6f5aefe4925c:M"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/links",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/dangling b/dangling\nnew file mode 120000\nindex 0000000..6eab79a\n--- /dev/null\n+++ b/dangling\n@@ -0,0 +1 @@\n+missing\n\\ No newline at end of file\ndiff --git a/l b/l\nindex c1b0730..e25f181 120000\n--- a/l\n+++ b/l\n@@ -1 +1 @@\n-x\n\\ No newline at end of file\n+y\n\\ No newline at end of file\n",
+     "diffHash": "d9d2dc115a49332f4eb1f22f0153f544caf206ef69ca4c3c9698f14570019a8a",
+     "truncated": false,
+     "files": [
+      {
+       "path": "dangling",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-ffa63583dfa6706b-0b26d004a850b4db:A"
+      },
+      {
+       "path": "l",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "120000:120000:c1b0730e0133447b:link-a1fce4363854ff88-0b26d004a850b4db:M"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/super",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/mod b/mod\nindex fda70d7..417ede4 160000\n--- a/mod\n+++ b/mod\n@@ -1 +1 @@\n-Subproject commit fda70d7d180e307ab2d0f5571429b65740179d58\n+Subproject commit 417ede4e047a1055d25b78fa062d41739a7ea9b5\ndiff --git a/nested b/nested\nnew file mode 160000\nindex 0000000..c3672e2\n--- /dev/null\n+++ b/nested\n@@ -0,0 +1 @@\n+Subproject commit c3672e2a893f3cbfe6673de32e53d7970f076a41\ndiff --git a/u.txt b/u.txt\nnew file mode 100644\nindex 0000000..4ae8ef0\n--- /dev/null\n+++ b/u.txt\n@@ -0,0 +1 @@\n+u\n",
+     "diffHash": "03603c212a55f157c08720bfe069755670eeda70a4efdace6b3bc3e967998c7f",
+     "truncated": false,
+     "files": [
+      {
+       "path": "mod",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "nested",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "u.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea46748e171abd2d-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/sparse",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/in/a b/in/a\nindex 7898192..88c5bcc 100644\n--- a/in/a\n+++ b/in/a\n@@ -1 +1,2 @@\n a\n+d\ndiff --git a/out/c b/out/c\nnew file mode 100644\nindex 0000000..f2ad6c7\n--- /dev/null\n+++ b/out/c\n@@ -0,0 +1 @@\n+c\n",
+     "diffHash": "64f51025fb00233bb517b2ebe2fce1dba3b9640beccd27d00c6ebb33b82cc43c",
+     "truncated": false,
+     "files": [
+      {
+       "path": "in/a",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:78981922613b2afb:wt-17fd9b113e176bf5-927a5b285e9006bd:M"
+      },
+      {
+       "path": "out/c",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-a3a5e715f0cc574a-927a5b285e9006bd:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/split",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/a b/a\nindex 7898192..422c2b7 100644\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n a\n+b\ndiff --git a/n b/n\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/n\n@@ -0,0 +1 @@\n+n\n",
+     "diffHash": "a6cd62b2667638dd7bbc30bcb1f664618e180714dde63d29f6ee2a03b79c35f9",
+     "truncated": false,
+     "files": [
+      {
+       "path": "a",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:78981922613b2afb:wt-911169ddaaf146af-92ce4c4028dec764:M"
+      },
+      {
+       "path": "n",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-a4fb621495a01224-92ce4c4028dec764:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/lines",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/crlf.txt b/crlf.txt\nindex 422c2b7ab3b3c668038da977e4e93a5fc623169c..6a91238d2c45fce38464a3a2b74926d6108693f0 100644\n--- a/crlf.txt\n+++ b/crlf.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+changed\n",
+     "diffHash": "e11f5e1f6b32db720d22c866dae240925c8214b86e0cd8d90d3cbb1d4292f3d9",
+     "truncated": false,
+     "files": [
+      {
+       "path": "crlf.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:422c2b7ab3b3c668:wt-cfcc23c4b8a14555-6a14d5efc4c37827:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/lines",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/lf.txt b/lf.txt\nindex 422c2b7ab3b3c668038da977e4e93a5fc623169c..6a91238d2c45fce38464a3a2b74926d6108693f0 100644\n--- a/lf.txt\n+++ b/lf.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+changed\n",
+     "diffHash": "20b0df6f80ba43aa27afb9421783507b8040e992981c9bd84b3ca41f2a50ad0a",
+     "truncated": false,
+     "files": [
+      {
+       "path": "lf.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:422c2b7ab3b3c668:wt-cfcc23c4b8a14555-6a14d5efc4c37827:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/lines",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/new.txt b/new.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..8ba3a16384aacc37d01564b28401755ce8053f51\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+n\n",
+     "diffHash": "d11130e7eccebe80403ab378597a8ae40a09a39d682d0294a4d5e98f43bfaf9d",
+     "truncated": false,
+     "files": [
+      {
+       "path": "new.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-d7fa28c302613754-bf35bd60cebc9b3a:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/attrs",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/kept.txt b/kept.txt\nindex 78981922613b2afb6025042ff6bd878ac1994e85..422c2b7ab3b3c668038da977e4e93a5fc623169c 100644\n--- a/kept.txt\n+++ b/kept.txt\n@@ -1 +1,2 @@\n a\n+b\n",
+     "diffHash": "b477d0f9120aa3033e68f8900bfbc3b57d611c7b7697b80e742a47166e8152bc",
+     "truncated": false,
+     "files": [
+      {
+       "path": "kept.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:78981922613b2afb:wt-58055bdcc73787eb-067e425b16dab689:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/attrs",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/s.bat b/s.bat\nindex a32055f47624c6a77f4dc2b13c1de24dd7b71170..46cc8b2bb5c3239e59692adb5439b9d7925d6f69 100644\n--- a/s.bat\n+++ b/s.bat\n@@ -1 +1,2 @@\n echo a\n+echo b\n",
+     "diffHash": "e89b72dd59a791839726dbf91aead5583146f1e2f22cf42592c4ad799341cb1b",
+     "truncated": false,
+     "files": [
+      {
+       "path": "s.bat",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:a32055f47624c6a7:wt-a0432d83d1dff709-468e6f5aefe4925c:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/attrs",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/k.id b/k.id\nindex bacbd9b3b765ccc417c9bce1ae73003e14b70ab6..ef2d552b61550cb43b224d5535112b91ab70f4df 100644\n--- a/k.id\n+++ b/k.id\n@@ -1 +1,2 @@\n v $Id$\n+more\n",
+     "diffHash": "1102e137998caf4ec8e3259c10c374eff4cd647e1d695f53202acbc000074096",
+     "truncated": false,
+     "files": [
+      {
+       "path": "k.id",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/attrs",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/f.flt b/f.flt\nindex 5da849b5c6f00b5292b1a823b29ceb303e98585c..5d308cd3c0b1f5b0cece56e493e52283b373477b 100644\n--- a/f.flt\n+++ b/f.flt\n@@ -1 +1,2 @@\n ABC\n+DEF\n",
+     "diffHash": "6cc5c76a56739be34c7ecbc4f0827201a6690dfc5958a8ce7eff84aa8ddf9471",
+     "truncated": false,
+     "files": [
+      {
+       "path": "f.flt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/attrs",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/d.dat b/d.dat\nindex 16b9d46ca2ab51e9b5f8a9e5ba31f3ef5a906ab6..78895da35de8f3fd79454e7c5020feb6e38d4f78 100644\nBinary files a/d.dat and b/d.dat differ\n",
+     "diffHash": "c86ecf0164ec1a35ac0a92c48e510a939adf545bb8f3e962f6120ead51473a0a",
+     "truncated": false,
+     "files": [
+      {
+       "path": "d.dat",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:16b9d46ca2ab51e9:wt-50fdb77c3962e85c-76618c401f80d2cb:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/links",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/l b/l\nindex c1b0730e0133447badcfd47fd144e254807b06e1..e25f1814e51579d5f55c0f1fe0135ddb28a47f4a 120000\n--- a/l\n+++ b/l\n@@ -1 +1 @@\n-x\n\\ No newline at end of file\n+y\n\\ No newline at end of file\n",
+     "diffHash": "9ca89e2475f3f79bbd143989bb751a105264add2bc5683fc7d57e7aba5599262",
+     "truncated": false,
+     "files": [
+      {
+       "path": "l",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "120000:120000:c1b0730e0133447b:link-a1fce4363854ff88-0b26d004a850b4db:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/links",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/dangling b/dangling\nnew file mode 120000\nindex 0000000000000000000000000000000000000000..6eab79a6ce25b19851f591e3e974e192c6858cf6\n--- /dev/null\n+++ b/dangling\n@@ -0,0 +1 @@\n+missing\n\\ No newline at end of file\n",
+     "diffHash": "f45c13cda031e1f8acf37372a8eb96e3c505217143cb17ca1f11728f128a1986",
+     "truncated": false,
+     "files": [
+      {
+       "path": "dangling",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-ffa63583dfa6706b-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/super",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/mod b/mod\nindex fda70d7d180e307ab2d0f5571429b65740179d58..417ede4e047a1055d25b78fa062d41739a7ea9b5 160000\n--- a/mod\n+++ b/mod\n@@ -1 +1 @@\n-Subproject commit fda70d7d180e307ab2d0f5571429b65740179d58\n+Subproject commit 417ede4e047a1055d25b78fa062d41739a7ea9b5\n",
+     "diffHash": "f8963d46402bb5f23ff3c477171b0f29de75ce39c187afe631bb95b853bcf2d9",
+     "truncated": false,
+     "files": [
+      {
+       "path": "mod",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "v $Id$\n",
+   "newContents": "v $Id$\nmore\n"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "x",
+   "newContents": "y\n"
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.stat",
+     "command": "fs.stat",
+     "cwd": "$ROOT/super",
+     "detail": "Diff path 'mod' is not a file."
+    }
+   }
+  ]
+ }
+]

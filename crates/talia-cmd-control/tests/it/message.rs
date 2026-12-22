@@ -98,6 +98,7 @@ pub fn handler(answer: &Value) -> Arc<dyn CommandHandler> {
         }))
     });
     Arc::new(MessageDispatch::new(Services {
+        handoffs: Want::absent(),
         adapters: Want::ready(Arc::new(Agents(agents.collect()))),
         policy: Want::ready(Arc::new(Folder)),
         sessions: Want::absent(),

@@ -8,6 +8,7 @@ mod callers;
 mod compare;
 mod complete;
 mod request;
+mod stop;
 mod tools;
 mod wake;
 mod world;
