@@ -333,6 +333,33 @@ export const scenarios = [
   },
   {
     ...base,
+    name: "interrupt before an answer is complete",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [{ after: "provider_session.updated ready", interrupt: {} }],
+        },
+      },
+      again(),
+    ],
+    // As claude 2.1.353 says it: the turn used nothing, the model did.
+    play: [
+      [
+        [
+          {
+            interrupted: [
+              { ...interrupted.interrupted[0], usage: { input_tokens: 0, output_tokens: 0 } },
+            ],
+          },
+          init,
+        ],
+      ],
+      [answer(11, "Hi again.")],
+    ],
+  },
+  {
+    ...base,
     name: "interrupt without a result",
     steps: [
       {

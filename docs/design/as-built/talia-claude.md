@@ -30,9 +30,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   withdrawn, in each mode, interrupted or killed while a person is asked),
   questions, a proposed plan and the dialog before a costly resume, each with
   the records of its card. `CASE="restart" cargo test …` runs one of them.
-- One more turn runs over a real process, and `examples/live.rs` runs one with
-  the installed `claude`. It worked with 2.1.353 on the first try; it
-  costs money, so it is not a test.
+- One more turn runs over a real process, and `examples/live.rs` runs turns with
+  the installed `claude`: one, or with `--stop` an interrupt during a command, a
+  next turn, and a turn left behind and resumed by a new session. All of it works
+  with 2.1.353; it costs money, so it is not a test.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
