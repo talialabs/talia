@@ -2591,6 +2591,35 @@ async function moveThread(walk) {
   assert.equal(arrived.length, 1, "a worktree over there");
   assert.equal(readFileSync(join(arrived[0], "parity.txt"), "utf8"), "parity\n", "with the uncommitted file");
 
+  // An agent of another thread here reads that machine through the link, may not change it,
+  // and asks to have its own thread moved there.
+  const { environmentId } = await (await fetch(`${other.origin}/.well-known/t3/environment`)).json();
+  await page.goto(origin);
+  await settle(2_000, 8_000);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
+  await page.getByRole("option", { name: /shared/ }).first().click();
+  await composer(page).waitFor();
+  const call = (tool, input) => send(page, `PARITY CALL ${tool} ${JSON.stringify(input)}`);
+  await call("t3_environment_read", { environmentId });
+  await said(page, '"label":"second machine"').waitFor();
+  await call("t3_environment_preferences_update", { environmentId, enableProviderUpdateChecks: false });
+  await said(page, "it cannot change projects or environment settings").waitFor();
+  await call("t3_thread_handoff", { continuationPrompt: "Carry on over there." });
+  const card = page.getByRole("region", { name: "Move this thread" });
+  // It named no machine, so the person picks one.
+  await card.getByRole("combobox", { name: "Machine to continue on" }).click();
+  await page.getByRole("option", { name: "second machine" }).click();
+  await card.getByRole("button", { name: "Move", exact: true }).and(page.locator(":enabled")).waitFor();
+  await settle(800, 5_000);
+  await shoot("move-asked-by-agent");
+  await card.getByRole("button", { name: "Move", exact: true }).click();
+  await page.getByText(/^On second machine via /).waitFor({ timeout: 60_000 });
+  await shown("Carry on over there.");
+  await settle(1_000, 5_000);
+  await shoot("moved-by-agent");
+  assert.equal(worktrees(theirs).length, 2, "a second worktree over there");
+
   // The app may open on the thread that left, which has no message box. Only then is a new
   // thread asked for: with one open, the button asks for its project first.
   await page.goto(origin);
