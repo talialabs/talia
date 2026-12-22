@@ -24,8 +24,27 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
     (
         "touch \"$(git rev-parse --git-dir)/MERGE_HEAD\"",
         "a",
-        "a merge, rebase or bisect that is not finished",
+        "a merge, rebase, cherry-pick, revert or bisect that is not finished",
         "repository or branch changed",
+    ),
+    (
+        // The first of several picks was resolved, and the others are to come.
+        "git checkout -q -b other; \
+         for it in c d e; do echo other > $it; git add $it; git commit -q -m $it; done; \
+         git checkout -q feature; echo mine > c; git add c; git commit -q -m mine; \
+         git cherry-pick other~2 other~1 other > /dev/null 2>&1 || true; \
+         echo both > c; git add c; git commit -q -m both; \
+         cd \"$(git rev-parse --git-dir)\"; test -e sequencer; test ! -e CHERRY_PICK_HEAD",
+        "a",
+        "a merge, rebase, cherry-pick, revert or bisect that is not finished",
+        "repository or branch changed",
+    ),
+    (
+        "git checkout -q --detach; git commit -q --allow-empty -m only-here; \
+         git checkout -q feature",
+        "a",
+        "1 commit that is on no branch, only in `git reflog`",
+        "has commits that are on no branch, only in `git reflog`",
     ),
     (
         // Files where a submodule belongs that was never checked out.
@@ -37,11 +56,13 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
         "submodule has local files",
     ),
     (
+        // Removed with it, a submodule's commits are nowhere.
         "git init -q ../sub; git -C ../sub commit -q --allow-empty -m 1; \
-         git -c protocol.file.allow=always submodule --quiet add ../sub sub; git commit -q -m sub",
+         git -c protocol.file.allow=always submodule --quiet add ../sub sub; \
+         git -C sub commit -q --allow-empty -m only-here; git add sub; git commit -q -m sub",
         "sub/.git",
         "a submodule that is checked out",
-        "has submodules",
+        "submodule has commits not on a remote-tracking ref",
     ),
     (
         "mkdir ignored; git worktree add -q -b inner ignored/inner; echo work > ignored/inner/a; \
@@ -75,7 +96,7 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
          test -z \"$(git status --porcelain)\"; \
          test -f \"$(git rev-parse --git-dir)/rebase-merge/autostash\"",
         "a",
-        "a merge, rebase or bisect that is not finished",
+        "a merge, rebase, cherry-pick, revert or bisect that is not finished",
         "repository or branch changed",
     ),
     (

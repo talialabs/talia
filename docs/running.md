@@ -217,9 +217,11 @@ in what both work with:
   worktree too?" is answered with that. If such a worktree is gone, a message in its thread makes it
   again, in the same place below `~/.t3/worktrees`.
 - After that yes, talia removes a worktree of its own unless something would be lost: changes that are
-  not committed (also those git was told to ignore), a merge or rebase that is not finished, commits
-  that are on no branch, another repository inside it, or a program that still runs there. The branch
-  stays. It also removes none in T3 Code's folders for worktrees, with or without an import.
+  not committed (also those git was told to ignore), a merge, rebase, cherry-pick, revert or bisect that is
+  not finished, commits that are on no branch, another repository inside it, or a program that still
+  runs there. The message says which it is. Two of these T3 Code does not look for: commits that were
+  made on a detached `HEAD` before a branch was checked out again, which only `git reflog` in that
+  worktree still names, and the rest of a series of picks or reverts. The branch stays. It also removes none in T3 Code's folders for worktrees, with or without an import.
 - Settings → Worktrees has rules that remove worktrees by themselves. All are off until you turn one on,
   also after an import. They only ever touch worktrees below `~/.talia/worktrees` or in the folder for
   worktrees that you chose, never one that came with the import, that T3 Code may use or that has
@@ -318,6 +320,10 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
+- **Going back to an earlier turn** in a thread with several repositories puts back only the
+  thread's own folder. The other repositories keep their changes, and the app names each that
+  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
+  folder.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version

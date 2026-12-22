@@ -48,12 +48,22 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 ## Missing
 
-- Agents that upstream wraps and talia starts as before: ACP and what is built on it, Pi, OpenCode.
-- Terminals, the browser of the preview (`ServerBrowser.ts`), the raised OOM score of `git`, and the memory of
-  agents in the resource view (`HostResources.ts`; `groups()` is ready for it).
+- The other agents, terminals and the preview's browser: see the last section. Also the raised OOM score of `git`.
 - A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
 - Keeping a session while a server that its agent started still listens.
 
 ## To try on a real systemd
 
 `docs/design/agent-scopes-trial.md` has the steps.
+
+## What the rest needs
+
+Pattern (`talia-claude/src/session/open.rs`): `Want<AgentScopes>` in the feature, `wrap` before the start,
+`stop_after(unit, gone)` behind it, a test with `Scripted` as the whole `PATH`. The marks in the environment stay.
+- ACP: name `acp`, with the thread; `talia-acp-registry`, `-antigravity`, `-kiro` each have a `Spawner` around
+  `ProcessSpawner`, whose `spawn` is synchronous while `wrap` is not, so wrap in `talia-acp/src/session/mod.rs`.
+- Pi: name `pi`, with the thread, stopped when Pi exits, before its pipes close; `talia-pi/src/rpc.rs`.
+- OpenCode: name `opencode`, `shared: true`, no thread; its ledger entry goes only after the scope is stopped.
+- Terminals: name `terminal`, `survives_restart: true`, no thread, no stop. What then ends one is not looked into.
+- Preview browser: name `preview-browser`; `talia-preview/src/chrome/launch.rs` can start the wrapped command.
+- Resource view: `groups()` for `HostResources.ts:1087,1359`, in `talia-telemetry`.

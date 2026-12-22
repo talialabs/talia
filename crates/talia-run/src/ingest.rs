@@ -19,8 +19,8 @@ use talia_contracts::{
     ProviderOptionSelection, ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, Guard, ProviderSnapshots, ReadError, Reads, RecordFilter,
-    SessionEventStore, SinkError, VcsStatusRefresh, Write, cause,
+    Cause, Dispatcher, Env, EventSink, Guard, HubResets, ProviderSnapshots, ReadError, Reads,
+    RecordFilter, SessionEventStore, SinkError, VcsStatusRefresh, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, failure_item};
@@ -38,6 +38,7 @@ pub(crate) struct Ingestor {
     /// Without it nobody knows why an agent was killed.
     pub scopes: Want<AgentScopes>,
     pub snapshots: Want<dyn ProviderSnapshots>,
+    pub hub_resets: Want<dyn HubResets>,
     pub vcs: Want<dyn VcsStatusRefresh>,
 }
 
@@ -636,9 +637,10 @@ impl Ingestor {
                         provider_turn: turn.clone(),
                         ordinal: failed.item_ordinal.unsigned_abs(),
                     };
+                    let reported = self.reported(thread, &failed.failure).await?;
                     let item = failure_item(
                         place,
-                        self.reported(thread, &failed.failure).await?,
+                        self.with_hub_reset(origin, &reported).await,
                         failed.retry.clone(),
                         failed.retry_started_at,
                         at,
