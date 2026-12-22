@@ -3535,6 +3535,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-pi"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64",
+ "indexmap",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-acp-registry",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-events",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-placeholders"
 version = "0.0.0"
 dependencies = [
@@ -3975,6 +4003,7 @@ dependencies = [
  "talia-memory",
  "talia-opencode",
  "talia-peers",
+ "talia-pi",
  "talia-placeholders",
  "talia-preview",
  "talia-prims",
