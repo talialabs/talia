@@ -10,7 +10,10 @@
 #[cfg(test)]
 mod bounds;
 mod docx;
+mod entities;
+mod epub;
 mod js;
+mod mathml;
 mod notebook;
 mod office_math;
 mod opendocument;
@@ -73,22 +76,6 @@ impl Format {
             _ => return None,
         })
     }
-
-    /// Whether this build reads the format.
-    #[must_use]
-    pub fn supported(self) -> bool {
-        matches!(
-            self,
-            Self::Docx
-                | Self::Xlsx
-                | Self::Pptx
-                | Self::Odt
-                | Self::Ods
-                | Self::Odp
-                | Self::Rtf
-                | Self::Ipynb
-        )
-    }
 }
 
 /// Why there is no text.
@@ -116,7 +103,8 @@ fn read(data: &[u8], format: Format, cancel: &Cancel, out: &mut output::Writer) 
         Format::Xlsx => xlsx::read,
         Format::Pptx => pptx::read,
         Format::Odt | Format::Ods | Format::Odp => opendocument::read,
-        _ => return Err(Stop::Invalid("Unsupported document")),
+        Format::Epub => epub::read,
+        Format::Rtf | Format::Ipynb => return Err(Stop::Invalid("Unsupported document")),
     };
     let mut package = package::Package::open(data, format, cancel)?;
     parts(&mut package, out)?;

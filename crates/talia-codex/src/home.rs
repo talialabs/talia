@@ -121,6 +121,12 @@ impl Layout {
         self.own.as_ref().or(shared).map(PathBuf::as_path)
     }
 
+    /// Makes the folder that Codex runs in. It blocks.
+    pub(crate) fn make(&self) -> Result<(), HomeError> {
+        let folder = self.effective().unwrap_or(&self.shared);
+        std::fs::create_dir_all(folder).map_err(failed("makeDirectory", folder))
+    }
+
     /// `CODEX_HOME`, and with a home of its own the databases of the shared one
     /// (`withCodexSqliteHome`): a link to a database would be a second way to it.
     pub fn apply(&self, env: &mut Env) {
