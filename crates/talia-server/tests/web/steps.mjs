@@ -39,6 +39,11 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** From the launcher of an empty panel. */
+    openDevices: async (page) => {
+      await page.getByRole("button", { name: "Toggle right panel" }).click();
+      await page.getByRole("group", { name: "Open a surface" }).getByRole("button", { name: /^Device/ }).click();
+    },
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     closeSideChat: (page) =>
@@ -106,6 +111,10 @@ const LOOKS = {
     openTerminal: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
+    },
+    openDevices: async (page) => {
+      await page.getByRole("button", { name: "New tab" }).last().click();
+      await page.getByRole("listitem").getByRole("button", { name: /^Device/ }).click();
     },
     /** A side chat is a tab too; the button beside the tabs would delete it. */
     closeSideChat: (page) => LOOKS.redesign.closePanel(page),
@@ -2770,6 +2779,33 @@ eval "exec $last"
 }
 
 /**
+ * The panel for phones and simulators on a machine that has no tool for either:
+ * it opens its setup and says what is missing, and nothing is installed.
+ */
+async function devices(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "A thread for the device panel");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openDevices(page);
+  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  const hub = setup.getByRole("switch", { name: "Enable device hub" });
+  await hub.click();
+  await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor();
+  await setup.getByText(/Android SDK (was not found|Platform-Tools are missing)/).waitFor();
+  await setup.getByRole("button", { name: "Check again" }).click();
+  await settle();
+  await shoot("devices-nothing-installed");
+  // Off again: the later steps and the settings pages expect it so.
+  await hub.click();
+  await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor({ state: "hidden" });
+  await setup.getByRole("button", { name: "Cancel" }).click();
+  await setup.waitFor({ state: "hidden" });
+  const calls = walk.calls.lines().filter((line) => /device/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every device call is answered");
+}
+
+/**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
  * narrow as a phone's, where the list of threads is not beside the conversation.
@@ -2798,6 +2834,7 @@ const STEPS = [
   { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
+  { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
