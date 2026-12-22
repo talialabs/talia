@@ -1,5 +1,5 @@
 // Stop on the parent: what becomes of the results it waits for.
-import { cases, child, delegate, finish, message, parent, run, running } from "./threads.mjs";
+import { cases, child, delegate, finish, message, parent, request, root, run, running } from "./threads.mjs";
 
 const later = { advance: 1000 };
 const done = (name) => [
@@ -24,6 +24,21 @@ const interrupt = (ordinal, extra = {}) => ({
   ...extra,
 });
 
+/** What `threadId`'s first turn hands on. */
+const nested = (threadId, name) => ({
+  ...request(name),
+  parentThreadId: threadId,
+  parentRunId: run(threadId, 1),
+  parentNodeId: root(run(threadId, 1)),
+});
+const nest = (threadId, name) => [
+  { dispatch: nested(threadId, name) },
+  { work: true },
+  { emit: ["turnRunning", child(name)] },
+];
+/** The effects of Stop run: for the parent's turn, though it is over, and for the tasks. */
+const work = [{ work: 2 }];
+
 export default cases([
   { name: "parent-stop", prepare: [...running, ...delegate("a"), later], command: stop },
   { name: "parent-stop-two", prepare: [...running, ...delegate("a"), ...delegate("b"), ...done("a"), later], command: stop },
@@ -39,4 +54,28 @@ export default cases([
   { name: "parent-interrupt-wake", prepare: [...woken(), later], command: interrupt(2) },
   { name: "parent-interrupt-wake-of-two", prepare: [...woken(delegate("b", always)), later], command: interrupt(2) },
   { name: "parent-interrupt-wake-hold", prepare: [...woken(delegate("b", always)), later], command: interrupt(2, { holdQueue: true }) },
+
+  { name: "stop-children", prepare: [...running, ...delegate("a"), ...delegate("b"), ...done("b"), ...parentEnds, { dispatch: stop }, later], watch: work },
+  {
+    // The child is done with its own turn and waits for a task of its own.
+    name: "stop-grandchild",
+    prepare: [...running, ...delegate("a"), ...nest(child("a"), "b"), ...done("a"), ...parentEnds, { dispatch: stop }, later],
+    watch: work,
+  },
+  {
+    // The child has started what a follow-up asked for, and more waits behind it.
+    name: "stop-followups",
+    prepare: [
+      ...running,
+      ...delegate("a"),
+      ...done("a"),
+      { dispatch: message(5, { threadId: child("a") }) },
+      { work: true },
+      { emit: ["turnRunning", child("a")] },
+      { dispatch: message(6, { threadId: child("a"), dispatchMode: { type: "queue_after_active" } }) },
+      ...parentEnds, { dispatch: stop },
+      later,
+    ],
+    watch: work,
+  },
 ]);

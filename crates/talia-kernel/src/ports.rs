@@ -542,6 +542,18 @@ pub trait DelegationHooks: Send + Sync {
     ) -> Result<(), DispatchError> {
         Ok(())
     }
+    /// Part of the decision that gives a running turn another input, so that its
+    /// end says nothing of the message it began with. When that was the wake of
+    /// delegated tasks they are delivered, and the next wake is made
+    /// (`acceptDelegatedCompletionDelivery`, `Orchestrator.ts:2573`).
+    async fn wake_landed(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
     /// Offers completions that wait for delivery to the parent `lock` holds
     /// (`offerDelegatedCompletionDeliveries`, `Orchestrator.ts:2539`). The engine
     /// calls it after commands that can free one.
