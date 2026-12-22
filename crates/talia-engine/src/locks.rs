@@ -2,7 +2,8 @@
 //! (`dispatchWithReceipt`, `Orchestrator.ts:19778-19872`).
 //!
 //! The order is: thread deletion, native import, message intake, then threads,
-//! a parent before its child and a fork's source before the fork. Nobody waits
+//! a parent before its child and a fork's source before the fork. An archive or
+//! a deletion holds the threads it takes along too, ancestors first. Nobody waits
 //! for a lock further left while holding one further right.
 
 use std::sync::Arc;
@@ -15,6 +16,7 @@ use talia_kernel::{DispatchError, KeyedLocks, ReadError, Reads, ThreadGuard, cau
 use talia_model::*;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
+use crate::cascade::cascade;
 use crate::policy::{self, set};
 
 #[derive(Default)]
@@ -30,9 +32,12 @@ pub struct Locks {
     deletion: Arc<Mutex<()>>,
 }
 
-/// The locks of one command. Dropped in the order of the fields: the thread
-/// first, the outermost lock last.
+/// The locks of one command. Dropped in the order of the fields: the innermost
+/// first, the outermost last.
 pub struct Held {
+    _cascade: Vec<OwnedMutexGuard<()>>,
+    /// The threads of `_cascade`.
+    pub cascade: Vec<ThreadId>,
     pub thread: ThreadGuard,
     _parent: Option<OwnedMutexGuard<()>>,
     _outer: Option<OwnedMutexGuard<()>>,
@@ -87,8 +92,16 @@ impl Locks {
                 }
             }
         }
+        let thread = self.threads.thread(thread_id.clone()).await;
+        let cascade = cascade(command, reads).await?;
+        let mut held = Vec::with_capacity(cascade.len());
+        for child in &cascade {
+            held.push(self.threads.lock(child.clone()).await);
+        }
         Ok(Held {
-            thread: self.threads.thread(thread_id.clone()).await,
+            _cascade: held,
+            cascade,
+            thread,
             _parent: parent,
             _outer: outer,
             _deletion: deletion,
@@ -129,7 +142,7 @@ pub async fn find(
     thread.map_err(|error| projection(thread_id, error))
 }
 
-fn projection(thread_id: &ThreadId, error: ReadError) -> DispatchError {
+pub fn projection(thread_id: &ThreadId, error: ReadError) -> DispatchError {
     DispatchError::Projection {
         thread_id: thread_id.clone(),
         cause: Some(cause(error)),
