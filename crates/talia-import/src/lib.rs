@@ -13,6 +13,7 @@ mod settings;
 mod shared;
 mod source;
 
+use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt as _;
@@ -106,12 +107,31 @@ fn resolved(path: &Path) -> Result<PathBuf> {
     }
 }
 
-fn is_empty(folder: &Path) -> Result<bool> {
-    match fs::read_dir(folder) {
-        Ok(mut entries) => Ok(entries.next().is_none()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
-        Err(error) => Err(file("read", folder)(error)),
+const STAGING: &str = "userdata.importing-";
+
+/// What is in a folder, apart from what imports that were killed left there.
+/// That is removed.
+fn found_in(target: &Path) -> Result<Vec<OsString>> {
+    let entries = match fs::read_dir(target) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(file("read", target)(error)),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(file("read", target))?;
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(STAGING) {
+            found.push(name);
+            continue;
+        }
+        let path = entry.path();
+        if talia_store::is_owner_lock_held(&StateDir::new(&path))? {
+            return Err(Error::InUse(target.to_owned()));
+        }
+        fs::remove_dir_all(&path).map_err(file("remove", &path))?;
     }
+    Ok(found)
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -127,7 +147,8 @@ impl Plan {
         }
         source.migration()?;
         let state = target.join("userdata");
-        if !import.replace && !is_empty(&target)? {
+        let found = found_in(&target)?;
+        if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
         }
         if talia_store::is_owner_lock_held(&StateDir::new(&state))? {
@@ -160,7 +181,7 @@ impl Plan {
             .is_ok()
             .then(|| target.join(format!("userdata.backup-{stamp}")));
         Ok(Self {
-            staging: target.join(format!("userdata.importing-{stamp}")),
+            staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,
             state,
