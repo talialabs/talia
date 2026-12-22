@@ -8,6 +8,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::commands::{self, Delivery};
+use crate::places::files::{self, File};
 
 /// The largest picture the server takes, and how many go with one message.
 pub const LARGEST_PICTURE: usize = 10 * 1024 * 1024;
@@ -60,6 +61,8 @@ pub struct Outgoing {
     /// Waits for the running turn to end instead of going into it.
     pub queue: bool,
     pub pictures: Vec<Picture>,
+    /// Other files, which the server has by now.
+    pub files: Vec<File>,
     /// The model selection, if another than the thread's was chosen.
     pub model: Option<Value>,
     /// The runtime mode, if another than the thread's was chosen.
@@ -128,6 +131,10 @@ impl Sending {
         if let Some(stored) = &self.stored {
             payload["attachments"] = stored.clone();
         }
+        if !self.message.files.is_empty() {
+            let pictures = payload["attachments"].take();
+            payload["attachments"] = files::with(pictures, &self.message.files);
+        }
         if let Some(model) = &self.message.model {
             payload["modelSelection"] = model.clone();
         }
@@ -171,6 +178,7 @@ mod tests {
             text: "look".into(),
             queue: true,
             pictures: vec![picture],
+            files: Vec::new(),
             model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
             access: Some("full-access"),
         };

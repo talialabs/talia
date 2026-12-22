@@ -42,7 +42,16 @@ pub enum HttpError {
 async fn ask(
     origin: &str,
     request: hyper::http::request::Builder,
-    body: String,
+    body: impl Into<Bytes>,
+) -> Result<Bytes, HttpError> {
+    ask_within(PATIENCE, origin, request, body.into()).await
+}
+
+async fn ask_within(
+    patience: Duration,
+    origin: &str,
+    request: hyper::http::request::Builder,
+    body: Bytes,
 ) -> Result<Bytes, HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
@@ -54,7 +63,7 @@ async fn ask(
         .header(header::HOST, url.authority())
         .header(header::USER_AGENT, crate::rpc::AGENT)
         .header("x-t3-orchestration-protocol", PROTOCOL)
-        .body(Full::new(Bytes::from(body)))
+        .body(Full::new(body))
         .map_err(|error| failed(&error))?;
     let answer = async {
         let socket = TcpStream::connect((host.trim_matches(['[', ']']), port))
@@ -81,7 +90,7 @@ async fn ask(
             _ => Err(HttpError::Status(status)),
         }
     };
-    tokio::time::timeout(PATIENCE, answer)
+    tokio::time::timeout(patience, answer)
         .await
         .map_err(|_| HttpError::Silent)?
 }
@@ -106,6 +115,29 @@ pub async fn environment(origin: &str) -> Result<Environment, HttpError> {
 pub async fn file(origin: &str, path: &str) -> Result<Vec<u8>, HttpError> {
     let request = Request::builder().uri(path);
     Ok(ask(origin, request, String::new()).await?.to_vec())
+}
+
+/// As long as a large attachment may take over a slow link.
+const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
+
+/// Sends a file to the path the server gave for it, which carries what allows that.
+///
+/// # Errors
+/// When the server is not there or does not take the file.
+pub async fn send_file(
+    origin: &str,
+    path: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<(), HttpError> {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(path)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, bytes.len());
+    let body = Bytes::copy_from_slice(bytes);
+    ask_within(UPLOAD_PATIENCE, origin, request, body).await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]

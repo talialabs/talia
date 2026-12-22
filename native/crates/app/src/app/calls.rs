@@ -15,13 +15,14 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
+use talia_native_client::attached::{Decoder, File, Source};
 use talia_native_client::{Action, Call, Follow, News, Refusal};
 
 use super::{Main, Server};
 
 type Then = Box<dyn FnOnce(&mut Main, Result<Value, Refusal>)>;
 type Hear = Box<dyn FnMut(&mut Main, News)>;
-type Got = Box<dyn FnOnce(&mut Main, Result<Vec<u8>, String>)>;
+type Got = Box<dyn FnOnce(&mut Main, Result<File, Refusal>)>;
 
 #[derive(Default)]
 pub(super) struct Waiting {
@@ -53,15 +54,38 @@ impl Main {
         self.act(Action::Call { number, call });
     }
 
-    /// Gets a file of the server's by the path it gave for it.
+    /// Gets a file and makes pixels of it, beside this thread.
     pub fn get_file(
         &mut self,
-        path: String,
-        then: impl FnOnce(&mut Self, Result<Vec<u8>, String>) + 'static,
+        source: Source,
+        decode: Decoder,
+        then: impl FnOnce(&mut Self, Result<File, Refusal>) + 'static,
     ) {
         let number = self.waiting.next();
         self.waiting.files.insert(number, Box::new(then));
-        self.act(Action::Fetch { number, path });
+        self.act(Action::Fetch {
+            number,
+            source,
+            decode,
+        });
+    }
+
+    /// Sends a file to the path the server gave for it.
+    pub fn upload(
+        &mut self,
+        path: String,
+        mime: &'static str,
+        bytes: std::sync::Arc<[u8]>,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        self.waiting.calls.insert(number, Box::new(then));
+        self.act(Action::Upload {
+            number,
+            path,
+            mime,
+            bytes,
+        });
     }
 
     /// Follows a stream until [`Main::unfollow`] or its end. The number is for [`Main::unfollow`].
@@ -94,9 +118,9 @@ impl Main {
         }
     }
 
-    pub(super) fn fetched(&mut self, number: u64, bytes: Result<Vec<u8>, String>) {
+    pub(super) fn fetched(&mut self, number: u64, file: Result<File, Refusal>) {
         if let Some(then) = self.waiting.files.remove(&number) {
-            then(self, bytes);
+            then(self, file);
         }
     }
 

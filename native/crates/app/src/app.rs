@@ -473,6 +473,9 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        if let Some(line) = self.take_jump() {
+            tx.scroll_center(crate::file_view::line_key(line));
+        }
         changed
     }
 
@@ -502,6 +505,7 @@ impl Main {
         self.watch_setup();
         self.settle_requests();
         self.load_pictures();
+        self.load_shown_file();
         self.refold();
         self.follow_diff();
     }
@@ -524,12 +528,13 @@ impl Main {
             } => {
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
+                self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
-            Event::Fetched { number, bytes } => self.fetched(number, bytes),
+            Event::Fetched { number, file } => self.fetched(number, file),
             Event::NotAnswered {
                 thread,
                 request,
