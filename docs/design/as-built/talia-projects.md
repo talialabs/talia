@@ -46,6 +46,24 @@ server asks about them.
   `upstream/make-move.mjs` records 32 requests with what upstream answers and
   sends; `tests/it/moves.rs` compares them.
 
+- Cloning a repository as a project (`src/clones/`, upstream's
+  `ProjectCloneTracker`): `projectClone.{start,cancel,retry}`,
+  `subscribeProjectClones`, the capability `projectCloneTracking`, and
+  `dyn ProjectClones`, by which `talia-launch` refuses a thread in a project
+  that has no repository yet. Git and the forge are behind `dyn
+  RepositoryCloner` (`talia-pull-requests`). Nothing is stored: a server that
+  starts again knows of no clone, and a clone into the folder of the project it
+  left behind is that project's. Upstream's recorded runs:
+  `talia-vcs/tests/upstream/cases/launch-clone*.json`, replayed by
+  `talia-server/tests/it/launches.rs`; the walk has
+  `a repository cloned as a project`.
+  Unlike upstream, git clones into `<destination>/.talia-clone-<32 hex>/repo`
+  and what it made moves up when whole. Only that folder is ever deleted
+  (`remove_staging` in `clones/staging.rs`). So the files appear at the end, a
+  clone fails if the destination got files meanwhile, a hook that writes
+  absolute paths sees the staging path, and a killed server leaves the folder
+  until the next clone there.
+
 ## What others have to do
 
 - **`talia-settings`:** implement `dyn ProjectSettings` (new port in
@@ -78,7 +96,9 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
   minutes a found identity is kept.
 - `discoverTrackedFolders` and folder scanning. Folders a client lists are
   stored; the ones upstream finds inside a project folder are not.
-- Cloning and session import.
+- Session import.
+- Upstream says in a project's favicon address whether its clone is still
+  running (`projectCheckout`); there are no favicons here to say it of.
 - `isScratchProject` is not asked yet by the scheduled tasks or the MCP project
   tools.
 - If the first Git check of the T3 home fails, the config leaves No project off
