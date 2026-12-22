@@ -3661,6 +3661,7 @@ dependencies = [
  "talia-settings",
  "talia-settlement",
  "talia-shell",
+ "talia-sign-ins",
  "talia-storage",
  "talia-store",
  "talia-telemetry",
@@ -3807,6 +3808,32 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-sign-ins"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "notify",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-providers",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
  "url",
 ]
 

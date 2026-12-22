@@ -1,0 +1,757 @@
+//! One provider instance's sign-in as a state machine: upstream's
+//! `providerAuthFlow.ts`. What a driver does to sign in is its [`SignIn`]; who
+//! may drive it, what clients see, and that only one thing happens at a time is
+//! decided here.
+//!
+//! Nothing here is logged: a link, a code and a password pass through.
+
+use std::panic::AssertUnwindSafe;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::FutureExt;
+use futures_util::future::BoxFuture;
+use serde::Serialize;
+use serde_json::{Value, json};
+use talia_contracts::ProviderInstanceId;
+use talia_kernel::Env;
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::{CancellationToken, DropGuard};
+use tokio_util::task::TaskTracker;
+
+/// How long a person has to finish.
+pub const TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Why something was not done, in words for the user: never a code, a link or
+/// what an agent said.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[error("{detail}")]
+pub struct Refused {
+    pub operation: &'static str,
+    pub detail: String,
+}
+
+pub fn refused(operation: &'static str, detail: impl Into<String>) -> Refused {
+    Refused {
+        operation,
+        detail: detail.into(),
+    }
+}
+
+/// `ProviderAuthMethod`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Method {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_remove: Option<bool>,
+    pub name: String,
+    pub description: Option<String>,
+    /// `agent`, `terminal` or `credentials`.
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+}
+
+/// What a person pastes back: the address the browser ended at, or a code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CallbackKind {
+    Url,
+    Code,
+}
+
+/// `ProviderAuthInteraction`: what the client asks the person for. No `Debug`,
+/// as a link is worth as much as the login it starts.
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Interaction {
+    Browser {
+        id: String,
+        url: String,
+        requires_consent: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        accepts_callback: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        callback_kind: Option<CallbackKind>,
+    },
+    DeviceCode {
+        id: String,
+        url: String,
+        user_code: String,
+    },
+}
+
+impl Interaction {
+    fn url(&self) -> &str {
+        match self {
+            Self::Browser { url, .. } | Self::DeviceCode { url, .. } => url,
+        }
+    }
+
+    fn takes_callback(&self) -> bool {
+        matches!(
+            self,
+            Self::Browser {
+                accepts_callback: Some(true),
+                ..
+            }
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    Idle,
+    Starting,
+    Waiting,
+    Verifying,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+/// `ProviderAuthState`, without the instance and whose credentials they are.
+#[derive(Clone, PartialEq)]
+struct State {
+    phase: Phase,
+    flow_id: Option<String>,
+    expires_at: Option<String>,
+    message: Option<String>,
+    /// `None` until they are known.
+    methods: Option<Vec<Method>>,
+    interaction: Option<Interaction>,
+}
+
+impl State {
+    fn idle(methods: Option<Vec<Method>>) -> Self {
+        Self {
+            phase: Phase::Idle,
+            flow_id: None,
+            expires_at: None,
+            message: None,
+            methods,
+            interaction: None,
+        }
+    }
+}
+
+/// Whether the credentials are the agent's own or kept by the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Owner {
+    Provider,
+    T3,
+}
+
+/// How a driver signs in, out, and in which ways.
+#[async_trait]
+pub trait SignIn: Send + Sync {
+    async fn methods(&self) -> Result<Vec<Method>, Refused>;
+    /// The way taken when the client names none. Default: the first.
+    fn default_method(&self) -> Option<&str> {
+        None
+    }
+    /// Signs in with one of its methods. The whole attempt has a deadline and
+    /// can be given up: then [`Attempt::stopped`] ends, and this has to end what
+    /// it started and return, whatever it returns.
+    async fn authenticate(&self, method: &str, attempt: &Attempt) -> Result<(), Refused>;
+    /// What to tell the person, if not that they are signed out.
+    async fn logout(&self) -> Result<Option<String>, Refused>;
+}
+
+/// Ends the sessions that run on the credentials that are about to change.
+pub type StopSessions = BoxFuture<'static, Result<(), Refused>>;
+
+/// An answer of the person.
+pub struct Reply {
+    /// The address or code they pasted. Not to be logged.
+    pub text: String,
+    answer: oneshot::Sender<Result<(), Refused>>,
+}
+
+impl Reply {
+    /// Tells the client that asked. It is shown the state as it is now.
+    pub fn answer(self, result: Result<(), Refused>) {
+        let _ = self.answer.send(result);
+    }
+}
+
+/// The answers to one interaction. Whoever asks after it is dropped is refused.
+pub struct Replies(mpsc::Receiver<Reply>);
+
+impl Replies {
+    /// Waits for ever once the interaction takes no more answers.
+    pub async fn next(&mut self) -> Reply {
+        match self.0.recv().await {
+            Some(reply) => reply,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+/// Which side the browser comes back to when it is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallbackMode {
+    /// It runs on the server's machine.
+    Server,
+    Client,
+}
+
+/// One attempt to sign in.
+pub struct Attempt {
+    pub id: String,
+    pub callback_mode: Option<CallbackMode>,
+    /// The client session that started it, the only one to see and drive it.
+    client: String,
+    expires_at: i64,
+    flow: Arc<Inner>,
+    stopped: CancellationToken,
+    /// Ends when nothing of the attempt runs any more.
+    ended: CancellationToken,
+    replies: Mutex<Option<mpsc::Sender<Reply>>>,
+}
+
+impl Attempt {
+    /// Shows the person what to do next.
+    pub fn ask(&self, interaction: Interaction) -> Replies {
+        let (sender, receiver) = mpsc::channel(1);
+        *lock(&self.replies) = Some(sender);
+        self.publish(|state| {
+            state.phase = Phase::Waiting;
+            state.interaction = Some(interaction);
+            state.message = Some("Complete sign-in to continue.".to_owned());
+        });
+        Replies(receiver)
+    }
+
+    /// The person is done, and it is being checked.
+    pub fn verifying(&self) {
+        *lock(&self.replies) = None;
+        self.publish(|state| {
+            state.phase = Phase::Verifying;
+            state.interaction = None;
+            state.message = Some("Checking provider sign-in.".to_owned());
+        });
+    }
+
+    /// Ends when the attempt is given up or its time is over.
+    pub async fn stopped(&self) {
+        self.stopped.cancelled().await;
+    }
+
+    fn publish(&self, change: impl FnOnce(&mut State)) {
+        let mut shared = lock(&self.flow.shared);
+        if shared.is_active(self) {
+            change(&mut shared.state);
+            shared.tell();
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Operation {
+    Idle,
+    SigningIn,
+    /// An attempt is being ended or the credentials removed.
+    Stopping,
+    Closed,
+}
+
+struct Watcher {
+    client: String,
+    states: mpsc::UnboundedSender<Value>,
+}
+
+struct Shared {
+    instance: ProviderInstanceId,
+    owner: Owner,
+    operation: Operation,
+    active: Option<Arc<Attempt>>,
+    /// Whose attempt `state` tells of. `None`: everybody sees all of it.
+    client: Option<String>,
+    state: State,
+    watchers: Vec<Watcher>,
+    /// Ends the sessions that are just opening with the credentials.
+    access: CancellationToken,
+}
+
+impl Shared {
+    fn is_active(&self, attempt: &Attempt) -> bool {
+        let active = self.active.as_ref();
+        active.is_some_and(|active| std::ptr::eq(&raw const **active, attempt))
+    }
+
+    /// The state as `client` may see it: how to finish an attempt is for the
+    /// client that started it.
+    fn shown_to(&self, client: &str) -> Value {
+        let mut state = self.state.clone();
+        if self.client.as_ref().is_some_and(|owner| owner != client) {
+            state.flow_id = None;
+            state.interaction = None;
+            state.expires_at = None;
+            if self.active.is_some() {
+                state.message = Some("Sign-in is in progress in another client.".to_owned());
+            }
+        }
+        self.wire(&state)
+    }
+
+    fn wire(&self, state: &State) -> Value {
+        let url = state.interaction.as_ref().map(Interaction::url);
+        let mut wire = json!({
+            "instanceId": self.instance,
+            "phase": state.phase,
+            "flowId": state.flow_id,
+            "authorizationUrl": url,
+            "expiresAt": state.expires_at,
+            "message": state.message,
+            "methods": state.methods,
+            "interaction": state.interaction,
+            "credentialOwner": self.owner,
+        });
+        if state.methods.is_none()
+            && let Some(wire) = wire.as_object_mut()
+        {
+            wire.shift_remove("methods");
+        }
+        wire
+    }
+
+    fn tell(&mut self) {
+        let mut watchers = std::mem::take(&mut self.watchers);
+        watchers.retain(|watcher| watcher.states.send(self.shown_to(&watcher.client)).is_ok());
+        self.watchers = watchers;
+    }
+
+    /// Everybody sees `state`, which belongs to no attempt.
+    fn set(&mut self, state: State) {
+        self.client = None;
+        self.state = state;
+        self.tell();
+    }
+
+    fn known_methods(&self) -> Option<Vec<Method>> {
+        Some(self.state.methods.clone().unwrap_or_default())
+    }
+
+    fn settle(&mut self) {
+        if self.operation == Operation::Stopping {
+            self.operation = Operation::Idle;
+        }
+    }
+
+    /// Opening sessions end; later ones are admitted again once it is idle.
+    fn withdraw_access(&mut self) {
+        std::mem::take(&mut self.access).cancel();
+    }
+}
+
+struct Inner {
+    env: Env,
+    sign_in: Arc<dyn SignIn>,
+    /// Upstream's semaphore: held while a call decides, and while it hands an
+    /// answer over.
+    deciding: tokio::sync::Mutex<()>,
+    shared: Mutex<Shared>,
+    /// Ends once the ways to sign in were asked for the first time.
+    asked: CancellationToken,
+    /// All that may still change the credentials. Whoever does takes a token
+    /// before it looks whether the flow is closed, so [`Flow::close`] misses none.
+    changes: TaskTracker,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Inner {
+    async fn refresh_methods(&self) {
+        let methods = self.sign_in.methods().await;
+        let mut shared = lock(&self.shared);
+        match methods {
+            Ok(methods) => shared.state.methods = Some(methods),
+            Err(error) => {
+                shared.state.methods = shared.known_methods();
+                shared.state.message = Some(error.detail);
+            }
+        }
+        shared.tell();
+    }
+
+    async fn stop_sessions(&self, stop: StopSessions) -> Result<(), Refused> {
+        // First, so that a session either is there to be stopped or does not
+        // open any more.
+        lock(&self.shared).withdraw_access();
+        stop.await
+    }
+
+    async fn attempt(
+        &self,
+        attempt: &Attempt,
+        method: Option<String>,
+        stop: StopSessions,
+    ) -> Result<(), Refused> {
+        let methods = tokio::select! {
+            methods = self.sign_in.methods() => methods?,
+            () = attempt.stopped() => return Err(refused("start", "Sign-in was given up.")),
+        };
+        attempt.publish(|state| state.methods = Some(methods.clone()));
+        let wanted = method.as_deref().or(self.sign_in.default_method());
+        let method = match wanted {
+            Some(wanted) => methods.iter().find(|method| method.id == wanted),
+            None => methods.first(),
+        };
+        let Some(method) = method else {
+            return Err(refused(
+                "start",
+                "The provider did not advertise this sign-in method.",
+            ));
+        };
+        self.stop_sessions(stop).await?;
+        if attempt.stopped.is_cancelled() {
+            return Err(refused("start", "Sign-in was given up."));
+        }
+        self.sign_in.authenticate(&method.id, attempt).await
+    }
+
+    /// Runs an attempt to its end and says how it went, unless it was given up.
+    async fn run(&self, attempt: &Attempt, method: Option<String>, stop: StopSessions) {
+        let expired = async {
+            self.env.clock.sleep(TIMEOUT).await;
+            attempt.stopped.cancel();
+        };
+        // A panic must not leave the instance changing for ever.
+        let work = AssertUnwindSafe(self.attempt(attempt, method, stop)).catch_unwind();
+        tokio::pin!(work, expired);
+        let result = tokio::select! {
+            result = &mut work => result
+                .unwrap_or_else(|_| Err(refused("start", "Sign-in failed. Start again."))),
+            // It is told to stop and waited for.
+            () = &mut expired => {
+                let _ = work.await;
+                Err(refused("start", "Sign-in expired. Start again."))
+            }
+        };
+        let _deciding = self.deciding.lock().await;
+        let mut shared = lock(&self.shared);
+        if !shared.is_active(attempt) {
+            return;
+        }
+        shared.state = State {
+            phase: if result.is_ok() {
+                Phase::Succeeded
+            } else {
+                Phase::Failed
+            },
+            expires_at: None,
+            interaction: None,
+            message: Some(match result {
+                Ok(()) => "Sign-in complete.".to_owned(),
+                Err(error) => error.detail,
+            }),
+            ..shared.state.clone()
+        };
+        shared.operation = Operation::Idle;
+        shared.tell();
+        // After it was told: upstream's other clients read "in progress in
+        // another client" beside how it ended.
+        shared.active = None;
+    }
+}
+
+/// The sign-in of one provider instance.
+pub struct Flow {
+    inner: Arc<Inner>,
+}
+
+impl Flow {
+    pub fn new(
+        instance: ProviderInstanceId,
+        owner: Owner,
+        sign_in: Arc<dyn SignIn>,
+        env: Env,
+    ) -> Self {
+        let asked = CancellationToken::new();
+        let inner = Arc::new(Inner {
+            env,
+            sign_in,
+            deciding: tokio::sync::Mutex::new(()),
+            shared: Mutex::new(Shared {
+                instance,
+                owner,
+                operation: Operation::Idle,
+                active: None,
+                client: None,
+                state: State::idle(None),
+                watchers: Vec::new(),
+                access: CancellationToken::new(),
+            }),
+            asked: asked.clone(),
+            changes: TaskTracker::new(),
+        });
+        let asking = Arc::clone(&inner);
+        let done = asked.drop_guard();
+        tokio::spawn(async move {
+            asking.refresh_methods().await;
+            drop(done);
+        });
+        Self { inner }
+    }
+
+    fn shared(&self) -> MutexGuard<'_, Shared> {
+        lock(&self.inner.shared)
+    }
+
+    /// Whether credentials may just be changing.
+    pub fn is_changing(&self) -> bool {
+        self.shared().operation != Operation::Idle
+    }
+
+    /// Ends when the credentials a session is opened with are given up.
+    pub fn access(&self) -> CancellationToken {
+        self.shared().access.clone()
+    }
+
+    fn state(&self) -> Value {
+        let shared = self.shared();
+        shared.wire(&shared.state)
+    }
+
+    /// Every state from the present one on, as `client` may see them.
+    pub async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value> {
+        self.inner.asked.cancelled().await;
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let mut shared = self.shared();
+        let _ = sender.send(shared.shown_to(client));
+        shared.watchers.push(Watcher {
+            client: client.to_owned(),
+            states: sender,
+        });
+        receiver
+    }
+
+    /// Starts an attempt, or shows a client the one it has running.
+    pub async fn start(
+        &self,
+        client: &str,
+        method: Option<String>,
+        callback_mode: Option<CallbackMode>,
+        stop: StopSessions,
+    ) -> Result<Value, Refused> {
+        let change = self.inner.changes.token();
+        let _deciding = self.inner.deciding.lock().await;
+        let id = self.inner.env.uuids.v4();
+        let timeout = i64::try_from(TIMEOUT.as_millis()).unwrap_or(i64::MAX);
+        let expires_at = self.inner.env.clock.now_millis().saturating_add(timeout);
+        let mut shared = self.shared();
+        if shared.operation == Operation::SigningIn
+            && let Some(active) = &shared.active
+            && active.client == client
+        {
+            return Ok(shared.wire(&shared.state));
+        }
+        if shared.operation != Operation::Idle {
+            return Err(refused("start", "Provider setup is already in progress."));
+        }
+        let attempt = Arc::new(Attempt {
+            id: id.clone(),
+            callback_mode,
+            client: client.to_owned(),
+            expires_at,
+            flow: Arc::clone(&self.inner),
+            stopped: CancellationToken::new(),
+            ended: CancellationToken::new(),
+            replies: Mutex::default(),
+        });
+        shared.operation = Operation::SigningIn;
+        shared.active = Some(Arc::clone(&attempt));
+        shared.client = Some(client.to_owned());
+        shared.state = State {
+            phase: Phase::Starting,
+            flow_id: Some(id),
+            expires_at: Some(iso(expires_at)),
+            message: Some("Starting sign-in.".to_owned()),
+            methods: shared.known_methods(),
+            interaction: None,
+        };
+        shared.tell();
+        let started = shared.wire(&shared.state);
+        drop(shared);
+        let inner = Arc::clone(&self.inner);
+        let ended: DropGuard = attempt.ended.clone().drop_guard();
+        tokio::spawn(async move {
+            inner.run(&attempt, method, stop).await;
+            drop((ended, change));
+        });
+        Ok(started)
+    }
+
+    /// The attempt `id` if `client` started it and still has time.
+    fn attempt(&self, client: &str, id: &str) -> Result<Arc<Attempt>, Refused> {
+        let now = self.inner.env.clock.now_millis();
+        let shared = self.shared();
+        shared
+            .active
+            .as_ref()
+            .filter(|attempt| {
+                shared.operation == Operation::SigningIn
+                    && attempt.client == client
+                    && attempt.id == id
+                    && now < attempt.expires_at
+            })
+            .cloned()
+            .ok_or_else(|| {
+                refused(
+                    "respond",
+                    "This sign-in is no longer active in this client.",
+                )
+            })
+    }
+
+    /// Hands over what the person pasted.
+    pub async fn complete(&self, client: &str, id: &str, text: String) -> Result<Value, Refused> {
+        let _deciding = self.inner.deciding.lock().await;
+        let attempt = self.attempt(client, id)?;
+        let takes = {
+            let shared = self.shared();
+            let interaction = shared.state.interaction.as_ref();
+            shared.state.phase == Phase::Waiting
+                && interaction.is_some_and(Interaction::takes_callback)
+        };
+        let nothing = || refused("complete", "This sign-in does not accept a redirect URL.");
+        let replies = lock(&attempt.replies).clone();
+        let replies = replies.filter(|_| takes).ok_or_else(nothing)?;
+        let (answer, answered) = oneshot::channel();
+        // Both fail when the attempt has moved on in between.
+        let sent = replies.send(Reply { text, answer }).await;
+        sent.map_err(|_| nothing())?;
+        drop(replies);
+        answered.await.unwrap_or_else(|_| Err(nothing()))?;
+        Ok(self.state())
+    }
+
+    /// Refuses an answer to an interaction: no sign-in built so far asks for
+    /// one that is not pasted.
+    pub async fn respond(&self, client: &str, id: &str) -> Result<Value, Refused> {
+        let _deciding = self.inner.deciding.lock().await;
+        self.attempt(client, id)?;
+        Err(refused(
+            "respond",
+            "This sign-in interaction is no longer available.",
+        ))
+    }
+
+    /// Gives an attempt up and waits until nothing of it runs.
+    pub async fn cancel(&self, client: &str, id: &str) -> Result<Value, Refused> {
+        let attempt = {
+            let _deciding = self.inner.deciding.lock().await;
+            let attempt = self.attempt(client, id)?;
+            let mut shared = self.shared();
+            shared.operation = Operation::Stopping;
+            shared.state.phase = Phase::Cancelled;
+            shared.state.interaction = None;
+            shared.state.expires_at = None;
+            shared.state.message = Some("Sign-in cancelled.".to_owned());
+            shared.tell();
+            shared.active = None;
+            attempt
+        };
+        attempt.stopped.cancel();
+        attempt.ended.cancelled().await;
+        let _deciding = self.inner.deciding.lock().await;
+        self.shared().settle();
+        Ok(self.state())
+    }
+
+    /// Gives up an attempt that runs, ends the sessions and signs out.
+    pub async fn logout(&self, stop: StopSessions) -> Result<Value, Refused> {
+        let _change = self.inner.changes.token();
+        let active = {
+            let _deciding = self.inner.deciding.lock().await;
+            let mut shared = self.shared();
+            if !matches!(shared.operation, Operation::Idle | Operation::SigningIn) {
+                return Err(refused("logout", "Provider setup is already stopping."));
+            }
+            shared.operation = Operation::Stopping;
+            shared.active.take()
+        };
+        if let Some(attempt) = active {
+            attempt.stopped.cancel();
+            attempt.ended.cancelled().await;
+        }
+        let work = async {
+            self.inner.stop_sessions(stop).await?;
+            self.inner.sign_in.logout().await
+        };
+        // A panic must not leave the instance changing for ever.
+        let result = AssertUnwindSafe(work).catch_unwind().await;
+        let result =
+            result.unwrap_or_else(|_| Err(refused("logout", "Could not sign out. Try again.")));
+        let _deciding = self.inner.deciding.lock().await;
+        let mut shared = self.shared();
+        let state = State {
+            phase: if result.is_ok() {
+                Phase::Idle
+            } else {
+                Phase::Failed
+            },
+            message: Some(match &result {
+                Ok(message) => message.clone().unwrap_or_else(|| "Signed out.".to_owned()),
+                Err(_) => "Could not sign out. Try again.".to_owned(),
+            }),
+            ..State::idle(shared.known_methods())
+        };
+        let wire = shared.wire(&state);
+        if shared.operation == Operation::Stopping {
+            shared.set(state);
+            shared.settle();
+        }
+        result.map(|_| wire)
+    }
+
+    /// Another instance with the same credentials has changed them.
+    pub async fn invalidate(&self) {
+        let _deciding = self.inner.deciding.lock().await;
+        let mut shared = self.shared();
+        if shared.operation != Operation::Idle {
+            return;
+        }
+        shared.withdraw_access();
+        let state = State {
+            message: Some("This provider's shared sign-in changed.".to_owned()),
+            ..State::idle(shared.known_methods())
+        };
+        shared.set(state);
+    }
+
+    /// The instance is gone or its settings are others. Ends once nothing runs
+    /// any more that may change the credentials.
+    pub fn close(&self) -> impl Future<Output = ()> + Send + use<> {
+        let active = {
+            let mut shared = self.shared();
+            shared.operation = Operation::Closed;
+            shared.active.take()
+        };
+        if let Some(attempt) = active {
+            attempt.stopped.cancel();
+        }
+        let changes = self.inner.changes.clone();
+        changes.close();
+        async move { changes.wait().await }
+    }
+}
+
+/// Epoch milliseconds as `Date.toISOString` writes them.
+fn iso(millis: i64) -> String {
+    talia_contracts::DateTimeUtc::from_epoch_millis(millis)
+        .unwrap_or_default()
+        .to_string()
+}
