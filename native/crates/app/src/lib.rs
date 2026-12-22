@@ -22,6 +22,7 @@ pub mod attachments;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod delete_dialog;
 mod diff_base;
 mod diff_panel;
 pub mod diff_scenes;
@@ -170,6 +171,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    let mut questions = Vec::new();
+    delete_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
@@ -201,4 +204,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
+        .children(questions)
 }

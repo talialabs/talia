@@ -75,6 +75,29 @@ on the right (where the thread runs, its changed lines, the filled context).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 
+## Threads in the list
+
+`app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
+`app/src/row_menu.rs`, `delete_dialog.rs`, `setup_card.rs`.
+
+- A new thread is launched with its first message
+  (`orchestration.launchThread`), in the project's folder or a new worktree,
+  whose setup is shown above the answer.
+- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Side chats, subagents and workflow steps are in no list
+  (`Section::Unlisted`), except while one waits for an approval or an answer:
+  the parent's row does not say it yet, as it does in the web app. A deletion
+  takes side chats and subagents along (`orchestration.getThreadFamily`, which
+  does not name archived ones), and the question says so.
+- A worktree is removed only after its own question, and only if
+  `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
+  after the thread is gone, and without force. No button of a question answers
+  until a double click would be over.
+- On the desktop, Return on a focused button does not press it unless it has
+  `press_on_return`; the dialog's buttons do.
+- Not built: snooze, the hover button to settle, "Copy link" and the other
+  entries, the menu key.
+
 ## Git, editors and pull requests
 
 `client/src/commits.rs` (what is offered, the run of `git.runStackedAction`, its
