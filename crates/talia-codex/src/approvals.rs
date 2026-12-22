@@ -157,30 +157,3 @@ pub(crate) fn answers(answers: &Value, questions: &[Value]) -> Value {
     }
     Value::Object(out)
 }
-
-/// `toMcpElicitationResponse` for a yes, as far as a form can be filled in
-/// from its own defaults. Nothing for one that needs a person.
-pub(crate) fn accepted_form(params: &Value) -> Option<Value> {
-    if params["mode"] == "url" {
-        return None;
-    }
-    let Some(form) = params["requestedSchema"].as_object() else {
-        return Some(json!({ "action": "accept" }));
-    };
-    let mut content = Map::new();
-    let fields = form.get("properties").and_then(Value::as_object);
-    for (key, field) in fields.into_iter().flatten() {
-        if !field["default"].is_null() {
-            content.insert(key.clone(), field["default"].clone());
-        }
-    }
-    let mut required = form
-        .get("required")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str);
-    required
-        .all(|key| content.contains_key(key))
-        .then(|| json!({ "action": "accept", "content": content }))
-}

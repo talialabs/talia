@@ -80,6 +80,9 @@ pub struct DispatchOptions {
     /// Stored behind the command's own events, in the same commit. For whoever
     /// also holds the lock of the thread it is about.
     pub also: Option<Box<EventDraft>>,
+    /// `CanRememberProjectApproval`: the caller may change settings, so an
+    /// answer of theirs may allow a tool for the whole project.
+    pub can_remember_project_approval: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1618,7 +1621,8 @@ pub trait ProviderStatus: Send + Sync {
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
-    /// again. `None`: this driver has none.
+    /// again. `None`: this driver has none. `auth` beside them names what the
+    /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }

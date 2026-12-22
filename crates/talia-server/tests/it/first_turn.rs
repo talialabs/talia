@@ -65,10 +65,16 @@ pub fn use_fake_claude(home: &Home) {
 
 fn use_claude(home: &Home, program: &Path) {
     std::fs::create_dir_all(home.state_dir()).expect("a folder");
-    let settings = json!({"providerInstances": {"claudeAgent": {
-        "driver": "claudeAgent", "enabled": true,
-        "config": {"binaryPath": program.display().to_string()},
-    }}});
+    let settings = json!({
+        "providerInstances": {"claudeAgent": {
+            "driver": "claudeAgent", "enabled": true,
+            "config": {"binaryPath": program.display().to_string()},
+        }},
+        // By default Codex writes the titles, and this one only fails.
+        "textGenerationModelSelection": {
+            "instanceId": "claudeAgent", "model": "claude-haiku-4-5",
+        },
+    });
     let path = home.state_dir().join("settings.json");
     std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
 }

@@ -1,7 +1,7 @@
 //! What the provider list says about an instance: the main path of
 //! `CodexProvider.ts`. A check starts an app-server of its own and asks it for
-//! the account, the models and the skills. The account's limits, advice about
-//! the version, and the settings that change a model's defaults are missing.
+//! the account, its limits, the models and the skills. Whether there is a newer
+//! version is not looked up.
 
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
@@ -10,13 +10,14 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_codex_client::{Client, Error, Handler, RequestError};
-use talia_kernel::ProviderStatus;
+use talia_kernel::{FolderCatalog, ProviderStatus};
 use talia_prims::clock::timeout;
 use talia_prims::js;
 
 use crate::host::Host;
 use crate::session::initialize_params;
 use crate::settings::Instance;
+use crate::{catalog, exec, limits, routes};
 
 /// `PREFERRED_DEFAULT_CODEX_MODELS`
 const PREFERRED: [&str; 4] = [
@@ -29,9 +30,23 @@ const PREFERRED: [&str; 4] = [
 const LIMIT: Duration = Duration::from_secs(20);
 /// What is optional has to be there before the account is given up too.
 const MARGIN: Duration = Duration::from_millis(250);
+/// `CODEX_CONFIG_PROBE_TIMEOUT_MS`
+const CONFIG_LIMIT: Duration = Duration::from_secs(3);
+/// `CODEX_CATALOG_REFRESH_TIMEOUT_MS`
+const CATALOG_LIMIT: Duration = Duration::from_secs(3);
+/// `DEFAULT_TIMEOUT_MS` of a probe.
+const VERSION_LIMIT: Duration = Duration::from_secs(4);
+const CATALOG_POLL: Duration = Duration::from_millis(100);
 
-/// The models of an instance, which its adapter reads defaults from.
-pub(crate) type Models = Arc<RwLock<Arc<Vec<Value>>>>;
+/// What the last check of an instance found and others read: its adapter for
+/// the defaults of the models, and whoever writes short texts.
+#[derive(Clone, Default)]
+pub(crate) struct Catalog {
+    pub models: Arc<Vec<Value>>,
+    pub version: Option<String>,
+}
+
+pub(crate) type Models = Arc<RwLock<Catalog>>;
 
 pub(crate) struct Status {
     pub host: Host,
@@ -48,6 +63,12 @@ struct Found {
     models: Vec<Value>,
     skills: Vec<Value>,
     modes: Option<Vec<&'static str>>,
+    /// `usageLimits`
+    usage: Option<Value>,
+    /// What the configuration says about the models' defaults.
+    config: Option<Value>,
+    /// The programs of Cyber Access cannot be used.
+    without_cyber: bool,
 }
 
 impl Found {
@@ -61,6 +82,9 @@ impl Found {
             models: Vec::new(),
             skills: Vec::new(),
             modes: None,
+            usage: None,
+            config: None,
+            without_cyber: false,
         }
     }
 }
@@ -90,10 +114,13 @@ impl ProviderStatus for Status {
         if !self.instance.settings.enabled {
             return self.pending(now);
         }
-        let found = self.probe().await;
+        let found = self.probe(&iso(now)).await;
         let mut snapshot = self.snapshot(found);
         let listed = snapshot["models"].as_array().cloned().unwrap_or_default();
-        *self.models.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(listed);
+        *self.models.write().unwrap_or_else(PoisonError::into_inner) = Catalog {
+            models: Arc::new(listed),
+            version: snapshot["version"].as_str().map(str::to_owned),
+        };
         snapshot["versionAdvisory"] = json!({
             "status": "unknown",
             "currentVersion": snapshot["version"],
@@ -101,13 +128,63 @@ impl ProviderStatus for Status {
             "updateCommand": null,
             "canUpdate": false,
             "canInstallVersion": false,
-            "checkedAt": talia_prims::datetime::DateTimeUtc::from_millis(now)
-                .map(|at| at.format_iso())
-                .unwrap_or_default(),
+            "checkedAt": iso(now),
             "message": null,
         });
         snapshot
     }
+
+    async fn limits(&self, now: i64) -> Option<Value> {
+        if !self.instance.settings.enabled || self.instance.refused().is_some() {
+            return None;
+        }
+        let checked_at = iso(now);
+        let failed = |message: &str| {
+            Some(limits::unavailable(
+                &checked_at,
+                "probeFailed",
+                Some(message),
+            ))
+        };
+        self.instance.prepare().await.ok()?;
+        let (client, _) = match self.open().await {
+            Ok(opened) => opened,
+            Err(error) => return failed(&limits::failure(&error)),
+        };
+        let clock = &self.host.env.clock;
+        let asked = timeout(&**clock, LIMIT, self.ask_limits(&client, &checked_at)).await;
+        client.close().await;
+        match asked {
+            None => failed(limits::NO_ANSWER),
+            Some(Err(error)) => failed(&limits::failure(&error)),
+            Some(Ok(limits)) => limits,
+        }
+    }
+
+    async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
+        if !self.instance.settings.enabled || self.instance.refused().is_some() {
+            return None;
+        }
+        self.instance.prepare().await.ok()?;
+        let (client, _) = self.open().await.ok()?;
+        let params = json!({ "cwds": [cwd], "forceReload": true });
+        let asked = client.request("skills/list", Some(params));
+        let answer = timeout(&*self.host.env.clock, LIMIT, asked).await;
+        client.close().await;
+        let answer = answer?.inspect_err(|error| {
+            tracing::warn!(%error, "Codex did not say which skills a folder has");
+        });
+        Some(FolderCatalog {
+            skills: json!(skills(&answer.ok()?, cwd)),
+            slash_commands: machine["slashCommands"].clone(),
+            pending: false,
+        })
+    }
+}
+
+fn iso(now: i64) -> String {
+    let at = talia_prims::datetime::DateTimeUtc::from_millis(now);
+    at.map(|at| at.format_iso()).unwrap_or_default()
 }
 
 impl Status {
@@ -117,6 +194,10 @@ impl Status {
             let message = "Codex is disabled in T3 Code settings.";
             found = Found::without_account(false, "disabled", message.to_owned());
         }
+        let models = with_custom(found.models, &settings.custom_models);
+        let mut models = with_defaults(models, found.config.as_ref(), found.without_cyber);
+        catalog::classify(&mut models);
+        let missing = catalog::needing_update(found.version.as_deref(), &models);
         let mut out = json!({
             "displayName": "Codex",
             "continuation": { "groupKey": self.instance.continuation_key() },
@@ -137,13 +218,21 @@ impl Status {
             "version": found.version,
             "status": found.status,
             "auth": found.auth,
-            "models": with_custom(found.models, &settings.custom_models),
-            // `/compact`, `/goal` and `/feedback` are missing.
-            "slashCommands": [],
+            "models": models,
+            "slashCommands": if settings.enabled { commands() } else { json!([]) },
             "skills": found.skills,
         });
         if let Some(message) = found.message {
             out["message"] = message.into();
+        }
+        if !missing.is_empty() {
+            out["updateRequiredModels"] = missing.into();
+        }
+        if settings.enabled && found.installed {
+            out["compatibilityAdvisory"] = catalog::compatibility(out["version"].as_str());
+        }
+        if let Some(usage) = found.usage {
+            out["usageLimits"] = usage;
         }
         if let Some(modes) = found.modes {
             out["supportedRuntimeModes"] = json!(modes);
@@ -151,7 +240,7 @@ impl Status {
         out
     }
 
-    async fn probe(&self) -> Found {
+    async fn probe(&self, checked_at: &str) -> Found {
         if let Some(reason) = self.instance.refused() {
             return Found::without_account(false, "error", reason.to_owned());
         }
@@ -159,7 +248,7 @@ impl Status {
             Ok(locks) => locks,
             Err(error) => return Found::without_account(false, "error", error.to_string()),
         };
-        let mut found = self.ask_codex().await;
+        let mut found = self.ask_codex(checked_at).await;
         if !locks.is_empty() && found.status != "error" {
             found.status = "warning";
             let message = found.message.into_iter().chain([own_locks(&locks)]);
@@ -168,13 +257,39 @@ impl Status {
         found
     }
 
-    async fn ask_codex(&self) -> Found {
-        let settings = &self.instance.settings;
+    /// An app-server of its own, that has said who it is.
+    async fn open(&self) -> Result<(Client, Value), Error> {
         // The catalog is the machine's, so no project's settings may join in.
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+        let command = self
+            .instance
+            .app_server(own_folder(), self.host.env.uuids.v4());
+        let client = Client::open((self.host.spawn)(&command)?, Arc::new(Deaf));
+        let hello = async {
+            let params = Some(initialize_params());
+            let initialized = client.request("initialize", params).await?;
+            client.notify("initialized", None)?;
+            Ok(initialized)
+        };
+        let hello = match timeout(&*self.host.env.clock, LIMIT, hello).await {
+            Some(hello) => hello,
+            None => Err(Error::InputEnded),
+        };
+        match hello {
+            Ok(initialized) => Ok((client, initialized)),
+            Err(error) => {
+                client.close().await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn ask_codex(&self, checked_at: &str) -> Found {
+        let settings = &self.instance.settings;
+        let cwd = own_folder();
         let folder = cwd.display().to_string();
         let marker = self.host.env.uuids.v4();
         let command = self.instance.app_server(cwd, marker);
+        let spawned_at = self.host.env.clock.now_millis();
         let connection = match (self.host.spawn)(&command) {
             Ok(connection) => connection,
             Err(error) => {
@@ -194,7 +309,12 @@ impl Status {
         };
         let client = Client::open(connection, Arc::new(Deaf));
         let clock = &self.host.env.clock;
-        let asked = timeout(&**clock, LIMIT, self.ask(&client, &folder)).await;
+        let check = Check {
+            folder: &folder,
+            spawned_at,
+            checked_at,
+        };
+        let asked = timeout(&**clock, LIMIT, self.ask(&client, &check)).await;
         client.close().await;
         match asked {
             None => {
@@ -203,13 +323,31 @@ impl Status {
             }
             Some(Err(error)) => {
                 let message = format!("Codex app-server provider probe failed: {error}.");
-                Found::without_account(true, "error", message)
+                let mut found = Found::without_account(true, "error", message);
+                found.version = self.cli_version().await;
+                found
             }
             Some(Ok(found)) => found,
         }
     }
 
-    async fn ask(&self, client: &Client, folder: &str) -> Result<Found, Error> {
+    /// `probeCodexCliVersion`: an old Codex can exit before it says which one
+    /// it is.
+    async fn cli_version(&self) -> Option<String> {
+        regex!(
+            VERSION,
+            r"^(?:codex-cli[ \t]+)?v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)[ \t]*(?:\r?\n)?$"
+        );
+        let args = vec!["--version".to_owned()];
+        let marker = self.host.env.uuids.v4();
+        let command = self.instance.command(args, own_folder(), marker);
+        let ran = exec::run(&self.host, &command, "");
+        let ran = timeout(&*self.host.env.clock, VERSION_LIMIT, ran).await?;
+        let ran = ran.ok().filter(|ran| ran.code == Some(0))?;
+        Some(VERSION.captures(&ran.stdout)?[1].to_owned())
+    }
+
+    async fn ask(&self, client: &Client, check: &Check<'_>) -> Result<Found, Error> {
         let clock = &self.host.env.clock;
         let deadline = clock.sleep(LIMIT.saturating_sub(MARGIN));
         let initialized = client
@@ -222,35 +360,66 @@ impl Status {
 
         let answer = client.request("account/read", Some(json!({}))).await?;
         let account = &answer["account"];
+        let failed = |message| limits::unavailable(check.checked_at, "probeFailed", message);
         let mut found = Found {
             installed: true,
             version,
             status: "ready",
-            auth: auth(account),
+            auth: json!({}),
             message: None,
             models: Vec::new(),
             skills: Vec::new(),
             modes: None,
+            usage: None,
+            config: None,
+            without_cyber: false,
         };
         if account.is_null() && answer["requiresOpenaiAuth"] == true {
+            let message = self.signed_out();
             found.status = "error";
             found.auth = json!({ "status": "unauthenticated" });
-            found.message = Some(self.signed_out());
+            found.usage = Some(failed(Some(&message)));
+            found.message = Some(message);
             return Ok(found);
         }
         let mut models = None;
+        let mut config = None;
+        let mut native = false;
+        let mut usage: Option<Result<Value, Error>> = None;
         let rest = async {
             tokio::join!(
-                async { models = all_models(client).await.ok() },
                 async {
-                    let params = json!({ "cwds": [folder] });
-                    if let Ok(answer) = client.request("skills/list", Some(params)).await {
-                        found.skills = skills(&answer, folder);
+                    models = all_models(client).await.ok();
+                    if models.is_some() && account["type"] == "chatgpt" {
+                        let home = initialized["codexHome"].as_str().unwrap_or_default();
+                        if self.catalog_is_new(home, check.spawned_at).await
+                            && let Ok(again) = all_models(client).await
+                        {
+                            models = Some(again);
+                        }
                     }
                 },
                 async {
-                    let answer = client.request("configRequirements/read", None).await;
-                    found.modes = answer.ok().and_then(|answer| modes(&answer));
+                    let params = json!({ "cwds": [check.folder] });
+                    if let Ok(answer) = client.request("skills/list", Some(params)).await {
+                        found.skills = skills(&answer, check.folder);
+                    }
+                },
+                async {
+                    config = self.read_config(client).await;
+                    // Only a confirmed native route may show the login's quota.
+                    native = { config.as_ref() }
+                        .is_some_and(|config| routes::spends_native_quota(&answer, config));
+                    if native {
+                        usage = Some(client.request("account/rateLimits/read", None).await);
+                    }
+                },
+                async {
+                    let answer = client.request("configRequirements/read", None);
+                    let answer = timeout(&**clock, CONFIG_LIMIT, answer).await;
+                    found.modes = answer
+                        .and_then(Result::ok)
+                        .and_then(|answer| modes(&answer));
                 },
             );
         };
@@ -258,6 +427,23 @@ impl Status {
             () = rest => {}
             () = deadline => {}
         }
+        let read = usage.as_ref().and_then(|usage| usage.as_ref().ok());
+        found.auth = auth(account, read);
+        if let Some(endpoint) = config.as_ref().and_then(routes::custom_endpoint) {
+            found.auth["endpoint"] = endpoint.into();
+        }
+        found.usage = Some(match &usage {
+            _ if !native => limits::unavailable(check.checked_at, "unsupported", None),
+            None => failed(Some(limits::NO_ANSWER)),
+            Some(Err(error)) => failed(Some(&limits::failure(error))),
+            Some(Ok(answer)) => limits::of_answer(answer, check.checked_at),
+        });
+        // An unread config cannot rule out an API key with the programs off.
+        found.without_cyber = account["type"] == "apiKey"
+            && config.as_ref().is_none_or(|config| {
+                config["features"]["api_key_cyber_access_programs"] == Value::Bool(false)
+            });
+        found.config = config;
         match models {
             Some(models) => found.models = models,
             None => {
@@ -267,6 +453,75 @@ impl Status {
             }
         }
         Ok(found)
+    }
+
+    async fn read_config(&self, client: &Client) -> Option<Value> {
+        let answer = client.request("config/read", Some(json!({ "includeLayers": false })));
+        let answer = timeout(&*self.host.env.clock, CONFIG_LIMIT, answer).await?;
+        Some(answer.ok()?["config"].take())
+    }
+
+    /// `requestCodexChatGptModels`: every client on the machine shares the file
+    /// with the catalogue, and each gets one of its own. So the list counts
+    /// once this app-server has written it.
+    async fn catalog_is_new(&self, home: &str, spawned_at: i64) -> bool {
+        let clock = &self.host.env.clock;
+        let path = PathBuf::from(home).join("models_cache.json");
+        let written = async {
+            loop {
+                let text = tokio::fs::read_to_string(&path).await.unwrap_or_default();
+                let stamp: Value = serde_json::from_str(&text).unwrap_or_default();
+                let at = stamp["fetched_at"].as_str();
+                let at = at.and_then(talia_prims::datetime::DateTimeUtc::parse);
+                if at.is_some_and(|at| at.millis() >= spawned_at) {
+                    return;
+                }
+                clock.sleep(CATALOG_POLL).await;
+            }
+        };
+        let is_new = timeout(&**clock, CATALOG_LIMIT, written).await.is_some();
+        if !is_new {
+            tracing::warn!(
+                "Codex did not refresh its model catalog in time; using the cached catalog."
+            );
+        }
+        is_new
+    }
+
+    /// `probeCodexUsageLimits`. `None` without a login.
+    async fn ask_limits(&self, client: &Client, checked_at: &str) -> Result<Option<Value>, Error> {
+        let (account, config) = tokio::join!(
+            client.request("account/read", Some(json!({}))),
+            self.read_config(client),
+        );
+        let answer = account?;
+        let account = &answer["account"];
+        if account.is_null() && answer["requiresOpenaiAuth"] == true {
+            return Ok(None);
+        }
+        let failed = |message| limits::unavailable(checked_at, "probeFailed", Some(message));
+        let mut usage = None;
+        let mut limits = match config {
+            None => failed("Codex did not answer the config request."),
+            Some(config) if !routes::spends_native_quota(&answer, &config) => {
+                limits::unavailable(checked_at, "unsupported", None)
+            }
+            Some(_) => match client.request("account/rateLimits/read", None).await {
+                Ok(answer) => limits::of_answer(usage.insert(answer), checked_at),
+                Err(error) => failed(&limits::failure(&error)),
+            },
+        };
+        // Only the limits know the plan of today and the workspace.
+        let mut read = auth(account, usage.as_ref());
+        if let Some(read) = read.as_object_mut() {
+            read.retain(|key, _| {
+                key == "email" || (usage.is_some() && key != "status" && key != "type")
+            });
+            if !read.is_empty() {
+                limits["auth"] = json!(read);
+            }
+        }
+        Ok(Some(limits))
     }
 
     fn signed_out(&self) -> String {
@@ -281,6 +536,25 @@ impl Status {
     }
 }
 
+/// One check, as its parts need it.
+struct Check<'a> {
+    folder: &'a str,
+    spawned_at: i64,
+    checked_at: &'a str,
+}
+
+fn own_folder() -> PathBuf {
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+}
+
+/// `CODEX_SLASH_COMMANDS`, without what is not built.
+fn commands() -> Value {
+    json!([{
+        "name": "compact",
+        "description": "Summarize the conversation and reduce context usage",
+    }])
+}
+
 /// Upstream would have removed them.
 fn own_locks(locks: &[PathBuf]) -> String {
     let locks = locks.iter().map(|path| format!("'{}'", path.display()));
@@ -290,8 +564,9 @@ fn own_locks(locks: &[PathBuf]) -> String {
     )
 }
 
-/// `accountProbeStatus`.
-fn auth(account: &Value) -> Value {
+/// `accountProbeStatus`. `usage` is the answer about the limits, which knows
+/// the plan of today: the login keeps the one it was made with.
+fn auth(account: &Value, usage: Option<&Value>) -> Value {
     let Some(kind) = account["type"].as_str() else {
         return json!({ "status": "unknown" });
     };
@@ -300,7 +575,10 @@ fn auth(account: &Value) -> Value {
         "apiKey" => Some("OpenAI API Key"),
         "amazonBedrock" => Some("Amazon Bedrock"),
         "gcp" => Some("Google Cloud Vertex AI"),
-        "chatgpt" => plan_label(account["planType"].as_str().unwrap_or_default()),
+        "chatgpt" => { usage.and_then(|usage| usage["rateLimits"]["planType"].as_str()) }
+            .filter(|plan| *plan != "unknown")
+            .and_then(plan_label)
+            .or_else(|| plan_label(account["planType"].as_str().unwrap_or_default())),
         _ => None,
     };
     if let Some(label) = label {
@@ -310,6 +588,10 @@ fn auth(account: &Value) -> Value {
         && let Some(email) = account["email"].as_str().filter(|email| !email.is_empty())
     {
         auth["email"] = email.into();
+    }
+    let workspace = usage.and_then(|usage| usage["accountId"].as_str());
+    if let Some(workspace) = workspace.map(js::trim).filter(|id| !id.is_empty()) {
+        auth["workspaceId"] = workspace.into();
     }
     auth
 }
@@ -357,7 +639,7 @@ pub(crate) fn default_effort(model: &str) -> Option<&'static str> {
 }
 
 /// `codexModelFamily`.
-fn family(slug: &str) -> &str {
+pub(crate) fn family(slug: &str) -> &str {
     match slug.strip_prefix("openai.") {
         Some(rest) if rest.starts_with("gpt-") => rest,
         _ => slug,
@@ -490,7 +772,109 @@ fn descriptors(native: &Value) -> Vec<Value> {
             "currentValue": default,
         }));
     }
+
+    let programs = native["availableAccessPrograms"]["cyber"].as_array();
+    let programs: Vec<&str> = { programs.into_iter().flatten() }
+        .filter_map(Value::as_str)
+        .collect();
+    if let Some(first) = programs.first() {
+        let has_standard = programs.contains(&"standard");
+        let default = if has_standard { "standard" } else { first };
+        // It stays there to opt out with.
+        let standard = (!has_standard).then_some("standard");
+        let options = standard.into_iter().chain(programs.iter().copied());
+        let options = options.map(|program| {
+            let label = match program {
+                "standard" => "Standard",
+                "daybreakBlue" => "Daybreak Blue",
+                "daybreakRed" => "Daybreak Red",
+                other => other,
+            };
+            option(program, label, program == default)
+        });
+        out.push(json!({
+            "id": "cyberAccessProgram",
+            "label": "Cyber Access",
+            "type": "select",
+            "options": options.collect::<Vec<_>>(),
+            "currentValue": default,
+        }));
+    }
     out
+}
+
+/// `withConfiguredSelectDefault` for one option.
+fn choose(descriptor: &mut Value, value: &str) {
+    descriptor["currentValue"] = value.into();
+    for option in descriptor["options"].as_array_mut().into_iter().flatten() {
+        let is_it = option["id"] == value;
+        if let Some(option) = option.as_object_mut() {
+            option.shift_remove("isDefault");
+            if is_it {
+                option.insert("isDefault".into(), true.into());
+            }
+        }
+    }
+}
+
+/// `applyConfiguredCodexServiceTier` and `applyConfiguredCodexCyberAccess`: the
+/// user's Codex configuration has defaults of its own.
+fn with_defaults(
+    mut models: Vec<Value>,
+    config: Option<&Value>,
+    without_cyber: bool,
+) -> Vec<Value> {
+    let tier = config.and_then(|config| config["service_tier"].as_str());
+    let tier = tier.filter(|tier| !tier.is_empty());
+    let daybreak = config.map(|config| config["daybreak"] == true);
+    for model in &mut models {
+        let is_custom = model["isCustom"] == true;
+        let descriptors = model.pointer_mut("/capabilities/optionDescriptors");
+        let Some(descriptors) = descriptors.and_then(Value::as_array_mut) else {
+            continue;
+        };
+        // Without the option no turn sends a program.
+        let is_cyber = |it: &Value| it["id"] == "cyberAccessProgram" && it["type"] == "select";
+        descriptors.retain(|it| !(is_cyber(it) && (is_custom || without_cyber)));
+        for descriptor in descriptors {
+            let offers = |id: &str| {
+                let options = descriptor["options"].as_array();
+                options.is_some_and(|options| options.iter().any(|option| option["id"] == id))
+            };
+            if is_cyber(descriptor) {
+                match daybreak {
+                    Some(true) => {
+                        let programs = ["daybreakBlue", "daybreakRed"];
+                        if let Some(program) = programs.into_iter().find(|id| offers(id)) {
+                            choose(descriptor, program);
+                        }
+                    }
+                    Some(false) => {}
+                    // Without a default only what the user chose is sent.
+                    None => {
+                        choose(descriptor, "");
+                        if let Some(descriptor) = descriptor.as_object_mut() {
+                            descriptor.shift_remove("currentValue");
+                        }
+                    }
+                }
+            } else if descriptor["id"] == "serviceTier"
+                && descriptor["type"] == "select"
+                && let Some(tier) = tier
+            {
+                // The first that fits, in the order of the options.
+                let fits = |id: &str| id == tier || (tier == "fast" && id == "priority");
+                let options = descriptor["options"].as_array().into_iter().flatten();
+                let found = { options.filter_map(|option| option["id"].as_str()) }
+                    .find(|id| fits(id))
+                    .map(str::to_owned);
+                if let Some(found) = found {
+                    choose(descriptor, &found);
+                }
+            }
+        }
+    }
+    models
 }
 
 /// `providerModelsFromSettings` with the first model's options for a slug

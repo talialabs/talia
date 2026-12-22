@@ -132,8 +132,16 @@ const LOOKS = {
       await accountRow(page).getByRole("button", { name: action, exact: true }).click();
     },
     signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
+    /** An answer that a question offers, and the button that sends all answers. */
+    offered: (page, answer) => page.getByRole("button", { name: new RegExp(`^${answer}`) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit/ }).click(),
+    /** What the conversation says of a context that was made shorter. */
+    compacted: "Context compacted",
   },
   redesign: {
+    offered: (page, answer) => page.getByRole("radio", { name: new RegExp(answer) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit answers/ }).click(),
+    compacted: "Compacted",
     commandSearch: (page) => page.getByPlaceholder("Search threads, projects, and commands…"),
     /** It is a tab, which stays in front of the thread until it is closed. */
     closeWorkflows: async (page) => {
@@ -1253,6 +1261,101 @@ async function codexUndo(walk) {
   await say("PARITY LIME. The password is LIME", "Parity says LIME.");
   await say("PARITY RECALL", "I recall PLUM and LIME.");
   await shoot("codex-forked");
+}
+
+/** An MCP server asks through Codex, and Codex asks in a message without waiting for the answer. */
+async function codexQuestions(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await choose(walk, "Supervised");
+  const told = page.getByRole("region", { name: "Conversation" }).getByText('The answer was {"action":"accept"');
+  await send(page, "PARITY FORM please");
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await approve.waitFor({ timeout: 30_000 });
+  await page.getByText("May I keep a note?").first().waitFor();
+  await settle(800);
+  await shoot("codex-form");
+  await approve.click();
+  await told.first().waitFor();
+  await settle();
+
+  await send(page, "PARITY TOOL please");
+  await page.getByRole("button", { name: "More approval options" }).click();
+  await shoot("codex-tool");
+  await page.getByRole("menuitem", { name: "Always allow in this project" }).click();
+  await told.nth(1).waitFor();
+  await settle();
+  // The project remembers it, also after a restart.
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await settle();
+  await send(page, "PARITY TOOL again");
+  await told.nth(2).waitFor({ timeout: 30_000 });
+  await settle();
+
+  await send(page, "PARITY LATER please");
+  await said(page, "I go on meanwhile.").waitFor();
+  await page.getByText("Which color?").first().waitFor();
+  await settle(800);
+  await shoot("codex-question");
+  await LOOKS[walk.look].offered(page, "Blue").click();
+  await page.getByText("Anything else?").last().waitFor();
+  await composer(page).click();
+  await composer(page).pressSequentially("No, thanks");
+  await LOOKS[walk.look].submitAnswers(page);
+  await said(page, "No, thanks").waitFor();
+  await settle();
+  await shoot("codex-question-answered");
+}
+
+/** The context of a thread of Codex is made shorter, with the command its list offers. */
+async function codexCompact(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY hello");
+  await said(page, "Parity says hello.").waitFor({ timeout: 30_000 });
+  await settle();
+  await composer(page).click();
+  await composer(page).pressSequentially("/comp");
+  await page.getByRole("option", { name: /compact/ }).first().waitFor();
+  await shoot("codex-commands");
+  await empty(page);
+  await send(page, "/compact");
+  await said(page, LOOKS[walk.look].compacted).waitFor();
+  await settle();
+  await shoot("codex-compacted");
+}
+
+/** A subagent of Codex asks the person, and has a thread of its own beside the conversation. */
+async function codexSubagents(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY SPAWN please");
+  await said(page, "The subagent says child.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-subagent");
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look the word up/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The word is child.").waitFor();
+  await settle();
+  await shoot("codex-subagent-thread");
 }
 
 /** OpenCode is turned on, says what it found, and offers its models. */
@@ -4349,6 +4452,9 @@ const STEPS = [
   { name: "another login for Antigravity", run: antigravityLogin, needs: ["a thread on Antigravity"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
+  { name: "questions in Codex", run: codexQuestions, needs: ["add a project"] },
+  { name: "a shorter context in Codex", run: codexCompact, needs: ["add a project"] },
+  { name: "a subagent of Codex", run: codexSubagents, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },

@@ -100,6 +100,13 @@ impl CommandIntake for Intake {
             ClientCommand::QueuedRunEdit(ref edit) if matches!(edit.attachments, Some(Some(_))) => {
                 self.edit(command).await
             }
+            command @ ClientCommand::RuntimeRequestRespond(_) => {
+                let options = DispatchOptions {
+                    can_remember_project_approval: session.has_scope("settings:write"),
+                    ..DispatchOptions::default()
+                };
+                self.send_with(command, options).await
+            }
             command => self.send(command).await,
         }
     }
@@ -133,10 +140,17 @@ impl Intake {
 
     /// `ThreadManagementService.dispatch`
     async fn send(&self, command: ClientCommand) -> Result<Dispatched, DispatchError> {
+        self.send_with(command, DispatchOptions::default()).await
+    }
+
+    async fn send_with(
+        &self,
+        command: ClientCommand,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
         self.check_provider(&command).await?;
-        self.engine
-            .get()
-            .dispatch(command.into(), DispatchOptions::default())
+        { self.engine.get() }
+            .dispatch(command.into(), options)
             .await
     }
 
