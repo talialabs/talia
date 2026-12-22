@@ -114,8 +114,7 @@ async fn refused(app: &App, method: &str) -> Value {
 #[tokio::test]
 async fn what_this_server_cannot_do_is_refused_in_upstreams_form() {
     let folder = tempfile::tempdir().expect("a folder");
-    let vault = json!({"secretProviders": {"op": {"kind": "onepassword", "label": "My vault"}}});
-    let app = app(folder.path(), vault, &[]).await;
+    let app = app(folder.path(), json!({}), &[]).await;
 
     let update = refused(&app, "server.updateServer").await;
     fits::<contract::ServerSelfUpdateError>(&update);
@@ -128,14 +127,6 @@ async fn what_this_server_cannot_do_is_refused_in_upstreams_form() {
     assert_eq!(status, json!({"status": "missing", "version": "2026.12.2"}));
     let install = refused_stream(&app, "cloud.installRelayClient").await;
     fits::<contract::RelayClientInstallFailedError>(&install);
-
-    for (provider, label) in [("op", "My vault"), ("gone", "gone")] {
-        let source = json!({"source": {"provider": provider, "reference": "x"}});
-        let checked = answer(&app, "server.checkSecretSource", source).await;
-        fits::<contract::SecretSourceCheckResult>(&checked);
-        let detail = checked["detail"].as_str().expect("a detail");
-        assert!(detail.contains(&format!("\"{label}\"")), "{detail}");
-    }
 }
 
 #[tokio::test]

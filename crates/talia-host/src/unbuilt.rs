@@ -135,33 +135,10 @@ fn relay_client(app: &mut Registry) {
     app.stream("cloud.installRelayClient", Refused(refused));
 }
 
-/// `server.checkSecretSource` of a server that can read no secret provider
-/// (`SecretCheck.ts`).
-fn secret_check(app: &mut Registry) {
-    let settings = app.needs::<dyn SettingsReader>();
-    let check = Answer::new(move |payload| {
-        let id = payload["source"]["provider"].as_str().unwrap_or_default();
-        let current = settings.get().current();
-        let named = current
-            .secret_providers
-            .iter()
-            .find(|(held, _)| held.as_str() == id)
-            .map(|(_, config)| config.label.as_str().trim());
-        let label = named.filter(|label| !label.is_empty()).unwrap_or(id);
-        let detail = format!(
-            "Could not read this secret from \"{label}\". Check the provider's settings and that \
-             its store is unlocked."
-        );
-        Ok(json!({"_tag": "Failed", "detail": detail}))
-    });
-    app.placeholder("server.checkSecretSource", Placeholder::AnswerWith(check));
-}
-
 pub(crate) fn register(app: &mut Registry) {
     guest_links(app);
     updates(app);
     relay_client(app);
-    secret_check(app);
     let env = app.needs::<Env>();
     let options = app.needs::<ServerOptions>();
     let now = |env: &Need<Env>| json!(env.get().now());
