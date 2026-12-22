@@ -10,7 +10,7 @@ use talia_prims::js::trim;
 use crate::bounds;
 
 /// The title of a batch whose launch text was never seen.
-const BATCH_TITLE: &str = "Antigravity subagent batch";
+pub(crate) const BATCH_TITLE: &str = "Antigravity subagent batch";
 
 /// `ANTIGRAVITY_SUBAGENT_TITLES`
 const TITLES: [&str; 5] = [
@@ -27,9 +27,9 @@ const SWARM_TOOLS: [&str; 4] = ["swarm", "post_message", "read_board", "swarm_wa
 /// The tool input is untrusted: a huge `n` must not make a launch per worker.
 const MAX_LAUNCHES: usize = 64;
 
-struct Launch {
-    role: String,
-    prompt: String,
+pub(crate) struct Launch {
+    pub role: String,
+    pub prompt: String,
 }
 
 /// A string that says something, trimmed.
@@ -149,7 +149,7 @@ fn swarm_launches(input: &Value) -> Option<Vec<Launch>> {
 /// The arguments of `invoke_subagent` or of `swarm`
 /// (`antigravitySubagentLaunches`). `agy` 1.5 launches one child per call with
 /// a flat input; earlier releases send a batch.
-fn launches(input: &Value) -> Option<Vec<Launch>> {
+pub(crate) fn launches(input: &Value) -> Option<Vec<Launch>> {
     let batch = input
         .get("Subagents")
         .and_then(Value::as_array)
@@ -161,7 +161,7 @@ fn launches(input: &Value) -> Option<Vec<Launch>> {
 }
 
 /// The title and prompt of a batch (`describeAntigravitySubagentLaunches`).
-fn describe(launches: &[Launch]) -> (String, String) {
+pub(crate) fn describe(launches: &[Launch]) -> (String, String) {
     if let [only] = launches {
         return (only.role.clone(), only.prompt.clone());
     }

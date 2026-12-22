@@ -27,7 +27,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AcpError;
-use crate::flavor::{Flavor, Rewrite, Start};
+use crate::flavor::{Flavor, Outliving, Rewrite, Start};
 use crate::js::Object;
 use crate::session::{AcpAdapter, Host, Instance};
 
@@ -362,6 +362,8 @@ pub struct Plain {
     pub restarts_after_interrupt: bool,
     pub steers_with_prompt: bool,
     pub cancels_resumed_work: bool,
+    /// What the agent's records say of its subagents.
+    pub outliving: Vec<Outliving>,
     /// Native sessions that may not be reopened.
     pub refused: Vec<String>,
     /// Called just before each prompt is sent.
@@ -421,6 +423,10 @@ impl Flavor for Plain {
 
     fn cancels_resumed_work(&self) -> bool {
         self.cancels_resumed_work
+    }
+
+    async fn outliving_subagents(&self, _native: &str) -> Vec<Outliving> {
+        self.outliving.clone()
     }
 
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {

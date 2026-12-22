@@ -397,13 +397,19 @@ impl Shared {
 
     /// An agent can take cut-off work up again by itself when its session is
     /// reopened, without the thread's tools. A turn that continues that work
-    /// cancels it first, and only the first prompt after the reopening can.
+    /// cancels it first, unless a subagent is still at work, and only the first
+    /// prompt after the reopening can.
     async fn cancel_resumed_work(&self, native: &str, input: &StartTurn) {
         let fresh = self.lock().unprompted.take_if(|id| *id == native);
         if fresh.is_none()
             || !self.adapter.flavor.cancels_resumed_work()
             || input.restart_continuation_of.is_none()
         {
+            return;
+        }
+        // A cancel ends every subagent: one that still works keeps its work.
+        let outliving = self.adapter.flavor.outliving_subagents(native).await;
+        if outliving.iter().any(|child| !child.parked) {
             return;
         }
         if let Some(runtime) = self.runtime()

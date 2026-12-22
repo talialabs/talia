@@ -116,6 +116,19 @@ pub trait Rewrite: Send {
     fn prompted(&mut self) {}
 }
 
+/// A subagent that still lives beside a session, by the agent's own records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outliving {
+    /// The call that launched it.
+    pub task: String,
+    /// Its own session.
+    pub session: String,
+    pub title: String,
+    pub prompt: String,
+    /// It waits to be woken and does nothing.
+    pub parked: bool,
+}
+
 #[async_trait]
 pub trait Flavor: Send + Sync {
     fn driver(&self) -> &'static str;
@@ -147,6 +160,11 @@ pub trait Flavor: Send + Sync {
     /// (`cancelResumedSessionBeforeRestartContinuation`).
     fn cancels_resumed_work(&self) -> bool {
         false
+    }
+    /// The subagents of the session `native` that still live
+    /// (`outlivingSubagentsAtWork`). Work of theirs is not cancelled.
+    async fn outliving_subagents(&self, _native: &str) -> Vec<Outliving> {
+        Vec::new()
     }
     /// The `_meta` of a request that opens a session.
     fn session_meta(&self, _initialized: &Value) -> Option<Value> {

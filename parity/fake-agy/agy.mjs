@@ -11,7 +11,12 @@
 //   PARITY ASK    ask the user a question with two answers
 //   PARITY RECALL say how many prompts the session has had
 //   PARITY AGENTS start a subagent, then a swarm worker with a session of its own
+//   PARITY DETACH record a subagent that goes on by itself, then wait as HOLD
 //   anything else answer in two paragraphs
+//
+// Real `agy` keeps files about its subagents beside its conversations, which the
+// server reads. PARITY DETACH writes those of one at work; the prompt that
+// carries on after a restart finds it done and has it report.
 //
 // A session is a file in the profile, so that it can be resumed after a restart.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -54,6 +59,34 @@ log({ args, cwd: process.cwd(), env: Object.fromEntries(kept.map((name) => [name
 const sessions = join(flag("--gemini-dir"), flag("--app-data-dir"), "parity-sessions");
 mkdirSync(sessions, { recursive: true });
 const file = (id) => join(sessions, `${id}.json`);
+
+// The records of `agy` about a conversation, as release 1.5 writes them.
+const brain = join(flag("--gemini-dir"), flag("--app-data-dir"), "brain");
+const CHILD = "parity-detached-child";
+function note(conversation, folder, name, body) {
+  const directory = join(brain, conversation, ".system_generated", folder);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, name), JSON.stringify(body));
+}
+function detach(parent, prompt) {
+  note(parent, "subagents", `${CHILD}.json`, {
+    conversationId: CHILD,
+    subagentDescriptor: { typeName: "self", role: "Watcher" },
+    state: "SUBAGENT_STATE_ALIVE",
+  });
+  const call = { id: "call-detached", name: "invoke_subagent", argumentsJson: JSON.stringify({ Role: "Watcher", Prompt: prompt }) };
+  note(CHILD, "messages", "launch.json", {
+    id: "launch",
+    sender: parent,
+    priority: "MESSAGE_PRIORITY_HIGH",
+    timestamp: new Date().toISOString(),
+    content: prompt,
+    sourceMetadata: { tool: { conversationId: parent, toolCall: call } },
+  });
+}
+const detached = () => existsSync(join(brain, CHILD, ".system_generated", "messages", "launch.json"));
+const reportBack = (parent) =>
+  note(parent, "messages", "report.json", { id: "report", sender: CHILD, timestamp: new Date().toISOString(), content: "Watched." });
 
 // Ids end up in the server's own, so they count up from a file beside the log:
 // the same on both servers, and unique across restarts. talia opens a session
@@ -127,7 +160,9 @@ async function permitted(call, question) {
 async function turn(text) {
   const has = (word) => text.includes(`PARITY ${word}`);
   if (has("WAIT")) while (!existsSync(`${logFile}.go`)) await delay(10);
-  if (has("HOLD")) {
+  if (text.includes("Continue where you left off") && detached()) reportBack(session);
+  if (has("HOLD") || has("DETACH")) {
+    if (has("DETACH")) detach(session, "Watch the logs.");
     say("Holding until interrupted.");
     await new Promise((resolve) => {
       onCancel = resolve;
