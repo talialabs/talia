@@ -96,7 +96,7 @@ index 7f8d332586..381c2efeec 100644
 +        )
 +          ? Effect.succeed(config)
 +          : Effect.fail(
-+              new ScenarioError({ message: `${model} is not advertised by provider devReplay` }),
++              new ScenarioError({ message: `Model ${model} is not advertised by provider devReplay.` }),
 +            ),
 +      ),
 +      Effect.retry({ schedule: Schedule.spaced("250 millis"), times: 40 }),
