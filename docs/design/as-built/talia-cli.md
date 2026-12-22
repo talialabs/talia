@@ -17,7 +17,10 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
 - `usage limits, tokens, cost`: the server's `/ws` (`rpc.rs`). The adding up is compared with
   upstream's functions (`tests/oracle/usage.mjs`).
 - `doctor`: a rejected `settings.json`, the database's free space and the one from before 0.1.0.
-  Reads and repairs are `talia-store/src/doctor.rs`, which holds all that deletes. talia installs
+  Reads and repairs are `talia-store/src/doctor.rs`, which holds all that deletes. Before it
+  deletes the old database talia checks more than upstream does (messages written there after
+  the move, threads of the new format in it, damage to the current one) and keeps it whenever a
+  check cannot be made. talia installs
   no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
   only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.

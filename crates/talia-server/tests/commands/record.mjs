@@ -111,7 +111,13 @@ async function record(steps, into, serve, usage = false) {
             "Pauses the background service, if installed, while it runs",
             "Needs the server to be stopped",
           )
-          .replace("T3 Code is using default settings", "talia is using default settings"),
+          .replace("T3 Code is using default settings", "talia is using default settings")
+          // talia also says what only the old database has.
+          .replace(
+            "so you can no longer roll back.",
+            "so you can no longer roll back. Old tool activity, plans and diffs exist only in " +
+              "this file and are lost.",
+          ),
         // talia does not call itself by upstream's name.
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
@@ -208,7 +214,8 @@ function prepare(what, state) {
   const legacy = new DatabaseSync(old);
   legacy.exec(
     "CREATE TABLE projection_projects (project_id TEXT, deleted_at TEXT);" +
-      "CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT)",
+      "CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT);" +
+      "CREATE TABLE projection_thread_messages (message_id TEXT, thread_id TEXT, updated_at TEXT)",
   );
   if (what === "legacy-behind") {
     legacy.exec("INSERT INTO projection_projects VALUES ('only-old', NULL)");

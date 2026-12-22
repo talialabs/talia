@@ -50,7 +50,7 @@
    "--dry-run"
   ],
   "code": 0,
-  "stdout": "Database: <size>, <size> reclaimable.\nDatabase from before 0.1.0: <size>, kept for rolling back.\n\nReclaim database space (recommended)\n  Returns unused space to disk and turns on automatic shrinking.\n  Rewrites the whole <size> database, which can take more than an hour on a large database or slow disk.\n  Needs the server to be stopped and may need temporary disk space.\n\nDelete the database from before 0.1.0\n  Frees <size>.\n  Warning: after this, a T3 Code version before 0.1.0 starts with no threads or settings, so you can no longer roll back.\n\nDry run: nothing changed.\n",
+  "stdout": "Database: <size>, <size> reclaimable.\nDatabase from before 0.1.0: <size>, kept for rolling back.\n\nReclaim database space (recommended)\n  Returns unused space to disk and turns on automatic shrinking.\n  Rewrites the whole <size> database, which can take more than an hour on a large database or slow disk.\n  Needs the server to be stopped and may need temporary disk space.\n\nDelete the database from before 0.1.0\n  Frees <size>.\n  Warning: after this, a T3 Code version before 0.1.0 starts with no threads or settings, so you can no longer roll back. Old tool activity, plans and diffs exist only in this file and are lost.\n\nDry run: nothing changed.\n",
   "stderr": ""
  },
  {
@@ -60,7 +60,7 @@
    "--dry-run"
   ],
   "code": 0,
-  "stdout": "Database: <size>, <size> reclaimable.\nDatabase from before 0.1.0: <size>, kept for rolling back.\n\nReclaim database space (recommended)\n  Returns unused space to disk and turns on automatic shrinking.\n  Rewrites the whole <size> database, which can take more than an hour on a large database or slow disk.\n  Needs the server to be stopped and may need temporary disk space.\n\nDelete the database from before 0.1.0\n  Frees <size>.\n  Warning: after this, a T3 Code version before 0.1.0 starts with no threads or settings, so you can no longer roll back.\n\nDry run: nothing changed.\n",
+  "stdout": "Database: <size>, <size> reclaimable.\nDatabase from before 0.1.0: <size>, kept for rolling back.\n\nReclaim database space (recommended)\n  Returns unused space to disk and turns on automatic shrinking.\n  Rewrites the whole <size> database, which can take more than an hour on a large database or slow disk.\n  Needs the server to be stopped and may need temporary disk space.\n\nDelete the database from before 0.1.0\n  Frees <size>.\n  Warning: after this, a T3 Code version before 0.1.0 starts with no threads or settings, so you can no longer roll back. Old tool activity, plans and diffs exist only in this file and are lost.\n\nDry run: nothing changed.\n",
   "stderr": ""
  },
  {
@@ -69,7 +69,7 @@
    "--dry-run"
   ],
   "code": 0,
-  "stdout": "Settings file rejected: <TOP>/base/userdata/settings.json\n  talia is using default settings and cannot save changes until this file is fixed:\n  Expected object\n    at [\"providers\"]\nDatabase: <size>, <size> reclaimable.\nDatabase from before 0.1.0: <size>, kept for rolling back.\n\nReclaim database space (recommended)\n  Returns unused space to disk and turns on automatic shrinking.\n  Rewrites the whole <size> database, which can take more than an hour on a large database or slow disk.\n  Needs the server to be stopped and may need temporary disk space.\n\nDelete the database from before 0.1.0\n  Frees <size>.\n  Warning: after this, a T3 Code version before 0.1.0 starts with no threads or settings, so you can no longer roll back.\n\nDry run: nothing changed.\n",
+  "stdout": "Settings file rejected: <TOP>/base/userdata/settings.json\n  talia is using default settings and cannot save changes until this file is fixed:\n  Expected object\n    at [\"providers\"]\nDatabase: <size>, <size> reclaimable.\nDatabase from before 0.1.0: <size>, kept for rolling back.\n\nReclaim database space (recommended)\n  Returns unused space to disk and turns on automatic shrinking.\n  Rewrites the whole <size> database, which can take more than an hour on a large database or slow disk.\n  Needs the server to be stopped and may need temporary disk space.\n\nDelete the database from before 0.1.0\n  Frees <size>.\n  Warning: after this, a T3 Code version before 0.1.0 starts with no threads or settings, so you can no longer roll back. Old tool activity, plans and diffs exist only in this file and are lost.\n\nDry run: nothing changed.\n",
   "stderr": ""
  }
 ]

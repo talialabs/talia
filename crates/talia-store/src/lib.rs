@@ -15,7 +15,9 @@ mod store;
 mod text;
 
 pub use checkpoint::{CheckpointPolicy, Clock};
-pub use doctor::{DoctorError, Inspection, LegacyOnly, compact, inspect, remove_legacy_database};
+pub use doctor::{
+    DoctorError, Inspection, LegacyOnly, Unchecked, compact, inspect, remove_legacy_database,
+};
 pub use error::{Error, Result};
 pub use files::StateDir;
 pub use migrations::{Applied, HEAD, History, MigrationProgress, check, manifest};

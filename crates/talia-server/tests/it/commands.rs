@@ -214,7 +214,9 @@ fn prepare(home: &Home, what: &str) {
     legacy
         .execute_batch(
             "CREATE TABLE projection_projects (project_id TEXT, deleted_at TEXT);\
-             CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT)",
+             CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT);\
+             CREATE TABLE projection_thread_messages \
+             (message_id TEXT, thread_id TEXT, updated_at TEXT)",
         )
         .expect("the old tables");
     if what == "legacy-behind" {
@@ -478,7 +480,9 @@ async fn doctor_repairs_the_database_and_deletes_the_old_one_only_when_asked() {
     assert!(
         matches!(
             refused,
-            Err(talia_store::DoctorError::Unmigrated { projects: 1, .. })
+            Err(talia_store::DoctorError::Unmigrated(
+                talia_store::LegacyOnly { projects: 1, .. }
+            ))
         ),
         "{refused:?}"
     );
@@ -495,7 +499,9 @@ async fn doctor_does_not_rewrite_under_a_running_server() {
         .expect("a database")
         .execute_batch(
             "CREATE TABLE projection_projects (project_id TEXT, deleted_at TEXT);\
-             CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT)",
+             CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT);\
+             CREATE TABLE projection_thread_messages \
+             (message_id TEXT, thread_id TEXT, updated_at TEXT)",
         )
         .expect("the old tables");
     let refused = talia_store::compact(&state);
@@ -509,7 +515,7 @@ async fn doctor_does_not_rewrite_under_a_running_server() {
         .expect("a read");
     let refused = talia_store::remove_legacy_database(&state);
     assert!(
-        matches!(refused, Err(talia_store::DoctorError::InUse)),
+        matches!(refused, Err(talia_store::DoctorError::LegacyInUse)),
         "{refused:?}"
     );
     assert!(state.legacy_database().exists());

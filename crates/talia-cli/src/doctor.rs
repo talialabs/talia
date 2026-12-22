@@ -7,7 +7,7 @@ use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::Path;
 
 use talia_prims::Clock;
-use talia_store::{DoctorError, Inspection, StateDir, format_bytes};
+use talia_store::{DoctorError, Inspection, LegacyOnly, StateDir, Unchecked, format_bytes};
 
 use crate::Around;
 use crate::failure::Failure;
@@ -56,16 +56,15 @@ fn offers(found: &Inspection) -> Vec<Offer> {
             recommended: !shrinks || size.free_bytes >= RECOMMENDED,
         });
     }
-    let complete = found
-        .legacy_only
-        .is_some_and(|only| only.projects == 0 && only.threads == 0);
+    let complete = found.legacy_only == Some(Ok(LegacyOnly::default()));
     if let Some(bytes) = found.legacy_bytes.filter(|_| complete) {
         offers.push(Offer {
             repair: Repair::Legacy,
             title: "Delete the database from before 0.1.0",
             description: format!(
                 "Frees {}.\n  Warning: after this, a T3 Code version before 0.1.0 starts with no \
-                 threads or settings, so you can no longer roll back.",
+                 threads or settings, so you can no longer roll back. Old tool activity, plans and \
+                 diffs exist only in this file and are lost.",
                 format_bytes(bytes)
             ),
             recommended: false,
@@ -149,15 +148,18 @@ fn report(found: &Inspection) {
         format_bytes(bytes)
     ));
     match found.legacy_only {
-        None => crate::print(
+        Some(Err(Unchecked::Unreadable)) => crate::print(
             "  Could not check for missing projects or threads. Keep the old database.",
         ),
-        Some(only) if only.projects > 0 || only.threads > 0 => crate::print(&format!(
-            "  The current database is missing legacy records. Projects missing: {}. Threads \
-             missing: {}. Keep the old database for recovery.",
-            only.projects, only.threads
+        Some(Err(Unchecked::NewFormat)) => crate::print(
+            "  It holds threads of the new format, so it is not a database from before 0.1.0. \
+             Keep it.",
+        ),
+        Some(Ok(only)) if only != LegacyOnly::default() => crate::print(&format!(
+            "  The current database is missing legacy records. {only} Keep the old database for \
+             recovery."
         )),
-        Some(_) => {}
+        _ => {}
     }
 }
 
