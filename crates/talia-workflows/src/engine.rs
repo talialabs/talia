@@ -13,7 +13,7 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_kernel::Env;
+use talia_kernel::{Env, SettingsReader};
 use talia_prims::DateTimeUtc;
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
@@ -96,6 +96,8 @@ pub(crate) struct Engine {
     closed: AtomicBool,
     /// Itself, for what has to go on apart from the call that began it.
     pub(crate) me: Weak<Engine>,
+    /// How many skipped runs are kept is asked of them.
+    pub(crate) settings: Option<Arc<dyn SettingsReader>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -136,9 +138,11 @@ impl Engine {
         host: Arc<Host>,
         definitions: Arc<Definitions>,
         changes: broadcast::Sender<String>,
+        settings: Option<Arc<dyn SettingsReader>>,
     ) -> Arc<Self> {
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
+            settings,
             store,
             env,
             host: host.clone(),
@@ -795,6 +799,7 @@ impl Engine {
                 }
             }
         }
+        self.prune().await?;
         Ok(())
     }
 
