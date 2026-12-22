@@ -50,6 +50,9 @@ impl Day {
     fn pair(&mut self) {
         let server = self.server.as_ref().expect("a server");
         let link = self.tokio.block_on(server.new_pairing_url(&self.session));
+        // With nothing in the field, the button says why nothing comes of it.
+        self.press("button", "Connect");
+        self.sees("This is not a link.");
         self.press("textbox", "Pairing link");
         self.type_in(&link);
         self.press("button", "Connect");
@@ -147,12 +150,23 @@ impl Day {
 
     /// Presses it, once it is there and can be pressed.
     fn press(&mut self, role: &str, name: &str) {
-        self.until(&format!("a {role} {name:?} to press"), |day| {
-            day.control(role, name)
-                .is_some_and(|element| !element.disabled)
-        });
-        let element = self.control(role, name).expect("just seen");
-        self.runtime.click(&element.path);
+        let start = Instant::now();
+        // A row can take another's place between looking and pressing, so that is tried again.
+        loop {
+            let found = self.control(role, name).filter(|element| !element.disabled);
+            if let Some(element) = found
+                && self.runtime.try_click(&element.path).is_ok()
+            {
+                break;
+            }
+            assert!(
+                start.elapsed() < PATIENCE,
+                "no {role} {name:?} to press. On the screen:\n{}",
+                self.screen()
+            );
+            self.runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
         self.runtime.frame(FRAME);
     }
 
@@ -201,7 +215,7 @@ impl Day {
     /// Turns the wheel over this part of the window until the control can be pressed, then presses
     /// it: up when `by` is negative.
     fn scroll_and_press(&mut self, (area, label): (&str, &str), role: &str, name: &str, by: f32) {
-        for _ in 0..200 {
+        for turn in 0..400 {
             let found = self.control(role, name).filter(|element| !element.disabled);
             if let Some(element) = found
                 && self.runtime.try_click(&element.path).is_ok()
@@ -211,7 +225,9 @@ impl Day {
             }
             if let Some(area) = self.control(area, label) {
                 let [x, y, w, h] = area.rect;
-                self.runtime.wheel(x + w / 2.0, y + h / 2.0, by);
+                // Which way the wheel goes is tried both ways, a long stretch each.
+                let way = if (turn / 100) % 2 == 0 { by } else { -by };
+                self.runtime.wheel(x + w / 2.0, y + h / 2.0, way);
             }
             self.runtime.frame(FRAME);
             std::thread::sleep(Duration::from_millis(5));
@@ -398,7 +414,7 @@ fn thirty_threads_keep_what_was_written_in_each() {
     day.end();
 }
 
-const TURNS: usize = 20;
+const TURNS: usize = 100;
 
 /// A thread of 400 turns opens at its end, and the older ones can be loaded.
 #[test]
