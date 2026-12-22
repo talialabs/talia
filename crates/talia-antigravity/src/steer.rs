@@ -7,6 +7,8 @@
 use talia_acp::flavor::{Boundary, BoundaryState, Queued, SteerBoundary};
 use talia_acp::js::{Object, object, text};
 
+use crate::normalize::is_child_call;
+
 #[derive(Debug, Default)]
 pub struct ReplyBoundary {
     reply_open: bool,
@@ -72,9 +74,15 @@ impl SteerBoundary for ReplyBoundary {
         self.opened(state)
     }
 
-    fn permission(&mut self, state: BoundaryState) -> Boundary {
-        if state.known_call {
-            return Boundary::Ignore;
+    fn permission(&mut self, request: Option<&Object>, state: BoundaryState) -> Boundary {
+        // A request for a call that is already shown, or a subagent's, is no
+        // new reply. A question of the agent always is one.
+        if let Some(request) = request {
+            let call = object(request.get("toolCall")).and_then(|call| text(call, "toolCallId"));
+            let session = text(request, "sessionId").unwrap_or("");
+            if state.known_call || call.is_some_and(|call| is_child_call(call, session)) {
+                return Boundary::Ignore;
+            }
         }
         self.opened(state)
     }

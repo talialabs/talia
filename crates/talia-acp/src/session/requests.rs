@@ -274,7 +274,7 @@ impl Shared {
             let tracked = turn.and_then(|turn| turn.tools.get(&native)).cloned();
             let request = with_tracked(sent, tracked.as_ref());
             if let Some(form) = flavor.question(&request) {
-                state.boundary_request(out, now);
+                state.boundary_request(Some(&request), tracked.is_some(), out, now);
                 let asked = Asked {
                     item: format!("{session}:question:{native}"),
                     native: native.clone(),
@@ -307,7 +307,7 @@ impl Shared {
                 }
                 Disposition::Ask => {}
             }
-            state.boundary_request(out, now);
+            state.boundary_request(Some(&request), tracked.is_some(), out, now);
             let shown = permission::parse(&request);
             let card = flavor.card(&request, shown.detail.as_deref(), tracked.as_ref());
             let kind = card.kind.unwrap_or_else(|| card_kind(&shown.kind));
@@ -369,7 +369,7 @@ impl Shared {
                 runtime.respond(id, Ok(json!({"action": "cancel"})));
                 return false;
             }
-            state.boundary_request(out, now);
+            state.boundary_request(None, false, out, now);
             let ordinal = state.elicitations;
             state.elicitations += 1;
             let turn = state
@@ -482,18 +482,24 @@ fn questions(form: &Form) -> Object {
 
 impl State {
     /// A question of the agent can tell that it read what was sent to it.
-    fn boundary_request(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
+    fn boundary_request(
+        &mut self,
+        request: Option<&Object>,
+        known_call: bool,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
         self.with_turn(out, now, |_, turn, emit| {
             let state = BoundaryState {
                 is_output: false,
                 pending_steers: !turn.steers.is_empty(),
                 reply_complete: turn.completed_step.is_some(),
-                known_call: false,
+                known_call,
             };
             let action = turn
                 .boundary
                 .as_mut()
-                .map(|boundary| boundary.permission(state));
+                .map(|boundary| boundary.permission(request, state));
             if action == Some(Boundary::Release) {
                 turn.release_steers(emit);
             }

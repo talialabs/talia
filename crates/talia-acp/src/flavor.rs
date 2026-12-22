@@ -107,7 +107,9 @@ pub trait SteerBoundary: Send {
     /// `answered`: the last reply says something and is not final yet.
     fn queued(&mut self, prompt_settled: bool, pending_steers: bool, answered: bool) -> Queued;
     fn update(&mut self, params: &Object, state: BoundaryState) -> Boundary;
-    fn permission(&mut self, _state: BoundaryState) -> Boundary {
+    /// The agent asks for something: `request` is its permission request, and
+    /// none a question of its own.
+    fn permission(&mut self, _request: Option<&Object>, _state: BoundaryState) -> Boundary {
         Boundary::Ignore
     }
     /// The agent goes on with a reply that looked over (`onReplyResumed`).
