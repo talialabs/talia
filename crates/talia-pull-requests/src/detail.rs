@@ -47,12 +47,12 @@ fn capabilities() -> Value {
     })
 }
 
-fn trimmed(value: &Value) -> Option<&str> {
+pub(crate) fn trimmed(value: &Value) -> Option<&str> {
     let text = talia_prims::js::trim(value.as_str()?);
     (!text.is_empty()).then_some(text)
 }
 
-fn nodes(value: &Value) -> impl Iterator<Item = &Value> {
+pub(crate) fn nodes(value: &Value) -> impl Iterator<Item = &Value> {
     let nodes = value["nodes"].as_array();
     nodes.into_iter().flatten().filter(|node| !node.is_null())
 }
@@ -249,7 +249,7 @@ fn encoded(text: &str) -> String {
         .collect()
 }
 
-fn limited(error: &GitHubError) -> bool {
+pub(crate) fn limited(error: &GitHubError) -> bool {
     matches!(
         error,
         GitHubError::RateLimit { .. } | GitHubError::Paused { .. }
