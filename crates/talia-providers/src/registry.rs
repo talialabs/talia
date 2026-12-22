@@ -76,6 +76,17 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Lets `status` add what it has to an entry. Whether that changed it.
+fn restated(status: &dyn ProviderStatus, snapshot: &mut Value) -> bool {
+    let mut next = snapshot.clone();
+    status.restate(&mut next);
+    let changed = next != *snapshot;
+    if changed {
+        *snapshot = encoded(next);
+    }
+    changed
+}
+
 /// Writes a snapshot as the contract does, keys in its order.
 fn encoded(snapshot: Value) -> Value {
     let item = serde_json::from_value::<ServerProvidersItem>(snapshot.clone());
@@ -319,12 +330,31 @@ impl Providers {
             if next["models"] != snapshot["models"] {
                 lock(&slot.folders).expire();
             }
+            // What happened while the agent was asked counts over its answer.
+            restated(&**status, &mut next);
             *snapshot = next;
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
         }
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
+    }
+
+    /// Publishes what `instance` has to add to its entry, without a check.
+    pub fn restate(&self, instance: &str) {
+        let slots = self.slots();
+        let slot = slots
+            .iter()
+            .find(|slot| slot.instance.id.as_str() == instance);
+        let Some(slot) = slot else {
+            return;
+        };
+        let Answers::Status(status) = &slot.answers else {
+            return;
+        };
+        if restated(&**status, &mut lock(&slot.snapshot)) {
+            self.changed();
+        }
     }
 
     /// Checks one instance, or all at once, and returns the list. An unknown
