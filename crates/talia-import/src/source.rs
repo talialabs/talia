@@ -4,6 +4,8 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
 use std::time::{Duration, SystemTime};
 
 use talia_store::rusqlite::backup::{Backup, StepResult};
@@ -12,12 +14,16 @@ use talia_store::rusqlite::{Connection, Error as Sqlite, ErrorCode, OpenFlags, f
 use talia_store::{HEAD, StateDir};
 
 use crate::error::{Error, Result, file};
+use crate::{Progress, megabytes};
 
 /// The first database the import takes. Upstream's app is at least there, and
 /// `talia-store` upgrades from here as upstream does.
 pub const OLDEST: u32 = 164;
 
 const BUSY: Duration = Duration::from_secs(10);
+
+/// How often a copy says how far it is.
+const TELL: Duration = Duration::from_secs(5);
 
 pub(crate) struct Source {
     home: PathBuf,
@@ -159,14 +165,16 @@ impl Source {
     }
 
     /// Copies one state of the database to `target` and returns its migration.
-    pub fn copy(&self, target: &Path) -> Result<u32> {
+    pub fn copy(&self, target: &Path, progress: &Progress) -> Result<u32> {
         const TRIES: usize = 3;
         for _ in 0..TRIES {
             let in_use = self.is_in_use();
             let before = self.look()?;
             let conn = self.open(in_use)?;
             let migration = self.check(&conn)?;
-            let copied = back_up(&conn, target).map_err(|source| Error::Copy {
+            let total = self.database_bytes();
+            let copied = telling(target, total, TELL, progress, || back_up(&conn, target));
+            let copied = copied.map_err(|source| Error::Copy {
                 path: self.state.database(),
                 source,
             });
@@ -184,6 +192,37 @@ impl Source {
         }
         Err(Error::Changed(self.state.database()))
     }
+}
+
+/// Does `work`, which fills `target`, and says every so often how full it is.
+/// SQLite tells nothing during a backup in one step, but the file grows with it.
+fn telling<T>(
+    target: &Path,
+    total: u64,
+    every: Duration,
+    progress: &Progress,
+    work: impl FnOnce() -> T,
+) -> T {
+    thread::scope(|scope| {
+        let (working, ended) = mpsc::channel::<()>();
+        scope.spawn(move || {
+            while ended.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
+                let copied = fs::metadata(target).map_or(0, |found| found.len());
+                progress(&how_far(copied, total));
+            }
+        });
+        let done = work();
+        drop(working);
+        done
+    })
+}
+
+fn how_far(copied: u64, total: u64) -> String {
+    // The copy can end up larger than the source was when it began.
+    let copied = copied.min(total);
+    let percent = (copied * 100).checked_div(total).unwrap_or(0);
+    let (copied, total) = (megabytes(copied), megabytes(total));
+    format!("Copied {copied} of {total} ({percent}%)")
 }
 
 /// All pages in one step: that is one read transaction, which holds up no
@@ -214,4 +253,41 @@ fn escaped(path: &Path) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "a test that cannot go on fails")]
+mod tests {
+    use super::*;
+
+    const MB: u64 = 1024 * 1024;
+
+    #[test]
+    fn a_copy_says_how_far_it_is_until_it_ends() {
+        let folder = tempfile::tempdir().unwrap();
+        let target = folder.path().join("copy");
+        let (tell, told) = mpsc::channel();
+        let progress: Progress = Box::new(move |what| tell.send(what.to_owned()).unwrap());
+        let every = Duration::from_millis(1);
+        let done = telling(&target, 4 * MB, every, &progress, || {
+            // Nothing there yet.
+            assert_eq!(told.recv().unwrap(), "Copied 0 MB of 4 MB (0%)");
+            fs::write(&target, vec![0; 3 * 1024 * 1024]).unwrap();
+            // What was said while the file was written may name less.
+            told.iter()
+                .find(|what| what == "Copied 3 MB of 4 MB (75%)")
+                .unwrap();
+            "done"
+        });
+        assert_eq!(done, "done");
+        // Nobody speaks any more: the thread has ended, and only this holds the sender.
+        drop(progress);
+        assert!(told.iter().all(|what| what == "Copied 3 MB of 4 MB (75%)"));
+    }
+
+    #[test]
+    fn a_copy_never_says_more_than_all() {
+        assert_eq!(how_far(5 * MB, 4 * MB), "Copied 4 MB of 4 MB (100%)");
+        assert_eq!(how_far(0, 0), "Copied 0 MB of 0 MB (0%)");
+    }
 }

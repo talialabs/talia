@@ -17,7 +17,9 @@ goes on that the other server still does. For users: `docs/running.md`.
 - **Source**: only read. SQLite's backup, in one step, from a read-only connection: `readonly_shm` while there is a
   write-ahead log, `immutable` when there is none (then the file must not have changed meanwhile, or it tries
   again). Opening a database the usual way would leave `-wal` and `-shm` beside it. Migrations 164 to head
-  are accepted, older and newer ones refused.
+  are accepted, older and newer ones refused. While it copies it says every five seconds how far it is, from the
+  size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
+  running app would start it over.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
   runs on it is refused. A failed import leaves the target as it was. Only `userdata` is replaced:
   talia's own worktrees stay below its home.
