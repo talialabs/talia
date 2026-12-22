@@ -98,6 +98,13 @@ async fn a_browser_that_dies_takes_its_tabs_and_the_next_one_lives() -> anyhow::
         .until(|tab| tab["navStatus"]["_tag"] == "Success")
         .await?;
     let pids = processes_under(server.home.path());
+    // The browser itself, which is this process's child.
+    let own = std::process::id().to_string();
+    let leader = pids
+        .iter()
+        .find(|pid| parent(**pid).as_deref() == Some(own.as_str()))
+        .map(|pid| std::path::PathBuf::from(format!("/proc/{pid}")))
+        .ok_or_else(|| anyhow::anyhow!("no browser of this process"))?;
     let killed = std::process::Command::new("kill")
         .arg("-9")
         .args(pids.iter().map(u32::to_string))
@@ -107,6 +114,11 @@ async fn a_browser_that_dies_takes_its_tabs_and_the_next_one_lives() -> anyhow::
     let _ = killed;
     until("the tab closes", async || {
         tabs(&server).await.is_empty().then_some(())
+    })
+    .await?;
+    // Not left a zombie until somebody opens a tab of the profile again.
+    until("the dead browser is reaped", async || {
+        (!leader.exists()).then_some(())
     })
     .await?;
 
@@ -311,6 +323,43 @@ async fn a_cleared_profile_loses_its_tabs_and_its_cookies() -> anyhow::Result<()
     server.stop().await
 }
 
+/// A socket that closes takes its call along, wherever it is.
+#[tokio::test]
+async fn a_clear_whose_caller_goes_away_still_deletes_the_profile() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = remembering().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let titled = |title: &'static str| move |tab: &Value| tab["navStatus"]["title"] == title;
+    server.open_tab(&site).await?;
+    server.until(titled("none")).await?;
+    let kept = server
+        .home
+        .path()
+        .join("userdata/server-browser/profiles/default");
+    assert!(kept.exists());
+
+    {
+        let clear = server.call("preview.clearProfile", json!({ "profileId": "default" }));
+        tokio::pin!(clear);
+        // Given up at its first wait, which is for the browser to close.
+        assert!(futures_util::poll!(clear.as_mut()).is_pending());
+    }
+    until("the profile is deleted", async || {
+        (!kept.exists()).then_some(())
+    })
+    .await?;
+    until("its tabs close", async || {
+        tabs(&server).await.is_empty().then_some(())
+    })
+    .await?;
+    no_processes(&server).await?;
+    server.open_tab(&site).await?;
+    server.until(titled("none")).await?;
+    server.stop().await
+}
+
 /// Downloads are not built: the tab says that its address did not load.
 #[tokio::test]
 async fn an_address_that_is_a_download_is_a_failed_load() -> anyhow::Result<()> {
@@ -339,15 +388,21 @@ async fn an_address_that_is_a_download_is_a_failed_load() -> anyhow::Result<()> 
     server.stop().await
 }
 
+/// A field of `/proc/<pid>/stat` after the name: state, parent, group, ...
+fn stat(pid: u32, field: usize) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, after) = stat.rsplit_once(')')?;
+    after.split_whitespace().nth(field).map(str::to_owned)
+}
+
+fn parent(pid: u32) -> Option<String> {
+    stat(pid, 1)
+}
+
 /// The renderers of the browsers under `home`: they are in their browser's
 /// process group.
 fn renderers(home: &std::path::Path) -> anyhow::Result<Vec<u32>> {
-    // `pid (name) state ppid pgrp ...`
-    let group = |pid: u32| {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        let (_, after) = stat.rsplit_once(')')?;
-        after.split_whitespace().nth(2).map(str::to_owned)
-    };
+    let group = |pid: u32| stat(pid, 2);
     let groups: Vec<String> = processes_under(home)
         .into_iter()
         .filter_map(group)
