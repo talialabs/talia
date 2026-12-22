@@ -43,6 +43,7 @@ case $command in
     if [ -e "$D/open-fails" ]; then /bin/cat "$D/open-fails"; exit 1; fi
     if [ -e "$D/open-slow" ]; then
       trap '/bin/sleep 0.3; echo open-gone >> "$D/cli.log"; exit 1' TERM
+      echo open-waiting >> "$D/cli.log"
       /bin/sleep 60 & wait
     fi
     echo x >> "$D/leases"
@@ -573,7 +574,8 @@ async fn an_open_that_is_given_up_is_over_before_its_session_closes() -> anyhow:
         let device = catalog[0].clone();
         async move { devices.boot(&device, &OpenContext::default()).await }
     });
-    rig.until(|rig| rig.commands().iter().any(|one| one.starts_with("open ")))
+    // Not before the script listens for the signal.
+    rig.until(|rig| rig.commands().iter().any(|one| one == "open-waiting"))
         .await?;
     host.interrupt();
     host.stop().await;
