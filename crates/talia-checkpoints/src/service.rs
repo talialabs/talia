@@ -117,6 +117,10 @@ impl Checkpoints {
         }
     }
 
+    pub(crate) fn git(&self) -> &GitDriver {
+        &self.git
+    }
+
     /// A handle whose git commands stop when `cancel` fires.
     pub fn with_cancel(&self, cancel: CancellationToken) -> Self {
         Self {

@@ -71,7 +71,12 @@ impl Launcher {
         let Strategy::Root { branch } = strategy else {
             return Err(LaunchError::Unbuilt(NO_WORKTREE));
         };
-        let branch = self.launch_branch(branch.as_deref(), &folder).await;
+        // A stop leaves the run as it is, for the recovery that runs after this.
+        let branch = tokio::select! {
+            biased;
+            () = self.stopping().cancelled() => return Ok(()),
+            branch = self.launch_branch(branch.as_deref(), &folder) => branch,
+        };
         self.dispatch(json!({
             "type": "thread.metadata.update",
             "commandId": format!("{command_id}:workspace"),

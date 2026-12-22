@@ -7,6 +7,7 @@
 //! - A prompt with `tool` runs one command and then answers.
 //! - A prompt with `wait` starts a command that ends only when interrupted; the
 //!   process then ends the turn and exits, as the real one does.
+//! - A prompt `write FILE` adds a line to that file and then answers.
 //! - Any other prompt `X` is answered with `You said: X`.
 
 use std::io::{BufRead, Write};
@@ -132,6 +133,13 @@ impl Cli {
             );
             self.answer("It said hi.");
         } else {
+            if let Some(name) = prompt.strip_prefix("write ") {
+                let file = std::fs::File::options()
+                    .create(true)
+                    .append(true)
+                    .open(name.trim());
+                let _ = file.and_then(|mut file| writeln!(file, "a line"));
+            }
             self.answer(&format!("You said: {prompt}"));
         }
     }

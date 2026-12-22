@@ -22,8 +22,8 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   run releases held messages that nobody reviews (agents, schedules).
 - A completed run without a checkpoint counts as running until its `checkpoint.capture` effect ends.
   A capture that succeeds repeats `run.updated`; for one that fails the queue waits with
-  `Outbox::wait_settled`. Until `talia-checkpoints` exists every capture fails, so this is the path
-  every queued message takes.
+  `Outbox::wait_settled`. The feature's stop hook ends these waits before the log closes; what is
+  still queued is then for `talia-recovery` at the next start.
 - A start that would leave a conversation a rewind works on waits for the rewind.
 
 ## Not built

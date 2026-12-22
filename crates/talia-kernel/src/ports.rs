@@ -198,6 +198,17 @@ pub trait ForgeEnvironment: Send + Sync {
     async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
 }
 
+/// The git status clients see of a folder
+/// (`VcsStatusBroadcaster.refreshLocalStatus`). Always `wants`: without it
+/// nothing is refreshed. `talia-vcs`.
+#[async_trait]
+pub trait VcsStatusRefresh: Send + Sync {
+    /// Reads the status of `cwd` again, past every cache, and publishes it to
+    /// those who watch the folder. Returns when that is done. Callers run it in
+    /// the background, for one folder also several at a time.
+    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+}
+
 /// The queue of a thread. `talia-cmd-queue`.
 #[async_trait]
 pub trait QueueControl: Send + Sync {
