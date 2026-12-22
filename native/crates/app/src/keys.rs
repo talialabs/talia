@@ -4,10 +4,14 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, composer, git_actions, right_panel};
+use crate::{ask, composer, git_actions, right_panel, terminal_view};
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx) || right_panel::key(app, event) || git_actions::key(app, event) {
+    if ask::key(app, event, tx)
+        || terminal_view::toggle_key(app, event, tx)
+        || right_panel::key(app, event, tx)
+        || git_actions::key(app, event)
+    {
         return true;
     }
     let mods = event.mods;
@@ -23,6 +27,16 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         main.new_thread();
         composer::focus(tx);
+        return true;
+    }
+    // `thread.settle` and `thread.pin`, on the open thread.
+    if mods.cmd
+        && mods.shift
+        && !mods.alt
+        && let Key::Text(typed) = &event.key
+        && let Some(main) = app.main_mut()
+        && main.thread_key(typed)
+    {
         return true;
     }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.

@@ -1,13 +1,17 @@
 //! The Diff tab: which changes, the files they are in, and their patches.
 
-use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{
+    El, Icon, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text,
+};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn};
 use talia_native_client::time;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::{App, Main};
+use crate::diff_base;
 use crate::diff_stat::grouped;
+use crate::diff_tree;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
@@ -89,10 +93,34 @@ fn header(look: &Look, main: &Main) -> El {
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
     let base = main.diff_base().map(|base| {
-        text(format!("vs {base}"))
-            .font(SMALL)
-            .color(look.muted)
-            .truncate()
+        row()
+            .key("diff-base")
+            .role("button")
+            .focusable(true)
+            .label(format!("Change comparison target. Currently {base}"))
+            .expanded(main.changes.menu == Some(Menu::Base))
+            .h(28.0)
+            .min_w(0.0)
+            .px(8.0)
+            .gap(6.0)
+            .radius(8.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_diff_menu(Menu::Base);
+                    // The press has left the focus on the button.
+                    tx.focus_when_shown("base-search", false);
+                }
+            })
+            .child(
+                text(format!("vs {base}"))
+                    .font(SMALL)
+                    .color(look.muted)
+                    .truncate()
+                    .min_w(0.0),
+            )
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
     });
     let split = main.changes.split;
     let split_words = if split {
@@ -114,6 +142,21 @@ fn header(look: &Look, main: &Main) -> El {
                 main.open_diff_menu(Menu::More);
             }
         });
+    let tree = (!main.diff_files().is_empty()).then(|| {
+        let open = main.changes.tree;
+        let words = if open {
+            "Hide file tree"
+        } else {
+            "Show file tree"
+        };
+        sign(look, "diff-tree-toggle", words, &icons::FOLDER_TREE, open)
+            .a11y_selected(open)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.changes.tree = !main.changes.tree;
+                }
+            })
+    });
     row()
         .h(40.0)
         .px(12.0)
@@ -123,6 +166,7 @@ fn header(look: &Look, main: &Main) -> El {
         .child(scope)
         .children(base)
         .child(el().grow(1.0))
+        .children(tree)
         .child(split)
         .child(more)
 }
@@ -214,8 +258,15 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             .wrap(),
         )
     });
-    let narrow = wide < NAMES_ONLY;
+    let beside = if main.changes.tree {
+        diff_tree::width(main, wide)
+    } else {
+        0.0
+    };
+    let narrow = wide - beside < NAMES_ONLY;
     let list = DiffView::new(state, state_mut)
+        // The arrows move over the lines, and ⌘C copies the selected ones.
+        .focusable(true)
         .header_height(ROW)
         .file_header(move |app: &App, index, _| {
             let look = app.look(dark);
@@ -228,11 +279,41 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             note(look, file)
         })
         .build(app, &look.kit);
-    col()
+    let diff = col()
+        .key("diff-files")
         .grow(1.0)
+        .min_w(0.0)
         .min_h(0.0)
-        .children(cut)
-        .child(col().key("diff-files").grow(1.0).min_h(0.0).child(list))
+        .on_secondary_press(selection_menu)
+        .child(list);
+    let tree = main
+        .changes
+        .tree
+        .then(|| diff_tree::view(app, main, dark, wide));
+    col().grow(1.0).min_h(0.0).children(cut).child(
+        row()
+            .key("diff-body")
+            .grow(1.0)
+            .min_h(0.0)
+            .child(diff)
+            .children(tree.into_iter().flatten()),
+    )
+}
+
+/// The menu of a press with the other button on selected lines. Selected words have the menu that
+/// text has everywhere.
+fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
+    if state(app).selection().is_none() {
+        return;
+    }
+    let menu = PopupMenu::new().item(PopupItem::new("copy", "Copy"));
+    tx.popup_menu(menu, at, |app: &mut App, picked, tx| {
+        if picked == Some("copy")
+            && let Some(lines) = state(app).selected_text()
+        {
+            tx.copy(lines);
+        }
+    });
 }
 
 /// The line a file is listed with, which opens and closes it.
@@ -464,6 +545,12 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
             rune::Align::Start,
             scopes(look, main, app.now),
         ),
+        Menu::Base => (
+            "diff-base",
+            "Comparison target",
+            rune::Align::Start,
+            diff_base::rows(look, main),
+        ),
         Menu::More => (
             "diff-more",
             "More diff actions",
@@ -487,7 +574,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .role("menu")
         .label(label)
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
-        .w(230.0)
+        .w(if menu == Menu::Base { 290.0 } else { 230.0 })
         .max_h(360.0)
         .scroll(ScrollSpec {
             stick_bottom: false,

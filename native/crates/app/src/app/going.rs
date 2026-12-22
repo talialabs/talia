@@ -76,5 +76,6 @@ impl Main {
         self.refold();
         self.threads.menu = None;
         self.act(Action::Open(self.streamed_thread(id)));
+        self.watch_setup();
     }
 }

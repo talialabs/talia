@@ -83,6 +83,12 @@ impl Main {
         Some((&tabs.surfaces, tabs.surfaces.get(tabs.active)))
     }
 
+    /// The open thread's tabs, also while the panel is put away.
+    #[must_use]
+    pub(super) fn tabs_of_thread(&self) -> &[Surface] {
+        self.tabs().map_or(&[], |tabs| &tabs.surfaces)
+    }
+
     /// The tab that is shown.
     #[must_use]
     pub fn surface(&self) -> Option<&Surface> {
@@ -114,9 +120,22 @@ impl Main {
         }
     }
 
-    /// Takes a tab away. With the last one the panel goes.
+    /// Takes a tab away, asking first where that would end a shell. With the last one the panel
+    /// goes.
     pub fn close_surface(&mut self, id: &str) {
-        let Some(tabs) = self.tabs_mut() else { return };
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if !self.asks_before_closing(&thread, id) {
+            self.drop_surface(&thread, id);
+        }
+    }
+
+    /// Takes a tab of a thread away, without asking.
+    pub(super) fn drop_surface(&mut self, thread: &str, id: &str) {
+        let Some(tabs) = self.right.threads.get_mut(thread) else {
+            return;
+        };
         let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) else {
             return;
         };
@@ -125,7 +144,7 @@ impl Main {
             tabs.active = tabs.active.saturating_sub(1);
         }
         tabs.open &= !tabs.surfaces.is_empty();
-        self.closed_surface(&closed);
+        self.closed_surface(thread, &closed);
         self.shown_surface();
     }
 
@@ -145,7 +164,10 @@ impl Main {
     }
 
     /// A tab has gone.
-    fn closed_surface(&mut self, surface: &Surface) {
+    fn closed_surface(&mut self, thread: &str, surface: &Surface) {
+        if let Surface::Terminal(terminal) = surface {
+            self.closed_terminal(thread, terminal);
+        }
         if let Surface::File(path) = surface {
             self.forget_file(path);
         }
