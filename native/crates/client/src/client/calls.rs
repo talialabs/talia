@@ -13,6 +13,8 @@ use crate::rpc::{Refusal, RequestId};
 /// `_tag` of a refusal that did not come from the server: there is no connection, it broke, or the
 /// time was over.
 pub const NOT_REACHED: &str = "NotReached";
+/// The words of a [`NOT_REACHED`] refusal of a call that was never sent.
+pub const NOT_CONNECTED: &str = "Not connected.";
 
 const DISPATCH: &str = "orchestration.dispatchCommand";
 

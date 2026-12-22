@@ -119,3 +119,71 @@ fn a_picture_is_pasted() {
     press(&mut runtime, command('v'));
     assert_eq!(main_of(&runtime).pictures().len(), 1);
 }
+
+/// A key without ⌘ or Ctrl: the keyboard gives its letter as text.
+fn typed(letter: char) -> KeyEvent {
+    KeyEvent::from(Key::Text(letter.to_string()))
+}
+
+#[test]
+fn the_letters_of_the_launcher_open_what_they_stand_by() {
+    for (letter, terminal) in [('t', true), ('d', false)] {
+        let mut runtime = scene("tools");
+        press(&mut runtime, command('d'));
+        runtime.click("add-surface");
+        settle(&mut runtime);
+        press(&mut runtime, typed(letter));
+        let surface = main_of(&runtime).surface().cloned();
+        if terminal {
+            assert!(matches!(surface, Some(Surface::Terminal(_))), "{surface:?}");
+        } else {
+            assert_eq!(surface, Some(Surface::Diff));
+        }
+        assert!(runtime.find("open:diff").is_none(), "the launcher is gone");
+    }
+}
+
+#[test]
+fn p_in_the_launcher_opens_the_threads_pull_request() {
+    let mut runtime = scene("pull");
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    // Of another tab: the page itself is not what is asked for.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_diff();
+    });
+    settle(&mut runtime);
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    press(&mut runtime, typed('p'));
+    let surface = main_of(&runtime).surface().cloned();
+    assert!(
+        matches!(surface, Some(Surface::PullRequest { number: 12, .. })),
+        "{surface:?}"
+    );
+}
+
+#[test]
+fn a_letter_typed_elsewhere_opens_nothing() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, command('d'));
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    runtime.click("message");
+    press(&mut runtime, typed('t'));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert_eq!(&*main_of(&runtime).draft.text, "t");
+}
+
+#[test]
+fn escape_puts_the_launcher_away() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, command('d'));
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    assert!(runtime.find("open:diff").is_some());
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(runtime.find("open:diff").is_none());
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+}
