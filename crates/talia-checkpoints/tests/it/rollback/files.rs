@@ -312,7 +312,7 @@ async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
     let expected = format!("{FAILED} An earlier attempt was interrupted");
     assert!(told.starts_with(&expected), "{told}");
     assert!(
-        told.contains(&format!(" under {before} and {before}-2, here")),
+        told.contains(&format!(" under {before} and {before}-2, there")),
         "{told}"
     );
 

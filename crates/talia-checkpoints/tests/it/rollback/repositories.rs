@@ -137,6 +137,8 @@ impl TaskFolder {
         let refs = std::fs::read_to_string(place.root.join("refs")).unwrap();
         let refs = refs.lines();
         refs.map(|name| name.rsplit('/').next().unwrap().to_owned())
+            // The mark that it went back.
+            .filter(|name| !name.contains("-done-"))
             .collect()
     }
 
@@ -177,13 +179,13 @@ impl TaskFolder {
 }
 
 #[tokio::test]
-async fn a_repository_that_a_discarded_run_changed_stays_and_is_named() {
+async fn a_repository_that_a_discarded_run_changed_goes_back_too() {
     let task = TaskFolder::new(&[1, 2, 3], true);
     task.case.run(false).await.unwrap();
     assert_eq!(task.case.a_txt(), "1\n");
     assert!(!task.case.has_late_txt());
-    assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
-    assert_eq!(task.unrestored(), ["api"]);
+    assert_eq!(task.api_files(), ("1\n".to_owned(), false));
+    assert!(task.unrestored().is_empty());
     // Later turns get refs of the same names, which must not be found.
     assert_eq!(task.api_refs(), ["1"]);
     assert_eq!(task.discarded(), [2, 3]);
@@ -213,7 +215,7 @@ async fn a_repository_nobody_knows_the_past_of_stays_and_is_named_first() {
 }
 
 #[tokio::test]
-async fn in_a_linked_project_folder_only_the_conversation_goes_back() {
+async fn in_a_linked_project_folder_the_repositories_go_back() {
     let missing = |records: &mut ThreadRecords| {
         let root = records.checkpoint_scopes[0].id.clone();
         let own = { records.checkpoints.iter_mut() }.filter(|it| it.scope_id == root);
@@ -222,8 +224,8 @@ async fn in_a_linked_project_folder_only_the_conversation_goes_back() {
     let task = TaskFolder::new(&[1, 2], false);
     task.case.threads.change(missing);
     task.case.run(false).await.unwrap();
-    assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
-    assert_eq!(task.unrestored(), ["api"]);
+    assert_eq!(task.api_files(), ("1\n".to_owned(), false));
+    assert!(task.unrestored().is_empty());
     assert_eq!(task.case.a_txt(), "hand\n");
     assert!(task.case.has_late_txt());
 
