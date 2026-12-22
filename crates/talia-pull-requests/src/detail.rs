@@ -511,6 +511,21 @@ impl Listing {
         {
             return Ok(own.clone());
         }
+        // A GitLab change request is read through a checkout on its host, and
+        // without one upstream says that a project is what is missing.
+        if let Some(host) = &host
+            && (host == "gitlab.com" || host.ends_with(".gitlab.com"))
+            && own.is_none_or(|own| own.host != *host)
+        {
+            let (everywhere, _) = self.repositories(&json!({})).await?;
+            if !everywhere.iter().any(|one| one.host == *host) {
+                return Err(json!({
+                    "_tag": "PullRequestUnavailableError",
+                    "reason": "repository-without-project",
+                    "host": host,
+                }));
+            }
+        }
         let unsupported = json!({
             "_tag": "PullRequestUnavailableError",
             "reason": "provider-unsupported",

@@ -40,6 +40,7 @@ mod several;
 mod thread_groups;
 mod tool_servers;
 mod tools;
+mod undo;
 mod wakes;
 mod worktree;
 

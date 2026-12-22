@@ -191,6 +191,7 @@ impl World {
             policy: Need::ready(self.clone()),
             runs: Need::ready(self.clone()),
             worktrees: Want::absent(),
+            leases: Want::absent(),
             sign_ins: Want::ready(self.clone()),
             launches: Want::absent(),
             handoffs: Want::ready(Arc::new(talia_cmd_fork::Handoffs {

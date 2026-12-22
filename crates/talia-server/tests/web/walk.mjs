@@ -174,6 +174,7 @@ function importedSandbox(root) {
        WHERE thread_id = 'parity-long' AND type = 'user_message' ORDER BY ordinal DESC LIMIT 1`,
     )
     .get().text;
+  const { title } = db.prepare("SELECT title FROM projection_projects WHERE workspace_root = ?").get(join(made, "project"));
   db.close();
   if (!isUpstream) {
     base = join(root, "imported");
@@ -182,7 +183,7 @@ function importedSandbox(root) {
     console.log(said.split("\n")[0]);
   }
   return {
-    dir: made, env, base, last,
+    dir: made, env, base, last, title,
     project: join(made, "project"),
     home: join(made, "home"),
     claudeLog: env.PARITY_CLAUDE_LOG,
@@ -312,16 +313,24 @@ try {
     headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     /** Another machine: the same program with a home of its own. */
-    another: async (name, { env = {}, settings = {}, prepare = () => {} } = {}) => {
+    another: async (name, { env = {}, settings = {}, prepare = () => {}, start = false } = {}) => {
       const its = createSandbox(root, name.replaceAll(" ", "-"));
       Object.assign(its.env, env);
       const file = join(its.base, "userdata", "settings.json");
       const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
       writeFileSync(file, JSON.stringify({ ...before, ...settings, environmentName: name }));
       prepare(its);
-      const other = await startServer({ command, upstream, sandbox: its, port: await freePort() });
+      // `start` is what a person types: unlike `serve` it takes up the folder it is started in.
+      const line = start ? command.replace(" serve ", " start --no-browser ") : command;
+      const at = { command: line, upstream, sandbox: its, port: await freePort() };
+      let other = await startServer(at);
       others.push(other);
-      return { ...other, sandbox: its };
+      const restart = async () => {
+        await other.stop();
+        other = await startServer(at);
+        others.push(other);
+      };
+      return { ...other, sandbox: its, restart };
     },
     restart: async () => {
       await server.stop();

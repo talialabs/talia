@@ -6,7 +6,7 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 
 - **Instances** as upstream derives them: those in the settings, a built-in one for each driver they do not name, and those a project turns on. Ordered as upstream orders them.
 - **Claude**: `claude --version` and a session asked `initialize` and `get_settings`, then closed. Version, sign-in state and its wording, subscription label, custom endpoint, models (bundled ones the version can run, ones the CLI reports, custom ones, effort caps, "new" badge), slash commands, upgrade message, compatibility rating. Missing, too old, signed out, failing and hanging CLIs.
-- **Other drivers** are listed as upstream lists them while off. One the settings have on (Codex by default) is listed on, with status `error` and "not available on this server yet": the web app decides from the settings what is on and starts a new thread with the first such agent that has no error. Unknown drivers and unreadable Claude configs are "unavailable".
+- **Other drivers** are listed as upstream lists them while off. One the settings have on (Codex by default) is listed on, with status `error` and "not available on this server yet": the web app decides from the settings what is on and starts a new thread with the first such agent that has no error. Grok Build (`cursor`, upstream's `@cursor/sdk` in a Node worker) is left out on purpose for now: an account of it that is on says "Grok Build does not run in talia yet." and counts as installed, or the settings page would read "Not found". Unknown drivers and unreadable Claude configs are "unavailable".
 - **One hook per driver** (`talia_kernel::ProviderStatus`, from `DriverFactory::status`): the pending snapshot, the check with the limits, the limits alone, what a turn's report means and what a folder offers. An adapter crate returns one beside its adapter. Claude's is here (`claude::Status`); a driver without one is listed as below.
 - **Continuation key**: `AdapterCatalog::metadata` gives each Claude instance `claude:home:<real path>`, upstream's `continuationKey`. Instances with the same key share their native conversations.
 - **Usage limits** (`usage.rs`, upstream's `applyUsageLimitsUpdate`): a signed-in Claude is asked `get_usage` with its check (4 s), a turn's `rate_limit_event` moves a window (`RateLimitReports`), `server.refreshProviders {limitsOnly}` reads them again, and a client that asks gets `/usage-limits`. Another account in the same instance starts empty.
@@ -23,7 +23,7 @@ An instance's environment and Claude home are `talia_claude::settings::Instance`
 ## What is missing
 
 - Usage: reset credits and usage access (they need the account's token), the usage page and its history, hub sources.
-- Every driver but Claude, installation, the downloaded model manifest and the look-up of the newest CLI version. Until
+- Every driver but Claude, installation and the look-up of the newest CLI version. Until
   installation and the other sign-ins are built a snapshot says it can do neither, Claude's that it can sign in (`talia-sign-ins`; Cursor's has no `setup` at all: with one the app
   says an API key is set), so the app offers no button that would fail.
 - Of the folder catalogs: a deleted worktree is not replaced by its project's root (`fallbackCwd`), `workspaceRescannedAt` is not sent, the config stream has no digests, and a catalog that is still pending is only tried again when a client asks.
@@ -32,6 +32,16 @@ An instance's environment and Claude home are `talia_claude::settings::Instance`
 - Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.
 - A probe does not wait for gateway model discovery after `initialize`, so a gateway's models may appear only at the next check.
 - `Adapters` passes a factory the whole settings entry as JSON. `talia_claude::ClaudeFeature` puts `ClaudeFactory` into `DriverList` and `talia-server` loads it; no test here runs that factory.
+
+## The models
+
+Claude's list, the versions that run them and the capping of efforts come from
+`Host.models` (`talia_claude::ClaudeModels`, `talia-claude.md`). A check starts a
+download when one is due and goes on with what is at hand; what the CLI listed
+is kept there for the ids a cloud backend's turns are sent.
+`server.refreshProviders` with `modelCatalogOnly` downloads a manifest that is
+five minutes old and checks everything again when it is another one;
+`refreshModels` downloads at once.
 
 ## What surprised us
 

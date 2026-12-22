@@ -44,11 +44,12 @@ that close first look like agents that died.
   `node_ids`, `subagent_ids`, `turn_item_types` and `turn_item_statuses`.
 - Without a `CheckpointScopes` service no `checkpoint.capture` effect is written, because nothing
   would take it and it would hold back the next run.
+- A conversation the agent rewound itself (`retainedNativeTurnIds`; only Pi does that): the runs
+  whose turns are gone become `rolled_back` and their ready checkpoints stale (`rewind.rs`, checked
+  against upstream's function on 300 made-up threads and by scenario `59-pi-undo-fork`).
 
 ## Not built
 
-- A conversation the agent rewound itself (`retainedNativeTurnIds`; only Pi does that): the event is
-  refused with an error, which fails the run.
 - Usage is written with every report, as upstream does for a thread somebody looks at. Upstream
   holds it back for the others. Upstream also puts several events into one commit; here each is one.
 - Media sizes of messages, analytics, preview

@@ -2,48 +2,49 @@
 //! `claudeModelOptions.ts`, `provider/ClaudeModelCatalog.ts` and the option
 //! helpers of `packages/shared/src/model.ts`.
 //!
-//! The models are the ones upstream ships, written to `data/model-catalog.json`
-//! by `tests/oracle/catalog.mjs`. Upstream can replace them with a downloaded
-//! manifest and with the ids a cloud backend reports; both belong to the
-//! provider registry and are not here yet.
+//! The models come from upstream's manifest ([`crate::manifest`]): the one
+//! this build ships, or a newer one that was downloaded. A cloud backend's CLI
+//! names other ids for them, which [`Catalog::with_routes`] takes.
 
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, OnceLock};
 
 use indexmap::IndexMap;
+use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use talia_claude_events::Models;
 use talia_contracts::ProviderOptionSelectionValue;
 use talia_model::ModelSelection;
-use talia_prims::js;
+use talia_prims::{DateTimeUtc, js};
 
-#[derive(Clone, Debug, Default, Deserialize)]
+use crate::manifest::{self, with_ultracode_toggle};
+
+#[derive(Clone, Debug, Default)]
 pub struct Catalog {
     models: Vec<Model>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug)]
 struct Model {
     slug: String,
     name: String,
-    #[serde(default)]
     aliases: Vec<String>,
-    #[serde(default)]
     option_descriptors: Vec<Descriptor>,
-    #[serde(default)]
     runtime: Runtime,
+    /// What the CLI is sent instead of the slug, from its own model list.
+    api_model: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Runtime {
+/// What a manifest's profile says about running a model.
+#[derive(Clone, Debug, Default)]
+pub struct Runtime {
     /// The effort sent for a chosen one; `null` sends none.
-    effort_map: IndexMap<String, Option<String>>,
+    pub effort_map: IndexMap<String, Option<String>>,
     /// By option id, what each value appends to the model id.
-    model_suffixes: IndexMap<String, IndexMap<String, String>>,
-    fixed_context_window_tokens: Option<u64>,
-    context_window_tokens: IndexMap<String, u64>,
+    pub model_suffixes: IndexMap<String, IndexMap<String, String>>,
+    pub fixed_context_window_tokens: Option<u64>,
+    pub context_window_tokens: IndexMap<String, u64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -127,10 +128,62 @@ impl Catalog {
     /// The models upstream ships.
     pub fn bundled() -> &'static Self {
         static BUNDLED: OnceLock<Catalog> = OnceLock::new();
-        BUNDLED.get_or_init(|| {
-            serde_json::from_str(include_str!("../data/model-catalog.json"))
-                .expect("the embedded catalog is generated and tested")
-        })
+        BUNDLED.get_or_init(|| Self::of(listed()))
+    }
+
+    /// The catalog of a manifest's models.
+    #[must_use]
+    pub fn of(listed: &[Listed]) -> Self {
+        let models = listed.iter().map(|model| {
+            let descriptors = model.capabilities.as_ref();
+            let descriptors = descriptors.map(|value| &value["optionDescriptors"]);
+            Model {
+                slug: model.slug.clone(),
+                name: model.name.clone(),
+                aliases: model.aliases().to_vec(),
+                option_descriptors: descriptors
+                    .and_then(|descriptors| Vec::deserialize(descriptors).ok())
+                    .unwrap_or_default(),
+                runtime: model.runtime.clone(),
+                api_model: None,
+            }
+        });
+        Self {
+            models: models.collect(),
+        }
+    }
+
+    /// `withClaudeCodeModelRoutes`: on Bedrock, Vertex and the like Claude Code
+    /// takes the ids its own model list names, not the first-party slugs.
+    /// `reported` is that list as `initialize` answers it. `None` when it
+    /// changes nothing.
+    #[must_use]
+    pub fn with_routes(&self, reported: &[Value]) -> Option<Self> {
+        let mut routes: HashMap<&str, &str> = HashMap::new();
+        for info in reported {
+            let value = info["value"].as_str().unwrap_or("");
+            if value == "default" {
+                continue;
+            }
+            let wire = without_window(info["resolvedModel"].as_str().unwrap_or(value));
+            let first_party = undecorated(wire);
+            if first_party == wire {
+                continue;
+            }
+            if let Some(model) = self.find(&first_party) {
+                routes
+                    .entry(model.slug.as_str())
+                    .or_insert_with(|| without_window(value));
+            }
+        }
+        if routes.is_empty() {
+            return None;
+        }
+        let mut routed = self.clone();
+        for model in &mut routed.models {
+            model.api_model = routes.get(model.slug.as_str()).map(|id| (*id).to_owned());
+        }
+        Some(routed)
     }
 
     /// `scopeClaudeModelCatalog`: the user's custom models take aliases of the
@@ -153,12 +206,14 @@ impl Catalog {
             if self.models.iter().any(|model| model.slug == entry.slug) {
                 continue;
             }
+            let descriptors = Value::Array(with_ultracode_toggle(descriptors));
             models.push(Model {
                 slug: entry.slug,
                 name: entry.name,
                 aliases: Vec::new(),
-                option_descriptors: with_ultracode_toggle(descriptors),
+                option_descriptors: Vec::deserialize(descriptors).unwrap_or_default(),
                 runtime: Runtime::default(),
+                api_model: None,
             });
         }
         Self { models }
@@ -274,13 +329,14 @@ fn api_model_id(model: Option<&Model>, slug: &str, descriptors: &[Descriptor]) -
     let Some(model) = model else {
         return slug.to_owned();
     };
+    let id = model.api_model.as_ref().unwrap_or(&model.slug);
     for (option, suffixes) in &model.runtime.model_suffixes {
         let suffix = current_text(descriptors, option).and_then(|value| suffixes.get(&value));
         if let Some(suffix) = suffix.filter(|suffix| !suffix.is_empty()) {
-            return format!("{}{suffix}", model.slug);
+            return format!("{id}{suffix}");
         }
     }
-    model.slug.clone()
+    id.clone()
 }
 
 fn chosen_options(selection: &ModelSelection) -> Vec<(String, OptionValue)> {
@@ -443,58 +499,10 @@ fn with_legacy_ultracode(
     out
 }
 
-/// `withUltracodeToggle`, for the options of a custom model. The bundled ones
-/// have it applied already.
-fn with_ultracode_toggle(mut descriptors: Vec<Descriptor>) -> Vec<Descriptor> {
-    let found = descriptors.iter().position(|descriptor| {
-        matches!(descriptor, Descriptor::Select { id, options, .. }
-            if id == "effort" && options.iter().any(|option| option.id == "ultracode"))
-    });
-    let Some(at) = found else { return descriptors };
-    let mut by_default = false;
-    if let Some(Descriptor::Select {
-        options,
-        current_value,
-        ..
-    }) = descriptors.get_mut(at)
-    {
-        let default = options
-            .iter()
-            .find(|option| option.is_default == Some(true))
-            .map(|option| option.id.as_str());
-        by_default = current_value.as_deref().or(default) == Some("ultracode");
-        let has_xhigh = options.iter().any(|option| option.id == "xhigh");
-        *options = std::mem::take(options)
-            .into_iter()
-            .filter_map(|mut option| {
-                if option.id == "ultracode" {
-                    option.id = "xhigh".into();
-                    return (!has_xhigh).then_some(option);
-                }
-                if by_default {
-                    option.is_default = (option.id == "xhigh").then_some(true);
-                }
-                Some(option)
-            })
-            .collect();
-        if current_value.as_deref() == Some("ultracode") {
-            *current_value = Some("xhigh".into());
-        }
-    }
-    descriptors.insert(
-        at + 1,
-        Descriptor::Boolean {
-            id: "ultracode".into(),
-            current_value: by_default.then_some(true),
-        },
-    );
-    descriptors
-}
-
 struct CustomModel {
     slug: String,
     name: String,
-    descriptors: Option<Vec<Descriptor>>,
+    descriptors: Option<Vec<Value>>,
 }
 
 /// `readCustomModelEntries`.
@@ -517,7 +525,9 @@ fn custom_entries(custom: &[Value]) -> Vec<CustomModel> {
             .filter(|capabilities| capabilities.is_object())
             .and_then(|capabilities| match capabilities.get("optionDescriptors") {
                 None => Some(Vec::new()),
-                Some(descriptors) => Vec::deserialize(descriptors).ok(),
+                Some(descriptors) => Vec::<Descriptor>::deserialize(descriptors)
+                    .ok()
+                    .and_then(|_| descriptors.as_array().cloned()),
             });
         entries.push(CustomModel {
             name: text(raw.get("name")).unwrap_or_else(|| slug.clone()),
@@ -528,35 +538,26 @@ fn custom_entries(custom: &[Value]) -> Vec<CustomModel> {
     entries
 }
 
-/// What a model list says about one of the models upstream ships, and which
-/// versions of Claude Code can run it.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+const NEW_FOR_MILLIS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+/// What a model list says about one model of a manifest, and which versions of
+/// Claude Code can run it.
+#[derive(Clone, Debug)]
 pub struct Listed {
     pub slug: String,
     pub name: String,
-    #[serde(default)]
     pub short_name: Option<String>,
-    #[serde(default)]
     pub sub_provider: Option<String>,
-    #[serde(default)]
-    pub aliases: Vec<String>,
-    #[serde(default)]
+    pub aliases: Option<Vec<String>>,
     pub is_default: bool,
-    #[serde(default)]
     pub is_legacy: bool,
     /// An ISO timestamp; the model is shown as new for a week after it.
-    #[serde(default)]
     pub released_at: Option<String>,
-    #[serde(default)]
     pub min_version: Option<String>,
-    #[serde(default)]
     pub max_version_exclusive: Option<String>,
-    /// As upstream writes them.
-    #[serde(default)]
-    pub option_descriptors: Vec<Value>,
-    #[serde(default)]
-    runtime: Runtime,
+    /// As upstream writes them; `None` for a model without a profile.
+    pub capabilities: Option<Value>,
+    pub runtime: Runtime,
 }
 
 impl Listed {
@@ -567,20 +568,84 @@ impl Listed {
             None => Some(chosen),
         }
     }
+
+    #[must_use]
+    pub fn aliases(&self) -> &[String] {
+        self.aliases.as_deref().unwrap_or_default()
+    }
+
+    /// Whether it came out in the week before `now`.
+    #[must_use]
+    pub fn is_new(&self, now: i64) -> bool {
+        !self.is_legacy
+            && self
+                .released_at
+                .as_deref()
+                .and_then(DateTimeUtc::parse)
+                .is_some_and(|at| (0..NEW_FOR_MILLIS).contains(&(now - at.millis())))
+    }
+
+    /// The model as the web app is told of it at `now`.
+    #[must_use]
+    pub fn server_model(&self, now: i64) -> Value {
+        let mut out = json!({"slug": self.slug, "name": self.name});
+        if let Some(short) = &self.short_name {
+            out["shortName"] = short.as_str().into();
+        }
+        if let Some(provider) = &self.sub_provider {
+            out["subProvider"] = provider.as_str().into();
+        }
+        if let Some(aliases) = &self.aliases {
+            out["aliases"] = json!(aliases);
+        }
+        if self.is_new(now) {
+            out["badge"] = "new".into();
+        }
+        out["isCustom"] = false.into();
+        if self.is_default {
+            out["isDefault"] = true.into();
+        }
+        if self.is_legacy {
+            out["isLegacy"] = true.into();
+        }
+        out["capabilities"] = json!(self.capabilities);
+        out
+    }
 }
 
 /// The bundled models, in upstream's order.
 pub fn listed() -> &'static [Listed] {
-    static LISTED: OnceLock<Vec<Listed>> = OnceLock::new();
-    #[derive(Deserialize)]
-    struct File {
-        models: Vec<Listed>,
-    }
-    LISTED.get_or_init(|| {
-        serde_json::from_str::<File>(include_str!("../data/model-catalog.json"))
-            .expect("the embedded catalog is generated and tested")
-            .models
-    })
+    manifest::bundled().claude.as_deref().unwrap_or_default()
+}
+
+/// Drops a `[1m]`-like suffix.
+#[must_use]
+pub fn without_window(id: &str) -> &str {
+    let suffix = id.strip_suffix(']').and_then(|rest| {
+        let open = rest.rfind('[')?;
+        // The suffix holds no `]` of its own.
+        (!rest[open..].contains(']')).then_some(open)
+    });
+    js::trim(suffix.map_or(id, |open| &id[..open]))
+}
+
+/// Takes off what Bedrock and Vertex add to a model id.
+#[must_use]
+pub fn undecorated(id: &str) -> String {
+    static DECORATIONS: LazyLock<[Option<Regex>; 3]> = LazyLock::new(|| {
+        [
+            r"^(?:[a-z-]+\.)?anthropic\.",
+            r"-v[0-9]+(?::[0-9]+)?$",
+            r"@[^@]*$",
+        ]
+        .map(|pattern| Regex::new(pattern).ok())
+    });
+    DECORATIONS
+        .iter()
+        .flatten()
+        .fold(id.to_owned(), |id, pattern| {
+            pattern.replace(&id, "").into_owned()
+        })
 }
 
 /// Drops `-YYYYMMDD` at the end.

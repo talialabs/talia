@@ -89,18 +89,21 @@ impl GitDriver {
         Ok(TempIndex { folder })
     }
 
-    /// `only` is the one path a file read asks about.
+    /// `only` is the one path a file read asks about, and `config` is what git
+    /// is told for the reads of the work tree.
     pub(crate) async fn untracked_review_index(
         &self,
         cwd: &Path,
         path_args: &[String],
         only: Option<&str>,
+        config: &[&str],
     ) -> Result<Untracked> {
         // Only the untracked path itself in the pathspec: a rename's tracked
         // previous path needs its real index entry.
         let isolated = only.is_some() && path_args.len() == 1;
         let list = async |with_tree: bool| {
-            let mut args = vec!["ls-files", "--others", "--exclude-standard"];
+            let mut args = config.to_vec();
+            args.extend(["ls-files", "--others", "--exclude-standard"]);
             if with_tree {
                 args.push("--with-tree=HEAD");
             }
@@ -144,7 +147,7 @@ impl GitDriver {
                 "Too many untracked files to count.".to_owned(),
             ));
         }
-        self.review_index(cwd, paths, isolated).await
+        self.review_index(cwd, paths, isolated, config).await
     }
 
     /// Without the paths that are staged as deleted: they never enter the
@@ -202,6 +205,7 @@ impl GitDriver {
         cwd: &Path,
         paths: Vec<String>,
         isolated: bool,
+        config: &[&str],
     ) -> Result<Untracked> {
         let paths = if isolated {
             paths
@@ -294,6 +298,7 @@ impl GitDriver {
         let sparse = self.git_at_least(cwd, 34).await?;
         let mut args: Vec<OsString> = TEMP_INDEX_CONFIG.map(OsString::from).to_vec();
         args.extend(["-c", "core.preloadIndex=false"].map(OsString::from));
+        args.extend(config.iter().map(OsString::from));
         if !sparse {
             args.extend(["-c", "core.sparseCheckout=false"].map(OsString::from));
         }

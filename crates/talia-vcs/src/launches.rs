@@ -34,7 +34,9 @@ use crate::records::{self, ProjectPlace};
 use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
-use crate::tasks::{Chosen, Commands, Creation, Folder, Plan, left_out_detail};
+use crate::tasks::{
+    Asker, Chosen, Creation, Folder, Plan, left_out_detail, require_some_repository,
+};
 
 /// The ref as commands other than `git worktree add` read it, for which `-` is
 /// the branch that was checked out before.
@@ -99,9 +101,11 @@ impl Services {
             .get()
             .ok_or_else(|| cause("no threads to read"))?;
         let found = reads.find_thread(thread).await.map_err(cause)?;
-        let origin = found
-            .as_ref()
-            .and_then(|thread| thread.link_origin.as_ref());
+        // Without its row, what link it came over is not known.
+        let Some(found) = found else {
+            return Ok(false);
+        };
+        let origin = found.link_origin.as_ref();
         if origin.and_then(Option::as_ref).is_some_and(is_fenced) {
             return Ok(false);
         }
@@ -176,12 +180,9 @@ impl Services {
         if let Some(plan) = plan.as_ref()
             && !plan.project_is_repository
         {
-            // With nothing chosen, a folder with no repository in it would be
-            // no worktree at all (`requireSomeRepository`).
-            let empty = plan.repositories.is_empty() && !plan.tracked.is_empty();
-            if wanted.repositories.is_none() && empty && !plan.lays_out_folder {
-                let none = "None of the project's repositories can get a worktree, so the worktree would hold none of them.";
-                return Err(refusal("TaskFolderError", none.to_owned()));
+            if wanted.repositories.is_none() {
+                require_some_repository(Some(plan))
+                    .map_err(|message| refusal("TaskFolderError", message))?;
             }
             return Ok(());
         }
@@ -341,7 +342,15 @@ impl WorktreeLaunches for Shared {
         // starts from the parent's branch where it has it, and `HEAD` leaves
         // it on its default branch.
         if self.is_plain_folder(project_id).await {
-            return Ok(branch.unwrap_or("HEAD").to_owned());
+            let wanted = WantedWorktree {
+                base_ref: branch.unwrap_or("HEAD").to_owned(),
+                // The child gets all of them past the cap too.
+                uncapped: true,
+                ..WantedWorktree::default()
+            };
+            // A folder without any repository is refused before there is a child.
+            { services.check_worktree(&project, &wanted).await }.map_err(for_agent)?;
+            return Ok(wanted.base_ref);
         }
         let folder = worktree.map_or(root, Path::new);
         let Some(base) = commit(git, folder, "HEAD").await else {
@@ -776,13 +785,6 @@ impl Attempt {
                 temporary_branch(&settings, self.project_id.as_str(), &hex)
             }
         };
-        let asked_by = self.wanted.asked_by.as_ref();
-        let may_run = services.may_run_project_commands(&self.thread, asked_by);
-        let commands = match may_run.await {
-            Ok(true) => Commands::Permitted,
-            _ if asked_by.is_some() => Commands::AgentBelowFullAccess,
-            _ => Commands::RequestNotPermitted,
-        };
         self.stage(StageId::Checkout, Status::Running);
         let (made, claimed) = (Arc::clone(&self.made), Arc::clone(&self.task));
         let (shared, thread) = (self.services.clone(), self.thread.clone());
@@ -791,7 +793,7 @@ impl Attempt {
                 project_start,
                 base_branch: Some(self.wanted.base_ref.clone()),
                 start_from_origin: self.wanted.start_from_origin,
-                commands,
+                asker: self.asker(),
                 cancel: self.cancel.asked.clone(),
                 progress: Some(self.progress(&branch)),
                 hooks: true,
@@ -839,6 +841,14 @@ impl Attempt {
         })
     }
 
+    /// Whose request the project's commands would run for.
+    fn asker(&self) -> Asker {
+        Asker::Thread {
+            thread: self.thread.clone(),
+            asked_by: self.wanted.asked_by.clone(),
+        }
+    }
+
     /// A cancelled script goes with its terminal and what that showed.
     async fn forget_terminals(&self) {
         let terminal = lock(&self.terminal).take();
@@ -854,8 +864,9 @@ impl Attempt {
             // Read again: a repository may have been added since it was made.
             let now = crate::tasks::store::find_containing(&services.store, &folder.root).await;
             if let Some(now) = now.map_err(cause)? {
+                let asker = self.asker();
                 services
-                    .discard_created(&now, &made.branch, &made_in, true)
+                    .discard_created(&now, &made.branch, &made_in, true, Some(&asker))
                     .await;
             }
             return match Path::new(&made.path).exists() {

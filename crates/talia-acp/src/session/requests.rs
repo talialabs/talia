@@ -343,6 +343,9 @@ impl Shared {
     }
 
     fn elicitation(self: &Arc<Self>, runtime: &Arc<Runtime>, id: Value, params: &Object) {
+        if text_of(params, "mode") == Some("url") {
+            return self.page(runtime, id, params);
+        }
         let flavor = &self.adapter.flavor;
         let schema = params
             .get("requestedSchema")
@@ -390,6 +393,28 @@ impl Shared {
         if waits {
             self.offer(Waker::Provider);
         }
+    }
+
+    /// A page to open is no card of the thread: the flavor asks for it where
+    /// it can be asked.
+    fn page(&self, runtime: &Arc<Runtime>, id: Value, params: &Object) {
+        let Some(asked) = self.adapter.flavor.open_url(params) else {
+            runtime.respond(id, Ok(json!({"action": "decline"})));
+            return;
+        };
+        let ended = runtime.until_gone();
+        // Held weakly: a session that is given up takes its agent with it.
+        let runtime = Arc::downgrade(runtime);
+        tokio::spawn(async move {
+            let accepted = tokio::select! {
+                () = ended => return,
+                accepted = asked => accepted,
+            };
+            if let Some(runtime) = runtime.upgrade() {
+                let action = if accepted { "accept" } else { "decline" };
+                runtime.respond(id, Ok(json!({"action": action})));
+            }
+        });
     }
 
     /// `respondToRuntimeRequest`. The caller writes the answered records.

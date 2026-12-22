@@ -371,6 +371,9 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Publishes what an instance has to add to its entry by now
+    /// ([`ProviderStatus::restate`]), also while it is being checked.
+    fn restate(&self, _instance: &ProviderInstanceId) {}
     /// Finds out what an instance offers in one folder first, unless that is
     /// known (`refreshWorkspaceSnapshot`).
     async fn refresh_folder(
@@ -655,6 +658,42 @@ pub trait WorktreeRestore: Send + Sync {
     /// failed before. False when nothing had to be done. The message of an error
     /// is for the user.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+}
+
+/// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
+/// writes must not be lost to another who puts files back, switches the branch
+/// or removes the folder. Every method waits until the folder is free; to stop
+/// waiting, drop the call. Always `wants`: without it nothing else changes
+/// folders. `talia-vcs`.
+#[async_trait]
+pub trait FolderLeases: Send + Sync {
+    /// For an undo that puts files back, from before the agent forgets its turns
+    /// to the last file (`withCheckpointRestoreReservation`). No turn starts in
+    /// the folder, in one above it or in one below it meanwhile.
+    async fn undo(&self, worktree: &str) -> FolderLease;
+    /// For the start of a turn, until its run is shown as running
+    /// (`withTurnStartReservation`). Without a worktree the thread works in its
+    /// project's folder.
+    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+}
+
+/// Gives the folder back when dropped.
+#[must_use]
+pub struct FolderLease(Box<dyn std::any::Any + Send + Sync>);
+
+impl FolderLease {
+    /// `held` ends the lease when it is dropped.
+    pub fn new(held: impl Send + Sync + 'static) -> Self {
+        Self(Box::new(held))
+    }
+}
+
+impl std::fmt::Debug for FolderLease {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("FolderLease")
+            .field(&self.0.type_id())
+            .finish()
+    }
 }
 
 /// Removes worktrees that nobody needs any more (the git part of
@@ -1141,6 +1180,20 @@ pub trait Sessions: Send + Sync {
     /// Whether the session is there. Unlike [`Sessions::get`] this is no use of
     /// it.
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
+        false
+    }
+    /// Until the guard drops, no session of these instances opens or is taken
+    /// up again: their program is being replaced. Who asks meanwhile waits.
+    fn hold_instances(
+        &self,
+        _instances: &[ProviderInstanceId],
+    ) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
+    }
+    /// Releases the sessions of these instances that no turn runs on.
+    async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
+    /// Whether a turn runs on an agent of one of these instances.
+    async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
         false
     }
     /// The other threads whose agent is the same process; none when it serves
@@ -1679,6 +1732,9 @@ pub trait ProviderStatus: Send + Sync {
     /// What is shown until the first check has ended, and all that is shown of
     /// an instance that is off. `now` is in epoch milliseconds.
     fn pending(&self, now: i64) -> serde_json::Value;
+    /// Brings an entry up to date with what has happened since it was made,
+    /// without asking the agent.
+    fn restate(&self, _shown: &mut serde_json::Value) {}
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
@@ -1707,6 +1763,10 @@ pub struct FolderCatalog {
     /// The agent did not answer for this folder, so `slash_commands` are the
     /// machine's.
     pub pending: bool,
+    /// The folder's models, where they are others than the machine's.
+    pub models: Option<serde_json::Value>,
+    /// The models were not read, so what was found before stays.
+    pub models_pending: bool,
 }
 
 /// One question to a model outside of any thread, answered in the form of
@@ -1716,6 +1776,8 @@ pub struct TextQuestion {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: serde_json::Value,
     pub selection: ModelSelection,
+    /// Whose settings say which other instances may answer.
+    pub project: Option<String>,
     pub cwd: String,
     pub prompt: String,
     /// As stored; images are shown to the model.
@@ -1733,6 +1795,15 @@ pub trait TextGenerator: Send + Sync {
     /// The object the model answered with; whether it fits the schema is for
     /// the asker to check. The error is upstream's `TextGenerationError.detail`.
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Text generators set up in settings: model APIs that write texts and run no
+/// agents (`TextGenerators.ts`). `talia-telemetry`.
+#[async_trait]
+pub trait ModelApis: Send + Sync {
+    /// What the generator that `question.selection` names answered with, checked
+    /// against `question.schema`; `None` when it names no generator.
+    async fn ask(&self, question: &TextQuestion) -> Option<Result<serde_json::Value, String>>;
 }
 
 #[derive(Clone, Default)]
@@ -2190,6 +2261,17 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// A thread the server makes on its own, as the first start in a folder
+    /// does: from the system, with no scheduled task behind it, and with a
+    /// title that the first message may replace.
+    async fn launch_for_system(
+        &self,
+        input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    ) -> Result<ThreadId, String> {
+        let _ = input;
+        Err("This server launches no threads of its own.".to_owned())
+    }
 
     /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
     /// with `createdBy: agent`). Answers the encoded

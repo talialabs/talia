@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use serde_json::Value;
 use tokio::sync::Mutex as Queue;
 
 /// Why an action was not done.
@@ -34,6 +35,14 @@ struct Owner {
     closed: bool,
 }
 
+/// A viewer's input that waits for its turn and may still take in the next.
+struct Waiting {
+    viewer: String,
+    key: String,
+    /// Empty once it runs.
+    input: Arc<Mutex<Option<Value>>>,
+}
+
 #[derive(Default)]
 pub struct Control {
     /// The agent session the tab was opened for; `None` for a person's tab,
@@ -41,6 +50,8 @@ pub struct Control {
     agent: Option<String>,
     owner: Mutex<Owner>,
     queue: Queue<()>,
+    /// The input that was queued last, if it was one that merges.
+    latest: Mutex<Option<Waiting>>,
     /// Held by a navigation that was answered before it was under way.
     navigating: Arc<Queue<()>>,
 }
@@ -113,6 +124,7 @@ impl Control {
         run: impl Future<Output = T>,
     ) -> Result<T, Interrupted> {
         let generation = self.check_agent(agent)?;
+        self.queued();
         let _turn = self.turn().await;
         if self.check_agent(agent).map_err(|_| CHANGED)? != generation {
             return Err(CHANGED);
@@ -141,11 +153,60 @@ impl Control {
         run: impl Future<Output = T>,
     ) -> Result<T, Interrupted> {
         let generation = self.holds(viewer)?;
+        self.queued();
         let _turn = self.turn().await;
         if self.holds(viewer).map_err(|_| CHANGED)? != generation {
             return Err(CHANGED);
         }
         Ok(run.await)
+    }
+
+    /// Something was queued: what waits before it takes nothing more in.
+    fn queued(&self) {
+        *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// `human`, for input that may pile up (`humanLatest`): while one of the
+    /// same `key` waits with nothing queued after it, the next is merged into
+    /// it. What was merged away answers `None`.
+    pub async fn human_latest<T, F: Future<Output = T>>(
+        &self,
+        viewer: &str,
+        key: &str,
+        input: Value,
+        merge: fn(&Value, Value) -> Value,
+        run: impl FnOnce(Value) -> F,
+    ) -> Result<Option<T>, Interrupted> {
+        let generation = self.holds(viewer)?;
+        let slot = {
+            let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+            let waiting = latest
+                .as_ref()
+                .filter(|waiting| waiting.viewer == viewer && waiting.key == key);
+            if let Some(waiting) = waiting {
+                let mut held = waiting.input.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(old) = held.take() {
+                    *held = Some(merge(&old, input));
+                    return Ok(None);
+                }
+            }
+            let slot = Arc::new(Mutex::new(Some(input)));
+            *latest = Some(Waiting {
+                viewer: viewer.to_owned(),
+                key: key.to_owned(),
+                input: Arc::clone(&slot),
+            });
+            slot
+        };
+        let _turn = self.turn().await;
+        let input = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if self.holds(viewer).map_err(|_| CHANGED)? != generation {
+            return Err(CHANGED);
+        }
+        match input {
+            Some(input) => Ok(Some(run(input).await)),
+            None => Ok(None),
+        }
     }
 
     /// The turn to act, once nothing tracked is under way.
@@ -172,6 +233,7 @@ impl Control {
 
     /// Runs what the server itself does to the tab, in turn.
     pub async fn system<T>(&self, run: impl Future<Output = T>) -> Result<T, Interrupted> {
+        self.queued();
         let _turn = self.turn().await;
         if self.lock().closed {
             return Err(CLOSED);
@@ -228,5 +290,43 @@ impl Control {
             owner.viewer = None;
             owner.generation += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use tokio::sync::oneshot;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn waiting_moves_are_merged_up_to_the_next_other_input() {
+        let control = Control::new(None);
+        control.take("v").await.unwrap();
+        let done = Mutex::new(Vec::new());
+        let note = |value: Value| {
+            let done = &done;
+            async move { done.lock().unwrap().push(value) }
+        };
+        let (open, opened) = oneshot::channel::<()>();
+        let busy = control.human("v", async {
+            opened.await.unwrap();
+        });
+        let add = |waiting: &Value, next: Value| {
+            json!(waiting.as_i64().unwrap() + next.as_i64().unwrap())
+        };
+        let first = control.human_latest("v", "wheel", json!(1), add, note);
+        let second = control.human_latest("v", "wheel", json!(2), add, note);
+        let click = control.human("v", note(json!("click")));
+        let third = control.human_latest("v", "wheel", json!(4), add, note);
+        let other = control.human_latest("v", "hover", json!(8), add, note);
+        let release = async { open.send(()).unwrap() };
+        // Polled in this order, as they are queued.
+        let _ = tokio::join!(biased; busy, first, second, click, third, other, release);
+        assert_eq!(
+            *done.lock().unwrap(),
+            [json!(3), json!("click"), json!(4), json!(8)]
+        );
     }
 }

@@ -15,6 +15,7 @@ pub mod feature;
 pub mod fetch;
 pub mod flavor;
 pub mod index;
+pub mod installed;
 pub mod launch;
 pub mod live;
 pub mod packages;
@@ -26,6 +27,7 @@ pub mod snapshot;
 pub mod spawner;
 pub mod status;
 pub mod text;
+mod url_auth;
 
 pub use feature::AcpRegistryFeature;
 pub use flavor::DRIVER;

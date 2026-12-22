@@ -9,7 +9,7 @@ use talia_model::ProjectId;
 use talia_provider::{Workspace, WorkspaceFolder};
 
 use super::repositories::{is_repository, project_folders};
-use super::store;
+use super::{Folder, store};
 use crate::feature::{Services, Shared};
 use crate::records;
 use crate::restore::real_location;
@@ -22,6 +22,47 @@ fn nothing() -> Workspace {
 }
 
 impl Services {
+    /// The tracked repositories someone checked out where the task folder
+    /// would have put them, after it was made (`checkedOutSince`). Only those
+    /// inside the thread's own folder count: they need no grant.
+    async fn checked_out_since(
+        &self,
+        cwd: &str,
+        folder: &Folder,
+    ) -> Result<Vec<WorkspaceFolder>, Cause> {
+        let project = records::project(&self.store, &folder.project_id).await;
+        let Some(project) = project.map_err(cause)? else {
+            return Ok(Vec::new());
+        };
+        let stored = records::tracked_folders(&self.store, &folder.project_id).await;
+        let stored = stored.map_err(cause)?.unwrap_or_default();
+        let recorded = |path: &str| {
+            let mut all = folder.repositories.iter();
+            all.any(|it| it.repository_path == path || it.worktree_path == path)
+        };
+        let cwd = real_location(Path::new(cwd)).await;
+        let mut found = Vec::new();
+        for tracked in project_folders(&project.workspace_root, stored).await {
+            let source = tracked.path.as_str();
+            if recorded(source) || !Path::new(source).starts_with(&folder.anchor) {
+                continue;
+            }
+            let checkout = folder.mapped(source);
+            if recorded(&checkout) || !Path::new(&checkout).join(".git").exists() {
+                continue;
+            }
+            let real = real_location(Path::new(&checkout)).await;
+            if real != cwd && real.starts_with(&cwd) {
+                found.push(WorkspaceFolder {
+                    name: tracked.name.to_string(),
+                    path: checkout,
+                    is_git_repository: true,
+                });
+            }
+        }
+        Ok(found)
+    }
+
     async fn folders_of_thread(
         &self,
         project_id: &str,
@@ -36,14 +77,16 @@ impl Services {
                 let Some(found) = found.map_err(cause)? else {
                     return Ok(nothing());
                 };
+                let since = self.checked_out_since(worktree, &found).await?;
                 let checkouts = found.repositories.into_iter();
-                let folders: Vec<_> = checkouts
+                let mut folders: Vec<_> = checkouts
                     .map(|it| WorkspaceFolder {
                         name: it.name,
                         path: it.worktree_path,
                         is_git_repository: true,
                     })
                     .collect();
+                folders.extend(since);
                 (folders, worktree.to_owned())
             }
             None => {

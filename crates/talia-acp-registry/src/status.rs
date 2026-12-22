@@ -25,6 +25,7 @@ use crate::launch;
 use crate::live::{self, Live};
 use crate::settings::{Instance, Source};
 use crate::snapshot::{self, ASKING, Failure, Inspection, Probe, State};
+use crate::url_auth::UrlAuth;
 
 /// How long the agent has to say what it offers.
 const PROBE: Duration = Duration::from_secs(60);
@@ -43,6 +44,9 @@ const TOO_SLOW: &str = "The ACP agent did not create a test session within 60 se
 #[derive(Default)]
 pub struct Cache {
     found: Option<(Probe, i64)>,
+    /// Counts what made earlier answers worthless, so that a check which began
+    /// before is not kept (`enrichmentCache.generation`).
+    generation: u64,
     provisional: u32,
     /// What the last open session said, which counts over the test.
     live: Option<Live>,
@@ -74,6 +78,7 @@ impl Cache {
 
     /// What was found before says nothing of the account now.
     pub(crate) fn account_changed(&mut self, signed_in: bool) {
+        self.generation += 1;
         self.signed_in = signed_in;
         self.found = None;
         if !signed_in {
@@ -85,6 +90,14 @@ impl Cache {
             self.commands = None;
             self.shown = Vec::new();
         }
+    }
+
+    /// What was found says nothing of an agent that was set up anew.
+    pub(crate) fn forget(&mut self) {
+        self.generation += 1;
+        self.found = None;
+        self.live = None;
+        self.shown = Vec::new();
     }
 
     /// Whether this is news.
@@ -153,6 +166,10 @@ struct Heard {
 struct Look {
     heard: Mutex<Heard>,
     listed: watch::Sender<(bool, bool)>,
+    /// Where a page the agent asks a person to open waits for them.
+    asks: Arc<UrlAuth>,
+    instance: String,
+    clock: Arc<dyn Clock>,
 }
 
 /// Whether these options or models are a catalog, not a placeholder
@@ -199,15 +216,14 @@ impl Listener for Look {
     }
 
     /// Nothing is granted to a test session.
-    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, _params: Object) {
-        let answer = match method {
-            "elicitation/create" => Ok(json!({"action": "decline"})),
-            _ => Err(AcpError::request(
-                METHOD_NOT_FOUND,
-                format!("Method not found: {method}"),
-            )),
-        };
-        runtime.respond(id, answer);
+    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
+        if method == "elicitation/create" {
+            let (instance, clock) = (&self.instance, &*self.clock);
+            self.asks.answer(instance, clock, runtime, id, &params);
+            return;
+        }
+        let error = AcpError::request(METHOD_NOT_FOUND, format!("Method not found: {method}"));
+        runtime.respond(id, Err(error));
     }
 
     fn closed(&self, _runtime: &Arc<Runtime>, _error: &AcpError) {}
@@ -268,7 +284,24 @@ impl Status {
             self.lay_over(&mut shown);
         }
         self.show_sign_in(&mut shown);
+        self.show_page(&mut shown);
         shown
+    }
+
+    /// The page a person is asked to open, while one is waited for
+    /// (`applyAcpRegistryUrlAuthAction`).
+    fn show_page(&self, shown: &mut Value) {
+        let action = self.agents.url_auth.action(&self.id);
+        if let Some(auth) = shown["auth"].as_object_mut() {
+            match action {
+                Some(action) => {
+                    auth.insert("action".to_owned(), action);
+                }
+                None => {
+                    auth.shift_remove("action");
+                }
+            }
+        }
     }
 
     /// An agent says nothing of being signed in, so what a person did here does
@@ -378,6 +411,9 @@ impl Status {
         let ear = Arc::new(Look {
             heard: Mutex::default(),
             listed: watch::Sender::new((false, false)),
+            asks: Arc::clone(&self.agents.url_auth),
+            instance: self.id.clone(),
+            clock: Arc::clone(&self.clock),
         });
         let listener = Arc::clone(&ear) as Arc<dyn Listener>;
         let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), listener)
@@ -469,13 +505,22 @@ impl Status {
         (now < *expires).then(|| probe.clone())
     }
 
-    fn keep(&self, probe: &Probe, now: i64) {
-        self.cache().keep(probe, now);
+    /// Keeps the answer of a check that began at `generation`, unless what it
+    /// asked about has changed since.
+    fn keep(&self, probe: &Probe, now: i64, generation: u64) {
+        let mut cache = self.cache();
+        if cache.generation == generation {
+            cache.keep(probe, now);
+        }
     }
 }
 
 #[async_trait]
 impl ProviderStatus for Status {
+    fn restate(&self, shown: &mut Value) {
+        self.show_page(shown);
+    }
+
     /// The program is looked for, which is quick; the agent is not asked.
     fn pending(&self, now: i64) -> Value {
         let inspection = match self.cache().looked.clone() {
@@ -498,6 +543,7 @@ impl ProviderStatus for Status {
         if let Some(known) = self.fresh(now) {
             return self.built(&inspection, Some(&known), None, None);
         }
+        let generation = self.cache().generation;
         // An install takes as long as it takes; only the session is timed.
         let probed = match self.command().await {
             Err(failed) => Err(failed),
@@ -513,7 +559,7 @@ impl ProviderStatus for Status {
         };
         match probed {
             Ok(probe) => {
-                self.keep(&probe, now);
+                self.keep(&probe, now, generation);
                 self.built(&inspection, Some(&probe), None, None)
             }
             Err(failed) => {
@@ -526,6 +572,9 @@ impl ProviderStatus for Status {
 
 #[cfg(test)]
 mod tests {
+    use talia_acp::testing::{Agent, Reply, soon};
+    use talia_prims::ManualClock;
+
     use super::*;
 
     #[test]
@@ -539,6 +588,54 @@ mod tests {
         cache.runtime_changed = true;
         cache.keep(&Probe::default(), 1);
         assert!(cache.live.is_none() && cache.commands.is_none());
+    }
+
+    /// Save, a sign-in or a sign-out while the agent is being asked.
+    #[tokio::test]
+    async fn a_check_that_began_before_a_change_is_not_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        // Any program that is there: the scripted agent answers in its place.
+        let program = std::env::current_exe().unwrap();
+        let entry = json!({"config": {"source": "local", "commandPath": program}});
+        let instance = Instance::read(&entry, &Default::default(), folder.path()).unwrap();
+        let agent = Agent::new(|method, _| match method {
+            "initialize" => Reply::Result(json!({"protocolVersion": 1})),
+            "session/new" => Reply::Later,
+            _ => Reply::Result(json!({})),
+        });
+        let status = Arc::new(Status {
+            record: Record::new(folder.path(), "mine", &instance),
+            agents: Shared::absent(),
+            id: "mine".to_owned(),
+            instance: Arc::new(instance),
+            cwd: folder.path().to_owned(),
+            spawner: Arc::new(agent.clone()),
+            clock: Arc::new(ManualClock::at(1_000)),
+            cache: Arc::default(),
+        });
+        let changes: [Option<fn(&mut Cache)>; 4] = [
+            Some(Cache::forget),
+            Some(|cache| cache.account_changed(true)),
+            Some(|cache| cache.account_changed(false)),
+            None,
+        ];
+        for (at, change) in changes.into_iter().enumerate() {
+            let own = Arc::clone(&status);
+            let checked = tokio::spawn(async move { own.check(1_000).await });
+            let opening = agent.heard("session/new").await;
+            if let Some(change) = change {
+                change(&mut status.cache());
+            }
+            let models = json!([{"modelId": "a", "name": "A"}, {"modelId": "b", "name": "B"}]);
+            let models = json!({"currentModelId": "a", "availableModels": models});
+            agent.reply(&opening, json!({"sessionId": "test", "models": models}));
+            let commands =
+                json!({"sessionUpdate": "available_commands_update", "availableCommands": []});
+            agent.update(at, "test", commands);
+            soon("the check", checked).await.unwrap();
+            assert_eq!(status.fresh(1_000).is_some(), change.is_none(), "{at}");
+        }
+        assert_eq!(agent.processes(), 4);
     }
 
     #[test]

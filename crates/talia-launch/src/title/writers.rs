@@ -1,29 +1,35 @@
-//! Everybody who can write a short text: Claude, and the drivers whose crates
-//! bring a generator of their own.
+//! Everybody who can write a short text: Claude, the drivers whose crates
+//! bring a generator of their own, and the model APIs set up in settings.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Registry, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
+    DriverList, Env, ModelApis, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
 };
+use talia_prims::clock::Clock;
 
-use super::writer::stand_in;
+use super::writer::Situation;
 use super::{ClaudeTitles, TitleError, claude};
 
 pub(crate) struct Writers {
     claude: ClaudeTitles,
     others: Vec<Arc<dyn TextGenerator>>,
     health: Health,
+    clock: Arc<dyn Clock>,
 }
 
-/// What tells whether an instance can write now.
+/// What the writers ask the server for: whether an instance can write now, and
+/// the models Claude is asked with.
 #[derive(Clone)]
 pub(crate) struct Health {
     pub settings: Want<dyn SettingsReader>,
     pub providers: Want<dyn ProviderSnapshots>,
+    pub apis: Want<dyn ModelApis>,
+    pub models: Want<ClaudeModels>,
 }
 
 impl Health {
@@ -31,6 +37,8 @@ impl Health {
         Self {
             settings: app.wants(),
             providers: app.wants(),
+            apis: app.wants(),
+            models: app.wants(),
         }
     }
 }
@@ -43,26 +51,40 @@ impl Writers {
         health: &Health,
     ) -> Self {
         let others = drivers.0.iter();
+        let mut claude = claude::of_this_server(options, env);
+        if let Some(models) = health.models.get() {
+            claude = claude.with_models(Arc::clone(models));
+        }
         Self {
-            claude: claude::of_this_server(options, env),
+            claude,
             others: others
                 .filter_map(|driver| driver.text_generator())
                 .collect(),
             health: health.clone(),
+            clock: Arc::clone(&env.clock),
         }
     }
 
-    /// The same question for another instance, when this one cannot answer.
-    fn redirected(&self, question: &TextQuestion) -> Option<TextQuestion> {
-        let settings = self.health.settings.get()?.current();
-        let providers = self.health.providers.get()?.current();
-        let writes = |driver: &str| self.writes(driver);
-        let writer = stand_in(&settings, &providers, &question.selection, &writes)?;
-        Some(TextQuestion {
+    /// The same question for another instance or model, when this one cannot
+    /// answer.
+    fn redirected(&self, question: &TextQuestion) -> Result<Option<TextQuestion>, TitleError> {
+        let (settings, providers) = (self.health.settings.get(), self.health.providers.get());
+        let (Some(settings), Some(providers)) = (settings, providers) else {
+            return Ok(None);
+        };
+        let situation = Situation {
+            settings: &settings.current(),
+            providers: &providers.current(),
+            project: question.project.as_deref(),
+            now: self.clock.now_millis(),
+            writes: &|driver| self.writes(driver),
+        };
+        let writer = situation.stand_in(&question.selection)?;
+        Ok(writer.map(|writer| TextQuestion {
             instance: writer.instance,
             selection: writer.selection,
             ..question.clone()
-        })
+        }))
     }
 
     fn of(&self, driver: &str) -> Option<&dyn TextGenerator> {
@@ -85,6 +107,7 @@ pub(crate) fn invalid(question: &TextQuestion) -> TitleError {
     let name = match driver(question) {
         "codex" => "Codex",
         "antigravity" => "Antigravity",
+        "opencode" => "OpenCode",
         _ => "Claude",
     };
     TitleError(format!("{name} returned invalid structured output."))
@@ -97,7 +120,13 @@ impl TextGenerator for Writers {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
-        let redirected = self.redirected(question);
+        // A model API wins over an instance of the same name.
+        if let Some(apis) = self.health.apis.get()
+            && let Some(answer) = apis.ask(question).await
+        {
+            return answer;
+        }
+        let redirected = self.redirected(question).map_err(|error| error.0)?;
         let question = redirected.as_ref().unwrap_or(question);
         match self.of(driver(question)) {
             Some(generator) => generator.ask(question).await,

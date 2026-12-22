@@ -14,6 +14,7 @@ mod ingest;
 mod items;
 mod job;
 mod launches;
+mod rewind;
 mod routing;
 mod streaming;
 mod turn;
