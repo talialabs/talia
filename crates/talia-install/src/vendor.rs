@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use talia_antigravity::spawner::Marked;
-use talia_antigravity::version;
+use talia_antigravity::{on_path, version};
 use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::transport::{Connection, ProcessControl};
 use talia_claude_cli::{Command, Env, Spawner as _};
@@ -190,6 +190,11 @@ async fn read_some(from: impl AsyncRead + Unpin) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+struct Said {
+    printed: String,
+    errors: String,
+}
+
 /// Runs the programs of one [`Vendors`].
 struct Runner<'a> {
     env: &'a Env,
@@ -216,8 +221,9 @@ impl Runner<'_> {
         }
     }
 
-    /// What `program args` says, if it ends well within `VERSION_TIMEOUT`.
-    async fn says(&self, program: &Path, args: &[&str]) -> Option<String> {
+    /// What `program args` prints and what it says of errors, if it ends well
+    /// in `time`.
+    async fn says(&self, program: &Path, args: &[&str], time: Duration) -> Option<Said> {
         let connection = self.spawn(program.to_str()?, args)?;
         let Connection {
             stdin,
@@ -230,11 +236,12 @@ impl Runner<'_> {
         let work = async {
             let (said, status) = tokio::join!(read_some(stdout), control.wait());
             let errors = control.stderr_tail().await;
-            status.success().then(|| format!("{said}{errors}"))
+            status.success().then_some(Said {
+                printed: said,
+                errors,
+            })
         };
-        clock::timeout(self.clock, VERSION_TIMEOUT, work)
-            .await
-            .flatten()
+        clock::timeout(self.clock, time, work).await.flatten()
     }
 
     async fn find(&self, cli: Cli, check: &Check) -> Result<Found, Error> {
@@ -247,12 +254,14 @@ impl Runner<'_> {
                         "The {name} installer finished, but T3 Code cannot find the CLI."
                     ))
                 })?;
-                let said = self.says(&executable, &["--version"]).await;
+                let said = self
+                    .says(&executable, &["--version"], VERSION_TIMEOUT)
+                    .await;
                 let said = said.ok_or_else(|| {
                     failed(format!("The {name} CLI was installed but does not start."))
                 })?;
                 Ok(Found {
-                    version: version_in(&said),
+                    version: version_in(&format!("{}{}", said.printed, said.errors)),
                     executable,
                 })
             }
@@ -275,26 +284,26 @@ impl Runner<'_> {
             else {
                 continue;
             };
-            let Ok(real) = candidate.canonicalize() else {
-                continue;
-            };
-            let name = real.file_name().and_then(std::ffi::OsStr::to_str);
-            let is_agy =
-                name.is_some_and(|it| matches!(it.to_lowercase().as_str(), "agy" | "antigravity"));
-            if real.starts_with(&managed) || !is_agy {
+            let real = candidate.canonicalize();
+            if real.map_or(true, |real| real.starts_with(&managed)) {
                 continue;
             }
-            let Some(said) = self.says(&candidate, &["--version"]).await else {
+            let Some(said) = self.says(&candidate, &["--version"], on_path::PROBE).await else {
                 continue;
             };
-            let Some(found) = version_in(&said) else {
+            let Some(found) = on_path::cli_version(&said.printed) else {
                 continue;
             };
-            let serves = version::is_at_least(version::parse(&found), version::OPEN_MODEL_ACCESS);
-            if serves && self.says(&candidate, &["acp", "--help"]).await.is_some() {
+            let serves = version::is_at_least(version::parse(found), version::OPEN_MODEL_ACCESS);
+            if serves
+                && self
+                    .says(&candidate, &["acp", "--help"], on_path::PROBE)
+                    .await
+                    .is_some()
+            {
                 return Some(Found {
+                    version: Some(found.to_owned()),
                     executable: candidate,
-                    version: Some(found),
                 });
             }
         }
