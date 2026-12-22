@@ -71,7 +71,10 @@ fn invalid(message: &str) -> ToolError {
 
 /// What the service said when it failed.
 fn could_not(what: &str, message: &str) -> ToolError {
-    refused("orchestration_error", format!("Could not {what}: {message}"))
+    refused(
+        "orchestration_error",
+        format!("Could not {what}: {message}"),
+    )
 }
 
 fn runtime_rank(mode: &str) -> u8 {
@@ -311,12 +314,24 @@ impl ScheduleTool {
         const CONVENTIONAL: [&str; 2] = ["main", "master"];
         let exists = async |revision: String| {
             let commit = format!("{revision}^{{commit}}");
-            let args = ["rev-parse", "--verify", "--quiet", "--end-of-options", &commit];
+            let args = [
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                &commit,
+            ];
             self.ask_git(folder, &args).await.is_some()
         };
         if let Some(remote) = self.primary_remote(folder).await {
             let head = format!("refs/remotes/{remote}/HEAD");
-            let args = ["rev-parse", "--verify", "--quiet", "--symbolic-full-name", &head];
+            let args = [
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "--symbolic-full-name",
+                &head,
+            ];
             let prefix = format!("refs/remotes/{remote}/");
             let default = self.ask_git(folder, &args).await.and_then(|full| {
                 let name = full.trim().strip_prefix(&prefix)?;
@@ -346,7 +361,11 @@ impl ScheduleTool {
         Ok(json!({ "type": "worktree", "baseRef": base, "startFromOrigin": true }))
     }
 
-    async fn save(&self, caller: &Arc<Caller>, args: &Map<String, Value>) -> Result<Value, ToolError> {
+    async fn save(
+        &self,
+        caller: &Arc<Caller>,
+        args: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
         match id_argument(args, "scheduledTaskId") {
             None => self.create(caller, args).await,
             Some(id) => self.update(caller, id, args).await,
@@ -362,7 +381,9 @@ impl ScheduleTool {
         not_linked(&calling, "schedule tasks in this environment")?;
         let prompt = id_argument(args, "prompt");
         let (Some(prompt), Some(schedule)) = (prompt, args.get("schedule")) else {
-            return Err(invalid("A new scheduled task needs `prompt` and `schedule`."));
+            return Err(invalid(
+                "A new scheduled task needs `prompt` and `schedule`.",
+            ));
         };
         may_orchestrate(caller)?;
         let shell = &calling.shell;
@@ -416,7 +437,10 @@ impl ScheduleTool {
             input["commandId"] = command.into();
             let tasks = self.tasks()?.list_tasks().await;
             let tasks = tasks.map_err(|message| could_not("load scheduled task", &message))?;
-            if let Some(task) = tasks.into_iter().find(|task| task["id"] == replayed.as_str()) {
+            if let Some(task) = tasks
+                .into_iter()
+                .find(|task| task["id"] == replayed.as_str())
+            {
                 self.within_limits(&calling, &task).await?;
             }
         }
@@ -498,7 +522,11 @@ impl ScheduleTool {
         Ok(summary(&task, false))
     }
 
-    async fn list(&self, caller: &Arc<Caller>, args: &Map<String, Value>) -> Result<Value, ToolError> {
+    async fn list(
+        &self,
+        caller: &Arc<Caller>,
+        args: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
         may_orchestrate(caller)?;
         let calling = self.services.load_caller(caller).await?;
         let project = id_argument(args, "projectId")
