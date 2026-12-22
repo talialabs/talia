@@ -329,6 +329,19 @@ pub(crate) async fn keeping<F: Future>(host: &str, credential: Credential, work:
     KEPT.scope((normalize_host(host), credential), work).await
 }
 
+/// `work` in a task of its own, which goes on when the caller's future is
+/// dropped. It is kept to the caller's credential as the caller was.
+pub(crate) fn detached<F>(work: F) -> tokio::task::JoinHandle<F::Output>
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    match KEPT.try_with(Clone::clone) {
+        Ok(kept) => tokio::spawn(KEPT.scope(kept, work)),
+        Err(_) => tokio::spawn(work),
+    }
+}
+
 struct Sent {
     response: RestResponse,
     credential: Credential,

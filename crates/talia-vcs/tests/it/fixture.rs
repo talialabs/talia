@@ -100,6 +100,7 @@ impl BranchPullRequests for PullRequests {
         BranchPullRequest {
             pr: unread.then(|| json!({ "state": "merged" })),
             shipped: unread || head.branch.starts_with("merged/"),
+            head_sha: None,
             failed: unread,
         }
     }
