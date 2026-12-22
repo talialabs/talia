@@ -7,6 +7,7 @@ mod guards;
 mod harness;
 mod outbox;
 mod parity;
+mod prune;
 mod publish;
 mod purge;
 mod records;

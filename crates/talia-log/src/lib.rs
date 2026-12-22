@@ -6,7 +6,9 @@ mod error;
 mod events;
 mod fold;
 mod guards;
+mod maintain;
 mod outbox;
+mod prune;
 mod publish;
 mod purge;
 mod receipts;
@@ -22,6 +24,7 @@ use talia_model::Timestamp;
 use talia_store::Store;
 
 pub use fold::{FoldError, ReadTables, Tables};
+pub use prune::{PruneError, Pruned};
 pub use purge::PurgeError;
 
 use events::Prompts;
@@ -105,7 +108,7 @@ impl Feature for LogFeature {
         app.effect("thread-content.purge", Arc::new(purge::Purge(log.clone())));
         app.on_start(Phase::Background, move |stop| {
             let log = log.clone();
-            tokio::spawn(async move { log.sweep(stop).await });
+            tokio::spawn(async move { log.maintain(stop).await });
             async { Ok(()) }
         });
     }

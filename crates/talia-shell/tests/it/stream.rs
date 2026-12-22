@@ -201,6 +201,28 @@ async fn resuming_from_a_cursor() -> Result<()> {
     assert_eq!(first["sequence"], head, "{first}");
     assert_eq!(client.next().await?["kind"], "synchronized");
 
+    // Events after the cursor may be deleted: no part of what it missed.
+    let mut pruned = shell.clone();
+    let tables = pruned["tables"].as_array_mut().context("tables")?;
+    tables.push(json!({
+        "table": "orchestration_v2_projection_metadata",
+        "columns": ["projection_name", "schema_version", "last_sequence", "updated_at"],
+        "rows": [["event-log-pruned-through", 2, head - 1, "2026-12-01T00:00:00.000Z"]],
+    }));
+    for (after, fallback, kind) in [
+        (head - 2, false, "snapshot"),
+        (head - 2, true, "snapshot-required"),
+        (head - 1, false, "thread.updated"),
+        (head, false, "synchronized"),
+    ] {
+        let mut payload = json!({ "afterSequence": after, "requestCompletionMarker": true });
+        if fallback {
+            payload["httpSnapshotFallback"] = json!(true);
+        }
+        let mut client = Client::subscribe(&pruned, payload, length, any).await?;
+        assert_eq!(client.next().await?["kind"], kind, "after {after}");
+    }
+
     // A cursor this log never had.
     let payload = json!({ "afterSequence": head + 1, "httpSnapshotFallback": true });
     let mut client = Client::subscribe(&shell, payload, length, any).await?;
