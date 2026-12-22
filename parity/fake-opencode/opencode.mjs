@@ -236,7 +236,12 @@ function idle(sessionID) {
 async function turn(sessionID, body) {
   const text = (body.parts ?? []).filter((input) => input.type === "text").map((input) => input.text).join("\n");
   const current = { aborted: false, more: [] };
-  current.stopped = new Promise((resolve) => (current.abort = resolve));
+  current.stopped = new Promise((resolve) => {
+    current.abort = () => {
+      current.aborted = true;
+      resolve();
+    };
+  });
   running.set(sessionID, current);
   // The prompt is answered, and what it starts is stored, before anything is
   // said: else a server's own writes and these race.
@@ -310,6 +315,13 @@ async function turn(sessionID, body) {
       metadata: {},
       tool: { messageID: reply.id, callID: command.callID },
     });
+    if (current.aborted) {
+      command.fail("Tool execution aborted");
+      const error = { name: "MessageAbortedError", data: { message: "Aborted" } };
+      reply.finish({ error });
+      emit("session.error", { sessionID, error });
+      return idle(sessionID);
+    }
     if (answer.reply === "reject") command.fail("The user rejected permission to use this specific tool call.");
     else command.done("asked\n", { exit: 0, output: "asked\n" });
     await reply.text(`The answer was ${answer.reply}.`);
