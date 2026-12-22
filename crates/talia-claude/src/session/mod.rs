@@ -424,7 +424,15 @@ impl Shared {
                     thread_id: thread_id.clone(),
                     provider_thread_id: provider_thread_id.clone(),
                 }),
-                Some("failed") => None,
+                // The CLI only sees a failure where the gateway wants a sign-in.
+                Some("failed") => {
+                    (host.mcp.gateway_sign_in_required(&thread_id, name)).then(|| {
+                        McpStartupFailureSignIn {
+                            thread_id: thread_id.clone(),
+                            provider_thread_id: provider_thread_id.clone(),
+                        }
+                    })
+                }
                 _ => continue,
             };
             host.mcp.failed_to_start(&thread_id, id, name, sign_in);

@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use talia_app::{
     Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming,
 };
-use talia_kernel::{Env, SettingsReader, SettingsWriter};
+use talia_kernel::{Env, SettingsReader};
+use talia_settings::SettingsWriter;
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
