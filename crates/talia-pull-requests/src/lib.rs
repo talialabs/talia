@@ -21,6 +21,7 @@ mod live;
 mod options;
 mod remote;
 mod repository;
+mod routing;
 mod scope;
 mod settlement;
 mod stats;

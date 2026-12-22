@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{
     EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, RpcSink, ServerOptions,
-    Streaming, Want,
+    Streaming, Unary, Want,
 };
 use talia_auth::SessionCheck;
 use talia_contracts_rpc::{
@@ -24,7 +24,7 @@ use talia_contracts_rpc::{
 };
 use talia_contracts_rpc::{
     PullRequestDiffFileContentsInput, PullRequestFilterOptionsInput, PullRequestReportStateInput,
-    PullRequestThreadCommentsInput,
+    PullRequestRoutingIdentityInput, PullRequestThreadCommentsInput,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
@@ -521,7 +521,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
-    app.unary("pullRequests.detail", move |request: RpcRequest| {
+    guarded(app, services, "detail", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let detail = shared.0.listing.detail(&request.payload).await;
@@ -530,8 +530,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     });
     for method in ["runAction", "comment", "submitReview", "update"] {
         let shared = services.clone();
-        app.unary(
-            &format!("pullRequests.{method}"),
+        guarded(app, services, method,
             move |request: RpcRequest| {
                 let shared = shared.clone();
                 async move { shared.act(method, request.payload).await }
@@ -543,8 +542,9 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     register_page(app, services);
     register_around(app, services);
     register_parts(app, services);
+    register_routing(app, services);
     let shared = services.clone();
-    app.unary("pullRequests.activity", move |request: RpcRequest| {
+    guarded(app, services, "activity", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let activity = shared.0.listing.activity(&request.payload).await;
@@ -562,7 +562,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     );
     app.http(Method::POST, "/api/pull-requests/diff", route);
     let shared = services.clone();
-    app.unary("pullRequests.summary", move |request: RpcRequest| {
+    guarded(app, services, "summary", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let reference: PullRequestRef = decode(request.payload)?;
@@ -582,6 +582,31 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     });
 }
 
+/// A method about one pull request, which a client may ask to have answered as
+/// one account (`withPullRequestViewer`, `ws.ts`).
+struct Guarded<H> {
+    services: Shared,
+    handler: H,
+}
+
+#[async_trait]
+impl<H: Unary> Unary for Guarded<H> {
+    async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        let listing = &self.services.0.listing;
+        let verified = listing.verify_route(&request.payload).await;
+        verified.map_err(RpcError::Fail)?;
+        self.handler.call(request).await
+    }
+}
+
+fn guarded(app: &mut Registry, services: &Shared, method: &str, handler: impl Unary + 'static) {
+    let services = services.clone();
+    app.unary(
+        &format!("pullRequests.{method}"),
+        Guarded { services, handler },
+    );
+}
+
 /// The payload as upstream's schema reads it, strings trimmed.
 fn read_as<T: DeserializeOwned + Serialize>(payload: Value) -> Result<Value, RpcError> {
     let input: T = decode(payload)?;
@@ -593,8 +618,7 @@ where
     T: DeserializeOwned + Serialize + 'static,
 {
     let shared = services.clone();
-    app.unary(
-        &format!("pullRequests.{method}"),
+    guarded(app, services, method,
         move |request: RpcRequest| {
             let shared = shared.clone();
             async move { shared.act(method, read_as::<T>(request.payload)?).await }
@@ -607,8 +631,7 @@ where
     T: DeserializeOwned + Serialize + 'static,
 {
     let shared = services.clone();
-    app.unary(
-        &format!("pullRequests.{method}"),
+    guarded(app, services, method,
         move |request: RpcRequest| {
             let shared = shared.clone();
             async move {
@@ -623,8 +646,7 @@ where
 /// The reads of one part of a page, asked when a reader opens it.
 fn register_parts(app: &mut Registry, services: &Shared) {
     let shared = services.clone();
-    app.unary(
-        "pullRequests.diffFileContents",
+    guarded(app, services, "diffFileContents",
         move |request: RpcRequest| {
             let shared = shared.clone();
             async move {
@@ -635,7 +657,7 @@ fn register_parts(app: &mut Registry, services: &Shared) {
         },
     );
     let shared = services.clone();
-    app.unary("pullRequests.threadComments", move |request: RpcRequest| {
+    guarded(app, services, "threadComments", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let input = read_as::<PullRequestThreadCommentsInput>(request.payload)?;
@@ -644,7 +666,7 @@ fn register_parts(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
-    app.unary("pullRequests.checks", move |request: RpcRequest| {
+    guarded(app, services, "checks", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let input = read_as::<PullRequestRef>(request.payload)?;
@@ -653,7 +675,7 @@ fn register_parts(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
-    app.unary("pullRequests.preview", move |request: RpcRequest| {
+    guarded(app, services, "preview", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let input = read_as::<PullRequestRef>(request.payload)?;
@@ -672,9 +694,31 @@ fn register_parts(app: &mut Registry, services: &Shared) {
     });
 }
 
+/// Whose account this server reads with, for a client that reaches several.
+fn register_routing(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("pullRequests.routing", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let route = shared.0.listing.routing(&input).await;
+            route.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.routingIdentity", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRoutingIdentityInput>(request.payload)?;
+            let identity = shared.0.listing.routing_identity(&input).await;
+            identity.map_err(RpcError::Fail)
+        }
+    });
+}
+
 fn register_around(app: &mut Registry, services: &Shared) {
     let shared = services.clone();
-    app.unary("pullRequests.stack", move |request: RpcRequest| {
+    guarded(app, services, "stack", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let input = read_as::<PullRequestRef>(request.payload)?;
@@ -683,7 +727,7 @@ fn register_around(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
-    app.unary("pullRequests.artifacts", move |request: RpcRequest| {
+    guarded(app, services, "artifacts", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let input = read_as::<PullRequestArtifactsInput>(request.payload)?;
@@ -716,7 +760,7 @@ fn register_page(app: &mut Registry, services: &Shared) {
     });
     // Nothing writes guides yet, so there is none to show and no run.
     let shared = services.clone();
-    app.unary("pullRequests.reviewGuide", move |request: RpcRequest| {
+    guarded(app, services, "reviewGuide", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let detail = shared.0.listing.detail(&request.payload).await;
@@ -733,7 +777,7 @@ fn register_page(app: &mut Registry, services: &Shared) {
         })))
     });
     // No split of the line counts: the answer for a host without per-file ones.
-    app.unary("pullRequests.changeBreakdown", |_: RpcRequest| async {
+    guarded(app, services, "changeBreakdown", |_: RpcRequest| async {
         Ok(Value::Null)
     });
     app.stream(
@@ -768,7 +812,7 @@ impl Streaming for LinkedRefreshes {
 
 fn register_viewed(app: &mut Registry, services: &Shared) {
     let shared = services.clone();
-    app.unary("pullRequests.filesViewed", move |request: RpcRequest| {
+    guarded(app, services, "filesViewed", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let input = read_as::<PullRequestRef>(request.payload)?;
@@ -777,7 +821,7 @@ fn register_viewed(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
-    app.unary("pullRequests.setFilesViewed", move |request: RpcRequest| {
+    guarded(app, services, "setFilesViewed", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
             let input = read_as::<PullRequestSetFilesViewedInput>(request.payload)?;

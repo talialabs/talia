@@ -30,3 +30,25 @@ async fn parts_of_a_page_are_read_as_upstream_reads_them() -> anyhow::Result<()>
     )
     .await
 }
+
+#[tokio::test]
+async fn an_account_is_named_and_verified_as_upstream_does_it() -> anyhow::Result<()> {
+    let recorded = include_str!("../upstream/expected/routing.json");
+    let projects = vec![project("app", "Acme/App")?, project("tool", "Acme/Tool")?];
+    against_recording(
+        recorded,
+        projects,
+        |listing, mut input| {
+            Box::pin(async move {
+                let method = input.as_object_mut().and_then(|input| input.remove("method"));
+                match method.as_ref().and_then(Value::as_str) {
+                    Some("routing") => listing.routing(&input).await,
+                    Some("routingIdentity") => listing.routing_identity(&input).await,
+                    _ => listing.verify_route(&input).await.map(|()| Value::Null),
+                }
+            })
+        },
+        |_| {},
+    )
+    .await
+}

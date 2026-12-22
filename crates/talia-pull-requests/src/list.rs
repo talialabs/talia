@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::{BoxFuture, FutureExt, join_all};
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, Invoke};
@@ -16,6 +17,7 @@ use talia_shell::ProjectShells;
 use crate::detail::Refusals;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
+use crate::routing::Identity;
 use crate::summary::{ReadFailure, Reason};
 use crate::{remote, repository};
 
@@ -107,6 +109,8 @@ pub struct Listing {
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
     pub(crate) refused: Refusals,
+    /// Whose each credential is, by its fingerprint.
+    pub(crate) identities: Mutex<IndexMap<String, (i64, Identity)>>,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -428,6 +432,7 @@ impl Listing {
             viewers: Mutex::default(),
             coverage: Mutex::default(),
             refused: Refusals::default(),
+            identities: Mutex::default(),
         }
     }
 
