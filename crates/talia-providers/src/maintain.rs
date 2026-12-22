@@ -214,3 +214,45 @@ impl Unary for Update {
         Ok(json!({"providers": providers}))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// The Codex of an account whose login the server keeps is updated only
+    /// when the server installed it: never one of the person's own, neither
+    /// the one it was started from nor one that the settings or `PATH` name.
+    #[test]
+    fn of_a_kept_account_only_the_server_s_own_codex_can_be_updated() {
+        let host = crate::Host::current("/nowhere".into());
+        let settings = serde_json::from_value(json!({
+            "providerInstances": {
+                "kept": { "driver": "codex", "config": { "setupMode": "managed" } },
+                "mine": { "driver": "codex", "config": {} },
+            },
+        }))
+        .expect("settings read");
+        let instances = crate::config::instances(&settings);
+        let named = |id: &str| {
+            let found = instances.iter().find(|one| one.id.as_str() == id);
+            found.expect("the instance is configured")
+        };
+        let ran = |downloaded| {
+            Some(RunningProgram {
+                path: "/somewhere/bin/codex".into(),
+                downloaded,
+            })
+        };
+        let taken = |id: &str, running| {
+            program(&host, named(id), None, running)
+                .map(|program| (program.binary, program.downloaded))
+        };
+        let downloaded = ("/somewhere/bin/codex".to_owned(), true);
+        assert_eq!(taken("kept", ran(true)), Some(downloaded));
+        assert_eq!(taken("kept", ran(false)), None);
+        assert_eq!(taken("kept", None), None);
+        assert_eq!(taken("mine", None), Some(("codex".to_owned(), false)));
+    }
+}

@@ -10,7 +10,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_codex_client::{Client, Error, Handler, RequestError};
-use talia_kernel::{FolderCatalog, ProviderStatus};
+use talia_kernel::{FolderCatalog, ProviderStatus, RunningProgram};
 use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
@@ -56,6 +56,9 @@ pub(crate) struct Status {
     pub host: Host,
     pub instance: Instance,
     pub models: Models,
+    /// The program of the last check, of an account whose login the server
+    /// keeps: the settings name none.
+    pub ran: RwLock<Option<RunningProgram>>,
 }
 
 struct Found {
@@ -109,6 +112,11 @@ impl Handler for Deaf {
 
 #[async_trait]
 impl ProviderStatus for Status {
+    fn program(&self) -> Option<RunningProgram> {
+        let ran = self.ran.read().unwrap_or_else(PoisonError::into_inner);
+        ran.clone()
+    }
+
     fn pending(&self, _now: i64) -> Value {
         let message = "Codex provider status has not been checked in this session yet.";
         let mut snapshot =
@@ -124,26 +132,25 @@ impl ProviderStatus for Status {
             return self.pending(now);
         }
         let is_managed = self.instance.settings.managed;
-        let (mut snapshot, advisory) = match self.host.managed.as_ref().filter(|_| is_managed) {
+        let mut snapshot = match self.host.managed.as_ref().filter(|_| is_managed) {
             Some(managed) => self.check_managed(managed, now).await,
-            None => (self.snapshot(self.probe(&iso(now)).await), None),
+            None => self.snapshot(self.probe(&iso(now)).await),
         };
         let listed = snapshot["models"].as_array().cloned().unwrap_or_default();
         *self.models.write().unwrap_or_else(PoisonError::into_inner) = Catalog {
             models: Arc::new(listed),
             version: snapshot["version"].as_str().map(str::to_owned),
         };
-        snapshot["versionAdvisory"] = advisory.unwrap_or_else(|| {
-            json!({
-                "status": "unknown",
-                "currentVersion": snapshot["version"],
-                "latestVersion": null,
-                "updateCommand": null,
-                "canUpdate": false,
-                "canInstallVersion": false,
-                "checkedAt": iso(now),
-                "message": null,
-            })
+        // What is known of newer releases is the list's to say (`talia-maintenance`).
+        snapshot["versionAdvisory"] = json!({
+            "status": "unknown",
+            "currentVersion": snapshot["version"],
+            "latestVersion": null,
+            "updateCommand": null,
+            "canUpdate": false,
+            "canInstallVersion": false,
+            "checkedAt": iso(now),
+            "message": null,
         });
         snapshot
     }

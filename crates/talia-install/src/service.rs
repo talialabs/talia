@@ -616,52 +616,99 @@ struct Lazy(Arc<dyn Fn() -> Arc<Installs> + Send + Sync>);
 
 struct Subscribe(Lazy);
 
-/// Antigravity's download, for the one-click update
-/// (`AntigravityDriver.updateManagedRuntime`).
+/// The server's downloads, for the one-click update
+/// (`AntigravityDriver.updateManagedRuntime` and Codex's of
+/// `CodexManagedProvider.ts`).
 struct Download(Lazy);
 
 #[async_trait]
 impl AgentDownloads for Download {
-    async fn releases(&self) -> (Option<String>, Option<String>) {
-        let installer = Arc::clone(&(self.0.0)().0.antigravity);
-        installer.refresh(false).await;
-        let state = installer.state();
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>) {
+        let installs = (self.0.0)();
+        let state = match driver {
+            CODEX => {
+                let codex = &installs.0.codex;
+                codex.load().await;
+                if codex.checks_for_updates() {
+                    codex.check_for_update().await;
+                }
+                codex.state()
+            }
+            ANTIGRAVITY => {
+                installs.0.antigravity.refresh(false).await;
+                installs.0.antigravity.state()
+            }
+            _ => return (None, None),
+        };
         (state.installed_version, state.version)
     }
 
-    async fn channel_release(&self) -> Option<String> {
+    async fn channel_release(&self, driver: &str) -> Option<String> {
+        if driver != ANTIGRAVITY {
+            return None;
+        }
         let installs = (self.0.0)();
         installs.0.antigravity.channel_release().await
     }
 
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
-        let installer = Arc::clone(&(self.0.0)().0.antigravity);
-        let (_, mut changes) = installer.watch();
-        let started = installer.start().await.map_err(|error| error.to_string())?;
-        let operation = started.operation_id.clone();
-        let mut state = installer.state();
-        // Downloaded bytes repeat a state many times: each step is told once.
-        let mut said = None;
-        while state.operation_id == operation && state.is_running() {
-            let step = state.message.clone().map(|message| (state.phase, message));
-            if let Some((_, message)) = &step
-                && step != said
-            {
-                told(message.clone());
-                said = step;
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String> {
+        let installs = (self.0.0)();
+        match driver {
+            CODEX => {
+                let codex = Arc::clone(&installs.0.codex);
+                let (_, changes) = codex.watch();
+                let started = codex.start().await.map_err(|error| error.to_string())?;
+                let fallback = "Could not update Codex.";
+                followed(started, changes, || codex.state(), told, fallback).await
             }
-            state = match changes.recv().await {
-                Ok(next) => next,
-                Err(RecvError::Lagged(_)) => installer.state(),
-                Err(RecvError::Closed) => break,
-            };
+            ANTIGRAVITY => {
+                let installer = Arc::clone(&installs.0.antigravity);
+                let (_, changes) = installer.watch();
+                let started = installer.start().await.map_err(|error| error.to_string())?;
+                let fallback = "Could not update the Antigravity runtime.";
+                followed(started, changes, || installer.state(), told, fallback).await
+            }
+            _ => Err("This provider does not support one-click updates.".to_owned()),
         }
-        if state.phase == Phase::Succeeded {
-            return Ok(());
-        }
-        let why = state.message;
-        Err(why.unwrap_or_else(|| "Could not update the Antigravity runtime.".to_owned()))
     }
+}
+
+/// Tells each step of the operation that `started` until it has ended, and says
+/// why when it did not succeed.
+async fn followed(
+    started: InstallState,
+    mut changes: Receiver<InstallState>,
+    now: impl Fn() -> InstallState,
+    told: &(dyn Fn(String) + Send + Sync),
+    fallback: &str,
+) -> Result<(), String> {
+    let operation = started.operation_id.clone();
+    let mut state = now();
+    // Downloaded bytes repeat a state many times: each step is told once.
+    let mut said = None;
+    while state.operation_id == operation && state.is_running() {
+        let step = state.message.clone().map(|message| (state.phase, message));
+        if let Some((_, message)) = &step
+            && step != said
+        {
+            told(message.clone());
+            said = step;
+        }
+        state = match changes.recv().await {
+            Ok(next) => next,
+            Err(RecvError::Lagged(_)) => now(),
+            Err(RecvError::Closed) => break,
+        };
+    }
+    if state.phase == Phase::Succeeded {
+        return Ok(());
+    }
+    let why = state.message;
+    Err(why.unwrap_or_else(|| fallback.to_owned()))
 }
 
 fn instance_of(payload: &Value) -> Result<&str, RpcError> {
