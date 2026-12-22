@@ -2153,6 +2153,18 @@ pub trait ModelApis: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
+/// Whether work that nobody asked for may run now (`BackgroundPolicy`): the
+/// host is not saving or locked, and for a folder's status somebody looks at
+/// it. Always `wants`: without it such work always runs. `talia-telemetry`.
+pub trait BackgroundWork: Send + Sync {
+    /// `shouldRunHostWork`.
+    fn host_work(&self) -> bool;
+
+    /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
+    /// client that reports it did.
+    fn status_work(&self, cwd: &str) -> bool;
+}
+
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
 /// does. `talia-terminal`.
@@ -3267,4 +3279,56 @@ pub enum FeedbackRefusal {
     Invalid(String),
     #[error("{0}")]
     Failed(String),
+}
+
+/// A page to draw for an agent: HTML that brings everything with it.
+#[derive(Clone, Debug)]
+pub struct PageToDraw {
+    pub html: String,
+    /// Put behind the page's address, where its bootstrap reads the theme.
+    pub fragment: String,
+}
+
+/// Something a drawn page or its browser said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageMessage {
+    /// `log`, `info`, `warning` or `error`.
+    pub level: &'static str,
+    pub text: String,
+}
+
+/// A screenshot of a page.
+#[derive(Clone, Debug)]
+pub struct PagePicture {
+    /// PNG, in base64.
+    pub png: String,
+    pub content_height: u32,
+    /// What the picture shows of it.
+    pub captured_height: u32,
+    pub console: Vec<PageMessage>,
+}
+
+/// Why a page was not drawn, in words for the agent.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct PageNotDrawn(pub String);
+
+/// Draws an agent's page in a headless browser of its own (`htmlRender/`):
+/// the page gets no file of this machine, no address on it or on its
+/// networks, and no profile anyone signed in to. Every call ends by itself.
+/// `talia-preview`.
+#[async_trait]
+pub trait PageRenderer: Send + Sync {
+    /// The page `width` CSS pixels wide, for a `light` or a dark viewer.
+    /// Installs the browser first if there is none.
+    async fn picture(
+        &self,
+        page: PageToDraw,
+        width: u32,
+        light: bool,
+    ) -> Result<PagePicture, PageNotDrawn>;
+
+    /// The page's height at each of `widths`, as `(width, height)`. `None`
+    /// where there is no browser yet or the page cannot be measured in time.
+    async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
 }

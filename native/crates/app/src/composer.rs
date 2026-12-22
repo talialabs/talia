@@ -234,7 +234,7 @@ fn placeholder(main: &Main) -> &'static str {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
         None if main.is_running() => "Add to what it is doing",
-        None => "Ask anything",
+        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
     }
 }
 
@@ -290,6 +290,7 @@ fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool
     el().key(key)
         .role("button")
         .label(name)
+        .aria_disabled(!on)
         .size(32.0, 32.0)
         .radius(10.0)
         .center()

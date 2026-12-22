@@ -260,8 +260,10 @@ in what both work with:
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
   while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
+  `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
-  `talia usage limits`, `tokens` and `cost` print JSON.
+  `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
+  data folder, and `--fix` does it while talia is stopped.
 
 ## What agents get
 
@@ -291,6 +293,15 @@ them:
 Nothing starts by itself unless you ran `talia service install`. To remove talia, run
 `~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
+
+## Where talia does it differently
+
+- **Pull automatically** leaves a checkout alone where upstream would move it: while a run works
+  there, while a merge, a rebase or `git am` is not finished, when the last fetch failed, and when
+  a new commit would overwrite a file that git ignores there, such as a local `.env`. It
+  fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
+  it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
+  only to what you fetched yourself.
 
 ## What does not work yet
 
@@ -323,6 +334,11 @@ installs of the development tools.)
 
 ## New since the first version
 
+- **An agent elsewhere** (Claude or Codex in a terminal of its own, or on another machine) can
+  use talia's threads: `claude mcp add --transport http talia <address>/mcp`, then sign in from
+  `/mcp` in Claude. The browser asks what it may do; a browser signed in to talia approves with
+  one click. Settings → Sharing & access lists it and ends its access. It signs in again after
+  thirty days.
 - **Old sessions** of Claude, Codex and Pi from the last 30 days in a project's folder can be
   brought in as threads ("Find my projects").
 - **Agents from the ACP Registry** are searched for and installed under "Add provider".
