@@ -13,6 +13,8 @@
 //!   server and answers when it has the result; `ask TASK` has the call wait for
 //!   the task, `branch off TASK` gives it a worktree of its own.
 //! - A prompt or task `write FILE` adds a line to that file and then answers.
+//! - What comes before the user's own message, such as history from another
+//!   agent, is stored and changes nothing.
 //! - Any other prompt `X` is answered with `You said: X`.
 
 use std::io::{BufRead, Read, Write};
@@ -206,6 +208,7 @@ impl Cli {
             stored["uuid"] = json!(self.uuid());
         }
         self.record(&stored);
+        let prompt = prompt.rsplit("User message:\n").next().unwrap_or_default();
         self.send(json!({"type": "system", "subtype": "init",
             "cwd": std::env::current_dir().unwrap_or_default(),
             "model": "claude-sonnet-4-6", "tools": ["Bash"], "mcp_servers": [],
@@ -229,7 +232,7 @@ impl Cli {
             // only quotes one.
             let task = { prompt.strip_prefix("[T3 Code: ") }
                 .and_then(|rest| rest.split_once("]\n\n"))
-                .map_or(prompt.as_str(), |(_, task)| task);
+                .map_or(prompt, |(_, task)| task);
             if let Some(name) = task.strip_prefix("write ") {
                 let file = std::fs::File::options()
                     .create(true)

@@ -9,6 +9,10 @@ const MODEL: &str = "claude-sonnet-4-6";
 
 /// `work` and `home`, each with its folder and a variable that names it.
 fn use_two_accounts(home: &Home) {
+    use_accounts(home, |name| config_folder(home, name));
+}
+
+fn use_accounts(home: &Home, folder: impl Fn(&str) -> PathBuf) {
     std::fs::create_dir_all(home.state_dir()).expect("a folder");
     let account = |name: &str| {
         json!({
@@ -16,7 +20,7 @@ fn use_two_accounts(home: &Home) {
             "environment": [{"name": "ACCOUNT", "value": name, "sensitive": false}],
             "config": {
                 "binaryPath": env!("CARGO_BIN_EXE_fake-claude"),
-                "homePath": config_folder(home, name).display().to_string(),
+                "homePath": folder(name).display().to_string(),
             },
         })
     };
@@ -135,6 +139,169 @@ async fn each_account_is_offered_and_runs_with_its_own_folder() {
         assert!(config_folder(&home, name).join("projects").is_dir());
     }
     assert!(!home.path().join("home/.claude/projects").exists());
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+/// The words that reached the agent, per session file of this account.
+fn told(home: &Home, account: &str) -> Vec<Vec<String>> {
+    let projects = config_folder(home, account).join("projects");
+    let mut files = Vec::new();
+    for folder in std::fs::read_dir(projects).into_iter().flatten().flatten() {
+        let inside = std::fs::read_dir(folder.path()).expect("a folder");
+        files.extend(inside.flatten().map(|file| file.path()));
+    }
+    files.retain(|file| file.extension().is_some_and(|kind| kind == "jsonl"));
+    let prompts = |file: &PathBuf| {
+        let text = std::fs::read_to_string(file).expect("a transcript");
+        let lines = text
+            .lines()
+            .map(|line| talia_json::parse(line).expect("JSON"));
+        let users = lines.filter(|line| line["type"] == "user");
+        let content = users.map(|line| match &line["message"]["content"] {
+            Value::String(text) => text.clone(),
+            blocks => talia_json::stringify(blocks),
+        });
+        content.collect()
+    };
+    files.iter().map(prompts).collect()
+}
+
+/// The handoff items of the thread, as the timeline shows them.
+fn handoffs(home: &Home) -> Vec<Value> {
+    let stored = Stored::read(home).events.into_iter();
+    let items = stored.filter(|(kind, _)| kind == "turn-item.updated");
+    items
+        .map(|(_, item)| item)
+        .filter(|item| item["type"] == "handoff")
+        .collect()
+}
+
+fn has(text: &str, wanted: &[&str], unwanted: &[&str]) {
+    for part in wanted {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
+    for part in unwanted {
+        assert!(!text.contains(part), "{part:?} in {text}");
+    }
+}
+
+#[tokio::test]
+async fn a_thread_moves_to_another_account_and_back() {
+    let home = Home::new();
+    use_two_accounts(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    path.create_on(THREAD, "claude_work").await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let turns = [
+        ("first", None),
+        ("second", Some("claude_home")),
+        ("third", None),
+        ("fourth", Some("claude_work")),
+        ("fifth", Some("claude_home")),
+    ];
+    for (name, instance) in turns {
+        let run = path.say(THREAD, name, instance, "start_immediately").await;
+        let end = watch.ended(&mut path.client, &run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+
+    // One native conversation for each account, which each return resumes.
+    let work = told(&home, "work");
+    let own = told(&home, "home");
+    assert_eq!((work.len(), own.len()), (1, 1), "{work:?} {own:?}");
+    let (work, own) = (&work[0], &own[0]);
+    assert_eq!((work.len(), own.len()), (2, 3), "{work:?} {own:?}");
+    has(&work[0], &["The first message"], &["Context handoff"]);
+    let history = ["Context handoff (full_thread_summary)", "The first message"];
+    has(&own[0], &history, &[]);
+    has(
+        &own[0],
+        &["You said: The first message", "The second message"],
+        &[],
+    );
+    has(&own[1], &["The third message"], &["Context handoff"]);
+    // Back again, an account hears only what the other one did meanwhile.
+    let since = "Context handoff (delta_since_target_last_seen)";
+    let meanwhile = [
+        "You said: The second message",
+        "You said: The third message",
+    ];
+    has(
+        &work[1],
+        &[since, "The fourth message"],
+        &["The first message"],
+    );
+    has(&work[1], &meanwhile, &[]);
+    has(
+        &own[2],
+        &[since, "The fifth message"],
+        &["The third message"],
+    );
+    has(&own[2], &["You said: The fourth message"], &[]);
+
+    let shown = handoffs(&home);
+    let shown = shown.iter().map(|item| {
+        let from = item["fromProviderInstanceIds"][0].as_str();
+        let to = item["toProviderInstanceId"].as_str();
+        (from.expect("an instance"), to.expect("an instance"))
+    });
+    let moves = [
+        ("claude_work", "claude_home"),
+        ("claude_home", "claude_work"),
+        ("claude_work", "claude_home"),
+    ];
+    assert_eq!(shown.collect::<Vec<_>>(), moves);
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+/// Accounts that keep their conversations in one folder continue each other's.
+#[tokio::test]
+async fn accounts_with_one_folder_share_the_conversation() {
+    let home = Home::new();
+    use_accounts(&home, |_| config_folder(&home, "shared"));
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    path.create_on(THREAD, "claude_work").await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    for (name, instance) in [("first", None), ("second", Some("claude_home"))] {
+        let run = path.say(THREAD, name, instance, "start_immediately").await;
+        let end = watch.ended(&mut path.client, &run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+    let told = told(&home, "shared");
+    assert_eq!(told.len(), 1, "{told:?}");
+    has(
+        &told[0].join("\n"),
+        &["The first", "The second"],
+        &["handoff"],
+    );
+    let accounts = sessions(&home, "shared").into_iter();
+    let accounts: Vec<Value> = accounts.map(|session| session["account"].clone()).collect();
+    assert_eq!(accounts, ["work", "home"]);
+    assert_eq!(handoffs(&home), Vec::<Value>::new());
 
     let log = server.log.clone();
     drop(path);

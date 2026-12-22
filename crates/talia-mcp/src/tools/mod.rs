@@ -2,6 +2,7 @@
 //! under `apps/server/src/mcp/toolkits`.
 
 mod access;
+mod html;
 mod tasks;
 
 use std::sync::Arc;
@@ -46,6 +47,9 @@ impl Feature for AgentToolsFeature {
             };
             add_tool(app, name, tool);
         }
+
+        add_tool(app, "html_render", html::Render(Arc::clone(&services)));
+        add_tool(app, "html_preview", html::Preview(Arc::clone(&services)));
 
         let own = Arc::clone(&services);
         add_tool(app, "send_to_user", move |call: ToolCall| {

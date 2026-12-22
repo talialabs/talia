@@ -39,7 +39,7 @@ The machine is shared, and another job on it has priority.
 - Put `scripts/heavy` in front of every build, test run, clippy run and install (`scripts/heavy cargo nextest run -p talia-json`). It limits how many run at once and freezes them while another job needs the machine. "waiting for a free slot" and "on hold" are normal: wait, do not work around it. This replaces `offload` in this repository.
 - While you work, build and test only your own crate, and preferably single tests. Never use `--workspace`. Before you report, run `cargo fmt -p <crate>` and `scripts/check-changed.sh` once.
 - Do other useful work while a long check runs in the background. No sleep loops.
-- Kill every process you started. Keep temporary files in one directory and delete it. When your work is committed, delete your worktree's `target/`.
+- Kill every process you started, by its process id. Keep temporary files in one directory of your own (`export TMPDIR=...` for walks and `parity/run`) and delete only that one. Never delete by a pattern in `/tmp`, and never `pkill -f` a script's name: others run the same tools. When your work is committed, delete your worktree's `target/`.
 
 ## Git
 

@@ -46,11 +46,11 @@ pub struct Services {
     pub holds: Want<dyn WorkspaceHolds>,
     /// Without it every agent is enabled.
     pub settings: Want<dyn SettingsReader>,
+    /// Without it a thread stays on the provider instance it started with.
+    pub handoffs: Want<dyn ContextHandoffs>,
     /// Without it a delegated child takes no message after its result: its
     /// parent would not hear of the answer.
     pub delegation: Want<dyn DelegationHooks>,
-    /// Without it a thread stays on the provider instance it started with.
-    pub handoffs: Want<dyn ContextHandoffs>,
 }
 
 /// The handler of `message.dispatch`.
@@ -105,8 +105,8 @@ impl Feature for CmdMessage {
             queue: app.wants::<dyn QueueControl>(),
             holds: app.wants::<dyn WorkspaceHolds>(),
             settings: app.wants::<dyn SettingsReader>(),
-            delegation: app.wants::<dyn DelegationHooks>(),
             handoffs: app.wants::<dyn ContextHandoffs>(),
+            delegation: app.wants::<dyn DelegationHooks>(),
         };
         QueuedMessages::register(services.clone(), app);
         app.command("message.dispatch", Arc::new(MessageDispatch::new(services)));

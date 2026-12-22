@@ -32,6 +32,14 @@ fn the_task(stored: &Stored) -> Value {
     tasks.remove(0)
 }
 
+/// Waits until nothing more is to come of the thread's last run.
+async fn quiet(path: &mut Steps<'_>, watch: &mut Watch<'_>) {
+    let runs = runs_of(&Stored::read(path.home), THREAD);
+    let last = runs.last().expect("a run")["id"].as_str().expect("an id");
+    watch.ended(&mut path.client, last).await;
+    watch.captured(&mut path.client, last).await;
+}
+
 /// The last text of each message of the agent, in order.
 fn said(items: &[Value]) -> Vec<String> {
     let mut texts: Vec<(&Value, &str)> = Vec::new();
@@ -100,6 +108,7 @@ async fn a_delegated_task_wakes_the_thread_that_asked() {
         })
         .await;
 
+    quiet(&mut path, &mut watch).await;
     let log = server.log.clone();
     drop(path);
     server.stop().await;
@@ -140,6 +149,7 @@ async fn a_call_that_waits_returns_the_result_of_the_task() {
     let summary = result["summary"].as_str().unwrap_or_default();
     assert!(summary.ends_with("Count the files"), "{result}");
 
+    quiet(&mut path, &mut watch).await;
     let log = server.log.clone();
     drop(path);
     server.stop().await;
@@ -206,6 +216,7 @@ async fn a_message_to_a_finished_child_wakes_the_parent_again() {
         "{answers:?}"
     );
 
+    quiet(&mut path, &mut watch).await;
     let log = server.log.clone();
     drop(path);
     server.stop().await;
@@ -239,6 +250,7 @@ async fn a_delegated_task_works_in_a_worktree_of_its_own() {
     let answers = said(&watch.items);
     assert!(answers[1].contains("[completed]"), "{answers:?}");
 
+    quiet(&mut path, &mut watch).await;
     let log = server.log.clone();
     let stored = Stored::read(&home);
     let task = the_task(&stored);
@@ -282,7 +294,8 @@ async fn a_task_gets_no_worktree_without_a_repository() {
     let end = watch.ended(&mut path.client, &first).await;
     assert_eq!(end, "completed", "{}", path.trouble());
     let answers = said(&watch.items);
-    let why = "is not a Git repository. Use isolation \"shared\" to work in the parent's folder.";
+    let why =
+        r#"is not a Git repository. Use isolation \"shared\" to work in the parent's folder."#;
     assert!(answers[0].contains(why), "{answers:?}");
     drop(path);
     server.stop().await;
