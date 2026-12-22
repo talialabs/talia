@@ -7,8 +7,9 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 
 use crate::app::{App, Main};
-use crate::icons;
+use crate::field::Menu;
 use crate::look::{Look, SMALL_MEDIUM};
+use crate::{choose, icons};
 
 /// The window has to be this wide for the conversation and the card side by side.
 pub const FITS: f32 = 1280.0;
@@ -57,7 +58,7 @@ fn card(look: &Look, main: &Main) -> El {
     } else {
         "Local checkout"
     };
-    let branch = thread.and_then(|thread| thread.branch.as_deref());
+    let branch = main.branch();
     let context = main.thread().map(|thread| thread.context);
     col()
         .padding(5.0)
@@ -78,7 +79,9 @@ fn card(look: &Look, main: &Main) -> El {
                 .box_shadow(soft(1.0, 2.0, 0.06))
                 .child(line(look, &icons::CLOUD, &main.environment))
                 .child(line(look, &icons::FOLDER, checkout))
-                .children(branch.map(|branch| line(look, &icons::BRANCH, branch)))
+                .children(branch.map(|branch| switch(look, main, branch)))
+                // Its list opens under it.
+                .children(choose::menu(look, main).filter(|_| main.menu() == Some(Menu::Branch)))
                 .children(
                     main.view
                         .changes
@@ -87,6 +90,27 @@ fn card(look: &Look, main: &Main) -> El {
                 ),
         )
         .children(context.map(|context| filled(look, context)))
+        .on_key(choose::key)
+}
+
+/// The branch's row, which switches branches where there is a folder to do it in.
+fn switch(look: &Look, main: &Main, branch: &str) -> El {
+    let line = line(look, &icons::BRANCH, branch);
+    if main.thread_row().is_none_or(|thread| thread.cwd.is_empty()) {
+        return line;
+    }
+    line.key("branch")
+        .role("button")
+        .focusable(true)
+        .label(format!("Branch: {branch}"))
+        .expanded(main.menu() == Some(Menu::Branch))
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_menu(Menu::Branch);
+            }
+        })
 }
 
 fn line(look: &Look, sign: &'static Icon, words: &str) -> El {
