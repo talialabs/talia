@@ -87,28 +87,26 @@ fn same(name: &str, what: &str, mine: &[String], theirs: &[String]) {
     }
 }
 
-/// Upstream's log stores a prompt it has just stored once, and this server's log
-/// did not see the first time.
+/// A log stores a prompt it has just stored once, and later names that event.
+/// This server's log did not see what upstream's stored before the case.
 fn without_repeated_prompts(mine: &[Value], theirs: &[Value]) -> (Vec<Value>, Vec<Value>) {
-    let cut = |mine: &Value, theirs: &Value| {
-        let stored = theirs["payload_json"].as_str().unwrap();
-        let Some((at, _)) = stored.split_once(",\"promptSequence\":") else {
-            return (mine.clone(), theirs.clone());
-        };
-        let prompt = json!(
-            serde_json::from_str::<Value>(mine["payload_json"].as_str().unwrap()).unwrap()["prompt"]
-        );
+    let payload = |row: &Value| row["payload_json"].as_str().unwrap().to_owned();
+    let named =
+        |text: &str| { text.split_once(",\"promptSequence\":") }.map(|(at, _)| format!("{at}}}"));
+    let blank = |text: &str| {
+        let prompt = serde_json::from_str::<Value>(text).unwrap()["prompt"].to_string();
+        text.replacen(&format!("\"prompt\":{prompt}"), "\"prompt\":\"\"", 1)
+    };
+    let cut = |(mine, theirs): (&Value, &Value)| {
         let (mut mine, mut theirs) = (mine.clone(), theirs.clone());
-        let text = mine["payload_json"].as_str().unwrap();
-        mine["payload_json"] =
-            json!(text.replacen(&format!("\"prompt\":{prompt}"), "\"prompt\":\"\"", 1));
-        theirs["payload_json"] = json!(format!("{at}}}"));
+        if let Some(text) = named(&payload(&theirs)) {
+            theirs["payload_json"] = json!(text);
+            let text = payload(&mine);
+            mine["payload_json"] = json!(named(&text).unwrap_or_else(|| blank(&text)));
+        }
         (mine, theirs)
     };
-    mine.iter()
-        .zip(theirs)
-        .map(|(mine, theirs)| cut(mine, theirs))
-        .unzip()
+    mine.iter().zip(theirs).map(cut).unzip()
 }
 
 pub fn same_events(answer: &Value, mine: &[Value], theirs: &[Value]) {
@@ -200,7 +198,8 @@ pub async fn command_matches(name: &str) -> World {
     };
     let events = world.rows(&mine("orchestration_events", "sequence")).await;
     same_events(&answer, &events, rows(&answer["events"]));
-    let effects = mine("orchestration_v2_effect_outbox", "rowid");
+    // As upstream's tool reads them: along the index of the command.
+    let effects = mine("orchestration_v2_effect_outbox", "effect_id");
     let effects = world.rows(&effects).await;
     same_effects(&answer, &effects, rows(&answer["effects"]));
     world

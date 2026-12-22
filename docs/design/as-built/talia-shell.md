@@ -9,6 +9,11 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
   `getThreadLinkMetadata` and `getOlderSettledThreads`, each in the full and the
   compact form. It needs `Store`, `Env`, `dyn EventSink` and `dyn SessionCheck`,
   and takes `dyn ProjectShells` if somebody provides it.
+- Repository identities (`src/identified.rs`): a snapshot holds what is known,
+  the roots looked up since are sent as a marked snapshot of their projects
+  alone, once per subscriber, and a resume sends those the client's
+  `knownProjectIdentities` does not cover. `upstream/identities.mjs` records
+  upstream's functions, `tests/it/identities.rs` compares.
 - `ShellReader` for other crates: `thread_shell(id)`, `thread_snapshot()`.
 - Rows are read with upstream's own SQL (`src/sql/`), which
   `upstream/make-fixtures.mjs` captures from upstream's projection store while it
@@ -18,7 +23,8 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
 
 - **`talia-projects` (T14):** implement `ProjectShells`, directly or through an
   adapter in `talia-server`. `list` gives `OrchestrationProjectShell`s in the order
-  of upstream's `listShells`, with `repositoryIdentity`. `changes(after)` gives the
+  of upstream's `listShells`, with `repositoryIdentity`. `enriched` and
+  `resolutions` say which folders have been looked up. `changes(after)` gives the
   project changes after that log sequence and never ends; a project that is gone
   has no shell. Without it the list has no projects.
 - **`talia-auth`:** until something provides `SessionCheck`, a server with this
@@ -33,8 +39,6 @@ events with and without deltas and compact form.
 
 ## What is missing
 
-- Repository identity of projects: upstream resolves it later and sends
-  `project.updated` again; `knownProjectIdentities` is read by nothing here.
 - Resume by change log (`resumeFrom`). The route always sends a snapshot; the
   stream replays events for a gap of up to 1,000 and otherwise sends a snapshot.
 - Awareness, pull request snapshots, and reading a forge URL out of a legacy

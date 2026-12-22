@@ -1,0 +1,1140 @@
+{
+ "now": 1700000000000,
+ "urls": [
+  {
+   "host": "github.com",
+   "rest": "https://api.github.com",
+   "graphql": "https://api.github.com/graphql"
+  },
+  {
+   "host": "GitHub.com ",
+   "rest": "https://api.github.com",
+   "graphql": "https://api.github.com/graphql"
+  },
+  {
+   "host": "tenant.ghe.com",
+   "rest": "https://api.tenant.ghe.com",
+   "graphql": "https://api.tenant.ghe.com/graphql"
+  },
+  {
+   "host": "git.example.com",
+   "rest": "https://git.example.com/api/v3",
+   "graphql": "https://git.example.com/api/graphql"
+  },
+  {
+   "host": "git.example.com:8443",
+   "rest": "https://git.example.com:8443/api/v3",
+   "graphql": "https://git.example.com:8443/api/graphql"
+  }
+ ],
+ "tokens": [
+  {
+   "env": {},
+   "host": "github.com",
+   "token": null
+  },
+  {
+   "env": {},
+   "host": "tenant.ghe.com",
+   "token": null
+  },
+  {
+   "env": {},
+   "host": "git.example.com",
+   "token": null
+  },
+  {
+   "env": {},
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {},
+   "host": "a_b.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": " one ",
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "github.com",
+   "token": "one"
+  },
+  {
+   "env": {
+    "GH_TOKEN": " one ",
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "tenant.ghe.com",
+   "token": "one"
+  },
+  {
+   "env": {
+    "GH_TOKEN": " one ",
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "git.example.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": " one ",
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": " one ",
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "a_b.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "github.com",
+   "token": "two"
+  },
+  {
+   "env": {
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "tenant.ghe.com",
+   "token": "two"
+  },
+  {
+   "env": {
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "git.example.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {
+    "GITHUB_TOKEN": "two"
+   },
+   "host": "a_b.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": "  "
+   },
+   "host": "github.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": "  "
+   },
+   "host": "tenant.ghe.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": "  "
+   },
+   "host": "git.example.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": "  "
+   },
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_TOKEN": "  "
+   },
+   "host": "a_b.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GITHUB_ENTERPRISE_TOKEN": "four"
+   },
+   "host": "github.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GITHUB_ENTERPRISE_TOKEN": "four"
+   },
+   "host": "tenant.ghe.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GITHUB_ENTERPRISE_TOKEN": "four"
+   },
+   "host": "git.example.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GITHUB_ENTERPRISE_TOKEN": "four"
+   },
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GITHUB_ENTERPRISE_TOKEN": "four"
+   },
+   "host": "a_b.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": " Git.Example.com "
+   },
+   "host": "github.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": " Git.Example.com "
+   },
+   "host": "tenant.ghe.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": " Git.Example.com "
+   },
+   "host": "git.example.com",
+   "token": "three"
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": " Git.Example.com "
+   },
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": " Git.Example.com "
+   },
+   "host": "a_b.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GITHUB_ENTERPRISE_TOKEN": "four",
+    "GH_HOST": "git.example.com"
+   },
+   "host": "github.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GITHUB_ENTERPRISE_TOKEN": "four",
+    "GH_HOST": "git.example.com"
+   },
+   "host": "tenant.ghe.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GITHUB_ENTERPRISE_TOKEN": "four",
+    "GH_HOST": "git.example.com"
+   },
+   "host": "git.example.com",
+   "token": "four"
+  },
+  {
+   "env": {
+    "GITHUB_ENTERPRISE_TOKEN": "four",
+    "GH_HOST": "git.example.com"
+   },
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {
+    "GITHUB_ENTERPRISE_TOKEN": "four",
+    "GH_HOST": "git.example.com"
+   },
+   "host": "a_b.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": "other.example.com"
+   },
+   "host": "github.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": "other.example.com"
+   },
+   "host": "tenant.ghe.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": "other.example.com"
+   },
+   "host": "git.example.com",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": "other.example.com"
+   },
+   "host": "evil.com/path",
+   "token": null
+  },
+  {
+   "env": {
+    "GH_ENTERPRISE_TOKEN": "three",
+    "GH_HOST": "other.example.com"
+   },
+   "host": "a_b.com",
+   "token": null
+  }
+ ],
+ "accounts": [
+  {
+   "choice": {
+    "account": "base",
+    "owners": {
+     "acme": "octo",
+     "base": "base"
+    },
+    "repositories": {
+     "acme/widgets": "bot",
+     "acme/gears": "base"
+    }
+   },
+   "repository": null,
+   "accounts": [
+    "base"
+   ]
+  },
+  {
+   "choice": {
+    "account": "base",
+    "owners": {
+     "acme": "octo",
+     "base": "base"
+    },
+    "repositories": {
+     "acme/widgets": "bot",
+     "acme/gears": "base"
+    }
+   },
+   "repository": "acme",
+   "accounts": [
+    "octo",
+    "base"
+   ]
+  },
+  {
+   "choice": {
+    "account": "base",
+    "owners": {
+     "acme": "octo",
+     "base": "base"
+    },
+    "repositories": {
+     "acme/widgets": "bot",
+     "acme/gears": "base"
+    }
+   },
+   "repository": "ACME/Widgets ",
+   "accounts": [
+    "bot",
+    "octo",
+    "base"
+   ]
+  },
+  {
+   "choice": {
+    "account": "base",
+    "owners": {
+     "acme": "octo",
+     "base": "base"
+    },
+    "repositories": {
+     "acme/widgets": "bot",
+     "acme/gears": "base"
+    }
+   },
+   "repository": "acme/gears",
+   "accounts": [
+    "base",
+    "octo"
+   ]
+  },
+  {
+   "choice": {
+    "account": "base",
+    "owners": {
+     "acme": "octo",
+     "base": "base"
+    },
+    "repositories": {
+     "acme/widgets": "bot",
+     "acme/gears": "base"
+    }
+   },
+   "repository": "other/thing",
+   "accounts": [
+    "base"
+   ]
+  },
+  {
+   "choice": {
+    "account": "base",
+    "owners": {
+     "acme": "octo",
+     "base": "base"
+    },
+    "repositories": {
+     "acme/widgets": "bot",
+     "acme/gears": "base"
+    }
+   },
+   "repository": "acme/other",
+   "accounts": [
+    "octo",
+    "base"
+   ]
+  },
+  {
+   "choice": {
+    "account": "base",
+    "owners": {
+     "acme": "octo",
+     "base": "base"
+    },
+    "repositories": {
+     "acme/widgets": "bot",
+     "acme/gears": "base"
+    }
+   },
+   "repository": "",
+   "accounts": [
+    "base"
+   ]
+  }
+ ],
+ "retryAfter": [
+  {
+   "value": "30",
+   "at": 1700000030000
+  },
+  {
+   "value": "0",
+   "at": null
+  },
+  {
+   "value": " 5 ",
+   "at": 1700000005000
+  },
+  {
+   "value": "-1",
+   "at": null
+  },
+  {
+   "value": "Wed, 15 Nov 2023 00:00:00 GMT",
+   "at": 1700006400000
+  },
+  {
+   "value": "soon",
+   "at": null
+  },
+  {
+   "value": "",
+   "at": null
+  }
+ ],
+ "limits": [
+  {
+   "status": 429,
+   "headers": {},
+   "tag": "RateLimited"
+  },
+  {
+   "status": 429,
+   "headers": {
+    "retry-after": "5"
+   },
+   "tag": "SecondaryRateLimited"
+  },
+  {
+   "status": 403,
+   "headers": {},
+   "tag": null
+  },
+  {
+   "status": 403,
+   "headers": {
+    "retry-after": "5"
+   },
+   "tag": null
+  },
+  {
+   "status": 403,
+   "headers": {
+    "x-ratelimit-remaining": "0"
+   },
+   "tag": "RateLimited"
+  },
+  {
+   "status": 403,
+   "headers": {},
+   "body": "You have exceeded a secondary rate limit.",
+   "tag": "SecondaryRateLimited"
+  },
+  {
+   "status": 403,
+   "headers": {},
+   "body": "API RATE LIMIT EXCEEDED for user",
+   "tag": "RateLimited"
+  },
+  {
+   "status": 403,
+   "headers": {},
+   "body": "abuse detection mechanism",
+   "tag": "SecondaryRateLimited"
+  },
+  {
+   "status": 403,
+   "headers": {},
+   "body": "Resource not accessible by integration",
+   "tag": null
+  },
+  {
+   "status": 200,
+   "headers": {},
+   "graphqlErrors": [
+    {
+     "type": "RATE_LIMITED",
+     "message": "x"
+    }
+   ],
+   "tag": "RateLimited"
+  },
+  {
+   "status": 200,
+   "headers": {},
+   "graphqlErrors": [
+    {
+     "message": "API rate limit already exceeded"
+    }
+   ],
+   "tag": "RateLimited"
+  },
+  {
+   "status": 200,
+   "headers": {
+    "x-ratelimit-remaining": "0"
+   },
+   "graphqlErrors": [],
+   "tag": "RateLimited"
+  },
+  {
+   "status": 200,
+   "headers": {
+    "x-ratelimit-remaining": "0"
+   },
+   "tag": null
+  },
+  {
+   "status": 200,
+   "headers": {},
+   "graphqlErrors": [
+    {
+     "type": "NOT_FOUND",
+     "message": "no"
+    }
+   ],
+   "tag": null
+  },
+  {
+   "status": 200,
+   "headers": {},
+   "graphqlErrors": [
+    {
+     "message": "secondary rate limit; rate limit exceeded"
+    }
+   ],
+   "tag": "SecondaryRateLimited"
+  },
+  {
+   "status": 500,
+   "headers": {},
+   "body": "rate limit",
+   "tag": null
+  }
+ ],
+ "hints": [
+  {
+   "source": "gh",
+   "account": "octo",
+   "text": "T3 Code used the gh account octo for github.com. If another account can see it, pick that account in Settings → Source control & issues."
+  },
+  {
+   "source": "gh",
+   "account": null,
+   "text": "T3 Code used the active gh account for github.com. If another account can see it, pick that account in Settings → Source control & issues."
+  },
+  {
+   "source": "settings",
+   "account": "octo",
+   "text": "T3 Code used the token saved in Settings for github.com (account octo). If another account can see it, replace the token in Settings → Source control & issues."
+  },
+  {
+   "source": "settings",
+   "account": null,
+   "text": "T3 Code used the token saved in Settings for github.com. If another account can see it, replace the token in Settings → Source control & issues."
+  },
+  {
+   "source": "env",
+   "account": "octo",
+   "text": "T3 Code used the server's environment token for github.com (account octo), which outranks the account picked in Settings → Source control & issues. If another account can see it, change or unset that token."
+  },
+  {
+   "source": "env",
+   "account": null,
+   "text": "T3 Code used the server's environment token for github.com, which outranks the account picked in Settings → Source control & issues. If another account can see it, change or unset that token."
+  },
+  {
+   "source": null,
+   "account": "octo",
+   "text": "If another GitHub account can see it, pick that account in Settings → Source control & issues."
+  },
+  {
+   "source": null,
+   "account": null,
+   "text": "If another GitHub account can see it, pick that account in Settings → Source control & issues."
+  }
+ ],
+ "errors": [
+  {
+   "tag": "GitHubCliMissingError",
+   "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+  },
+  {
+   "tag": "GitHubNotSignedInError",
+   "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+  },
+  {
+   "tag": "GitHubNotSignedInError",
+   "message": "No GitHub credential for octo on github.com: run `gh auth login --hostname github.com` for that account or pick another in Settings → Source control & issues."
+  },
+  {
+   "tag": "GitHubHostDisabledError",
+   "message": "GitHub host github.com is turned off in Settings → Source control & issues."
+  },
+  {
+   "tag": "GitHubCliFailedError",
+   "message": "The GitHub CLI could not hand over a credential for github.com. Check `gh auth status` on the server."
+  },
+  {
+   "tag": "GitHubCliTimeoutError",
+   "message": "The GitHub CLI did not hand over a credential for github.com within 10 seconds. The server may be overloaded; try again."
+  },
+  {
+   "tag": "GitHubApiRequestError",
+   "message": "Could not reach GitHub at github.com."
+  },
+  {
+   "tag": "GitHubApiAuthenticationError",
+   "message": "GitHub refused the credential for github.com. Run `gh auth login --hostname github.com` and retry."
+  },
+  {
+   "tag": "GitHubApiRateLimitError",
+   "message": "GitHub API rate limit exceeded."
+  },
+  {
+   "tag": "GitHubApiNotFoundError",
+   "message": "GitHub could not find the requested resource, or the credential cannot see it. If another GitHub account can see it, pick that account in Settings → Source control & issues. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know."
+  },
+  {
+   "tag": "GitHubApiNotFoundError",
+   "message": "GitHub could not find the requested resource, or the credential cannot see it. T3 Code used the gh account octo for github.com. If another account can see it, pick that account in Settings → Source control & issues. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know."
+  },
+  {
+   "tag": "GitHubApiNotFoundError",
+   "message": "GitHub could not find the requested resource, or the credential cannot see it. GitHub said: a; b T3 Code used the server's environment token for github.com, which outranks the account picked in Settings → Source control & issues. If another account can see it, change or unset that token. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know."
+  },
+  {
+   "tag": "GitHubApiNotFoundError",
+   "message": "GitHub could not find the requested resource. GitHub said: a"
+  },
+  {
+   "tag": "GitHubApiResponseError",
+   "message": "GitHub returned HTTP 502."
+  },
+  {
+   "tag": "GitHubApiResponseError",
+   "message": "GitHub returned an error: a; b (at c)"
+  },
+  {
+   "tag": "SourceControlRateLimitPausedError",
+   "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:13:21.234Z."
+  }
+ ],
+ "runs": [
+  {
+   "name": "low quota keeps the reserve",
+   "steps": [
+    {
+     "answer": {
+      "status": 200,
+      "headers": {
+       "x-ratelimit-resource": "core",
+       "x-ratelimit-limit": "5000",
+       "x-ratelimit-remaining": "100",
+       "x-ratelimit-reset": "1700000600"
+      },
+      "body": "{}"
+     }
+    },
+    {
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "interactive": true,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "interactive": true,
+     "answer": {
+      "status": 200,
+      "headers": {
+       "x-ratelimit-resource": "core",
+       "x-ratelimit-limit": "5000",
+       "x-ratelimit-remaining": "0",
+       "x-ratelimit-reset": "1700000600"
+      },
+      "body": "{}"
+     }
+    },
+    {
+     "interactive": true,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "advance": 601000,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "status": 200,
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:23:20.000Z.",
+     "retryAt": 1700000600000,
+     "sent": false
+    },
+    {
+     "status": 200,
+     "sent": true
+    },
+    {
+     "status": 200,
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:23:20.000Z.",
+     "retryAt": 1700000600000,
+     "sent": false
+    },
+    {
+     "status": 200,
+     "sent": true
+    }
+   ]
+  },
+  {
+   "name": "a confirmed primary limit",
+   "steps": [
+    {
+     "answer": {
+      "status": 403,
+      "headers": {
+       "x-ratelimit-resource": "core",
+       "x-ratelimit-limit": "5000",
+       "x-ratelimit-remaining": "0",
+       "x-ratelimit-reset": "1700000600"
+      },
+      "body": "{\"message\":\"API rate limit exceeded\"}"
+     }
+    },
+    {
+     "interactive": true,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "advance": 601000,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "tag": "GitHubApiRateLimitError",
+     "message": "GitHub API rate limit exceeded.",
+     "retryAt": 1700000600000,
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:23:20.000Z.",
+     "retryAt": 1700000600000,
+     "sent": false
+    },
+    {
+     "status": 200,
+     "sent": true
+    }
+   ]
+  },
+  {
+   "name": "a secondary limit pauses",
+   "steps": [
+    {
+     "answer": {
+      "status": 403,
+      "headers": {
+       "retry-after": "60"
+      },
+      "body": "{\"message\":\"You have exceeded a secondary rate limit.\"}"
+     }
+    },
+    {
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "interactive": true,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "advance": 61000,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "tag": "GitHubApiRateLimitError",
+     "message": "GitHub API rate limit exceeded.",
+     "retryAt": 1700000060000,
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:14:20.000Z.",
+     "retryAt": 1700000060000,
+     "sent": false
+    },
+    {
+     "status": 200,
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:14:20.000Z.",
+     "retryAt": 1700000060000,
+     "sent": false
+    },
+    {
+     "status": 200,
+     "sent": true
+    }
+   ]
+  },
+  {
+   "name": "cooldown doubles without a hint",
+   "steps": [
+    {
+     "answer": {
+      "status": 429,
+      "headers": {},
+      "body": ""
+     }
+    },
+    {
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "advance": 30000,
+     "answer": {
+      "status": 429,
+      "headers": {},
+      "body": ""
+     }
+    },
+    {
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "advance": 60000,
+     "answer": {
+      "status": 429,
+      "headers": {},
+      "body": ""
+     }
+    },
+    {
+     "advance": 119000,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "advance": 1000,
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    },
+    {
+     "answer": {
+      "status": 429,
+      "headers": {},
+      "body": ""
+     }
+    },
+    {
+     "answer": {
+      "status": 200,
+      "headers": {},
+      "body": "{}"
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "tag": "GitHubApiRateLimitError",
+     "message": "GitHub API rate limit exceeded.",
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:13:50.000Z.",
+     "retryAt": 1700000030000,
+     "sent": false
+    },
+    {
+     "tag": "GitHubApiRateLimitError",
+     "message": "GitHub API rate limit exceeded.",
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:14:50.000Z.",
+     "retryAt": 1700000090000,
+     "sent": false
+    },
+    {
+     "tag": "GitHubApiRateLimitError",
+     "message": "GitHub API rate limit exceeded.",
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:16:50.000Z.",
+     "retryAt": 1700000210000,
+     "sent": false
+    },
+    {
+     "status": 200,
+     "sent": true
+    },
+    {
+     "tag": "GitHubApiRateLimitError",
+     "message": "GitHub API rate limit exceeded.",
+     "sent": true
+    },
+    {
+     "tag": "SourceControlRateLimitPausedError",
+     "message": "github requests to github.com are paused due to a rate limit. Retry at 2023-11-14T22:17:20.000Z.",
+     "retryAt": 1700000240000,
+     "sent": false
+    }
+   ]
+  },
+  {
+   "name": "refusals",
+   "steps": [
+    {
+     "answer": {
+      "status": 401,
+      "headers": {},
+      "body": ""
+     }
+    },
+    {
+     "answer": {
+      "status": 404,
+      "headers": {},
+      "body": "{\"message\":\"Not Found\"}"
+     }
+    },
+    {
+     "answer": {
+      "status": 422,
+      "headers": {},
+      "body": "{\"message\":\"Validation Failed\",\"errors\":[{\"resource\":\"PullRequest\",\"code\":\"custom\",\"message\":\"A pull request already exists.\"},{\"field\":\"base\",\"code\":\"invalid\"},\"plain\",{\"code\":\"missing\"}]}"
+     }
+    },
+    {
+     "answer": {
+      "status": 500,
+      "headers": {},
+      "body": "<html>"
+     }
+    },
+    {
+     "answer": {
+      "status": 403,
+      "headers": {},
+      "body": "{\"message\":\"Resource not accessible by integration\"}"
+     }
+    },
+    {
+     "answer": {
+      "status": 304,
+      "headers": {},
+      "body": ""
+     }
+    },
+    {
+     "etag": true,
+     "answer": {
+      "status": 304,
+      "headers": {},
+      "body": ""
+     }
+    }
+   ],
+   "outcomes": [
+    {
+     "tag": "GitHubApiAuthenticationError",
+     "message": "GitHub refused the credential for github.com. Run `gh auth login --hostname github.com` and retry.",
+     "sent": true
+    },
+    {
+     "tag": "GitHubApiNotFoundError",
+     "message": "GitHub could not find the requested resource, or the credential cannot see it. T3 Code used the gh account octo for github.com. If another account can see it, pick that account in Settings → Source control & issues. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.",
+     "sent": true
+    },
+    {
+     "tag": "GitHubApiResponseError",
+     "message": "GitHub returned an error: Validation Failed; A pull request already exists.; base invalid; plain",
+     "sent": true
+    },
+    {
+     "tag": "GitHubApiResponseError",
+     "message": "GitHub returned HTTP 500.",
+     "sent": true
+    },
+    {
+     "tag": "GitHubApiResponseError",
+     "message": "GitHub returned an error: Resource not accessible by integration",
+     "sent": true
+    },
+    {
+     "tag": "GitHubApiResponseError",
+     "message": "GitHub returned HTTP 304.",
+     "sent": true
+    },
+    {
+     "status": 304,
+     "sent": true
+    }
+   ]
+  }
+ ]
+}

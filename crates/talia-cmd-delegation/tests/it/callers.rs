@@ -1,0 +1,80 @@
+//! What the rest of a server provides to the agents' tools: the settings, what
+//! the providers say of themselves, and who may look at threads.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use axum::http::request::Parts;
+use axum::response::Response;
+use serde_json::{Value, json};
+use talia_app::{ClientSession, RpcError};
+use talia_auth::{Connection, SessionCheck, TicketUse};
+use talia_kernel::{ProviderSnapshot, ProviderSnapshots, SettingsReader};
+use talia_model::*;
+
+/// The settings upstream had: every agent of the case enabled, and the case's
+/// own.
+pub struct Settings(Arc<ServerSettings>);
+
+impl Settings {
+    pub fn of(answer: &Value) -> Self {
+        let agents = answer["providers"].as_object().unwrap().iter();
+        let agents = agents.map(|(instance, agent)| {
+            let agent = json!({ "driver": agent["driver"], "enabled": true });
+            (instance.clone(), agent)
+        });
+        let mut settings = json!({ "providerInstances": Value::Object(agents.collect()) });
+        for (key, value) in answer["settings"].as_object().into_iter().flatten() {
+            settings[key] = value.clone();
+        }
+        Self(Arc::new(serde_json::from_value(settings).unwrap()))
+    }
+}
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        self.0.clone()
+    }
+}
+
+pub struct Catalog(Vec<ProviderSnapshot>);
+
+impl Catalog {
+    pub fn of(answer: &Value) -> Self {
+        let catalog = answer.get("catalog").cloned().unwrap_or(json!([]));
+        Self(serde_json::from_value(catalog).unwrap())
+    }
+}
+
+#[async_trait]
+impl ProviderSnapshots for Catalog {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        self.0.clone()
+    }
+    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        self.0.clone()
+    }
+}
+
+/// No client connects here.
+pub struct NoClients;
+
+#[async_trait]
+impl SessionCheck for NoClients {
+    async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
+        panic!("no client connects here")
+    }
+    async fn authenticate_upgrade(
+        &self,
+        _: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        panic!("no client connects here")
+    }
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        panic!("no client connects here")
+    }
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        panic!("no client connects here")
+    }
+}

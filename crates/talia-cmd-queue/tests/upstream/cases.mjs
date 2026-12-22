@@ -146,6 +146,8 @@ const unread = (name, sent, over = {}) => ({
   ...over,
 });
 
+const joins = { dispatchMode: { type: "steer_active", targetRunId: run(1) } };
+
 export default [
   completes("completed", [queue(2)]),
   completes("completed-two", [queue(2), queue(3, { attachments: [image] })]),
@@ -366,4 +368,19 @@ export default [
     ],
     watch: [says("turnInterrupted")],
   }),
+  // Two messages wait for the turn that starts, one for a turn of its own.
+  {
+    name: "parked",
+    prepare: [
+      ...thread,
+      send(1),
+      queue(2),
+      send(3, joins),
+      send(4, joins),
+      other("queued-run.reorder", { runId: run(4), beforeRunId: run(2) }),
+      work,
+      wait,
+    ],
+    watch: [says("turnRunning")],
+  },
 ];

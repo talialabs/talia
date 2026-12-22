@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use talia_app::{Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, ContextHandoffs, Decide, DispatchError, OrchestrationRegistry, PolicyResolver,
-    QueueControl, Sessions, WorkspaceHolds,
+    QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
 };
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
@@ -27,6 +27,7 @@ mod records;
 mod refuse;
 mod start;
 mod steer;
+mod worktree;
 
 pub use queued::QueuedMessages;
 
@@ -43,6 +44,8 @@ pub struct Services {
     pub queue: Want<dyn QueueControl>,
     /// Without it no worktree is being prepared.
     pub holds: Want<dyn WorkspaceHolds>,
+    /// Without it every agent is enabled.
+    pub settings: Want<dyn SettingsReader>,
     /// Without it a thread stays on the provider instance it started with.
     pub handoffs: Want<dyn ContextHandoffs>,
 }
@@ -68,6 +71,20 @@ impl CommandHandler for MessageDispatch {
         }
         Err(refuse::unbuilt(cx, command, command.kind()))
     }
+
+    async fn before_locks(
+        &self,
+        reads: &dyn Reads,
+        command: &Command,
+    ) -> Result<(), DispatchError> {
+        if let Some(holds) = self.services.holds.get()
+            && let Command::Client(client) = command
+            && let ClientCommand::MessageDispatch(message) = client.as_ref()
+        {
+            return worktree::ensure(holds.as_ref(), reads, command, message).await;
+        }
+        Ok(())
+    }
 }
 
 pub struct CmdMessage;
@@ -84,6 +101,7 @@ impl Feature for CmdMessage {
             sessions: app.wants::<dyn Sessions>(),
             queue: app.wants::<dyn QueueControl>(),
             holds: app.wants::<dyn WorkspaceHolds>(),
+            settings: app.wants::<dyn SettingsReader>(),
             handoffs: app.wants::<dyn ContextHandoffs>(),
         };
         QueuedMessages::register(services.clone(), app);

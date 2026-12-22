@@ -13,7 +13,7 @@ use talia_prims::random::SystemRandom;
 use talia_rules::{self as rules, WorkStatus};
 
 use crate::Delegation;
-use crate::complete::parent_of;
+use crate::complete::{After, parent_of};
 use crate::progress::is_held;
 use crate::support::{lock, value};
 
@@ -47,6 +47,12 @@ impl Delegation {
             }
             self.finalize(child_id, ended).await?
         };
+        self.dismiss(child_id, after).await;
+        Ok(())
+    }
+
+    /// The questions a finished task leaves. The caller holds no lock.
+    pub(crate) async fn dismiss(&self, child_id: &ThreadId, after: After) {
         for request_id in after.questions {
             let id = format!("command:system:delegated-task-question:{request_id}");
             let dismiss = ClientCommand::ThreadUserInputDismiss(Dismiss {
@@ -63,7 +69,6 @@ impl Delegation {
                 );
             }
         }
-        Ok(())
     }
 
     /// A nested subagent of the agent's own can have events and no thread here.
@@ -122,10 +127,10 @@ impl DelegationHooks for Delegation {
 
     async fn parent_stopped(
         &self,
-        _cx: &mut Decide<'_>,
-        _command: &Command,
+        cx: &mut Decide<'_>,
+        command: &Command,
     ) -> Result<(), DispatchError> {
-        Ok(())
+        crate::disposal::parent_stopped(cx, command).await
     }
 
     async fn offer_deliveries(&self, lock: &ThreadGuard) -> Result<(), DispatchError> {

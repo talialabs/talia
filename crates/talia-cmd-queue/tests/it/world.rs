@@ -14,10 +14,11 @@ use talia_engine::EngineFeature;
 use talia_fold::MemoryOverlay;
 use talia_kernel::testing::{FakeSink, id};
 use talia_kernel::{
-    Cause, ClaimedEffect, CommandCommit, CommandReceipt, Committed, Dispatcher, Env, EventSink,
-    EventStream, Lane, OrchestrationRegistry, Outbox, Overlay, PendingEffect, PolicyResolver,
-    QueueControl, Reactor, ReactorList, Reads, ReceiptStatus, RejectedCommand, Sessions,
-    SettingsReader, SinkError, Subscription, Write, Written, cause,
+    Cause, ClaimedEffect, CommandCommit, CommandHandler, CommandReceipt, Committed, Decide,
+    DispatchError, Dispatcher, Env, EventSink, EventStream, Lane, OrchestrationRegistry, Outbox,
+    Overlay, PendingEffect, PolicyResolver, QueueControl, Reactor, ReactorList, Reads,
+    ReceiptStatus, RejectedCommand, Sessions, SettingsReader, SinkError, Subscription, Write,
+    Written, cause,
 };
 use talia_model::*;
 use talia_prims::{ManualClock, UuidSource};
@@ -368,7 +369,24 @@ struct Rest {
     agents: Arc<Agents>,
     sessions: Arc<Busy>,
     settings: Option<Arc<dyn SettingsReader>>,
+    promoted: Arc<Promoted>,
     needs: Mutex<Option<Needs>>,
+}
+
+/// Takes the commands that send a queued message into a turn. What they decide
+/// is compared in `talia-cmd-message`.
+#[derive(Default)]
+pub struct Promoted(pub Mutex<Vec<Value>>);
+
+#[async_trait]
+impl CommandHandler for Promoted {
+    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        let Command::Client(client) = command else {
+            panic!("{command:?}")
+        };
+        self.0.lock().unwrap().push(json!(client));
+        Err(cx.reject(command, "Not now."))
+    }
 }
 
 type Needs = (
@@ -400,8 +418,10 @@ impl Feature for Rest {
             sessions: Want::absent(),
             queue: app.wants(),
             holds: Want::absent(),
+            settings: Want::absent(),
         });
         app.command("message.dispatch", Arc::new(message));
+        app.command("queued-message.promote-to-steer", self.promoted.clone());
         *self.needs.lock().unwrap() = Some((app.needs(), app.needs(), app.needs()));
     }
 }
@@ -409,6 +429,8 @@ impl Feature for Rest {
 pub struct World {
     pub queue: Arc<dyn QueueControl>,
     pub reactor: Arc<dyn Reactor>,
+    pub parked: Arc<dyn Reactor>,
+    pub promoted: Arc<Promoted>,
     pub log: Arc<Log>,
     pub dispatcher: Arc<dyn Dispatcher>,
     app: App,
@@ -446,6 +468,7 @@ impl World {
             })
         });
         let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
+        let promoted = Arc::new(Promoted::default());
         let rest = Rest {
             env: Arc::new(Env {
                 clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -455,16 +478,20 @@ impl World {
             agents: Arc::new(Agents(agents.collect())),
             sessions: Arc::new(Busy::before(answer)),
             settings,
+            promoted: promoted.clone(),
             needs: Mutex::default(),
         };
         let app = talia_app::assemble(&[&EngineFeature, &CmdQueue, &CmdFork, &rest]).unwrap();
         let (dispatcher, queue, reactors) = rest.needs.into_inner().unwrap().unwrap();
-        let [reactor] = &reactors.get().0[..] else {
-            panic!("the queue is one reactor")
+        let named = |name: &str| {
+            let mut all = reactors.get().0.iter();
+            all.find(|it| it.name() == name).unwrap().clone()
         };
         Self {
             queue: queue.get().clone(),
-            reactor: reactor.clone(),
+            reactor: named("queue"),
+            parked: named("parked-steers"),
+            promoted,
             log,
             dispatcher: dispatcher.get().clone(),
             app,
@@ -495,7 +522,7 @@ impl World {
 }
 
 /// The event in a row of upstream's event table.
-fn event_of(row: &Value) -> Value {
+pub fn event_of(row: &Value) -> Value {
     let payload: Value = serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap();
     let mut event = json!({
         "id": row["event_id"],

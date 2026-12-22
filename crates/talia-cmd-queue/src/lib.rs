@@ -24,6 +24,7 @@ mod commit;
 mod common;
 mod ended;
 mod fail;
+mod parked;
 mod start;
 mod unread;
 
@@ -164,6 +165,7 @@ impl Feature for CmdQueue {
             handoffs: app.wants::<dyn ContextHandoffs>(),
         });
         app.reactor(Arc::new(queue.clone()));
+        app.reactor(Arc::new(parked::ParkedSteers(queue.clone())));
         let waits = queue.clone();
         app.on_stop(move || {
             let waits = waits.clone();

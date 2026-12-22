@@ -49,6 +49,7 @@ talia-contracts = { path = "../talia-contracts" }
 talia-engine = { path = "../talia-engine" }
 talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
+talia-git-actions = { path = "../talia-git-actions" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-launch = { path = "../talia-launch" }
@@ -68,6 +69,7 @@ talia-sessions = { path = "../talia-sessions" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-turn-start = { path = "../talia-turn-start" }
 talia-vcs = { path = "../talia-vcs" }

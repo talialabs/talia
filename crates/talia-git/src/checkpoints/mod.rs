@@ -246,7 +246,7 @@ fn last_config_value<'a>(stdout: &'a str, key: &str) -> Option<Option<&'a str>> 
 }
 
 /// Git's reading of a boolean.
-fn git_bool(value: Option<&str>) -> bool {
+pub(crate) fn git_bool(value: Option<&str>) -> bool {
     let Some(value) = value else { return true };
     if ["true", "yes", "on"]
         .iter()

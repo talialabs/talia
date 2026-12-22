@@ -29,7 +29,7 @@ use tokio::sync::Semaphore;
 use crate::errno::lossy;
 use crate::git::Git;
 use crate::internal_paths::Internal;
-use crate::search::{Indexes, Kind};
+use crate::search::{ContentQuery, ContentResult, Indexes, Kind};
 
 /// What the requests are answered from.
 pub struct Files {
@@ -123,6 +123,49 @@ impl Files {
             })
     }
 
+    /// `projects.searchContents`.
+    pub async fn search_contents(&self, payload: &Value) -> Result<Value, RpcError> {
+        self.contents(payload, true).await
+    }
+
+    /// The same, answered as while the content index is still being built.
+    #[doc(hidden)]
+    pub async fn search_contents_before_index(&self, payload: &Value) -> Result<Value, RpcError> {
+        self.contents(payload, false).await
+    }
+
+    /// Whether content searches of `cwd` are answered from the index yet.
+    #[doc(hidden)]
+    pub async fn content_index_ready(&self, cwd: &str) -> bool {
+        self.content_ready(cwd).await
+    }
+
+    async fn contents(&self, payload: &Value, use_index: bool) -> Result<Value, RpcError> {
+        let cwd = text(payload, "cwd")?;
+        let limit = payload["limit"]
+            .as_u64()
+            .ok_or_else(|| RpcError::Die("Missing integer field 'limit'".to_owned()))?;
+        let query = ContentQuery {
+            query: text(payload, "query")?,
+            limit: usize::try_from(limit).unwrap_or(usize::MAX),
+            case_sensitive: payload["caseSensitive"] == Value::Bool(true),
+            whole_word: payload["wholeWord"] == Value::Bool(true),
+            use_regex: payload["useRegex"] == Value::Bool(true),
+        };
+        self.search_in_files(&cwd, &query, use_index)
+            .await
+            .map(ContentResult::wire)
+            .map_err(|error| {
+                RpcError::Fail(error.search_wire(
+                    "ProjectSearchContentsError",
+                    "contents",
+                    &cwd,
+                    &query.query,
+                    limit,
+                ))
+            })
+    }
+
     /// `projects.listEntries`.
     pub async fn list_entries(&self, payload: &Value) -> Result<Value, RpcError> {
         let cwd = text(payload, "cwd")?;
@@ -208,6 +251,11 @@ impl Feature for FilesFeature {
         app.unary("projects.searchEntries", move |request: RpcRequest| {
             let files = Arc::clone(&service);
             async move { files.search_entries(&request.payload).await }
+        });
+        let service = Arc::clone(&files);
+        app.unary("projects.searchContents", move |request: RpcRequest| {
+            let files = Arc::clone(&service);
+            async move { files.search_contents(&request.payload).await }
         });
         let service = Arc::clone(&files);
         app.unary("projects.listEntries", move |request: RpcRequest| {

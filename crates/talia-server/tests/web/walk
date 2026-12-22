@@ -6,8 +6,13 @@
 #   crates/talia-server/tests/web/walk --real-claude    the installed `claude` instead (see below)
 #   crates/talia-server/tests/web/walk --upstream       upstream's own server, to compare with
 #
+#   --web <directory>  another build of the web app, such as the redesigned one
+#   --look <name>      where that app has its controls: upstream (default) or redesign
+#   --dark             the dark theme
+#   --size <w>x<h>     the window; default 1360x860
 #   --only <word>      only the steps whose name has the word, and what they need
 #   --binary <file>    a talia that is built already
+#   --package <folder> what scripts/package.sh made: its program with its own web app
 #   --out <directory>  where pictures and logs go; default target/walk/<which>
 #
 # The last line is PASS or FAIL and the exit code says the same. The directory
@@ -23,11 +28,24 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../../../.." && pwd)
 . "$root/scripts/upstream-env.sh"
-TALIA_WEB_APP=$("$root/scripts/build-upstream-web.sh")
+web=
+previous=
+for argument in "$@"; do
+  case "$argument" in
+    --web=*) web=${argument#--web=} ;;
+    --package=*) web=${argument#--package=}/web ;;
+  esac
+  case "$previous" in
+    --web) web=$argument ;;
+    --package) web=$argument/web ;;
+  esac
+  previous=$argument
+done
+TALIA_WEB_APP=${web:-$("$root/scripts/build-upstream-web.sh")}
 export TALIA_WEB_APP
 build=yes
 for argument in "$@"; do
-  case "$argument" in --binary | --binary=* | --upstream) build= ;; esac
+  case "$argument" in --binary | --binary=* | --package | --package=* | --upstream) build= ;; esac
 done
 if [ -n "$build" ]; then
   (cd "$root" && scripts/heavy cargo build --quiet -p talia-server 2> >(grep -A8 '^error' >&2))

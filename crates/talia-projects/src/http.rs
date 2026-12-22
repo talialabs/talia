@@ -175,7 +175,11 @@ impl Services {
             )
         };
         let done = rpc::apply(Arc::clone(&self.projects), mutation).await;
-        match done.and_then(|row| row.to_project().map_err(ProjectError::unreadable)) {
+        match done.and_then(|row| {
+            self.projects
+                .hydrated(&row)
+                .map_err(ProjectError::unreadable)
+        }) {
             Ok(project) => Ok(answer(StatusCode::OK, &project)),
             Err(error @ ProjectError::Operation { .. }) => {
                 Err(self.internal("project_mutation_failed", &error))

@@ -16,7 +16,9 @@ import {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
   OrchestratorMcpDelegateTaskInput,
+  OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpTaskCancelInput,
+  OrchestratorMcpTaskCancelResult,
   OrchestratorMcpTaskStatusInput,
 } from "@t3tools/contracts";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
@@ -146,11 +148,11 @@ const DEFAULT_CAPABILITIES = {
   codex: CodexProviderCapabilities,
 };
 
-/** The agents' tools a case can call: the input's schema and the method of `OrchestratorMcpService`. */
+/** The agents' tools a case can call: the schemas of input and result, and the method of `OrchestratorMcpService`. */
 const TOOLS = {
-  delegate_task: [OrchestratorMcpDelegateTaskInput, (service, scope, input) => service.delegateTask(scope, input)],
-  task_status: [OrchestratorMcpTaskStatusInput, (service, scope, input) => service.taskStatus(scope, input.taskId)],
-  task_cancel: [OrchestratorMcpTaskCancelInput, (service, scope, input) => service.cancelTask(scope, input)],
+  delegate_task: [OrchestratorMcpDelegateTaskInput, OrchestratorMcpDelegateTaskResult, (service, scope, input) => service.delegateTask(scope, input)],
+  task_status: [OrchestratorMcpTaskStatusInput, OrchestratorMcpDelegateTaskResult, (service, scope, input) => service.taskStatus(scope, input.taskId)],
+  task_cancel: [OrchestratorMcpTaskCancelInput, OrchestratorMcpTaskCancelResult, (service, scope, input) => service.cancelTask(scope, input)],
 };
 
 /** `overrides` are per section: `{ turns: { supportsActiveSteering: false } }`. */
@@ -343,8 +345,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
 
   /** The tables a decision may read, those without rows left out. */
   const stateTables = Effect.gen(function* () {
+    const log = testCase.log === true ? ` OR name IN ('${RECEIPTS}', 'orchestration_events')` : "";
     const found = yield* sql.unsafe(`SELECT name FROM sqlite_master WHERE type = 'table'
-      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects') ORDER BY name`);
+      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects'${log}) ORDER BY name`);
     const filled = [];
     for (const { name } of found) {
       if ((yield* sql.unsafe(`SELECT 1 FROM "${name}" LIMIT 1`)).length > 0) filled.push(name);
@@ -462,7 +465,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
 
   /** The service behind the tools, on the case's database; what tools of tasks never call is absent. */
   const callTool = Effect.fn("callTool")(function* ({ name, arguments: args, caller = {} }) {
-    const [schema, method] = TOOLS[name];
+    const [schema, answer, method] = TOOLS[name];
     const absent = (tag) => Layer.succeed(tag, {});
     const layerThreads = ThreadManagementService.layer.pipe(
       Layer.provide(CommandReceiptStore.layer),
@@ -517,6 +520,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       Effect.tap(ThreadAccess.assertLiveCaller),
       Effect.andThen(Schema.decodeUnknownEffect(schema)(args)),
       Effect.flatMap((input) => method(service, scope, input)),
+      Effect.flatMap(Schema.encodeUnknownEffect(answer)),
       Effect.map((ok) => ({ ok: plain(ok) })),
       Effect.catch((error) => Effect.succeed({ error: { code: error.code, message: error.message } })),
       Effect.provideService(McpInvocationContext.McpInvocationContext, scope),

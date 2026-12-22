@@ -1,0 +1,521 @@
+{
+ "projects": [
+  {
+   "id": "project:known",
+   "title": "known",
+   "workspaceRoot": "/work/known",
+   "repositoryIdentity": {
+    "canonicalKey": "github.com/acme/known",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/acme/known.git"
+    },
+    "rootPath": "/work/known",
+    "displayName": "acme/known",
+    "provider": "github",
+    "owner": "acme",
+    "name": "known",
+    "origin": {
+     "canonicalKey": "github.com/me/known",
+     "remoteUrl": "https://github.com/me/known.git",
+     "displayName": "me/known"
+    }
+   },
+   "defaultModelSelection": null,
+   "scripts": [],
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  {
+   "id": "project:none",
+   "title": "none",
+   "workspaceRoot": "/work/none",
+   "repositoryIdentity": null,
+   "defaultModelSelection": null,
+   "scripts": [],
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  {
+   "id": "project:unasked",
+   "title": "unasked",
+   "workspaceRoot": "/work/unasked",
+   "repositoryIdentity": null,
+   "defaultModelSelection": null,
+   "scripts": [],
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  }
+ ],
+ "resolved": [
+  "/work/known",
+  "/work/none"
+ ],
+ "later": [
+  {
+   "id": "project:known",
+   "title": "known",
+   "workspaceRoot": "/work/known",
+   "repositoryIdentity": {
+    "canonicalKey": "github.com/acme/known",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/acme/known.git"
+    },
+    "rootPath": "/work/known",
+    "displayName": "acme/known",
+    "provider": "github",
+    "owner": "acme",
+    "name": "known",
+    "origin": {
+     "canonicalKey": "github.com/me/known",
+     "remoteUrl": "https://github.com/me/known.git",
+     "displayName": "me/known"
+    }
+   },
+   "defaultModelSelection": null,
+   "scripts": [],
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  {
+   "id": "project:none",
+   "title": "none",
+   "workspaceRoot": "/work/none",
+   "repositoryIdentity": null,
+   "defaultModelSelection": null,
+   "scripts": [],
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  {
+   "id": "project:unasked",
+   "title": "unasked",
+   "workspaceRoot": "/work/unasked",
+   "repositoryIdentity": {
+    "canonicalKey": "github.com/acme/unasked",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/acme/unasked.git"
+    },
+    "rootPath": "/work/unasked",
+    "displayName": "acme/unasked",
+    "provider": "github",
+    "owner": "acme",
+    "name": "unasked",
+    "origin": {
+     "canonicalKey": "github.com/me/unasked",
+     "remoteUrl": "https://github.com/me/unasked.git",
+     "displayName": "me/unasked"
+    }
+   },
+   "defaultModelSelection": null,
+   "scripts": [],
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  }
+ ],
+ "digest": "7oRKaio-njPx-Nkz0hDXN7PJHy-KESQcbkkg3osJSkA",
+ "initial": [
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:known",
+      "title": "known",
+      "workspaceRoot": "/work/known",
+      "repositoryIdentity": {
+       "canonicalKey": "github.com/acme/known",
+       "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/acme/known.git"
+       },
+       "rootPath": "/work/known",
+       "displayName": "acme/known",
+       "provider": "github",
+       "owner": "acme",
+       "name": "known",
+       "origin": {
+        "canonicalKey": "github.com/me/known",
+        "remoteUrl": "https://github.com/me/known.git",
+        "displayName": "me/known"
+       }
+      },
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     },
+     {
+      "id": "project:none",
+      "title": "none",
+      "workspaceRoot": "/work/none",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     },
+     {
+      "id": "project:unasked",
+      "title": "unasked",
+      "workspaceRoot": "/work/unasked",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   }
+  },
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:none",
+      "title": "none",
+      "workspaceRoot": "/work/none",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   },
+   "resolvedRepositoryIdentityRoots": [
+    "/work/none"
+   ]
+  }
+ ],
+ "resume": [
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:known",
+      "title": "known",
+      "workspaceRoot": "/work/known",
+      "repositoryIdentity": {
+       "canonicalKey": "github.com/acme/known",
+       "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/acme/known.git"
+       },
+       "rootPath": "/work/known",
+       "displayName": "acme/known",
+       "provider": "github",
+       "owner": "acme",
+       "name": "known",
+       "origin": {
+        "canonicalKey": "github.com/me/known",
+        "remoteUrl": "https://github.com/me/known.git",
+        "displayName": "me/known"
+       }
+      },
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     },
+     {
+      "id": "project:none",
+      "title": "none",
+      "workspaceRoot": "/work/none",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   },
+   "resolvedRepositoryIdentityRoots": [
+    "/work/known",
+    "/work/none"
+   ]
+  }
+ ],
+ "resumeKnown": [
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:none",
+      "title": "none",
+      "workspaceRoot": "/work/none",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   },
+   "resolvedRepositoryIdentityRoots": [
+    "/work/none"
+   ]
+  }
+ ],
+ "refresh": {
+  "kind": "snapshot",
+  "snapshot": {
+   "schemaVersion": 2,
+   "snapshotSequence": 7,
+   "projects": [
+    {
+     "id": "project:unasked",
+     "title": "unasked",
+     "workspaceRoot": "/work/unasked",
+     "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/unasked",
+      "locator": {
+       "source": "git-remote",
+       "remoteName": "origin",
+       "remoteUrl": "https://github.com/acme/unasked.git"
+      },
+      "rootPath": "/work/unasked",
+      "displayName": "acme/unasked",
+      "provider": "github",
+      "owner": "acme",
+      "name": "unasked",
+      "origin": {
+       "canonicalKey": "github.com/me/unasked",
+       "remoteUrl": "https://github.com/me/unasked.git",
+       "displayName": "me/unasked"
+      }
+     },
+     "defaultModelSelection": null,
+     "scripts": [],
+     "createdAt": "2026-01-01T00:00:00.000Z",
+     "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+   ],
+   "threads": [],
+   "archivedThreads": []
+  },
+  "resolvedRepositoryIdentityRoots": [
+   "/work/unasked"
+  ]
+ },
+ "updated": {
+  "kind": "project.updated",
+  "sequence": 8,
+  "project": {
+   "id": "project:none",
+   "title": "none",
+   "workspaceRoot": "/work/none",
+   "repositoryIdentity": null,
+   "defaultModelSelection": null,
+   "scripts": [],
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  }
+ },
+ "sent": [
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:known",
+      "title": "known",
+      "workspaceRoot": "/work/known",
+      "repositoryIdentity": {
+       "canonicalKey": "github.com/acme/known",
+       "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/acme/known.git"
+       },
+       "rootPath": "/work/known",
+       "displayName": "acme/known",
+       "provider": "github",
+       "owner": "acme",
+       "name": "known",
+       "origin": {
+        "canonicalKey": "github.com/me/known",
+        "remoteUrl": "https://github.com/me/known.git",
+        "displayName": "me/known"
+       }
+      },
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     },
+     {
+      "id": "project:none",
+      "title": "none",
+      "workspaceRoot": "/work/none",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     },
+     {
+      "id": "project:unasked",
+      "title": "unasked",
+      "workspaceRoot": "/work/unasked",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   }
+  },
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:none",
+      "title": "none",
+      "workspaceRoot": "/work/none",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   },
+   "resolvedRepositoryIdentityRoots": [
+    "/work/none"
+   ]
+  },
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:unasked",
+      "title": "unasked",
+      "workspaceRoot": "/work/unasked",
+      "repositoryIdentity": {
+       "canonicalKey": "github.com/acme/unasked",
+       "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/acme/unasked.git"
+       },
+       "rootPath": "/work/unasked",
+       "displayName": "acme/unasked",
+       "provider": "github",
+       "owner": "acme",
+       "name": "unasked",
+       "origin": {
+        "canonicalKey": "github.com/me/unasked",
+        "remoteUrl": "https://github.com/me/unasked.git",
+        "displayName": "me/unasked"
+       }
+      },
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   },
+   "resolvedRepositoryIdentityRoots": [
+    "/work/unasked"
+   ]
+  },
+  {
+   "kind": "project.updated",
+   "sequence": 8,
+   "project": {
+    "id": "project:none",
+    "title": "none",
+    "workspaceRoot": "/work/none",
+    "repositoryIdentity": null,
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "snapshot",
+   "snapshot": {
+    "schemaVersion": 2,
+    "snapshotSequence": 7,
+    "projects": [
+     {
+      "id": "project:unasked",
+      "title": "unasked",
+      "workspaceRoot": "/work/unasked",
+      "repositoryIdentity": {
+       "canonicalKey": "github.com/acme/unasked",
+       "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/acme/unasked.git"
+       },
+       "rootPath": "/work/unasked",
+       "displayName": "acme/unasked",
+       "provider": "github",
+       "owner": "acme",
+       "name": "unasked",
+       "origin": {
+        "canonicalKey": "github.com/me/unasked",
+        "remoteUrl": "https://github.com/me/unasked.git",
+        "displayName": "me/unasked"
+       }
+      },
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+     }
+    ],
+    "threads": [],
+    "archivedThreads": []
+   },
+   "resolvedRepositoryIdentityRoots": [
+    "/work/unasked"
+   ]
+  }
+ ]
+}

@@ -50,6 +50,10 @@ pub(crate) struct Exec<'a> {
     pub max_output_bytes: usize,
     /// Truncate and mark, where the default is to fail over the limit.
     pub truncate: bool,
+    /// With `truncate`: end git at the limit and call that success.
+    pub stop_at_limit: bool,
+    /// With `truncate`: say in the output that it was cut.
+    pub marker: bool,
     pub fallback_detail: Option<String>,
     pub on_stdout: Option<ChunkSink<'a>>,
     pub on_stderr: Option<ChunkSink<'a>>,
@@ -73,6 +77,8 @@ impl<'a> Exec<'a> {
             timeout: Some(DEFAULT_TIMEOUT),
             max_output_bytes: DEFAULT_MAX_OUTPUT_BYTES,
             truncate: false,
+            stop_at_limit: false,
+            marker: true,
             fallback_detail: None,
             on_stdout: None,
             on_stderr: None,
@@ -122,6 +128,19 @@ impl<'a> Exec<'a> {
 
     pub fn truncate(mut self) -> Self {
         self.truncate = true;
+        self
+    }
+
+    pub fn stop_at_limit(mut self) -> Self {
+        self.truncate = true;
+        self.stop_at_limit = true;
+        self
+    }
+
+    /// Truncate over the limit, adding nothing to what git said.
+    pub fn cut(mut self) -> Self {
+        self.truncate = true;
+        self.marker = false;
         self
     }
 
@@ -225,11 +244,12 @@ impl GitDriver {
             } else {
                 OutputMode::Error
             },
-            truncated_marker: if exec.truncate {
+            truncated_marker: if exec.truncate && exec.marker {
                 OUTPUT_TRUNCATED_MARKER
             } else {
                 ""
             },
+            stop_at_limit: exec.stop_at_limit,
             cancel: &self.vcs.cancel,
             on_stdout: match exec.on_stdout.as_mut() {
                 Some(sink) => Some(&mut **sink),

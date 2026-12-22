@@ -14,6 +14,7 @@ mod process;
 mod project_file;
 mod pull;
 mod refs;
+mod review;
 mod status;
 mod text;
 mod vcs;

@@ -73,6 +73,20 @@ fn no_service_keeps_a_default() {
             sources(&entry.path().join("src"), &mut files);
         }
     }
+    // Modules that are only compiled for tests have files of their own.
+    let mut only_tests = BTreeSet::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        for after in text.split("#[cfg(test)]\nmod ").skip(1) {
+            if let Some((name, _)) = after
+                .split_once(';')
+                .filter(|(name, _)| !name.contains(' '))
+            {
+                only_tests.insert(file.with_file_name(format!("{name}.rs")));
+            }
+        }
+    }
+    files.retain(|file| !only_tests.contains(file));
     let mut kept = BTreeSet::new();
     let mut built = BTreeSet::new();
     for file in files {

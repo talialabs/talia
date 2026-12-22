@@ -10,3 +10,9 @@ trap 'rm -rf "$home"' EXIT
 env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" "$node" "$here/static.mjs"
 env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" "$node" "$here/server.mjs"
 env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" "$node" "$here/functions.mjs"
+(
+  cd "$TALIA_UPSTREAM/apps/server"
+  env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" TMPDIR="$home" \
+    "$node" --no-warnings --input-type=module - "$here/intake-cases.json" \
+    "$here/expected/intake.json" <"$here/intake.mjs"
+)
