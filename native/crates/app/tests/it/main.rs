@@ -23,6 +23,7 @@ mod terminal;
 mod text;
 mod threads;
 mod turns;
+mod walk;
 mod window;
 
 const FRAME: f64 = 1.0 / 60.0;
