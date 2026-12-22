@@ -502,6 +502,30 @@ pub trait SessionEventStore: Send + Sync {
     ) -> Result<(), Cause>;
 }
 
+/// Signs agents in to the server's own MCP endpoint. `talia-mcp`. Without it
+/// agents get no tools of this server.
+#[async_trait]
+pub trait McpCredentials: Send + Sync {
+    /// Gives the thread's agent a credential before its session opens or takes
+    /// the thread over; one that still fits is kept (`prepareMcpSession`). The
+    /// adapter finds it in [`talia_provider::McpSessions`].
+    async fn prepare(&self, thread_id: &ThreadId, instance: &ProviderInstanceId) -> McpLease;
+    /// The thread's agent works, so its credential stays valid
+    /// (`touchActiveMcpThread`).
+    fn touch(&self, thread_id: &ThreadId);
+}
+
+/// Keeps a credential valid. It is revoked when its last lease is dropped.
+pub struct McpLease(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for McpLease {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
 /// Ends the hold when dropped.
 pub struct TurnHold(pub Option<Box<dyn FnOnce() + Send + Sync>>);
 
