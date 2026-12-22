@@ -1696,6 +1696,10 @@ pub struct FolderCatalog {
     /// The agent did not answer for this folder, so `slash_commands` are the
     /// machine's.
     pub pending: bool,
+    /// The folder's models, where they are others than the machine's.
+    pub models: Option<serde_json::Value>,
+    /// The models were not read, so what was found before stays.
+    pub models_pending: bool,
 }
 
 /// One question to a model outside of any thread, answered in the form of

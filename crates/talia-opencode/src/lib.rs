@@ -29,6 +29,7 @@ mod server;
 mod session;
 mod settings;
 mod status;
+mod text;
 mod tool_items;
 mod usage;
 mod version;

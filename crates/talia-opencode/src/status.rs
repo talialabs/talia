@@ -24,6 +24,7 @@ const CLI_TIMEOUT: Duration = Duration::from_secs(10);
 /// `OPENCODE_SERVER_PROBE_TIMEOUT_MS`
 const SERVER_TIMEOUT: Duration = Duration::from_secs(5);
 const COMMANDS_TIMEOUT: Duration = Duration::from_secs(10);
+const MODELS_TIMEOUT: Duration = Duration::from_secs(10);
 
 const NOT_V2: &str = "OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.";
 
@@ -227,11 +228,11 @@ impl Instance {
         Err("The server did not identify itself as OpenCode.".to_owned())
     }
 
-    fn external(&self) -> bool {
+    pub(crate) fn external(&self) -> bool {
         !self.settings.server_url.is_empty()
     }
 
-    fn external_client(&self, folder: &str) -> Client {
+    pub(crate) fn external_client(&self, folder: &str) -> Client {
         let settings = &self.settings;
         Client::new(
             self.http.clone(),
@@ -473,7 +474,7 @@ impl ProviderStatus for Status {
         Some(usage_limits(now, allowed, false))
     }
 
-    async fn folder(&self, cwd: &str, _machine: &Value) -> Option<FolderCatalog> {
+    async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
         let instance = &self.0;
         if !instance.settings.enabled {
             return None;
@@ -495,16 +496,31 @@ impl ProviderStatus for Status {
             )
         };
         let limit = probe_timeout(COMMANDS_TIMEOUT, &instance.env);
-        let (skills, commands) = tokio::join!(
+        let clock = &*instance.host.env.clock;
+        // A project's opencode.jsonc can define providers of its own.
+        let listed = async { tokio::try_join!(client.get("/provider"), client.get("/agent")) };
+        let (skills, commands, listed) = tokio::join!(
             client.get("/skill"),
-            timeout(&*instance.host.env.clock, limit, client.get("/command")),
+            timeout(clock, limit, client.get("/command")),
+            timeout(clock, MODELS_TIMEOUT, listed),
         );
         let pending = commands.is_none();
         let commands = commands.and_then(Result::ok).unwrap_or_default();
+        let models = listed
+            .and_then(Result::ok)
+            .map(|(providers, agents)| catalog::models(&providers, &agents))
+            .filter(|models| !models.is_empty())
+            .map(|models| {
+                let custom = &instance.settings.custom_models;
+                Value::Array(catalog::with_custom(models, custom))
+            });
+        let models_pending = models.is_none();
         Some(FolderCatalog {
             skills: Value::Array(catalog::skills(&skills.unwrap_or_default())),
             slash_commands: Value::Array(catalog::commands(&commands)),
             pending,
+            models: models.filter(|models| *models != machine["models"]),
+            models_pending,
         })
     }
 }

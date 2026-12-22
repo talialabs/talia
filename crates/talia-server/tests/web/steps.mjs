@@ -1447,6 +1447,24 @@ async function openCode(walk) {
     .filter((list) => list?.some((rule) => rule.permission === "t3code/child-rules"));
   const bash = (list) => list.findLast((rule) => rule.permission === "bash" || rule.permission === "*").action;
   assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
+
+  // The subagent has a thread of its own beside the conversation.
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The helper looked.").waitFor();
+  await settle();
+  await shoot("opencode-subagent-thread");
+  await page.goto(address);
+
+  // What OpenCode does by itself once a background task ends is a turn too.
+  await send(page, "PARITY BACKGROUND task");
+  await said(page, "The helper works in the background.").waitFor({ timeout: 30_000 });
+  await settle();
+  writeFileSync(join(sandbox.dir, "opencode.wake"), "");
+  await said(page, "The background task returned CHILD_OK.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-background");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
