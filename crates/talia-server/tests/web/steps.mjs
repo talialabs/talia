@@ -2148,7 +2148,7 @@ async function pullRequestParts(walk) {
  * reached through an "ssh" that answers only once it is let through, or fails:
  * so there is time to cancel, and a reason to show.
  */
-async function cloneProject({ page, sandbox, settle, shoot }) {
+async function cloneProject({ page, origin, sandbox, settle, shoot }) {
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" });
   const source = join(sandbox.dir, "to-clone");
   mkdirSync(source);
@@ -2172,6 +2172,10 @@ eval "exec $last"
     { mode: 0o755 },
   );
   git(sandbox.dir, "config", "--global", "core.sshCommand", ssh);
+  // The step before may have left the app loading, which takes no keys yet.
+  await page.goto(origin);
+  await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+  await settle();
 
   const clone = async (folder) => {
     await page.keyboard.press("ControlOrMeta+k");
