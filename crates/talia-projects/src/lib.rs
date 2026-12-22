@@ -14,6 +14,7 @@ mod folders;
 mod history;
 mod http;
 mod identity;
+mod input;
 mod log;
 mod managed;
 mod monogram;
@@ -70,6 +71,11 @@ impl ProjectFolders for Projects {
         Ok(row
             .filter(|row| row.deleted_at.is_none())
             .map(|row| row.workspace_root))
+    }
+
+    async fn is_active_root(&self, root: &str) -> Result<bool, Cause> {
+        let row = self.active_by_root(root).await;
+        Ok(row.map_err(talia_kernel::cause)?.is_some())
     }
 
     async fn is_archived(&self, project_id: &ProjectId) -> Result<bool, Cause> {

@@ -5,12 +5,14 @@ use std::sync::Arc;
 
 use rune::Pixels;
 use rune::image::ImageLimits;
+use serde_json::Value;
 use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands};
+use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
 
 use super::Main;
+use super::right::Surface;
 
 /// Twice the points a picture takes in the conversation at most.
 const SMALL: (u32, u32) = (1200, 768);
@@ -24,6 +26,17 @@ pub enum Loaded {
     Ready(Picture),
     /// It cannot be got or read.
     Gone,
+}
+
+/// A file in the panel, as far as it is read.
+pub enum Opened {
+    Loading,
+    Ready {
+        lines: Arc<[String]>,
+        /// Only the beginning of a large file came.
+        truncated: bool,
+    },
+    Failed(String),
 }
 
 #[derive(Clone)]
@@ -64,7 +77,7 @@ fn large(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGE, LARGE)
 }
 
-fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
+pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
     let limits = ImageLimits::default();
     let info = rune::image::probe_raster(file, limits).ok()?;
     let [own_width, own_height] = info.upright_size.unwrap_or(info.encoded_size);
@@ -91,6 +104,12 @@ pub struct State {
     preview: Option<Preview>,
     /// The thread whose pictures are kept.
     pictures_of: Option<String>,
+    /// By folder and path.
+    files: HashMap<(String, String), Opened>,
+    /// The line each path was last opened at.
+    lines: HashMap<String, u32>,
+    /// The line to scroll to, once it is there.
+    jump: Option<u32>,
 }
 
 /// The strip over the message field that says why the last run failed.
@@ -276,6 +295,98 @@ impl Main {
 
     pub fn close_preview(&mut self) {
         self.conversation.preview = None;
+    }
+
+    fn folder(&self) -> Option<String> {
+        let row = self.thread_row()?;
+        Some(row.cwd.clone()).filter(|cwd| !cwd.is_empty())
+    }
+
+    /// Opens the file a link of a message names, in the panel. False when it names none.
+    pub fn open_link(&mut self, href: &str) -> bool {
+        let Some(cwd) = self.folder() else {
+            return false;
+        };
+        let Some(target) = file_link::target(href, &cwd) else {
+            return false;
+        };
+        // Read again: the agent may have changed it since.
+        self.conversation.files.remove(&(cwd, target.path.clone()));
+        match target.line {
+            Some(line) => self.conversation.lines.insert(target.path.clone(), line),
+            None => self.conversation.lines.remove(&target.path),
+        };
+        self.conversation.jump = target.line;
+        self.open_surface(Surface::File(target.path));
+        true
+    }
+
+    /// Reads the file of the tab that is shown, if it is not here.
+    pub(super) fn load_shown_file(&mut self) {
+        let Some(Surface::File(path)) = self.surface() else {
+            return;
+        };
+        let path = path.clone();
+        let Some(cwd) = self.folder() else {
+            return;
+        };
+        let key = (cwd, path);
+        if self.conversation.files.contains_key(&key) {
+            return;
+        }
+        let call = file_link::read(&key.0, &key.1);
+        self.conversation.files.insert(key.clone(), Opened::Loading);
+        self.call(call, move |main, answer| match answer {
+            Ok(value) => main.keep_file(key, &value),
+            // Asked again when the connection is back.
+            Err(refusal) if refusal.tag == NOT_REACHED => {
+                main.conversation.files.remove(&key);
+            }
+            Err(refusal) => {
+                main.conversation
+                    .files
+                    .insert(key, Opened::Failed(refusal.text));
+            }
+        });
+    }
+
+    fn keep_file(&mut self, key: (String, String), answer: &Value) {
+        let opened = match file_link::contents(answer) {
+            Some((contents, truncated)) => Opened::Ready {
+                lines: contents.lines().map(str::to_owned).collect(),
+                truncated,
+            },
+            None => Opened::Failed("The file cannot be read.".to_owned()),
+        };
+        self.conversation.files.insert(key, opened);
+    }
+
+    pub(super) fn forget_file(&mut self, path: &str) {
+        if let Some(cwd) = self.folder() {
+            self.conversation.files.remove(&(cwd, path.to_owned()));
+        }
+    }
+
+    #[must_use]
+    pub fn opened_file(&self, path: &str) -> Option<&Opened> {
+        let key = (self.folder()?, path.to_owned());
+        self.conversation.files.get(&key)
+    }
+
+    #[must_use]
+    pub fn opened_line(&self, path: &str) -> Option<u32> {
+        self.conversation.lines.get(path).copied()
+    }
+
+    /// The line to scroll to now, once.
+    pub(super) fn take_jump(&mut self) -> Option<u32> {
+        let Some(Surface::File(path)) = self.surface() else {
+            return None;
+        };
+        match self.opened_file(path) {
+            Some(Opened::Ready { .. }) => self.conversation.jump.take(),
+            _ => None,
+        }
     }
 
     pub fn dismiss_failure(&mut self) {

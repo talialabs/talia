@@ -37,8 +37,8 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
   ranges, validators, the scroll script of previewed pages and the escape
-  script of fullscreen HTML. `github-media` is refused with upstream's error, so
-  the app loads the address as written.
+  script of fullscreen HTML. `github-media` is for pictures of a
+  private pull request (below).
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the

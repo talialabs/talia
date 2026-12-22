@@ -28,7 +28,7 @@ fn is_bare_repository(names: &[std::ffi::OsString]) -> bool {
     has("HEAD") && has("objects") && has("refs")
 }
 
-fn walk(root: &Path, beside: &[PathBuf]) -> std::io::Result<Measured> {
+fn walk(root: &Path, beside: &[PathBuf], submodules: &[PathBuf]) -> std::io::Result<Measured> {
     let disk = std::fs::symlink_metadata(root)?.dev();
     let mut found = Measured::default();
     let mut folders = vec![root.to_owned()];
@@ -57,7 +57,10 @@ fn walk(root: &Path, beside: &[PathBuf]) -> std::io::Result<Measured> {
             }
             names.push(entry.file_name());
         }
-        let inside = folder != root;
+        // The submodules were asked about; what is inside their `.git` folders is
+        // theirs.
+        let own = |of: &PathBuf| folder == *of || folder.starts_with(of.join(".git"));
+        let inside = folder != root && !submodules.iter().any(own);
         let has_own = names
             .iter()
             .any(|name| REPOSITORIES.iter().any(|it| name == it));
@@ -69,14 +72,19 @@ fn walk(root: &Path, beside: &[PathBuf]) -> std::io::Result<Measured> {
 }
 
 pub(crate) async fn measure(folder: &Path) -> Measured {
-    measure_beside(folder, &[]).await
+    measure_beside(folder, &[], &[]).await
 }
 
 /// [`measure`] without the folders `beside`, which are asked about by
-/// themselves.
-pub(crate) async fn measure_beside(folder: &Path, beside: &[PathBuf]) -> Measured {
+/// themselves, and with these `submodules`, whose repositories do not keep it.
+pub(crate) async fn measure_beside(
+    folder: &Path,
+    beside: &[PathBuf],
+    submodules: &[PathBuf],
+) -> Measured {
     let (folder, beside) = (folder.to_owned(), beside.to_vec());
-    let walked = tokio::task::spawn_blocking(move || walk(&folder, &beside)).await;
+    let submodules = submodules.to_vec();
+    let walked = tokio::task::spawn_blocking(move || walk(&folder, &beside, &submodules)).await;
     match walked {
         Ok(Ok(measured)) => measured,
         Ok(Err(_)) | Err(_) => Measured {

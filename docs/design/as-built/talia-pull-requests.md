@@ -70,13 +70,23 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
+`stack.rs` puts a pull request into a native GitHub stack (`linkStack`) and merges, arms or
+disarms one as a whole (`runAction` with `stackNumber`). Layers that have landed are left out,
+the others must have the heads the caller named, and GitHub gets one request for all of them.
+More careful than upstream: two open pull requests of the branch below stop the linking; a
+merge that was sent and fails in any way but GitHub's own refusal says that it may still be
+running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
+not leave readers with what was held before.
+
 ## Pictures and films (`media.rs`)
 
-`GitHubMedia.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
 `https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
 a port; a redirect is followed by hand, at most three times, and each hop is
 decided for itself. A private attachment is asked for through GitHub's markdown
-renderer, a file kept by Git LFS through its batch address. Proof:
+renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
+host has ten seconds to connect, five minutes to begin its answer and as long
+between two pieces of it; the whole has no limit. Proof:
 `tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
 compares talia's, the `authorization` header included. **Not tried against
 GitHub itself.**
@@ -90,6 +100,9 @@ Proof: `tests/upstream/guide.mjs` (the prompt and the shaping) and `guide_servic
 Missing: a provider that is still being installed is not waited for (upstream's installation gate). Codex reads it in its `read-only` sandbox with upstream's time limit, which no test holds against upstream, and no real agent has written a guide.
 
 ## Missing, against `PullRequestService.ts`
+
+- Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
+  refused.
 
 - A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
   waits for the read, and gives the last one seen only when it fails or meets a rate limit.

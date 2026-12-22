@@ -19,6 +19,7 @@ mod store;
 mod streams;
 #[cfg(test)]
 mod tests;
+mod triggers;
 mod view;
 mod waits;
 mod watcher;

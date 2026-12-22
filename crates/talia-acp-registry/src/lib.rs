@@ -11,6 +11,7 @@ pub mod binaries;
 pub mod catalog;
 pub mod command;
 pub mod configuration;
+pub mod copilot;
 mod failures;
 pub mod feature;
 pub mod fetch;
