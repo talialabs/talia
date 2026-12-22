@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
+    Color, Cursor, Drag, El, Key, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
@@ -225,7 +225,14 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                         tx.focus(key(&pointer), false);
                         main.terminal_press(&pointer, at, drag.clicks, drag.press_mods.shift);
                     }
-                    Phase::Move => main.terminal_drag(&pointer, at),
+                    Phase::Move => {
+                        let past = if drag.y < 0.0 {
+                            1
+                        } else {
+                            -i32::from(drag.y > drag.h)
+                        };
+                        main.terminal_drag(&pointer, at, past);
+                    }
                     Phase::Up => main.terminal_release(&pointer, at),
                 }
             }
@@ -282,6 +289,28 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .child(probe)
         .child(grid)
         .children(problem)
+}
+
+/// The web app's `terminal.toggle`, ⌘J and ⌘⌥T, while no terminal has the keyboard: there
+/// Control belongs to the shell.
+pub fn toggle_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let mods = event.mods;
+    let letter = match &event.key {
+        Key::Command(c) => c.to_string(),
+        Key::Text(text) => text.to_ascii_lowercase(),
+        _ => return false,
+    };
+    let toggles = (letter == "j" && !mods.alt) || (letter == "t" && mods.alt);
+    if !(mods.cmd || mods.ctrl) || mods.shift || !toggles {
+        return false;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    if let Some(terminal) = main.toggle_terminal() {
+        tx.focus(key(&terminal), false);
+    }
+    true
 }
 
 fn button(

@@ -176,9 +176,12 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
         .gap(7.0)
         .items_center()
         .corners([9.0, 9.0, 0.0, 0.0])
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_surface(&show);
+                if let Some(Surface::Terminal(terminal)) = main.surface() {
+                    tx.focus(terminal_view::key(terminal), false);
+                }
             }
         })
         .child(

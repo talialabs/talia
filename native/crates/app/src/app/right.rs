@@ -83,6 +83,12 @@ impl Main {
         Some((&tabs.surfaces, tabs.surfaces.get(tabs.active)))
     }
 
+    /// The open thread's tabs, also while the panel is put away.
+    #[must_use]
+    pub(super) fn tabs_of_thread(&self) -> &[Surface] {
+        self.tabs().map_or(&[], |tabs| &tabs.surfaces)
+    }
+
     /// The tab that is shown.
     #[must_use]
     pub fn surface(&self) -> Option<&Surface> {

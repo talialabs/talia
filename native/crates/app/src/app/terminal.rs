@@ -29,6 +29,8 @@ pub struct Term {
     stream: Option<u64>,
     /// The size the server was last told.
     told: Size,
+    /// The connection is a new one, and it has asked for the size of the first.
+    again: bool,
     /// The shell is open on the server, so closing its tab ends something.
     opened: bool,
     /// Parts of long inputs that wait for the one before.
@@ -92,6 +94,7 @@ impl Term {
             problem: None,
             stream: None,
             told: size,
+            again: false,
             opened: false,
             queue: VecDeque::new(),
             sending: false,
@@ -189,8 +192,7 @@ impl Main {
         };
         self.follow_terminals();
         let suffix = (!self.terminal.known).then(|| self.uuid());
-        let tabs = self.panel_tabs().map(|(tabs, _)| tabs).unwrap_or_default();
-        let open = tabs.iter().filter_map(|tab| match tab {
+        let open = self.tabs_of_thread().iter().filter_map(|tab| match tab {
             Surface::Terminal(id) => Some(id.as_str()),
             _ => None,
         });
@@ -275,8 +277,7 @@ impl Main {
         term.vt.resize(size);
         term.redraw();
         if term.opened {
-            let payload = wire::resize(&id.0, &id.1, size);
-            self.call(Call::read("terminal.resize", payload), |_, _| {});
+            self.resize_shell(&id, size);
         }
     }
 
@@ -319,7 +320,11 @@ impl Main {
                 }
             }
             // The snapshot that follows says it all again.
-            News::Again => {}
+            News::Again => {
+                if let Some(term) = main.term_mut(&of) {
+                    term.again = true;
+                }
+            }
             News::Ended(Some(refusal)) => main.terminal_failed(&of, &refusal),
             // The server does not open again what was closed.
             News::Ended(None) => main.drop_surface(&of.0, &Surface::Terminal(of.1.clone()).id()),
@@ -340,6 +345,7 @@ impl Main {
             return;
         };
         let mut reply = String::new();
+        let mut resize = None;
         match heard {
             Heard::Snapshot {
                 history,
@@ -347,10 +353,15 @@ impl Main {
                 status,
                 error,
             } => {
+                let stale = std::mem::take(&mut term.again) && size != Some(term.told);
                 if let Some(size) = size {
                     term.vt.resize(size);
                 }
                 term.vt.restart(&history);
+                if stale {
+                    term.vt.resize(term.told);
+                    resize = Some(term.told);
+                }
                 term.problem = match status {
                     Status::Error => error,
                     _ => None,
@@ -376,6 +387,14 @@ impl Main {
         if !reply.is_empty() {
             self.send_input(id, Input::Reply(reply));
         }
+        if let Some(size) = resize {
+            self.resize_shell(id, size);
+        }
+    }
+
+    fn resize_shell(&mut self, id: &Id, size: Size) {
+        let payload = wire::resize(&id.0, &id.1, size);
+        self.call(Call::read("terminal.resize", payload), |_, _| {});
     }
 
     /// Sends what goes to the program, one part after the other when there are several.
@@ -634,8 +653,14 @@ impl Main {
         term.redraw();
     }
 
-    /// The pointer moves while it is down.
-    pub fn terminal_drag(&mut self, terminal: &str, (col, row, right): (u16, u16, bool)) {
+    /// The pointer moves while it is down. `past` is above the grid when positive, under it when
+    /// negative: a selection scrolls on there.
+    pub fn terminal_drag(
+        &mut self,
+        terminal: &str,
+        (col, row, right): (u16, u16, bool),
+        past: i32,
+    ) {
         let Some(id) = self.term_id(terminal) else {
             return;
         };
@@ -654,6 +679,7 @@ impl Main {
                 row: from_row,
                 moved,
             }) => {
+                term.vt.scroll(past);
                 term.vt.select_to(col, row, right);
                 term.drag = Some(Gesture::Select {
                     col: from_col,
@@ -685,6 +711,28 @@ impl Main {
                 term.redraw();
             }
             _ => {}
+        }
+    }
+
+    /// ⌘J: the thread's terminal is shown or put away; there is one afterwards. Returns the
+    /// terminal that has the keyboard now.
+    pub fn toggle_terminal(&mut self) -> Option<String> {
+        if let Some(Surface::Terminal(_)) = self.surface() {
+            self.toggle_panel();
+            return None;
+        }
+        self.terminal_place()?;
+        let tabs = self.tabs_of_thread().iter().find_map(|tab| match tab {
+            Surface::Terminal(id) => Some(id.clone()),
+            _ => None,
+        });
+        match tabs {
+            Some(id) => self.open_surface(Surface::Terminal(id)),
+            None => self.new_terminal(),
+        }
+        match self.surface() {
+            Some(Surface::Terminal(id)) => Some(id.clone()),
+            _ => None,
         }
     }
 

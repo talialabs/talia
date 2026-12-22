@@ -4,10 +4,13 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, right_panel};
+use crate::{ask, right_panel, terminal_view};
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx) || right_panel::key(app, event) {
+    if ask::key(app, event, tx)
+        || terminal_view::toggle_key(app, event, tx)
+        || right_panel::key(app, event)
+    {
         return true;
     }
     let mods = event.mods;
