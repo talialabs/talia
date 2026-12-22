@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -19,10 +19,11 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
-    ThreadFolders, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    BranchHead, BranchPullRequest, BranchPullRequests, DispatchError, DispatchOptions, Dispatched,
+    Dispatcher, Env, ImportedWork, SettingsReader, ThreadFolders, ThreadGuard, WorktreeCleanup,
+    WorktreeLaunches, WorktreeRestore,
 };
-use talia_model::ThreadId;
+use talia_model::{Command, ThreadId};
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
 use talia_store::{Options, Query, StateDir, Store};
@@ -106,8 +107,45 @@ impl BranchPullRequests for PullRequests {
     fn forget(&self, _: &str) {}
 }
 
+/// Keeps the commands the server sends and answers each, except those for a
+/// thread called `rejected`.
+#[derive(Default)]
+pub struct Commands(pub Mutex<Vec<Value>>);
+
+#[async_trait]
+impl Dispatcher for Commands {
+    async fn dispatch(
+        &self,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        let Command::Client(client) = &command else {
+            panic!("not a client command");
+        };
+        let sent = json!(client);
+        let rejected = sent["threadId"] == "rejected";
+        self.0.lock().expect("lock").push(sent);
+        if rejected {
+            return Err(DispatchError::failed(
+                &command,
+                talia_kernel::cause("moved"),
+            ));
+        }
+        Ok(Dispatched {
+            sequence: 1,
+            events: Vec::new(),
+            replayed: false,
+        })
+    }
+
+    async fn lock_thread(&self, _: &ThreadId) -> ThreadGuard {
+        unreachable!("following a branch takes no lock")
+    }
+}
+
 struct Around {
     store: Store,
+    commands: Arc<Commands>,
     options: ServerOptions,
     settings: Arc<ServerSettings>,
     meanwhile: Meanwhile,
@@ -133,6 +171,7 @@ impl Feature for Around {
         let shared = Shared(self.options.cwd.join("shared"));
         app.provides::<dyn ImportedWork>(Arc::new(shared));
         app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests));
+        app.provides::<dyn Dispatcher>(self.commands.clone());
         let _ = self.restores.set(app.wants());
         let _ = self.cleanups.set(app.wants());
         let _ = self.folders.set(app.wants());
@@ -155,6 +194,8 @@ pub struct Server {
     pub folders: Arc<dyn ThreadFolders>,
     pub launches: Arc<dyn WorktreeLaunches>,
     pub app: Arc<App>,
+    /// What the server sent to the threads.
+    pub commands: Arc<Commands>,
     environment: HashMap<OsString, OsString>,
 }
 
@@ -195,8 +236,10 @@ impl Server {
         environment.extend(variables.map(|(name, value)| (name.into(), value.into())));
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
         let meanwhile = Meanwhile::default();
+        let commands = Arc::new(Commands::default());
         let around = Around {
             store: store.clone(),
+            commands: Arc::clone(&commands),
             options: ServerOptions {
                 host: None,
                 port: 0,
@@ -232,8 +275,18 @@ impl Server {
             folders: folders.context("nothing knows the threads' folders")?,
             launches: launches.context("nothing makes a launch's worktree")?,
             app: Arc::new(app),
+            commands,
             environment,
         })
+    }
+
+    /// Runs what the server does once it is up, until the test ends.
+    pub async fn start(&self) -> Result<()> {
+        for (_, name, hook) in &self.app.start {
+            let started = hook(CancellationToken::new()).await;
+            started.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+        }
+        Ok(())
     }
 
     /// A project in `$ROOT/<folder>`, titled by its id.
@@ -272,7 +325,7 @@ impl Server {
 
     /// What it printed.
     pub fn output(&self, line: &str) -> Result<String> {
-        let output = Command::new("/bin/bash")
+        let output = process::Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)
             .env_clear()
