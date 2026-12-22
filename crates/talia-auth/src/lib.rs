@@ -8,6 +8,8 @@ mod access;
 mod answer;
 mod changes;
 mod check;
+mod command_sessions;
+mod control;
 mod core;
 mod error;
 mod feature;
@@ -21,6 +23,8 @@ mod service;
 mod token;
 
 pub use check::{Connection, SessionCheck, TicketUse};
+pub use command_sessions::{CommandError, CommandSession, CommandSessions, standard_client_scopes};
+pub use control::NewPairingLink;
 pub use feature::AuthFeature;
 pub use files::{FileError, environment_id};
 pub use links::{

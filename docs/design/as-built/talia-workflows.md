@@ -23,6 +23,7 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/hooks.rs`: a route without sign-in; the URL's token is the key. It also takes a scheduled task's hook
   and hands it to `talia-schedules` (`TaskHooks`), which checks the token there.
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
+- `src/pools.rs`: deletes one place row when a body leaves its `within`.
 - `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
 
 ## What works
@@ -42,6 +43,8 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   `workflows.answer`. A waiting body holds its call to the server open; the wait is a row and
   the time a sleep wakes at is journalled, so another pass goes on where it was (`src/waits.rs`).
   A timeout ends at its time, not at the next sweep as upstream's does.
+- Pools (`src/pools.rs`): `within` and a workflow's `concurrency`. A queued step is a wait only
+  the pool ends; a pause gives the places up and a resume takes them back ahead of the queue.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
@@ -75,7 +78,7 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - `workflow start` with the session it would make, so only a webhook or `t3_workflow` starts
   a run.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
-- In a definition: `agent`, `within`, `concurrency`; subjects other than a URL; the Issue and
+- In a definition: `agent`; subjects other than a URL; the Issue and
   PullRequest payload schemas. Each fails with "not built".
 - Skipped runs are never pruned.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
@@ -90,6 +93,7 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 
 Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhook, ends,
 pause, resume, cancel, restart in a step; answers and tables) `26-workflow-asks`
-(questions, sleep, timeouts) and `27-workflow-parts` (signals, store, invoke, start, cancel). Walk steps "a workflow file", "a workflow run" and "a workflow's
+(questions, sleep, timeouts), `27-workflow-parts` (signals, store, invoke, start, cancel) and
+`28-workflow-pools`. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.

@@ -21,6 +21,7 @@ use crate::exec::{Exec, Folder};
 use crate::host::{Host, HostError};
 use crate::{runs, store};
 
+mod pools;
 mod steps;
 mod waiting;
 

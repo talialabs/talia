@@ -396,6 +396,27 @@ impl Surroundings<'_> {
         absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
     }
 
+    /// The data directory a `--base-dir`, or none, stands for.
+    pub fn base_dir(&self, named: Option<&str>) -> Result<PathBuf, UsageError> {
+        // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent
+        // that T3 Code runs has the first set to the home of that live server,
+        // and talia is not ready to work on the data of either.
+        let base_dir = match (
+            named.map(str::trim).filter(|value| !value.is_empty()),
+            &self.home,
+        ) {
+            (Some(named), _) => self.path(named)?,
+            (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
+            (None, _) => {
+                return Err(UsageError(
+                    "--base-dir is needed: there is no home directory to keep data in".to_owned(),
+                ));
+            }
+        };
+        self.refuse_the_other_home(&base_dir)?;
+        Ok(base_dir)
+    }
+
     /// Two servers on one database lose data, and T3 Code's own may not even
     /// run now. Only the folder it uses by default: tests open other homes of
     /// its server on purpose.
@@ -577,20 +598,7 @@ pub fn parse(
             "{name}: {mode} is not available on this server yet"
         )));
     }
-    // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent that
-    // T3 Code runs has the first set to the home of that live server, and talia
-    // is not ready to work on the data of either.
-    let named = flags.get("base-dir").map(str::trim);
-    let base_dir = match (named.filter(|value| !value.is_empty()), &around.home) {
-        (Some(named), _) => path(named)?,
-        (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
-        (None, _) => {
-            return Err(UsageError(
-                "--base-dir is needed: there is no home directory to keep data in".to_owned(),
-            ));
-        }
-    };
-    around.refuse_the_other_home(&base_dir)?;
+    let base_dir = around.base_dir(flags.get("base-dir"))?;
     // Looked up once: a `talia-app` link that `scripts/install` switches later
     // must not change the files of a server that runs.
     let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
