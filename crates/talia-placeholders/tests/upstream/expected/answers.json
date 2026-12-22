@@ -653,6 +653,28 @@
     "_tag": "Success",
     "value": false
    }
+  },
+  "workspace.taskFolder": {
+   "payload": {
+    "worktreePath": "/nowhere"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "taskFolder": null
+    }
+   }
+  },
+  "workspace.layoutCommands": {
+   "payload": {
+    "projectId": "project:recorded"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "commands": []
+    }
+   }
   }
  },
  "streams": {
