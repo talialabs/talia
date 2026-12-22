@@ -1251,9 +1251,8 @@ impl Send<'_, '_> {
             self.notification().map(|notice| &notice.source),
             Some(NotificationSource::Monitor(_))
         );
-        let wakes = self.wake.is_some()
-            || of_a_monitor
-            || (from_provider && self.notification().is_some());
+        let wakes =
+            self.wake.is_some() || of_a_monitor || (from_provider && self.notification().is_some());
         let names_no_model = value(&self.message.model_selection).is_none();
         let scheduled = value(&self.message.scheduled_task_id).is_some();
         if behind.is_some()
