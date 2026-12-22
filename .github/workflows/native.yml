@@ -4,8 +4,7 @@ name: Native app
 
 on:
   push:
-    # ci/scenarios is scenarios.yml's alone.
-    branches: [main, "ci/**", "!ci/scenarios"]
+    branches: [main, "ci/**"]
     paths: ["native/**", ".github/workflows/native.yml"]
   pull_request:
     paths: ["native/**", ".github/workflows/native.yml"]

@@ -33,6 +33,8 @@ const { values, positionals } = parseArgs({
     list: { type: "string" },
     shard: { type: "string" },
     out: { type: "string" },
+    /** A folder holding what upstream's server did, so that only talia is played. */
+    reference: { type: "string" },
     /** A picture's share of differing pixels above which a side by side picture is written. */
     limit: { type: "string", default: "0.001" },
   },
@@ -105,6 +107,20 @@ const resultsFile = join(out, "results.tsv");
 const picturesFile = join(out, "pictures.tsv");
 writeFileSync(resultsFile, "scenario\tserver\tstatus\tseconds\tpeakMB\tserverMB\treason\n");
 writeFileSync(picturesFile, "scenario\tpicture\tshare\tnote\n");
+
+// Upstream's side is the same for a pin and a harness: recorded once, then read from the folder. A
+// scenario the folder lacks is run on upstream and added, and `recorded` tells that it grew.
+const reference = values.reference && resolve(values.reference);
+const referenceFile = reference && join(reference, "results.tsv");
+const known = new Map();
+if (reference) {
+  mkdirSync(reference, { recursive: true });
+  if (existsSync(referenceFile)) {
+    for (const line of readFileSync(referenceFile, "utf8").split("\n").filter(Boolean)) {
+      known.set(line.split("\t")[0], line);
+    }
+  }
+}
 
 const work = mkdtempSync(join(tmpdir(), "talia-scn-"));
 const web = join(copy, "apps/web/dist");
@@ -334,10 +350,17 @@ async function runOne(name, server) {
 
 const compared = ["upstream", "talia"];
 
+/** Where a server's pictures of a scenario are. */
+function shots(server, name) {
+  return server === "upstream" && reference
+    ? join(reference, "shots", name)
+    : join(out, "shots", server, name);
+}
+
 /** Compares the pictures upstream's server and talia gave of one scenario. */
 function comparePictures(name, pictures) {
   for (const label of new Set(pictures)) {
-    const paths = compared.map((server) => join(out, "shots", server, name, `${label}.png`));
+    const paths = compared.map((server) => join(shots(server, name), `${label}.png`));
     if (!paths.every(existsSync)) {
       const missing = compared.filter((_, index) => !existsSync(paths[index]));
       appendFileSync(picturesFile, `${name}\t${label}\t\tonly without ${missing.join(", ")}\n`);
@@ -353,26 +376,54 @@ function comparePictures(name, pictures) {
 const counts = new Map();
 const unexpected = [];
 const fixed = [];
+/** One line of `results.tsv`. */
+function row(name, server, result) {
+  return [
+    name,
+    server,
+    result.status,
+    result.seconds,
+    Math.round(result.peak),
+    Math.round(result.serverPeak),
+    result.reason,
+  ].join("\t");
+}
+
+/** Upstream's result of a scenario as recorded, with the pictures it has. */
+function recorded(name) {
+  const line = known.get(name);
+  if (!line) return undefined;
+  const [, , status, seconds, peak, serverPeak, reason] = line.split("\t");
+  const folder = shots("upstream", name);
+  const pictures = existsSync(folder)
+    ? readdirSync(folder).map((file) => file.replace(/\.png$/, ""))
+    : [];
+  return { status, seconds: Number(seconds), peak: Number(peak), serverPeak: Number(serverPeak), reason: reason ?? "", pictures };
+}
+
+/** Adds what upstream's server just did to the reference. */
+function record(name, result) {
+  rmSync(join(reference, "shots", name), { recursive: true, force: true });
+  const taken = join(out, "shots", "upstream", name);
+  if (existsSync(taken)) cpSync(taken, join(reference, "shots", name), { recursive: true });
+  appendFileSync(referenceFile, `${row(name, "upstream", result)}\n`);
+  writeFileSync(join(out, "recorded"), "the reference grew\n");
+}
+
+// With a reference, upstream's side is part of every scenario, whether run now or read.
+const sides = reference && !servers.includes("upstream") ? ["upstream", ...servers] : servers;
+
 for (const [position, name] of names.entries()) {
   const skip = notApplicableReason(name);
   const ran = [];
-  for (const server of servers) {
+  for (const server of sides) {
+    const old = !skip && server === "upstream" && reference ? recorded(name) : undefined;
     const result = skip
       ? { status: "na", reason: skip, seconds: 0, peak: 0, serverPeak: 0, pictures: [] }
-      : await runOne(name, server);
+      : (old ?? (await runOne(name, server)));
+    if (reference && server === "upstream" && !skip && !old) record(name, result);
     ran.push(result);
-    appendFileSync(
-      resultsFile,
-      [
-        name,
-        server,
-        result.status,
-        result.seconds,
-        Math.round(result.peak),
-        Math.round(result.serverPeak),
-        result.reason,
-      ].join("\t") + "\n",
-    );
+    appendFileSync(resultsFile, `${row(name, server, result)}\n`);
     const key = `${server} ${result.status}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
     if (server === "talia") {
@@ -385,10 +436,10 @@ for (const [position, name] of names.entries()) {
         (result.reason ? `\n      ${result.reason}` : ""),
     );
   }
-  if (!skip && compared.every((server) => servers.includes(server))) {
+  if (!skip && compared.every((server) => sides.includes(server))) {
     comparePictures(
       name,
-      ran.flatMap((result, index) => (compared.includes(servers[index]) ? result.pictures : [])),
+      ran.flatMap((result, index) => (compared.includes(sides[index]) ? result.pictures : [])),
     );
   }
 }

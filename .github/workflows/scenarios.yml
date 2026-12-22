@@ -1,23 +1,22 @@
 name: Scenarios
 
-# Upstream's end-to-end scenarios with talia as the server (parity/scenarios-upstream). Long, so by
-# hand, on main, and on ci/scenarios for a run of work that is not merged yet (ci.yml leaves that
-# branch out).
+# Upstream's end-to-end scenarios with talia as the server (parity/scenarios-upstream). Long, and
+# GitHub's machines are shared, so it never runs by itself: by hand, or by pushing to a branch
+# ci-scenarios/<anything>.
 on:
   workflow_dispatch:
     inputs:
-      reference:
-        description: Run upstream's server too and compare the pictures
+      record:
+        description: Run upstream's server again instead of taking what it did before
         type: boolean
-        default: true
+        default: false
   push:
-    branches: [main, ci/scenarios]
-    paths-ignore: [README.md, "progress/**"]
+    branches: ["ci-scenarios/**"]
 
+# One run at a time, whatever the branch: a new one cancels the older.
 concurrency:
-  group: scenarios-${{ github.ref }}
-  # A run of main finishes; the next one waits for it.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: scenarios
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -25,7 +24,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
-# At most six jobs at once: the organisation has twenty for everything.
+# At most three jobs at once: the organisation has twenty for everything.
 jobs:
   # talia and upstream's web app, once for every shard.
   build:
@@ -60,7 +59,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 3
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
@@ -86,13 +85,29 @@ jobs:
           scripts/setup-upstream.sh
           TALIA_SCN_COPY="$TALIA_UPSTREAM" parity/scenarios-upstream/setup
           echo "TALIA_SCN_COPY=$TALIA_UPSTREAM" >> "$GITHUB_ENV"
+      # What upstream's server did and drew is the same for a pin and a harness, so it is kept, and
+      # only talia is played. A cache cannot be written twice: each run that adds to it saves it
+      # under its own number and reads the newest. A branch sees its own caches and main's.
+      - id: reference
+        run: echo "key=scenarios-upstream-${{ hashFiles('scripts/upstream-pin.sh', 'parity/scenarios-upstream/harness/**', 'parity/scenarios-upstream/harness.patch') }}-${{ matrix.shard }}of6" >> "$GITHUB_OUTPUT"
+      - if: inputs.record != true
+        uses: actions/cache/restore@v4
+        with:
+          path: reference
+          key: ${{ steps.reference.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.reference.outputs.key }}-
       - name: Run shard ${{ matrix.shard }} of 6
         run: |
-          servers=upstream,talia
-          if [ "${{ inputs.reference }}" = "false" ]; then servers=talia; fi
-          parity/scenarios-upstream/run --server "$servers" --talia "$PWD/out/talia" \
+          parity/scenarios-upstream/run --talia "$PWD/out/talia" --reference "$PWD/reference" \
             --shard ${{ matrix.shard }}/6 --out "$PWD/results"
         timeout-minutes: 150
+      # Also after a failure: what upstream did is as good when talia failed, and part of it is
+      # better than none.
+      - if: always() && hashFiles('results/recorded') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: reference
+          key: ${{ steps.reference.outputs.key }}-${{ github.run_id }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -46,6 +46,12 @@ outgoing request.
 ## On GitHub
 
 More than a few scenarios run on GitHub (`.github/workflows/scenarios.yml`): six
-jobs, each a sixth of the list, then one that sums up (`summary.mjs`) into the
-run's summary page. It runs on `main`, by hand, and on the branch
-`ci/scenarios`, which `ci.yml` leaves alone.
+jobs, three at a time, each a sixth of the list, then one that sums up
+(`summary.mjs`) into the run's summary page. It never runs by itself: dispatch it,
+or push to a branch `ci-scenarios/<name>`. A new run cancels the older one.
+
+Upstream's side does not change for a pin and a harness, so it is recorded once,
+kept in the Actions cache and only read after that (`--reference <folder>`; a
+scenario the folder lacks is run and added). Dispatch with `record` to run it
+again, say after a flaky failure was recorded. A branch sees only its own caches
+and `main`'s.
