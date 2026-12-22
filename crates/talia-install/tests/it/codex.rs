@@ -13,10 +13,15 @@ use serde_json::{Value, json};
 use talia_codex::managed::Program;
 use talia_install::codex::{self, Codex, release};
 use talia_install::state::{InstallState, Phase};
+use talia_kernel::AgentDownloads as _;
 use talia_prims::{SystemRandom, clock::SystemClock, uuid::Uuids};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast::Receiver;
+
+use crate::install::Base;
+use crate::releases::{Release, Releases};
+use crate::service::installs_with;
 
 const OLD: &str = "0.160.0";
 const NEW: &str = "0.166.0";
@@ -598,6 +603,36 @@ async fn a_newer_release_is_offered_and_installed() {
     let codex = loaded(&home).await;
     assert!(!home.managed().join(NEW).exists());
     assert_eq!(codex.lease().await.unwrap().version, NEXT);
+}
+
+/// Who asks while the newest release is being looked up hears what is found:
+/// the list of providers asks for every account at once.
+#[tokio::test]
+async fn a_second_look_for_a_release_waits_for_the_first() {
+    let home = with_newer().await;
+    let codex = loaded(&home).await;
+    install(&codex).await;
+    let second = async {
+        codex.check_for_update().await;
+        codex.state().version
+    };
+    let ((), second) = tokio::join!(codex.check_for_update(), second);
+    assert_eq!(second.as_deref(), Some(NEXT));
+}
+
+/// The update of the provider's card, asked of a server that has not read its
+/// disk yet: what the start tells of what it finds is not of the update, which
+/// ends when the new release is in.
+#[tokio::test]
+async fn the_update_of_the_provider_card_ends_with_the_newer_release() {
+    let home = with_newer().await;
+    install(&loaded(&home).await).await;
+    let codex = home.server();
+    codex.check_for_update().await;
+    let releases = Releases::serve(Release::new("1.6.1")).await;
+    let installs = installs_with(&Base::new(), &releases, json!({}), Arc::clone(&codex));
+    installs.install("codex", &|_| {}).await.unwrap();
+    assert_eq!(codex.state().installed_version.as_deref(), Some(NEXT));
 }
 
 #[tokio::test]
