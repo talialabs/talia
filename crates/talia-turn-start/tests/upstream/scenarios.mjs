@@ -497,6 +497,36 @@ export function scenarios(capabilities) {
   const usage = (usedTokens, maxTokens) => ({ contextUsage: { usedTokens, maxTokens } });
   const gaveUp = { attemptId: attemptId(1), rootNodeId: nodeId(1) };
 
+  // A turn that was cut off, and may have taken its message with it.
+  const stopped = (ordinal, status = "interrupted", patch = {}) => ({
+    ...turn(ordinal, { run: { status }, attempt: { nativeThreadId: "native-1" } }),
+    providerTurns: [providerTurn(ordinal, { status, ...patch })],
+    turnItems: [userItem(ordinal)],
+  });
+  const says = (answers) => ({
+    hasConversation: true,
+    agent: {
+      turns: Object.fromEntries(
+        Object.entries(answers).map(([ordinal, said]) => [`native-turn-${ordinal}`, said]),
+      ),
+    },
+  });
+  // History that went along with a turn, at the time of `at(second)`.
+  const along = (name, target, second, patch = {}) =>
+    handoff(2, {
+      id: `context-handoff:${name}`,
+      targetRunId: runId(target),
+      updatedAt: at(second),
+      delivery: {
+        nativeThreadId: "native-1",
+        status: "inline",
+        runId: runId(target),
+        itemIds: [`turn-item:user:${name}`],
+        omittedItemIds: [],
+        ...patch,
+      },
+    });
+
   return [
     scenario("new-thread", 1, first()),
     scenario("new-thread-agent-message", 1, [
@@ -923,6 +953,61 @@ export function scenarios(capabilities) {
       { ...answered(1), turnItems: [userItem(1, sources), said(1, 1, "Done.")] },
       ...last(2),
     ], { agent: { resume: "resume" } }),
+
+    // Stopped turns that the agent may not have kept (`nativeTurnKept`).
+    scenario("stopped-turn-kept", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "kept" })),
+    scenario("stopped-turn-dropped", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "dropped" })),
+    scenario("stopped-turn-dropped-cancelled", 2, [
+      threads(loaded()),
+      stopped(1, "cancelled"),
+      ...last(2),
+    ], says({ 1: "dropped" })),
+    scenario("stopped-turn-no-answer", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "resume" })),
+    scenario("stopped-turns-dropped", 4, [
+      threads(loaded()),
+      answered(1),
+      stopped(2),
+      stopped(3, "cancelled"),
+      ...last(4),
+    ], says({ 2: "dropped", 3: "dropped" })),
+    scenario("stopped-turns-one-kept", 3, [
+      threads(loaded()),
+      stopped(1),
+      stopped(2),
+      ...last(3),
+    ], says({ 1: "kept", 2: "dropped" })),
+    // A run whose message never reached the agent does not hide the turn before it.
+    scenario("stopped-turn-behind-a-failed-start", 3, [
+      threads(loaded()),
+      stopped(1),
+      missed(2),
+      ...last(3),
+    ], says({ 1: "dropped" })),
+    scenario("stopped-turn-takes-history-along", 4, [
+      threads(loaded()),
+      answered(1),
+      stopped(2),
+      stopped(3),
+      along("own", 3, 3),
+      along("later", 1, 3),
+      along("earlier", 1, 1),
+      along("other-session", 3, 3, { nativeThreadId: "native-0" }),
+      along("unsent", 3, 3, { status: "pending" }),
+      ...last(4),
+    ], says({ 2: "dropped", 3: "dropped" })),
+    scenario("stopped-turn-run-stopped", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "stopped" })),
+    // Nothing to ask about.
+    scenario("stopped-turn-answered", 2, [threads(loaded()), answered(1), ...last(2)], says({ 1: "dropped" })),
+    scenario("stopped-turn-other-session", 2, [
+      threads(loaded()),
+      stopped(1, "interrupted", { nativeThreadRef: ref("native-0") }),
+      ...last(2),
+    ], says({ 1: "dropped" })),
+    scenario("stopped-turn-unnamed", 2, [
+      threads(loaded()),
+      stopped(1, "interrupted", { nativeTurnRef: null }),
+      ...last(2),
+    ], says({ 1: "dropped" })),
 
     // The effect gave up on the run.
     scenario("give-up", 1, first(), { fail: gaveUp }),

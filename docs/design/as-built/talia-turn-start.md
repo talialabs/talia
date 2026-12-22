@@ -14,6 +14,9 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   The last two happen in a task of their own, so that a cancelled effect cannot
   leave a running run without an owner. After the write, errors belong to the
   executor and `start` answers `Ok`.
+- `dropped.rs`: asks a session that can drop a cancelled turn's request whether
+  it kept it, marks the ones it did not and starts again, so their messages go
+  along. No adapter here answers yet: upstream's only one is Cursor's.
 - `load.rs`: ensure, resume, or replace a native session the agent lost.
 - `controls.rs`: `RunControls`, with the move to a new native session when the
   loss only shows when the prompt is sent.
@@ -50,10 +53,10 @@ where possible. The first two are the rest of T28.
 
 ## What is missing without an error
 
-- A stopped turn the agent did not keep is not found out (`nativeTurnKept`), so
-  its message is not sent again.
 - History always goes into the prompt; `inject_history` (Codex) is not used.
 - `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
+- `/compact` while the whole summary still waits for a new session is not
+  refused ("Nothing to compact yet").
 - Prepared compactions are not used.
 - Removed worktrees are not recreated, and their setup script does not run: the
   session fails to open with `t3_workspace_missing`. There are no checkout

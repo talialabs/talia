@@ -29,6 +29,9 @@ pub struct SessionFeatures {
     /// references that the agent reads with a tool.
     pub prefers_message_references: bool,
     pub can_resume_after_restart: bool,
+    /// May drop the request of a turn that was cancelled, and can say whether it
+    /// did ([`SessionRuntime::native_turn_kept`]).
+    pub native_turn_kept: bool,
 }
 
 /// The one stream of a session, in the order things happened. It ends with an
@@ -68,6 +71,15 @@ pub trait SessionRuntime: Send + Sync {
         false
     }
 
+    /// False when the native session no longer holds the request of a
+    /// cancelled turn.
+    async fn native_turn_kept(
+        &self,
+        _thread: &ProviderThread,
+        _native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        Err(self.unsupported("native turn kept"))
+    }
     async fn compact_thread(&self, _input: StartTurn) -> Result<(), AdapterError> {
         Err(self.unsupported("compact"))
     }
