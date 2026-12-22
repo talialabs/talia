@@ -45,6 +45,7 @@ talia-claude-cli = { path = "../talia-claude-cli" }
 talia-codex = { path = "../talia-codex" }
 talia-muse = { path = "../talia-muse" }
 talia-opencode = { path = "../talia-opencode" }
+talia-pi = { path = "../talia-pi" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-fork = { path = "../talia-cmd-fork" }

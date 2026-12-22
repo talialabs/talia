@@ -1,0 +1,30 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": false,
+   "isDefaultBranch": false,
+   "branch": "alone",
+   "headSha": "27251ef159ff1473d62c69df04a5b94234db8f0e",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "z.txt",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1
+  }
+ }
+]
