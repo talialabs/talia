@@ -1655,6 +1655,8 @@ pub struct TextQuestion {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: serde_json::Value,
     pub selection: ModelSelection,
+    /// Whose settings say which other instances may answer.
+    pub project: Option<String>,
     pub cwd: String,
     pub prompt: String,
     /// As stored; images are shown to the model.
