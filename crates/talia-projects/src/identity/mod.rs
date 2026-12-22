@@ -8,7 +8,9 @@ mod resolve;
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use talia_contracts::RepositoryIdentity;
 use tokio::sync::broadcast;
@@ -31,6 +33,26 @@ struct Entry {
     asked: Option<i64>,
     /// When the last lookup ended.
     ended: i64,
+    /// The git config as it was before that lookup.
+    config: Stamp,
+}
+
+/// When `.git/config` was written and how long it is; `None` without that file.
+type Stamp = Option<(SystemTime, u64)>;
+
+fn config_stamp(root: &str) -> Stamp {
+    let data = std::fs::metadata(Path::new(root).join(".git").join("config")).ok()?;
+    Some((data.modified().ok()?, data.len()))
+}
+
+impl Entry {
+    /// "No repository", said by a config that has changed since: a remote may
+    /// have been added. Upstream keeps such an answer for its minute, but its
+    /// first lookup is slow enough to see a remote added right after the
+    /// project was made; this one is not.
+    fn outdated(&self, root: &str) -> bool {
+        self.identity.is_none() && self.config.is_some() && self.config != config_stamp(root)
+    }
 }
 
 #[derive(Default)]
@@ -84,12 +106,12 @@ impl Identities {
     /// What is known about `root`, without asking for more (`peek`).
     pub(crate) fn peek(&self, root: &str) -> Known {
         let now = self.now();
-        let state = self.state();
-        let entry = state.entries.get(root);
-        let resolved =
-            entry.is_some_and(|entry| entry.asked.is_some() && now - entry.ended < RESOLVED_MS);
+        let entry = self.state().entries.get(root).cloned();
+        let resolved = entry.as_ref().is_some_and(|entry| {
+            entry.asked.is_some() && now - entry.ended < RESOLVED_MS && !entry.outdated(root)
+        });
         Known {
-            identity: entry.and_then(|entry| entry.identity.clone()),
+            identity: entry.and_then(|entry| entry.identity),
             resolved,
         }
     }
@@ -152,7 +174,7 @@ impl Identities {
                 Some(_) => FOUND_MS,
                 None => MISSING_MS,
             };
-            entry.asked.is_some_and(|asked| now - asked < lifetime)
+            entry.asked.is_some_and(|asked| now - asked < lifetime) && !entry.outdated(root)
         })
     }
 
@@ -166,7 +188,13 @@ impl Identities {
     }
 
     async fn look_up(&self, root: String, number: u64) {
-        let answer = match self.kept(&root) {
+        let kept = self.kept(&root);
+        // Read before git is asked, so that a change meanwhile still shows.
+        let config = match &kept {
+            Some(entry) => entry.config,
+            None => config_stamp(&root),
+        };
+        let answer = match kept {
             Some(entry) => Ok((entry.identity, entry.asked)),
             None => self
                 .resolver
@@ -187,6 +215,7 @@ impl Identities {
                 identity,
                 asked,
                 ended,
+                config,
             },
             Err(error) => {
                 tracing::warn!(%error, %root, "Failed to enrich optional project metadata");
@@ -195,6 +224,7 @@ impl Identities {
                     identity,
                     asked: None,
                     ended,
+                    config,
                 }
             }
         };
@@ -263,6 +293,9 @@ mod tests {
             let identity = known.identity.as_ref();
             identity.map(|identity| identity.canonical_key.as_str().to_owned())
         };
+        let key_of = |identity: Option<RepositoryIdentity>| {
+            identity.map(|identity| identity.canonical_key.as_str().to_owned())
+        };
         let widgets = Some("github.com/acme/widgets".to_owned());
 
         let cold = identities.available(&folder);
@@ -284,6 +317,14 @@ mod tests {
         assert_eq!(resolved.recv().await?, folder);
         let gone = identities.peek(&folder);
         assert_eq!((key(&gone), gone.resolved), (None, true));
+
+        // A remote added at once is seen without waiting out the minute.
+        git(&root, &env, &["remote", "add", "origin", url])?;
+        let asked = identities.available(&folder);
+        assert!(!asked.resolved);
+        assert_eq!(resolved.recv().await?, folder);
+        assert_eq!(key(&identities.peek(&folder)), widgets);
+        assert_eq!(key_of(identities.read(&folder).await), widgets);
         Ok(())
     }
 }

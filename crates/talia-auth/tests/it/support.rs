@@ -10,13 +10,13 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Request};
 use axum::handler::Handler;
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any_service, get};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use talia_app::{App, ClientSession, Feature, Registry, ServerOptions, assemble};
-use talia_auth::{AuthFeature, LinkSessions, SessionCheck, StartupPairing, TicketUse};
+use talia_auth::{AuthFeature, LinkRefused, LinkSessions, SessionCheck, StartupPairing, TicketUse};
 use talia_kernel::Env;
 use talia_prims::{ManualClock, Random, UuidSource};
 use talia_store::{StateDir, Store};
@@ -193,12 +193,20 @@ impl Server {
                 get(move |request: Request| probe(Arc::clone(&sessions), request, usage)),
             );
         }
+        let links = Arc::clone(provided.links.get());
+        router = router.route(
+            "/probe/mcp",
+            get({
+                let links = Arc::clone(&links);
+                move |request: Request| probe_mcp(Arc::clone(&links), request)
+            }),
+        );
         Self {
             store,
             clock,
             script,
             sessions,
-            links: Arc::clone(provided.links.get()),
+            links,
             pairing: Arc::clone(provided.pairing.get()),
             app,
             router,
@@ -238,6 +246,28 @@ impl Server {
             client_id: String::new(),
             scopes: Default::default(),
             query: Default::default(),
+        }
+    }
+}
+
+/// Stands for `/mcp`, which `talia-mcp` answers.
+async fn probe_mcp(links: Arc<dyn LinkSessions>, request: Request) -> Response {
+    let (parts, _) = request.into_parts();
+    match links.authenticate_mcp(&parts).await {
+        Err(LinkRefused::Credential) => StatusCode::UNAUTHORIZED.into_response(),
+        Err(LinkRefused::Internal) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Ok(client) => {
+            let caller = client.caller;
+            let mut body = json!({
+                "sessionId": caller.session_id,
+                "label": caller.label,
+                "access": caller.access,
+                "linked": client.linked,
+            });
+            if client.linked {
+                body["linkExpiresAt"] = json!(caller.expires_at);
+            }
+            ([("content-type", "application/json")], body.to_string()).into_response()
         }
     }
 }

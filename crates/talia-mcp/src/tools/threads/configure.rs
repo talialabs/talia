@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use talia_app::Want;
 use talia_contracts::ProviderOptionDescriptor as Descriptor;
 use talia_kernel::ProviderSnapshots;
-use talia_model::{ModelSelection, RuntimeMode, Thread};
+use talia_model::{ModelSelection, RuntimeMode};
 
 use super::{Services, output};
 use crate::caller::Caller;
@@ -47,52 +47,53 @@ fn sets_mode(descriptor: &Descriptor, id: &str) -> bool {
     }
 }
 
-impl Configure {
-    /// `refuseAgentModePick`: an agent's own mode can skip the approvals its
-    /// runtime mode asks for, so only a full-access caller may pick one.
-    fn refuse_agent_mode(
-        &self,
-        caller: RuntimeMode,
-        thread: &Thread,
-        selection: &ModelSelection,
-    ) -> Result<(), ToolError> {
-        if caller == RuntimeMode::FullAccess {
-            return Ok(());
-        }
-        let providers = self.providers.get();
-        let providers = providers
-            .map(|providers| providers.current())
-            .unwrap_or_default();
-        let descriptors: Vec<&Descriptor> = providers
-            .iter()
-            .filter(|provider| provider.instance_id == selection.instance_id)
-            .flat_map(|provider| &provider.models)
-            .filter_map(|model| model.capabilities.as_ref())
-            .filter_map(|capabilities| capabilities.option_descriptors.as_ref()?.as_ref())
-            .flatten()
-            .collect();
-        let held = &thread.model_selection;
-        let held = held
-            .options
-            .as_ref()
-            .filter(|_| held.instance_id == selection.instance_id);
-        let picked = selection.options.iter().flat_map(|options| &options.0);
-        for pick in picked {
-            let id = pick.id.as_str();
-            let mode = id == SESSION_MODE || descriptors.iter().any(|it| sets_mode(it, id));
-            if mode && !held.is_some_and(|held| held.0.contains(pick)) {
-                return Err(ToolError::orchestrator(
-                    "runtime_mode_escalation_denied",
-                    format!(
-                        "Option {id} sets the agent's own mode, which T3 cannot hold to {}. Only a full-access caller may set it; leave it out.",
-                        caller.as_str()
-                    ),
-                ));
-            }
-        }
-        Ok(())
+/// `refuseAgentModePick`: an agent's own mode can skip the approvals its
+/// runtime mode asks for, so only a full-access caller may pick one. `held` is
+/// what the thread already has.
+pub(in crate::tools) fn refuse_agent_mode(
+    providers: &Want<dyn ProviderSnapshots>,
+    caller: RuntimeMode,
+    held: Option<&ModelSelection>,
+    selection: &ModelSelection,
+) -> Result<(), ToolError> {
+    if caller == RuntimeMode::FullAccess {
+        return Ok(());
     }
+    let providers = providers.get();
+    let providers = providers
+        .map(|providers| providers.current())
+        .unwrap_or_default();
+    let descriptors: Vec<&Descriptor> = providers
+        .iter()
+        .filter(|provider| provider.instance_id == selection.instance_id)
+        .flat_map(|provider| &provider.models)
+        .filter_map(|model| model.capabilities.as_ref())
+        .filter_map(|capabilities| capabilities.option_descriptors.as_ref()?.as_ref())
+        .flatten()
+        .collect();
+    let held = held.and_then(|held| {
+        held.options
+            .as_ref()
+            .filter(|_| held.instance_id == selection.instance_id)
+    });
+    let picked = selection.options.iter().flat_map(|options| &options.0);
+    for pick in picked {
+        let id = pick.id.as_str();
+        let mode = id == SESSION_MODE || descriptors.iter().any(|it| sets_mode(it, id));
+        if mode && !held.is_some_and(|held| held.0.contains(pick)) {
+            return Err(ToolError::orchestrator(
+                "runtime_mode_escalation_denied",
+                format!(
+                    "Option {id} sets the agent's own mode, which T3 cannot hold to {}. Only a full-access caller may set it; leave it out.",
+                    caller.as_str()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
 
+impl Configure {
     async fn configure(
         &self,
         caller: &Arc<Caller>,
@@ -116,7 +117,8 @@ impl Configure {
         })?;
         let calling = services.writing_caller(caller, named).await?;
         let (_, thread) = services.thread(caller, named).await?;
-        self.refuse_agent_mode(calling.runtime_mode, &thread, &selection)?;
+        let held = Some(&thread.model_selection);
+        refuse_agent_mode(&self.providers, calling.runtime_mode, held, &selection)?;
         let current = json!(thread.provider_instance_id);
         if current != json!(selection.instance_id) {
             return Err(ToolError::orchestrator(

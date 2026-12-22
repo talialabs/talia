@@ -8,7 +8,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest};
 
-use crate::support::{Answer, Server};
+use crate::support::{Answer, Server, facts};
 
 /// What steps have answered so far, and which of talia's ids stand where the
 /// recording has `<uuid-N>`.
@@ -243,6 +243,20 @@ async fn the_descriptor_names_this_server() {
         )
     );
     assert_eq!(descriptor["environmentId"], id.trim());
+}
+
+#[test]
+fn variables_say_what_the_machine_is() {
+    let mut host = facts();
+    host.label_override = Some("  Demo box ".to_owned());
+    host.machine_override = Some("mac-mini".to_owned());
+    assert_eq!(host.label("cwd"), "Demo box");
+    assert_eq!(host.machine(), Some("mac-mini"));
+    // A blank name and a kind upstream does not know say nothing.
+    host.label_override = Some("  ".to_owned());
+    host.machine_override = Some("toaster".to_owned());
+    assert_eq!(host.label("cwd"), "test-host");
+    assert_eq!(host.machine(), Some("server"));
 }
 
 #[tokio::test]

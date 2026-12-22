@@ -12,6 +12,9 @@ and what it stands on. What is special about one agent is a `Flavor`:
   `cancel`, options and modes, and models that a session lists beside its options
   (`session/set_model`). HTTP MCP servers go only to an agent that says it takes them,
   unless the flavor says it does. An agent that does not stop in time is killed.
+- `v2.rs`: version 2 of the protocol, turned into version 1 and back, so that the
+  rest knows one shape. A prompt of version 2 is only acknowledged, and its turn
+  ends when the agent says it is idle (`runtime.rs`).
 - `update.rs`, `model.rs`, `item.rs`, `activity.rs`, `diff.rs`, `grep.rs`: what the
   agent's updates mean, and the timeline items they become.
 - `permission.rs`, `policy.rs`, `form.rs`: what the user is asked, what the thread's
@@ -52,7 +55,8 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
 ## What is missing
 
-- The protocol's second generation. Upstream offers it, talia offers 1.
+- Of version 2: work the agent begins by itself (`state_update` "running" outside
+  a turn), the parts of a tool call sent one by one, its terminals.
 - Of work after the prompt, what only other agents than `agy` have: monitors and
   background tasks named by the agent, work states of the second protocol.
 - **Subagents' words**: what one does is not in its thread (upstream also writes its
