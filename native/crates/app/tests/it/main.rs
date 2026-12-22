@@ -6,6 +6,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
 mod server;
+mod text;
 mod window;
 
 const FRAME: f64 = 1.0 / 60.0;

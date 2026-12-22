@@ -176,7 +176,9 @@ fn markdown(look: &Look, id: &str, words: &str, streaming: bool) -> El {
                     main.notice = Some(format!("This link cannot be opened here: {url}"));
                 }
             })
-            .build(&look.kit),
+            .build(&look.kit)
+            // It makes itself a group, and a selection would end with the message.
+            .selection_group(false),
     )
 }
 
