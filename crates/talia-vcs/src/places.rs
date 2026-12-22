@@ -3,18 +3,17 @@
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use talia_app::RpcError;
-use talia_contracts::{OrchestrationV2GetShellSnapshotError, ProjectTrackedFolder, lit};
+use talia_contracts::{ProjectTrackedFolder, lit};
 use talia_contracts_rpc::{
-    OrchestrationV2GetWorktreeThreadIdsInput, WorkspaceFolder, WorkspaceFolderState,
-    WorkspaceFoldersError, WorkspaceFoldersErrorOperation, WorkspaceListFoldersInput,
-    WorkspaceListFoldersResult,
+    WorkspaceFolder, WorkspaceFolderState, WorkspaceFoldersError, WorkspaceFoldersErrorOperation,
+    WorkspaceListFoldersInput, WorkspaceListFoldersResult,
 };
 use talia_store::Store;
 
 use crate::broadcaster::real_folder;
-use crate::error::{self, VcsError};
+use crate::error::VcsError;
 use crate::feature::Services;
 use crate::records;
 use crate::rpc::encode;
@@ -26,7 +25,7 @@ fn is_within(folder: &str, roots: &[String]) -> bool {
 
 /// The threads whose worktree is `path` or inside it, archived ones too
 /// (`worktreeThreadIds`). Threads may name it through a symbolic link.
-async fn threads_in(store: &Store, path: &str) -> talia_store::Result<Vec<String>> {
+pub(crate) async fn threads_in(store: &Store, path: &str) -> talia_store::Result<Vec<String>> {
     let real = real_folder(path).await;
     let mut threads = Vec::new();
     for (thread, worktree) in records::worktrees(store).await? {
@@ -40,22 +39,6 @@ async fn threads_in(store: &Store, path: &str) -> talia_store::Result<Vec<String
 }
 
 impl Services {
-    pub(crate) async fn worktree_thread_ids(
-        &self,
-        input: OrchestrationV2GetWorktreeThreadIdsInput,
-    ) -> Result<Value, RpcError> {
-        match threads_in(&self.store, &input.worktree_path).await {
-            Ok(threads) => Ok(json!({ "threadIds": threads })),
-            Err(cause) => Err(RpcError::Fail(encode(
-                OrchestrationV2GetShellSnapshotError {
-                    tag: lit::OrchestrationV2GetShellSnapshotError,
-                    message: "Failed to load the worktree's threads".to_owned(),
-                    cause: Some(Some(error::defect("TaskFolderError", cause))),
-                },
-            )?)),
-        }
-    }
-
     /// Refuses to remove a worktree that a project or a thread still uses.
     pub(crate) async fn refuse_used_worktree(&self, cwd: &str, path: &str) -> Result<(), VcsError> {
         let refused = |detail: &str| {

@@ -22,6 +22,7 @@ use crate::client::Client;
 use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
 mod installed;
+mod worktree;
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -387,19 +388,13 @@ impl Steps<'_> {
 
     /// Starts the thread as the web app's new-thread page does.
     async fn launch(&mut self, name: &str, text: &str) -> String {
+        self.launch_in(name, text, json!({"type": "root"})).await
+    }
+
+    async fn launch_in(&mut self, name: &str, text: &str, workspace: Value) -> String {
         let launched = self
             .client
-            .call::<OrchestrationLaunchThreadRpc>(json!({
-                "commandId": format!("command-{name}"), "creationSource": "web",
-                "threadId": THREAD, "projectId": PROJECT,
-                "title": text, "generateTitle": true,
-                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
-                "runtimeMode": "full-access", "interactionMode": "default",
-                "workspaceStrategy": {"type": "root"},
-                "initialMessage": {
-                    "messageId": format!("message-{name}"), "text": text, "attachments": [],
-                },
-            }))
+            .call::<OrchestrationLaunchThreadRpc>(launch_input(name, text, workspace))
             .await;
         assert!(
             launched.is_some(),
@@ -424,6 +419,20 @@ impl Steps<'_> {
         run.unwrap_or_else(|| panic!("no run for {name}:\n{}", self.trouble()))
             .to_owned()
     }
+}
+
+fn launch_input(name: &str, text: &str, workspace: Value) -> Value {
+    json!({
+        "commandId": format!("command-{name}"), "creationSource": "web",
+        "threadId": THREAD, "projectId": PROJECT,
+        "title": text, "generateTitle": true,
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "workspaceStrategy": workspace,
+        "initialMessage": {
+            "messageId": format!("message-{name}"), "text": text, "attachments": [],
+        },
+    })
 }
 
 /// A thread page as a browser on another origin asks for it. HTTP/1.0, so that

@@ -1845,6 +1845,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "futures-util",
  "regex",
  "serde",
  "serde_json",
