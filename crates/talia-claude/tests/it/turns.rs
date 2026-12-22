@@ -1266,3 +1266,69 @@ async fn retries_past_the_budget_end_a_turn_whose_cli_hangs() {
     assert_eq!(end["status"], "failed", "{end}");
     assert_eq!(end["failure"]["code"], "api_error_503", "{end}");
 }
+
+/// A CLI that was restarted says only what changed; the rest of the list comes
+/// from the files Claude keeps, without its internal tasks and what cannot be
+/// read (upstream's "stored tasks on the first TaskUpdate").
+#[tokio::test]
+async fn a_task_update_shows_the_stored_list() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("claude-config");
+    let tasks = config.join("tasks").join("mine");
+    std::fs::create_dir_all(tasks.join("5.json")).unwrap();
+    for (id, task) in [
+        ("1", json!({"subject": "Inspect", "status": "completed"})),
+        ("2", json!({"subject": "Implement", "status": "completed"})),
+        (
+            "3",
+            json!({"subject": "Internal", "status": "pending", "metadata": {"_internal": true}}),
+        ),
+    ] {
+        let mut task = task;
+        task["id"] = json!(id);
+        std::fs::write(tasks.join(format!("{id}.json")), task.to_string()).unwrap();
+    }
+    std::fs::write(tasks.join("4.json"), "{").unwrap();
+
+    let call = json!({"type": "tool_use", "id": "toolu_1", "name": "TaskUpdate",
+        "input": {"taskId": "2", "status": "completed"}});
+    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
+        "message": {"id": "m", "role": "assistant", "content": [call]}});
+    let output = json!({"success": true, "taskId": "2", "updatedFields": ["status"]});
+    let done = json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "Updated"});
+    let done = json!({"type": "user", "uuid": "u2", "parent_tool_use_id": null,
+        "message": {"role": "user", "content": [done]}, "tool_use_result": output});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Updated.", "num_turns": 1});
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let script = Script::new().initialize().expect_user().send(init);
+    let scripts = Scripts::default();
+    scripts.push(script.send(call).send(done).send(result));
+    let setup = Setup {
+        environment: [
+            ("CLAUDE_CONFIG_DIR".to_owned(), config.display().to_string()),
+            ("CLAUDE_CODE_TASK_LIST_ID".to_owned(), "mine".to_owned()),
+        ]
+        .into(),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts).await;
+    session.start(&json!({"text": "Update."})).await;
+    session.terminal().await;
+    let plan = session.events.iter().rev();
+    let plan = plan
+        .filter(|event| event["type"] == "plan.updated")
+        .find_map(|event| event["plan"]["steps"].as_array());
+    let steps: Vec<_> = plan
+        .into_iter()
+        .flatten()
+        .map(|step| [&step["id"], &step["text"], &step["status"]].map(|v| v.as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ["task-1", "Inspect", "completed"],
+            ["task-2", "Implement", "completed"]
+        ]
+    );
+}

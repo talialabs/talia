@@ -1674,4 +1674,47 @@ export const scenarios = [
       [10, 11, 12].map((n) => [{ ...init, permissionMode }, say(n, "Hi."), result(n, "Hi.")]),
     ),
   },
+  // The Read after it waits for the command: moved away, it would read too early.
+  {
+    ...base,
+    name: "steer during a command that a later call waits on",
+    takesTime: true,
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            { after: "turn_item.updated command_execution running", steer: { text: "And then?" } },
+          ],
+        },
+      },
+    ],
+    play: [
+      [
+        [
+          init,
+          assistant(20, [
+            { type: "tool_use", id: "toolu_1", name: "Bash", input: { command: "make out.txt" } },
+            { type: "tool_use", id: "toolu_2", name: "Read", input: { file_path: "out.txt" } },
+          ]),
+        ],
+        [
+          lifecycle("queued"),
+          { sleep: 5000 },
+          ...["toolu_1", "toolu_2"].map((id, n) => ({
+            type: "user",
+            uuid: `00000000-0000-4000-8000-00000000031${n}`,
+            parent_tool_use_id: null,
+            message: {
+              role: "user",
+              content: [{ type: "tool_result", tool_use_id: id, content: "ok" }],
+            },
+          })),
+          lifecycle("started"),
+          say(21, "Both done."),
+          result(20, "Both done."),
+        ],
+      ],
+    ],
+  },
 ];

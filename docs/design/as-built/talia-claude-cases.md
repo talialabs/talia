@@ -13,7 +13,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 42 | declines steering an installed skill | same (scenario "steer with a skill") |
 | 43 | a leading path is literal text | same ("steer with a path") |
 | 44 | steers: unread before Stop, requeued, moving a command | same ("steer that nobody read before the stop", "…comes again", "steer during a command") |
-| 45 | a foreground command stays while its batch waits | read (`has_later_call_in_batch`) |
+| 45 | a foreground command stays while its batch waits | same ("steer during a command that a later call waits on") |
 | 46 | a steer is pending until Claude starts it | same (fixture steers) |
 | 47 | model id Claude Code reported; alias custom models | read |
 | 48 | a running turn keeps its catalog for a steer | read |
@@ -39,7 +39,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 80 | suggestions on user-driven threads | same ("suggestion", "suggestion switched off") |
 | 81–84 | compaction | n/a here: T59 |
 | 85 | TodoWrite, ExitPlanMode, Task plans | same (plans, task_list, proposed_plan) |
-| 86 | stored tasks on the first TaskUpdate after a restart | read |
+| 86 | stored tasks on the first TaskUpdate after a restart | same (`a_task_update_shows_the_stored_list`, upstream's own assertion) |
 | 87 | API retry resolves, budget cancelled | same (api_error_result and the retry scenario) |
 | 88 | retries outlast the budget | same (retries_outlast_the_budget; `retries_past_the_budget_end_a_turn_whose_cli_hangs`) |
 | 89 | actively retrying turn lives, fails when silent | same (retries_go_silent) |
