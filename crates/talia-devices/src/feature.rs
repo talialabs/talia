@@ -119,8 +119,9 @@ pub(crate) struct Devices {
 
 impl Devices {
     /// Whether the settings name a host whose devices cost money while they
-    /// run: such a host has to be there to stop what a server that is gone left
-    /// running, whether or not anyone asks for devices.
+    /// run: such a host is made with the server, so that removing it or
+    /// stopping the server reaches what a server that is gone left running,
+    /// whether or not anyone has asked for devices.
     fn bills(&self) -> bool {
         !self
             .needs

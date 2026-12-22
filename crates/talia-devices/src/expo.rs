@@ -344,7 +344,8 @@ impl Session {
 /// A session of an app that is running or about to.
 pub(crate) struct Active {
     pub(crate) id: String,
-    pub(crate) name: String,
+    /// Expo's sessions need no name, and others' may have none.
+    pub(crate) name: Option<String>,
 }
 
 fn endpoint(remote: &Value, url: &str, token: &str) -> Option<Endpoint> {
@@ -411,16 +412,20 @@ impl Api {
         let found = &data["deviceRunSessions"]["byId"];
         let status = found["status"].as_str().ok_or_else(ApiError::unreadable)?;
         let remote = &found["remoteConfig"];
-        let endpoints = (remote["__typename"] == "AgentDeviceRunSessionRemoteConfig")
-            .then(|| {
-                let agent = endpoint(
-                    remote,
-                    "agentDeviceRemoteSessionUrl",
-                    "agentDeviceRemoteSessionToken",
-                )?;
-                Some((agent, endpoint(remote, "previewApiUrl", "webPreviewToken")))
-            })
-            .flatten();
+        let mut endpoints = None;
+        if remote["__typename"] == "AgentDeviceRunSessionRemoteConfig" {
+            // Upstream's schema requires both of the daemon's: an answer without
+            // them is refused, not waited on while the session bills.
+            let text = |key: &str| remote[key].as_str().map(str::to_owned);
+            let (Some(url), Some(token)) = (
+                text("agentDeviceRemoteSessionUrl"),
+                text("agentDeviceRemoteSessionToken"),
+            ) else {
+                return Err(ApiError::unreadable());
+            };
+            let preview = endpoint(remote, "previewApiUrl", "webPreviewToken");
+            endpoints = Some((Endpoint { url, token }, preview));
+        }
         Ok(Session {
             status: status.to_owned(),
             endpoints,
@@ -447,7 +452,7 @@ impl Api {
                 let node = &edge["node"];
                 Some(Active {
                     id: node["id"].as_str()?.to_owned(),
-                    name: node["name"].as_str()?.to_owned(),
+                    name: node["name"].as_str().map(str::to_owned),
                 })
             })
             .collect::<Option<_>>()

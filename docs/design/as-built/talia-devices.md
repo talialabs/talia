@@ -42,7 +42,11 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
   account under the host's project or the one the thread's app names, its screen and input go to
   the session's preview host and agents to the session's daemon, and `device.shutdown`, removing
   or changing the host, switching device support off and stopping the server end it. A server
-  that dies leaves a record (`<state>/device/eas/<host>.json`), which the next one stops.
+  that dies leaves a record (`<state>/device/eas/<host>.json`). As upstream, the next one stops
+  what it names at its first use of devices or at a normal stop, not at its start; until then
+  Expo's idle and run limits bound it, and the record of a host removed while no server ran is
+  never read. Also as upstream (known): switching device support off between an open's listing
+  and its create leaves a session nothing lists, until those limits or the server's stop.
   `tests/upstream/record-eas.sh` records upstream's requests, what it makes of Expo's answers,
   its errors and the project ids it finds; `eas/tests.rs` (upstream's tests and one for each way
   a session ends) and `tests/it/eas.rs` (the panel's calls) run on a fake Expo on loopback.
@@ -104,6 +108,8 @@ file).
   then is in the record for the next server.
 - The config file an agent's launcher has for an Expo session, with its daemon's token, is
   removed with the session.
+- A project's config is read for its Expo id only if it is a plain file of at most 768 KiB.
+  Upstream reads whatever is there before it measures.
 - A hub that exited is 503, and one that takes more than 300 s to start an answer is 500.
 - Not changed from upstream: a WebRTC view goes straight from the browser to the hub once its
   offer is answered, so revoking the session does not end a view already set up; and a `dpop`

@@ -5,6 +5,7 @@
 //! recorded first, under a name of its own, is ever stopped.
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -337,10 +338,19 @@ impl Sessions {
             }
         }
         let looked = apps.into_iter().map(|app| async move {
-            let active = self.api().active_sessions(credential, &app).await.ok()?;
+            let active = match self.api().active_sessions(credential, &app).await {
+                Ok(active) => active,
+                Err(error) => {
+                    let error = error.message("list simulator sessions");
+                    tracing::warn!(%error, "could not look for recorded Expo Simulators sessions");
+                    return None;
+                }
+            };
             let mut found = Vec::new();
             for entry in entries.iter().filter(|entry| entry.app_id == app) {
-                let running = active.iter().filter(|one| one.name == entry.name);
+                let running = active
+                    .iter()
+                    .filter(|one| one.name.as_deref() == Some(entry.name.as_str()));
                 for session in running {
                     found.push(entry.name.clone());
                     // Still running and billed: owned, counted, and retried by
@@ -609,9 +619,15 @@ impl Sessions {
         let app_id = match &self.config.app_id {
             Some(Some(id)) => Some(id.to_string()),
             _ => match workspace {
-                Some(root) => tokio::task::spawn_blocking(move || find_project_id(root.as_ref()))
-                    .await
-                    .unwrap_or_default(),
+                Some(root) => {
+                    // Reading a folder someone else filled may not end; a stop
+                    // does not wait for it.
+                    let found = tokio::task::spawn_blocking(move || find_project_id(root.as_ref()));
+                    let found = cancel.run_until_cancelled(found).await;
+                    found
+                        .ok_or_else(|| self.stopped_while_starting())?
+                        .unwrap_or_default()
+                }
                 None => None,
             },
         };
@@ -845,18 +861,23 @@ impl Sessions {
         });
     }
 
-    /// Gives up the starts in progress and waits for each to stop its session.
-    async fn give_up_starts(&self) {
-        let (starts, background) = {
+    /// From here on no start in progress makes a tracked session. The future
+    /// waits until each has stopped the one it made.
+    fn give_up_starts(&self) -> impl Future<Output = ()> + use<> {
+        let taken = {
             let mut state = self.state();
             state.epoch += 1;
             let starts = std::mem::take(&mut state.starts);
-            (starts, std::mem::take(&mut state.background))
+            [starts, std::mem::take(&mut state.background)]
         };
-        for (cancel, tracker) in [starts, background] {
+        for (cancel, tracker) in &taken {
             cancel.cancel();
             tracker.close();
-            tracker.wait().await;
+        }
+        async move {
+            for (_, tracker) in taken {
+                tracker.wait().await;
+            }
         }
     }
 
@@ -864,21 +885,28 @@ impl Sessions {
     /// listing to retry, and stays in the record for the next server if this one
     /// leaves first.
     pub(super) async fn stop_all(&self) {
-        self.give_up_starts().await;
-        if let Ok(credential) = self.credential_to_stop() {
-            let tracked = self.all();
-            let credential_ref = &*credential;
-            let stops = tracked.into_iter().map(|session| async move {
-                let _ = self.stop_tracked(credential_ref, &session).await;
+        let given_up = self.give_up_starts();
+        let credential = self.credential_to_stop().ok();
+        // The running sessions are asked at once: a create that hangs must not
+        // use up the time a server that stops has for them.
+        let stops = async {
+            let Some(credential) = &credential else {
+                return;
+            };
+            let stops = self.all().into_iter().map(|session| async move {
+                let _ = self.stop_tracked(credential, &session).await;
             });
             stream::iter(stops)
                 .buffer_unordered(4)
                 .collect::<Vec<()>>()
                 .await;
-            self.retry_all_unresolved(&credential).await;
+        };
+        futures_util::future::join(stops, given_up).await;
+        if let Some(credential) = &credential {
+            self.retry_all_unresolved(credential).await;
             // Also a recorded session a create with an unknown outcome made
             // after all.
-            self.reap_leftovers(&credential).await;
+            self.reap_leftovers(credential).await;
         }
         if self.state().gone {
             self.ledger.close().await;

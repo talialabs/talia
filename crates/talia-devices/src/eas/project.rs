@@ -3,7 +3,8 @@
 //! as it writes them.
 
 use std::collections::BTreeSet;
-use std::io;
+use std::fs::File;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -21,6 +22,8 @@ const JSON_CONFIG_FILES: [&str; 2] = ["app.config.json", "app.json"];
 /// Reading a config is linear in its size per entry; one this large is not an
 /// app config but a file made to keep the server busy.
 const MAX_CONFIG_LENGTH: usize = 256 * 1024;
+/// UTF-8 takes at most three bytes for a unit of that length; a mark precedes.
+const MAX_CONFIG_BYTES: u64 = 3 * MAX_CONFIG_LENGTH as u64 + 3;
 const MAX_MENTIONS: usize = 32;
 
 /// `None` only for a pattern that does not compile, which a test rules out.
@@ -283,8 +286,22 @@ fn static_id(json: &str) -> Result<Option<String>, ()> {
 }
 
 /// A file's text as Node reads it: a byte order mark is not part of it.
+///
+/// The folder is whatever a repository or an agent made of it, so only a plain
+/// file is opened (opening a pipe blocks), and no more of it is read than a
+/// config of the longest length can hold.
 fn read(path: &Path) -> io::Result<String> {
-    let bytes = std::fs::read(path)?;
+    let too_much = || io::Error::other("not a config file");
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(too_much());
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(MAX_CONFIG_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_CONFIG_BYTES {
+        return Err(too_much());
+    }
     let text = String::from_utf8_lossy(&bytes);
     Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
 }
@@ -388,6 +405,39 @@ mod tests {
             let shown: String = case["files"].to_string().chars().take(300).collect();
             assert_eq!(found.as_deref(), case["id"].as_str(), "{shown}");
         }
+        Ok(())
+    }
+
+    /// What a repository (a link) or an agent (a pipe) can put where a config
+    /// is expected. None of them may hang or be read whole.
+    #[test]
+    fn only_a_plain_file_of_a_configs_size_is_read() -> anyhow::Result<()> {
+        let id = "d763fcb8-d37c-41ea-a773-b54a0ab4a454";
+        let app = format!(r#"{{ "expo": {{ "extra": {{ "eas": {{ "projectId": "{id}" }} }} }} }}"#);
+        let padded = app.clone() + &" ".repeat(usize::try_from(MAX_CONFIG_BYTES)?);
+        for name in ["app.json", "app.config.ts"] {
+            for kind in ["pipe", "endless", "too long"] {
+                let dir = tempfile::tempdir()?;
+                let file = dir.path().join(name);
+                match kind {
+                    "pipe" => {
+                        let made = std::process::Command::new("mkfifo").arg(&file).status()?;
+                        anyhow::ensure!(made.success(), "mkfifo");
+                    }
+                    "endless" => std::os::unix::fs::symlink("/dev/zero", &file)?,
+                    _ => fs::write(&file, &padded)?,
+                }
+                let (send, found) = std::sync::mpsc::channel();
+                let folder = dir.path().to_path_buf();
+                std::thread::spawn(move || send.send(find_project_id(&folder)));
+                let found = found.recv_timeout(std::time::Duration::from_secs(10));
+                assert_eq!(found, Ok(None), "{name}: {kind}");
+            }
+        }
+        // The same file at its own length is read.
+        let dir = tempfile::tempdir()?;
+        fs::write(dir.path().join("app.json"), app)?;
+        assert_eq!(find_project_id(dir.path()).as_deref(), Some(id));
         Ok(())
     }
 }

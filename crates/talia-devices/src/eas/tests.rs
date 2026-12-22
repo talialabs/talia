@@ -21,6 +21,7 @@ use super::sessions::EasContext;
 use crate::agent_target::config_path;
 use crate::env::{HostEnv, Os};
 use crate::error::DeviceError;
+use crate::expo;
 use crate::host::{DeviceHost as _, HostDevice, OnPhase, OpenContext, Ready};
 use crate::http::Http;
 use crate::model::Platform;
@@ -48,6 +49,8 @@ struct Behaviour {
     listed: Vec<(String, String)>,
     preview: bool,
     preview_fails: bool,
+    /// Whether a running session says where its daemon is.
+    daemon_address: bool,
     /// The operation whose answers wait for [`Expo::let_go`].
     hold: Option<&'static str>,
 }
@@ -62,6 +65,7 @@ impl Default for Behaviour {
             listed: Vec::new(),
             preview: true,
             preview_fails: false,
+            daemon_address: true,
             hold: None,
         }
     }
@@ -155,13 +159,12 @@ impl Expo {
                     return lost;
                 }
                 let others = [("someone-else".to_owned(), SOMEONE_ELSE.to_owned())];
-                let edges: Vec<Value> = others
-                    .iter()
-                    .chain(&behaviour.listed)
-                    .map(
-                        |(id, name)| json!({ "node": { "id": id, "status": "NEW", "name": name } }),
-                    )
-                    .collect();
+                // Expo's sessions need no name.
+                let unnamed = json!({ "node": { "id": "unnamed", "status": "NEW", "name": null } });
+                let named = others.iter().chain(&behaviour.listed).map(
+                    |(id, name)| json!({ "node": { "id": id, "status": "NEW", "name": name } }),
+                );
+                let edges: Vec<Value> = std::iter::once(unnamed).chain(named).collect();
                 json!({ "app": { "byId": { "deviceRunSessionsPaginated": { "edges": edges } } } })
             }
             "T3EasSimulatorSession" => {
@@ -171,7 +174,7 @@ impl Expo {
                     "status": behaviour.status,
                     "remoteConfig": {
                         "__typename": "AgentDeviceRunSessionRemoteConfig",
-                        "agentDeviceRemoteSessionUrl": "$ORIGIN",
+                        "agentDeviceRemoteSessionUrl": behaviour.daemon_address.then_some("$ORIGIN"),
                         "agentDeviceRemoteSessionToken": "agent-token",
                         "webPreviewToken": preview.then_some("preview-token"),
                         "previewApiUrl": preview.then_some("$ORIGIN?token=preview-token"),
@@ -710,11 +713,13 @@ type Change = fn(&mut Behaviour);
 
 #[tokio::test]
 async fn a_start_that_fails_stops_its_session() -> anyhow::Result<()> {
-    let cases: [(&str, Change); 3] = [
+    let cases: [(&str, Change); 4] = [
         ("ended", |expo| expo.status = "ERRORED"),
         ("noPreview", |expo| expo.preview = false),
         // The preview host never says which device it serves.
         ("", |expo| expo.preview_fails = true),
+        // Refused after a few tries, not waited on for the start's 15 minutes.
+        ("", |expo| expo.daemon_address = false),
     ];
     for (name, behaviour) in cases {
         let rig = Rig::new().await?;
@@ -825,6 +830,94 @@ async fn a_stop_during_a_start_stops_the_session_it_makes() -> anyhow::Result<()
         );
         assert_eq!(rig.expo.stopped(), ["session-1"], "{held}");
         assert_eq!(rig.recorded(), [Value::Null; 0]);
+    }
+    Ok(())
+}
+
+/// A create may take its whole time to answer, and a server that stops does not
+/// have that long.
+#[tokio::test]
+async fn a_create_that_hangs_does_not_delay_the_other_stops() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    let host = rig.host(json!({}))?;
+    let ready = ready(&host).await?;
+    opened(&rig, &ready).await?;
+    rig.expo
+        .set(|expo| expo.hold = Some("T3CreateEasSimulatorSession"));
+    let device = device(&ready, "eas-android").await?;
+    let devices = ready.devices.clone();
+    let boot = tokio::spawn(async move { devices.boot(&device, &NOWHERE).await });
+    rig.until(|rig| *locked(&rig.expo.held) > 0).await?;
+    let stopping = host.clone();
+    let stop = tokio::spawn(async move { stopping.stop().await });
+    rig.until(|rig| rig.expo.stopped() == ["session-1"]).await?;
+    assert!(!stop.is_finished());
+    rig.expo.let_go();
+    rig.passing(stop, STEP).await?;
+    assert!(boot.await?.is_err());
+    assert_eq!(rig.expo.stopped(), ["session-1", "session-2"]);
+    assert_eq!(rig.recorded(), [Value::Null; 0]);
+    Ok(())
+}
+
+/// What upstream makes of each answer to a create decides whether a session may
+/// be running and billed.
+#[tokio::test]
+async fn each_answer_to_a_create_is_read_as_upstream_reads_it() -> anyhow::Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../../tests/expected/eas.json"))?;
+    let cases = recorded["answers"].as_array().cloned().unwrap_or_default();
+    anyhow::ensure!(cases.len() >= 26, "the recording has lost cases");
+    let env = HostEnv {
+        os: Os::Linux,
+        vars: BTreeMap::new(),
+        cwd: PathBuf::new(),
+    };
+    let credential = expo::resolve("expo-token", &env);
+    let credential = credential.map_err(|none| anyhow::anyhow!(none.message))?;
+    for case in cases {
+        let (name, answer) = (case["name"].clone(), case["answer"].clone());
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+        let url = format!("http://127.0.0.1:{}/graphql", listener.local_addr()?.port());
+        let server = if answer["unreachable"] == true {
+            drop(listener);
+            None
+        } else {
+            let status = u16::try_from(answer["status"].as_u64().unwrap_or(200))?;
+            let status = StatusCode::from_u16(status)?;
+            let body = match answer["raw"].as_str() {
+                Some(raw) => raw.to_owned(),
+                None => answer["body"].to_string(),
+            };
+            let app = Router::new().fallback(move || async move { (status, body) });
+            Some(tokio::spawn(async move {
+                let _ = axum::serve(listener, app).await;
+            }))
+        };
+        let api = expo::Api {
+            http: Http::default(),
+            url,
+            clock: Arc::new(ManualClock::at(NOW)),
+        };
+        let new = expo::NewSession {
+            app_id: APP_ID,
+            android: false,
+            name: "T3 Code · Expo Simulators · abcdef",
+            agent_version: "0.22.0",
+            max_run_minutes: 25,
+            max_idle_minutes: 5,
+        };
+        match api.create(&credential, &new).await {
+            Ok(id) => assert_eq!(Some(id.as_str()), case["ok"].as_str(), "{name}"),
+            Err(error) => {
+                let message = error.message("start a simulator session");
+                assert_eq!(Some(message.as_str()), case["message"].as_str(), "{name}");
+                assert_eq!(Some(error.rejected), case["rejected"].as_bool(), "{name}");
+                assert_eq!(json!(error.status), case["status"], "{name}");
+            }
+        }
+        if let Some(server) = server {
+            server.abort();
+        }
     }
     Ok(())
 }
