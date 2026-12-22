@@ -15,7 +15,7 @@ use talia_contracts_rpc::{
 use talia_store::rusqlite::{Connection, OpenFlags};
 
 use crate::client::Client;
-use crate::server::{Home, Server};
+use crate::server::{Home, Server, command};
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -326,7 +326,7 @@ impl Steps<'_> {
         }
     }
 
-    async fn create_project_and_thread(&mut self) {
+    async fn create_project(&mut self) {
         let project = self
             .client
             .call::<ProjectsMutateRpc>(json!({
@@ -341,6 +341,10 @@ impl Steps<'_> {
             self.client.report,
             self.trouble()
         );
+    }
+
+    async fn create_project_and_thread(&mut self) {
+        self.create_project().await;
         self.dispatch(json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
@@ -735,4 +739,100 @@ fn changed(patch: &str) -> Vec<&str> {
         .lines()
         .filter_map(|line| line.strip_prefix("diff --git a/")?.split(" b/").next())
         .collect()
+}
+
+/// A `git` that does not name the branch while the file `HOLD_GIT` names
+/// exists, so that a workspace stays in preparation.
+const HELD_GIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/held-git");
+
+/// Ends the server while a new thread's first run is being prepared, and looks
+/// at the thread in the next one.
+async fn restart_during_preparation(killed: bool) {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let hold = home.path().join("hold-git");
+    let reached = home.path().join("hold-git.reached");
+    let mut held = command(&home);
+    let real = std::env::var("PATH").unwrap_or_default();
+    held.env("PATH", format!("{HELD_GIT}:{real}"))
+        .env("HOLD_GIT", &hold);
+    let server = Server::spawn(held).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let repository = std::process::Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(home.project())
+        .status();
+    assert!(repository.is_ok_and(|status| status.success()));
+    std::fs::write(&hold, "").expect("the hold");
+    let launch = json!({
+        "commandId": "command-launch", "projectId": PROJECT, "threadId": THREAD,
+        "title": "A thread",
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "workspaceStrategy": {"type": "root"},
+        "initialMessage": {"messageId": "message-first", "text": "Hello", "attachments": []},
+    });
+    let id = path
+        .client
+        .request("orchestration.launchThread", launch)
+        .await;
+    let answer = path.client.next(&id).await;
+    assert_eq!(answer["exit"]["_tag"], "Success", "{answer}");
+    let waited = tokio::time::timeout(LONGEST_WAIT, async {
+        while !reached.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert!(waited.await.is_ok(), "no git:\n{}", path.trouble());
+    let run = Stored::read(&home)
+        .events
+        .iter()
+        .find(|(kind, _)| kind == "run.created")
+        .and_then(|(_, payload)| payload["id"].as_str().map(str::to_owned))
+        .expect("a run");
+
+    drop(path);
+    if killed {
+        server.kill().await;
+        assert_eq!(Stored::read(&home).run(&run), ["preparing"]);
+    } else {
+        server.stop().await;
+    }
+    // The held `git` of a killed server ends by itself once nothing holds it.
+    std::fs::remove_file(&hold).expect("the hold");
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    let stored = Stored::read(&home);
+    assert_eq!(
+        stored.run(&run),
+        ["preparing", "cancelled"],
+        "{}",
+        path.trouble()
+    );
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let after = path.send("after", "Are you there?").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    drop(path);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_preparation_cut_off_by_a_killed_server() {
+    restart_during_preparation(true).await;
+}
+
+#[tokio::test]
+async fn a_preparation_cut_off_by_an_orderly_stop() {
+    restart_during_preparation(false).await;
 }
