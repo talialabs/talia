@@ -18,7 +18,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   that a session of another folder is not resumed. `spawner.rs`: each launch has a mark of
   its own, so that what `agy` starts in process groups of its own ends with it.
 - `records.rs`, `at_work.rs`: what `agy` writes about its subagents, and who of them still
-  works by it. A resumed session is not cancelled while one does.
+  works, sleeps or was killed by it, and whether a reply of `agy` is still to come. A
+  resumed session is not cancelled while a child works, a turn stays open while one does,
+  and a sleeping swarm worker that wakes gets a turn.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
@@ -40,14 +42,13 @@ Usage limits, account name, the list of skills, titles written by Antigravity, t
 a full disk, titles of its swarm tools, a business login that falls back to a personal one.
 An imported thread and undo have not been tried.
 
-**Of the files of subagents only the cancel's question is answered** (upstream
-`AntigravityChildWork.ts`). Their words are not shown, and a turn is not held open while
-one works.
+**The words of subagents are not shown** (upstream reads their transcripts,
+`AntigravityChildWork.ts`). Nor is there a watch for a silent `agy` or a note of a retry.
 
 As upstream, a record that cannot be read counts in different ways: a cut-off stop notice,
 transcript or roster keeps a child at work, but a cut-off subagent record or child's inbox
 drops that child, and one unreadable message in the parent's inbox drops every child that
-is not a swarm worker. A cancel then ends their work.
+is not a swarm worker. A cancel then ends their work, and a turn does not wait for it.
 
 A command that `agy` starts in a session of its own with a cleared environment carries
 no mark and lives on. So does any `setsid` child of `agy` after a crash of talia itself:
@@ -66,5 +67,5 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 ## Checked by
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
-19 to 23, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 25, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.
