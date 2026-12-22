@@ -11,7 +11,12 @@ pub(crate) fn is_js_space(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
                 | '\u{feff}'
     )
 }
@@ -23,10 +28,11 @@ pub(crate) fn words(query: &str) -> impl Iterator<Item = &str> {
 /// `[*?]|\{[^}]*,`
 fn is_glob_word(word: &str) -> bool {
     word.contains(['*', '?'])
-        || word
-            .split('{')
-            .skip(1)
-            .any(|rest| rest.split('}').next().is_some_and(|in_braces| in_braces.contains(',')))
+        || word.split('{').skip(1).any(|rest| {
+            rest.split('}')
+                .next()
+                .is_some_and(|in_braces| in_braces.contains(','))
+        })
 }
 
 /// The extension of a bare `*.ext` word.

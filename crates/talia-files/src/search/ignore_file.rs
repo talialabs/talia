@@ -51,7 +51,11 @@ impl IgnoreFile {
             .find(|pattern| {
                 matches(
                     &pattern.tokens,
-                    if pattern.basename_only { basename } else { path },
+                    if pattern.basename_only {
+                        basename
+                    } else {
+                        path
+                    },
                 )
             })
             .map(|pattern| {
@@ -172,7 +176,9 @@ fn parse_line(raw: &str) -> Option<Pattern> {
     let mut index = 0;
     while index < line.len() {
         let c = line[index];
-        if c == b'*' && line.get(index + 1) == Some(&b'*') && (index == 0 || line[index - 1] == b'/')
+        if c == b'*'
+            && line.get(index + 1) == Some(&b'*')
+            && (index == 0 || line[index - 1] == b'/')
         {
             let mut end = index + 2;
             while line.get(end) == Some(&b'*') {
@@ -292,8 +298,14 @@ mod tests {
     // The differential cases are in tests/it; these name the shapes.
     #[test]
     fn the_last_matching_rule_decides() {
-        assert_eq!(decide("*.log\n!keep.log", "a/keep.log", false), Some(Decision::Included));
-        assert_eq!(decide("*.log\n!keep.log", "a/x.log", false), Some(Decision::Ignored));
+        assert_eq!(
+            decide("*.log\n!keep.log", "a/keep.log", false),
+            Some(Decision::Included)
+        );
+        assert_eq!(
+            decide("*.log\n!keep.log", "a/x.log", false),
+            Some(Decision::Ignored)
+        );
         assert_eq!(decide("out/", "a/out", false), None);
         assert_eq!(decide("a/**/b", "a/xb", false), None);
     }

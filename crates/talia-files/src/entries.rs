@@ -49,9 +49,7 @@ impl Smallest {
         while let Some(length) = self.pending[start..].iter().position(|b| *b == 0) {
             let path = String::from_utf8_lossy(&self.pending[start..start + length]);
             start += length + 1;
-            if !path.is_empty()
-                && !path.ends_with('/')
-                && path.to_lowercase().contains(&self.query)
+            if !path.is_empty() && !path.ends_with('/') && path.to_lowercase().contains(&self.query)
             {
                 self.paths.push(path.into_owned());
                 if self.paths.len() > IGNORED_FILES_LIMIT * 4 {
@@ -144,11 +142,7 @@ impl Files {
             .map_err(|error| index_error(&root, error))
     }
 
-    pub(crate) async fn list_ignored(
-        &self,
-        cwd: &str,
-        query: &str,
-    ) -> Result<Value, EntriesError> {
+    pub(crate) async fn list_ignored(&self, cwd: &str, query: &str) -> Result<Value, EntriesError> {
         let root = self.workspace_root(cwd).await?;
         let mut found = Smallest {
             query: query.to_lowercase(),

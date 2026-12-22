@@ -40,7 +40,8 @@ pub(crate) type Folders = HashMap<String, Arc<ScannedDirectory>>;
 fn stamp(path: &str, settled_before: i64) -> Option<Stamp> {
     let info = std::fs::metadata(path).ok()?;
     let millis = |seconds: i64, nanos: i64| seconds * 1000 + nanos / 1_000_000;
-    let newest = millis(info.mtime(), info.mtime_nsec()).max(millis(info.ctime(), info.ctime_nsec()));
+    let newest =
+        millis(info.mtime(), info.mtime_nsec()).max(millis(info.ctime(), info.ctime_nsec()));
     (newest < settled_before).then(|| Stamp {
         device: info.dev(),
         inode: info.ino(),

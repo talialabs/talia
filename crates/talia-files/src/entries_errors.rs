@@ -133,7 +133,14 @@ impl EntriesError {
         fields.into()
     }
 
-    pub(crate) fn search_wire(&self, tag: &str, what: &str, cwd: &str, query: &str, limit: u64) -> Value {
+    pub(crate) fn search_wire(
+        &self,
+        tag: &str,
+        what: &str,
+        cwd: &str,
+        query: &str,
+        limit: u64,
+    ) -> Value {
         self.wire(
             tag,
             vec![

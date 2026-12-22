@@ -23,9 +23,7 @@ const HEAD_READ_LIMIT: usize = 512;
 /// Nothing here follows a symlink, which may lead to a hung mount.
 fn is_plain_main_checkout(cwd: &str) -> bool {
     let git = Path::new(cwd).join(".git");
-    let missing = |name: &str| {
-        matches!(git.join(name).symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
-    };
+    let missing = |name: &str| matches!(git.join(name).symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
     let searchable = |name: &str| {
         let directory = git.join(name);
         directory.symlink_metadata().is_ok_and(|info| info.is_dir())
@@ -118,7 +116,10 @@ fn roots(listed: &str, cwd: &str) -> Vec<String> {
                 .find_map(|field| field.strip_prefix("worktree "))?;
             // A `prunable` record's folder is gone; another checkout may sit
             // there now.
-            if record.split('\0').any(|field| field.starts_with("prunable")) {
+            if record
+                .split('\0')
+                .any(|field| field.starts_with("prunable"))
+            {
                 return None;
             }
             let relative = node_path::relative(cwd, worktree);
@@ -153,9 +154,10 @@ pub(crate) async fn find(git: &Git, cwd: &str, query: &str, indexed: &[Entry]) -
         };
         // A pasted path may already name the worktree. A checkout can also
         // hold a folder of its own name, so a miss still searches inside each.
-        let named = roots
-            .iter()
-            .any(|root| path.strip_prefix(root.as_str()).is_some_and(|r| r.starts_with('/')));
+        let named = roots.iter().any(|root| {
+            path.strip_prefix(root.as_str())
+                .is_some_and(|r| r.starts_with('/'))
+        });
         if named && is_file(&path) {
             return vec![file(path)];
         }

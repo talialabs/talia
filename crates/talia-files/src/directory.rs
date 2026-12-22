@@ -196,7 +196,13 @@ impl Repository<'_> {
             input.extend_from_slice(self.within(path).as_bytes());
             input.push(0);
         }
-        let args = ["-c", "core.fsmonitor=false", "check-ignore", "-z", "--stdin"];
+        let args = [
+            "-c",
+            "core.fsmonitor=false",
+            "check-ignore",
+            "-z",
+            "--stdin",
+        ];
         self.run(args.map(OsString::from).to_vec(), Some(&input))
             .await
     }
@@ -250,9 +256,11 @@ impl Repository<'_> {
             if done.exit_code != 0 && done.exit_code != 1 {
                 break;
             }
-            ignored.extend(done.stdout.split('\0').map(|path| {
-                format!("{}{}", self.prefix, path.strip_prefix("./").unwrap_or(path))
-            }));
+            ignored.extend(
+                done.stdout.split('\0').map(|path| {
+                    format!("{}{}", self.prefix, path.strip_prefix("./").unwrap_or(path))
+                }),
+            );
         }
     }
 

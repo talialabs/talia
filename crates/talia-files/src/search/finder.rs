@@ -163,7 +163,9 @@ impl Finder {
     /// Reports changes to `changed`. False until the engine's watcher is up.
     pub(crate) fn watch(&self, changed: impl Fn(&[WatchEvent]) + Send + Sync + 'static) -> bool {
         self.picker
-            .watch("", WatchOptions::default(), move |_, events| changed(events))
+            .watch("", WatchOptions::default(), move |_, events| {
+                changed(events)
+            })
             .is_ok()
     }
 }

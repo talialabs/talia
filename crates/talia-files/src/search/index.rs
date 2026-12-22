@@ -16,7 +16,9 @@ use tokio::sync::watch;
 use super::finder::Finder;
 use super::ignore_file::{Decision, IgnoreFile};
 use super::query::{is_lone_fuzzy_path, lowercase_plain_words, merge_symlink_matches, words};
-use super::results::{Entry, Hit, Kind, Listing, Page, map_directories, map_files, map_mixed, tree};
+use super::results::{
+    Entry, Hit, Kind, Listing, Page, map_directories, map_files, map_mixed, tree,
+};
 use super::symlinks::{Folders, STAMP_SETTLE_MS, Scan, ScannedDirectory, is_below, read_folders};
 use crate::errno::native_realpath;
 use crate::git::Git;
@@ -350,8 +352,7 @@ impl Index {
         if !*watching {
             let finder = Arc::clone(&self.finder);
             let flags = Arc::clone(&self.flags);
-            *watching =
-                blocking(move || finder.watch(move |events| flags.changed(events))).await;
+            *watching = blocking(move || finder.watch(move |events| flags.changed(events))).await;
         }
         *watching
     }
@@ -547,10 +548,7 @@ impl Index {
     }
 
     /// Starts a scan that outlives the request that asked for it.
-    fn start_scan(
-        self: &Arc<Self>,
-        cache: &mut LinkCache,
-    ) -> watch::Receiver<Option<Arc<Scan>>> {
+    fn start_scan(self: &Arc<Self>, cache: &mut LinkCache) -> watch::Receiver<Option<Arc<Scan>>> {
         self.flags.links_stale.store(false, Ordering::Release);
         let reread = self.reread_every_folder.swap(false, Ordering::AcqRel);
         let previous = cache.last.as_ref().map(|scan| {
