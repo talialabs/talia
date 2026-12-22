@@ -8,6 +8,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest};
 use talia_contracts_rpc as contract;
+use talia_store::rusqlite::Connection;
+use talia_store::{StateDir, Store};
 
 use crate::app;
 
@@ -84,11 +86,61 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     assert!(ours["databaseBytes"].as_u64() > Some(0));
     assert_eq!(ours["incrementalVacuumEnabled"], true);
 
+    assert_eq!(ours["canReclaim"], false);
     let request = RpcRequest::local("server.reclaimDatabaseSpace", json!({}));
     match app.rpc.call(request).await {
-        Err(RpcError::Fail(error)) => fits::<contract::DatabaseReclaimError>(&error),
+        Err(RpcError::Fail(error)) => {
+            fits::<contract::DatabaseReclaimError>(&error);
+            assert_eq!(
+                error["reason"],
+                "This database already shrinks on its own. Nothing to reclaim."
+            );
+        }
         other => panic!("{other:?}"),
     }
+}
+
+#[tokio::test]
+async fn an_old_database_is_rewritten_when_asked_and_the_status_says_so() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let state = StateDir::new(folder.path().join("userdata"));
+    let store = Store::open(talia_store::Options::new(state.clone())).await;
+    store.expect("a database").close().await;
+    let database = Connection::open(state.database()).expect("the database");
+    for pragma in [
+        "PRAGMA journal_mode = DELETE",
+        "PRAGMA auto_vacuum = NONE",
+        "VACUUM",
+        "PRAGMA journal_mode = WAL",
+    ] {
+        let mut statement = database.prepare(pragma).expect("a pragma");
+        let mut rows = statement.query([]).expect("run");
+        while rows.next().expect("a row").is_some() {}
+    }
+    drop(database);
+    let app = app(folder.path(), json!({}), &[]).await;
+    let request = RpcRequest::local("server.getDatabaseStorage", json!({}));
+    let stop = request.cancelled.clone();
+    let (sender, mut items) = tokio::sync::mpsc::unbounded_channel();
+    let rpc = app.rpc.clone();
+    let watching = tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });
+    let before = items.recv().await.expect("a status");
+    assert_eq!(before["canReclaim"], true);
+    assert_eq!(before["incrementalVacuumEnabled"], false);
+
+    let answered = answer(&app, "server.reclaimDatabaseSpace", json!({})).await;
+    assert_eq!(answered, Value::Null);
+
+    let after = loop {
+        let status = items.recv().await.expect("a status");
+        if status["canReclaim"] == false {
+            break status;
+        }
+    };
+    assert_eq!(after["incrementalVacuumEnabled"], true);
+    assert!(after.get("reclaimFailure").is_none(), "{after}");
+    stop.cancel();
+    assert!(watching.await.expect("joined").is_err());
 }
 
 #[tokio::test]

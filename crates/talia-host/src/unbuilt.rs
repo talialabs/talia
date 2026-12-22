@@ -1,13 +1,11 @@
 //! What the app asks and talia cannot tell: upstream's answers for a server
 //! that has no trace files and no T3 Connect, with the reason in upstream's own
-//! error fields, and one thing it cannot do yet.
+//! error fields.
 
 use serde_json::{Value, json};
 use talia_app::{Answer, Need, Placeholder, Registry, RpcError, ServerOptions};
 use talia_kernel::{Env, SettingsReader};
 use talia_store::StateDir;
-
-use crate::storage::compact_command;
 
 /// `config.ts`, `traceMaxFiles`.
 const TRACE_FILES: u32 = 10;
@@ -75,10 +73,9 @@ fn guest_links(app: &mut Registry) {
 pub(crate) fn register(app: &mut Registry) {
     guest_links(app);
     let env = app.needs::<Env>();
-    let options = app.needs::<ServerOptions>();
+    let state = app.needs::<ServerOptions>();
     let now = |env: &Need<Env>| json!(env.get().now());
 
-    let state = options.clone();
     let traces = Answer::new(move |_| {
         let state = StateDir::new(&state.get().state_dir);
         Ok(traces(&state, now(&env)))
@@ -86,17 +83,5 @@ pub(crate) fn register(app: &mut Registry) {
     app.placeholder(
         "server.getTraceDiagnostics",
         Placeholder::AnswerWith(traces),
-    );
-
-    let reclaim = Answer::new(move |_| {
-        let command = compact_command(&StateDir::new(&options.get().state_dir));
-        let reason = format!("Stop talia on this machine, then run: {command}");
-        Err(RpcError::Fail(
-            json!({"_tag": "DatabaseReclaimError", "reason": reason}),
-        ))
-    });
-    app.placeholder(
-        "server.reclaimDatabaseSpace",
-        Placeholder::AnswerWith(reclaim),
     );
 }

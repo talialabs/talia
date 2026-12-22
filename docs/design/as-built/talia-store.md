@@ -21,6 +21,17 @@ talia's access to upstream's SQLite database, `<state-dir>/statev2.sqlite`.
   `cjk_bigrams` must hold. Whoever writes messages has to set both, as
   upstream's `ProjectionStore` does; no trigger computes them.
 
+## The rewrite of a database that cannot shrink
+
+`Store::size`, `check_rewrite` and `rewrite`, all in `reclaim.rs`: for a database with `auto_vacuum` off, which
+only an imported one has. On the writer's connection, so writes wait and reads go on: `VACUUM` into incremental
+auto-vacuum (its copy in a temporary file, not in memory as other temporary tables), both search indexes filled
+again in one transaction, the log truncated. It first asks for upstream's room: 1.1 times the live pages, twice
+that where the temporary folder is on the same volume. `VACUUM` is one transaction, so a server killed halfway or
+a full disk leaves the database as it was (SQLite's guarantee, not tested here). A kill between it and the refill
+leaves the indexes as they were; SQLite keeps the row numbers of a table that has an index, so they still fit,
+which the test checks.
+
 ## The copy before migrating
 
 With `Options::backup` set, as the server sets it, a database that exists and has
@@ -68,9 +79,8 @@ a caller with many rows should write them in one closure.
 ## Missing
 
 - Upstream's periodic pruning of old events and of the effect outbox, and the
-  offline `doctor` (prune, `VACUUM`, search index rebuild). They are domain work
-  on top of this crate. `VACUUM` may change rowids, after which the search
-  indexes must be rebuilt.
+  offline `doctor`. They are domain work on top of this crate. The rewrite above
+  prunes nothing first.
 - Backups. Upstream's server makes none; its service launcher does on update.
 - The other ways upstream detects a running server (runtime state of pre-lock
   servers, an installed boot service), and reading another machine's claim.
