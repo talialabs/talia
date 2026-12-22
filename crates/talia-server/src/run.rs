@@ -472,8 +472,9 @@ mod tests {
         );
     }
 
-    /// The server's own features, with a test session, before they start.
-    async fn every_feature(home: &tempfile::TempDir) -> (Assembled, Store) {
+    /// The server's own features before they start, with a session for tests
+    /// in place of the sign-in if `one_session`.
+    async fn every_feature(home: &tempfile::TempDir, one_session: bool) -> (Assembled, Store) {
         let state = StateDir::new(home.path().join("userdata"));
         let store = Store::open(talia_store::Options::new(state)).await.unwrap();
         let core = Core {
@@ -491,7 +492,9 @@ mod tests {
             env: system_env(),
         };
         let mut features = features();
-        TestSession("secret".to_owned()).replace_sign_in(&mut features);
+        if one_session {
+            TestSession("secret".to_owned()).replace_sign_in(&mut features);
+        }
         features.push(Box::new(core));
         match assemble(&features, true) {
             Ok(assembled) => (assembled, store),
@@ -502,7 +505,7 @@ mod tests {
     #[tokio::test]
     async fn the_features_fit_together() {
         let home = tempfile::tempdir().unwrap();
-        let (_, store) = every_feature(&home).await;
+        let (_, store) = every_feature(&home, true).await;
         store.close().await;
     }
 
@@ -519,11 +522,11 @@ mod tests {
 
     #[tokio::test]
     async fn every_route_is_closed_to_the_internet_unless_it_is_listed() {
-        let home = tempfile::tempdir().unwrap();
-        let (assembled, store) = every_feature(&home).await;
-        let Assembled {
-            mut app, sessions, ..
-        } = assembled;
+        // The sign-in's routes count too, but it answers nothing before it has
+        // started: what the gate asks is the session of another assembly.
+        let (home, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (Assembled { mut app, .. }, store) = every_feature(&home, false).await;
+        let (Assembled { sessions, .. }, others) = every_feature(&other, true).await;
         let known: Vec<_> = app
             .http
             .iter()
@@ -552,5 +555,6 @@ mod tests {
         }
         assert!(closed > 20, "{closed}");
         store.close().await;
+        others.close().await;
     }
 }

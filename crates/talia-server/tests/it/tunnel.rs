@@ -387,9 +387,10 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
     assert!(cookie.contains("; Secure"), "{cookie}");
     let cookie = ("Cookie", cookie.split(';').next().unwrap());
     let shell = "GET /api/orchestration/shell";
-    assert_eq!(tunnel.ask(shell, &[cookie], "").await.status, 200);
+    let protocol = ("X-T3-Orchestration-Protocol", "2");
+    assert_eq!(tunnel.ask(shell, &[cookie, protocol], "").await.status, 200);
     // Not when another site's page sends it.
-    let other = [cookie, ("Origin", "https://evil.example")];
+    let other = [cookie, protocol, ("Origin", "https://evil.example")];
     assert!(tunnel.ask(shell, &other, "").await.status >= 400);
 
     // Nothing says the token.
