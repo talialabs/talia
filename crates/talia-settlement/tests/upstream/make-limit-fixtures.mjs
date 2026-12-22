@@ -388,7 +388,8 @@ for (const [name, text] of Object.entries(texts)) {
 }
 NodeFS.writeFileSync(
   NodePath.join(crate, "tests/fixtures/limits.json"),
-  `${JSON.stringify(fixture)}\n`,
+  // Upstream's rows name the folder this runs in.
+  `${JSON.stringify(fixture).replaceAll(process.cwd(), "/work/project")}\n`,
 );
 NodeFS.rmSync(home, { recursive: true, force: true });
 const found = fixture.commands.filter((entry) => entry.command !== null);
