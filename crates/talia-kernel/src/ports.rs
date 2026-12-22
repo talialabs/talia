@@ -630,6 +630,12 @@ pub trait VcsStatusRefresh: Send + Sync {
     async fn refresh_pull_request_status(&self, _cwd: &str) -> Result<(), Cause> {
         Ok(())
     }
+
+    /// The branch checked out in `cwd` (`resolveBranchName(cwd, "HEAD")`).
+    /// `None` when there is none or git cannot say.
+    async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
+        None
+    }
 }
 
 /// What a folder had checked out when its status was read.

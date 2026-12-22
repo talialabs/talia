@@ -143,7 +143,10 @@ impl ServerLaunches for Launches {
         }
         input["createdBy"] = json!("agent");
         if !input["initialMessage"].is_null() {
-            input["initialMessage"]["senderThreadId"] = json!(launch.sender_thread_id);
+            // A caller outside a thread sends as none.
+            if let Some(sender) = &launch.sender_thread_id {
+                input["initialMessage"]["senderThreadId"] = json!(sender);
+            }
             if let Some(schema) = &launch.output_schema {
                 input["initialMessage"]["outputSchema"] = schema.clone();
             }
@@ -651,6 +654,30 @@ async fn groups_and_created_threads_are_upstreams() {
         "projectSettingsOverrides": { "project:one": { "newWorktreesStartFromOrigin": false } },
     });
     replay("wire/thread-groups.json", settings).await;
+}
+
+#[tokio::test]
+async fn a_new_thread_passes_over_an_account_that_is_used_up() {
+    // What a client outside a thread starts in the projects `one`, `two` and
+    // `scratch`, while `claudeAgent`, the server's default, has nothing left.
+    let cases = [
+        // The fallback takes it, but not over a project's own default with
+        // room, nor where the project has the fallback's provider off.
+        (
+            "wire/thread-starts.json",
+            ["codex", "claude_work", "claudeAgent"],
+        ),
+        // Nor when the fallback is used up too. A project's default that is
+        // hidden, or on a provider it has off, counts as none.
+        ("wire/thread-starts-shut.json", ["claudeAgent"; 3]),
+    ];
+    for (name, on) in cases {
+        let recorded = fixture(name);
+        let calls = recorded["calls"].as_array().unwrap().iter();
+        let started = calls.map(|call| &call["launched"][0]["modelSelection"]["instanceId"]);
+        assert_eq!(started.collect::<Vec<_>>(), on, "{name}");
+        replay(name, recorded["settings"].clone()).await;
+    }
 }
 
 #[tokio::test]

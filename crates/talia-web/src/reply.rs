@@ -230,7 +230,9 @@ pub(crate) async fn around(response: Response, method: &Method, request: &Header
             reply = Reply::empty(StatusCode::INTERNAL_SERVER_ERROR);
         }
     }
-    let response = reply.send(method, request, &Kept::default()).await;
+    let mut response = reply.send(method, request, &Kept::default()).await;
+    // A new response: what the route said beside the wire stays with it.
+    response.extensions_mut().extend(parts.extensions);
     if !streamed {
         return response;
     }

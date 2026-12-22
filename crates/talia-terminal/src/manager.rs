@@ -51,6 +51,8 @@ pub struct Config {
     /// The server's data directory, for the programs it installed for agents.
     pub data_dir: Option<PathBuf>,
     pub server_version: String,
+    /// The program terminals get as `BROWSER` unless they have one.
+    pub browser: Option<PathBuf>,
     pub history_line_limit: usize,
     pub history_byte_limit: usize,
     /// How long a process has after a polite signal.
@@ -70,6 +72,7 @@ impl Config {
             base_env,
             data_dir: None,
             server_version: "0.0.0".into(),
+            browser: None,
             history_line_limit: 5000,
             history_byte_limit: 8 * 1024 * 1024,
             kill_grace: Duration::from_secs(1),
