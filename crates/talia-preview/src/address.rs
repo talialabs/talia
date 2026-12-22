@@ -63,22 +63,28 @@ fn pattern(source: &str) -> Regex {
 }
 
 static SCHEME: LazyLock<Regex> = LazyLock::new(|| pattern("^([A-Za-z][A-Za-z0-9+.-]*):"));
-static LOOPBACK_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"(?i)^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::|/|$)")
-});
+static LOOPBACK_PREFIX: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::|/|$)"));
 static SCHEME_WITH_AUTHORITY: LazyLock<Regex> =
     LazyLock::new(|| pattern("(?i)^(?:[a-z][a-z0-9+.-]*://|https?:/)"));
-static BARE_HOST_PORT: LazyLock<Regex> =
-    LazyLock::new(|| pattern("^[^/?#:@]+:[0-9]+(?:[/?#]|$)"));
+static BARE_HOST_PORT: LazyLock<Regex> = LazyLock::new(|| pattern("^[^/?#:@]+:[0-9]+(?:[/?#]|$)"));
 
 /// What `String.prototype.trim` removes.
 fn js_trim(text: &str) -> &str {
     text.trim_matches(|c: char| {
         matches!(
             c,
-            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{feff}' | '\u{2028}'
-                | '\u{2029}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}'
-                | '\u{3000}'
+            '\t' | '\n'
+                | '\u{b}'
+                | '\u{c}'
+                | '\r'
+                | ' '
+                | '\u{a0}'
+                | '\u{feff}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{1680}'
+                | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
         )
     })
 }

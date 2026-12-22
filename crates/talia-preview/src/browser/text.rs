@@ -17,13 +17,20 @@ fn is_regional_indicator(character: char) -> bool {
     ('\u{1f1e6}'..='\u{1f1ff}').contains(&character)
 }
 
+/// How long a title may be.
+pub(crate) const TITLE_MOST: usize = 512;
+
 /// `truncatePreviewTitle`: 512 units, and no flag cut in half.
 #[must_use]
 pub fn title(title: &str) -> &str {
-    let mut cut = cut(title, 512);
+    let mut cut = cut(title, TITLE_MOST);
     // Regional indicators pair from the start of a run, so an odd run before
     // the cut splits a flag.
-    let run = cut.chars().rev().take_while(|&c| is_regional_indicator(c)).count();
+    let run = cut
+        .chars()
+        .rev()
+        .take_while(|&c| is_regional_indicator(c))
+        .count();
     let follows = title[cut.len()..].starts_with(is_regional_indicator);
     if run % 2 == 1 && follows {
         let last = cut.chars().next_back().map_or(0, char::len_utf8);

@@ -3289,6 +3289,7 @@ dependencies = [
 name = "talia-preview"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
  "async-trait",
  "axum",
  "base64",
@@ -3304,7 +3305,6 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
- "talia-mcp",
  "talia-model",
  "talia-prims",
  "tempfile",
@@ -3676,6 +3676,7 @@ dependencies = [
  "talia-memory",
  "talia-peers",
  "talia-placeholders",
+ "talia-preview",
  "talia-prims",
  "talia-projects",
  "talia-providers",

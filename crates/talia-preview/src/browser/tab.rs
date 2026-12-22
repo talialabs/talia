@@ -28,6 +28,10 @@ const RENDER_SCALE: f64 = 2.0;
 const ENTRY_LIMIT: usize = 100;
 /// How long a page may take to say its title.
 const TITLE_TIMEOUT: Duration = Duration::from_secs(2);
+const TITLE_WORLD: &str = "talia-preview-title";
+const TITLE_BINDING: &str = "__taliaPreviewTitleChanged";
+/// Upstream's `titleChange.raw.js`.
+const TITLE_CHANGE: &str = include_str!("../../data/title_change.js");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dialog {
@@ -64,6 +68,8 @@ struct State {
     main_frame: String,
     url: String,
     loading: bool,
+    /// The title a watch waits to change from, and the context it runs in.
+    title_watch: Option<(i64, String)>,
     /// The request of the navigation under way, and where it goes.
     navigation: Option<(String, String)>,
     generation: u64,
@@ -231,15 +237,25 @@ impl Tab {
     }
 
     async fn set_up(&self, snapshot: &Snapshot) -> Result<(), CdpError> {
-        for domain in ["Page.enable", "Network.enable", "Runtime.enable", "Log.enable"] {
+        for domain in [
+            "Page.enable",
+            "Network.enable",
+            "Runtime.enable",
+            "Log.enable",
+        ] {
             self.call(domain, json!({})).await?;
         }
         let tree = self.call("Page.getFrameTree", json!({})).await?;
-        let frame = tree["frameTree"]["frame"]["id"].as_str().unwrap_or_default();
+        let frame = tree["frameTree"]["frame"]["id"]
+            .as_str()
+            .unwrap_or_default();
         self.lock().main_frame = frame.to_owned();
         // Keys reach a tab that is not the frontmost one.
-        self.call("Emulation.setFocusEmulationEnabled", json!({ "enabled": true }))
-            .await?;
+        self.call(
+            "Emulation.setFocusEmulationEnabled",
+            json!({ "enabled": true }),
+        )
+        .await?;
         let grant = self.browser.connection.send(
             BROWSER,
             "Browser.grantPermissions",
@@ -248,10 +264,9 @@ impl Tab {
         if let Err(error) = grant.await {
             tracing::warn!(%error, "the preview's permissions were not granted");
         }
-        if let Some(identity) =
-            chrome::identity(&self.browser.product, &self.browser.user_agent)
-        {
-            self.call("Emulation.setUserAgentOverride", identity).await?;
+        if let Some(identity) = chrome::identity(&self.browser.product, &self.browser.user_agent) {
+            self.call("Emulation.setUserAgentOverride", identity)
+                .await?;
         }
         self.apply_viewport().await?;
         self.apply_rendering(snapshot.color_scheme, snapshot.zoom_factor)
@@ -387,7 +402,7 @@ impl Tab {
             .map(drop)
     }
 
-    pub(crate) async fn stop_loading(&self) -> Result<(), CdpError> {
+    pub(crate) async fn stop_loading(self: &Arc<Self>) -> Result<(), CdpError> {
         self.call("Page.stopLoading", json!({})).await?;
         {
             let mut state = self.lock();
@@ -411,7 +426,10 @@ impl Tab {
             json!({ "expression": "document.title", "returnByValue": true }),
         );
         match timeout(&*self.clock, TITLE_TIMEOUT, ask).await {
-            Some(Ok(answer)) => answer["result"]["value"].as_str().unwrap_or_default().to_owned(),
+            Some(Ok(answer)) => answer["result"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
             _ => String::new(),
         }
     }
@@ -448,7 +466,7 @@ impl Tab {
             .report_status(&self.thread_id, &self.tab_id, status, true);
     }
 
-    async fn report_loaded(&self) {
+    async fn report_loaded(self: &Arc<Self>) {
         let (url, generation) = {
             let state = self.lock();
             (state.url.clone(), state.generation)
@@ -468,15 +486,68 @@ impl Tab {
                 return;
             }
         }
+        let title = text::title(&title).to_owned();
         self.report(NavStatus::Success {
             url: shown_url(&url),
-            title: text::title(&title).to_owned(),
+            title: title.clone(),
         })
         .await;
+        // Not waited for: the events of the page are read meanwhile.
+        let tab = Arc::clone(self);
+        tokio::spawn(async move { tab.watch_title(&title).await });
+    }
+
+    /// A title change fires no page event, so one watch in each document, in a
+    /// world the page cannot reach, reports the next one.
+    async fn watch_title(&self, title: &str) {
+        if self.lock().dialog.is_some() {
+            return;
+        }
+        let Ok(tree) = self.call("Page.getFrameTree", json!({})).await else {
+            return;
+        };
+        let world = json!({
+            "frameId": tree["frameTree"]["frame"]["id"],
+            "worldName": TITLE_WORLD,
+        });
+        let Ok(world) = self.call("Page.createIsolatedWorld", world).await else {
+            return;
+        };
+        let Some(context) = world["executionContextId"].as_i64() else {
+            return;
+        };
+        let binding = json!({ "name": TITLE_BINDING, "executionContextName": TITLE_WORLD });
+        if self.call("Runtime.addBinding", binding).await.is_err() {
+            return;
+        }
+        let watch = (context, title.to_owned());
+        {
+            let mut state = self.lock();
+            if state.title_watch.as_ref() == Some(&watch) {
+                return;
+            }
+            state.title_watch = Some(watch.clone());
+        }
+        let expression = TITLE_CHANGE
+            .replace("__limit__", &text::TITLE_MOST.to_string())
+            .replace("__binding__", TITLE_BINDING)
+            .replace("__reported__", &Value::from(title).to_string());
+        let watching = self
+            .call(
+                "Runtime.evaluate",
+                json!({ "contextId": context, "expression": expression }),
+            )
+            .await;
+        if watching.map_or(true, |answer| answer.get("exceptionDetails").is_some()) {
+            let mut state = self.lock();
+            if state.title_watch.as_ref() == Some(&watch) {
+                state.title_watch = None;
+            }
+        }
     }
 
     /// After a navigation that ended without a page.
-    async fn settle(&self) {
+    async fn settle(self: &Arc<Self>) {
         let url = self.lock().url.clone();
         if url.is_empty() || url == "about:blank" {
             self.report(NavStatus::Idle).await;
@@ -485,11 +556,15 @@ impl Tab {
         }
     }
 
-    /// The page renamed itself.
-    pub(crate) async fn title_changed(&self) {
+    /// The page renamed itself, says the watch in its document `context`.
+    async fn title_changed(self: &Arc<Self>, context: i64) {
         let settled = {
-            let state = self.lock();
-            !state.loading && state.load_error.is_none()
+            let mut state = self.lock();
+            if state.title_watch.as_ref().map(|watch| watch.0) != Some(context) {
+                return;
+            }
+            state.title_watch = None;
+            state.load_error.is_none()
         };
         if settled {
             self.report_loaded().await;
@@ -507,9 +582,16 @@ impl Tab {
         }
     }
 
-    async fn receive(&self, method: &str, params: &Value) {
+    async fn receive(self: &Arc<Self>, method: &str, params: &Value) {
         let now = self.clock.now_millis();
         match method {
+            "Runtime.bindingCalled" => {
+                if params["name"] == TITLE_BINDING
+                    && let Some(context) = params["executionContextId"].as_i64()
+                {
+                    self.title_changed(context).await;
+                }
+            }
             "Page.frameNavigated" => {
                 let frame = &params["frame"];
                 if frame["parentId"].is_string() {
@@ -574,7 +656,10 @@ impl Tab {
                     id: self.uuids.v4(),
                     kind: params["type"].as_str().unwrap_or_default().to_owned(),
                     message: params["message"].as_str().unwrap_or_default().to_owned(),
-                    default_value: params["defaultPrompt"].as_str().unwrap_or_default().to_owned(),
+                    default_value: params["defaultPrompt"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
                 };
                 self.lock().dialog = Some(dialog);
                 self.broadcast_control();
@@ -620,7 +705,9 @@ impl Tab {
         let url = format!(
             "{}{}",
             params["request"]["url"].as_str().unwrap_or_default(),
-            params["request"]["urlFragment"].as_str().unwrap_or_default(),
+            params["request"]["urlFragment"]
+                .as_str()
+                .unwrap_or_default(),
         );
         let method = params["request"]["method"].as_str().unwrap_or("GET");
         let main = {
@@ -650,7 +737,7 @@ impl Tab {
         }
     }
 
-    async fn request_failed(&self, params: &Value) {
+    async fn request_failed(self: &Arc<Self>, params: &Value) {
         let request = params["requestId"].as_str().unwrap_or_default();
         let error_text = params["errorText"].as_str().unwrap_or_default();
         let outcome = {
@@ -791,10 +878,12 @@ impl Tab {
         }
     }
 
+    #[expect(dead_code, reason = "the agents' snapshot reads it")]
     pub(crate) fn console_entries(&self) -> Vec<ConsoleEntry> {
         self.lock().console.iter().cloned().collect()
     }
 
+    #[expect(dead_code, reason = "the agents' snapshot reads it")]
     pub(crate) fn network_entries(&self) -> Vec<NetworkEntry> {
         self.lock().network.iter().cloned().collect()
     }

@@ -26,7 +26,9 @@ fn answers_as_upstream_for_every_recorded_input() {
             }
         };
         if &answered != case {
-            differences.push(format!("{input:?}\n  talia    {answered}\n  upstream {case}"));
+            differences.push(format!(
+                "{input:?}\n  talia    {answered}\n  upstream {case}"
+            ));
         }
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));
@@ -48,7 +50,10 @@ fn only_web_addresses_come_out() {
         "filesystem:http://a/b",
     ] {
         if let Ok(url) = normalize(input) {
-            assert!(url.starts_with("http://") || url.starts_with("https://"), "{input} -> {url}");
+            assert!(
+                url.starts_with("http://") || url.starts_with("https://"),
+                "{input} -> {url}"
+            );
         }
     }
 }

@@ -69,10 +69,7 @@ fn base36(mut number: u64) -> String {
 
 impl Sessions {
     #[must_use]
-    pub fn new(
-        clock: std::sync::Arc<dyn Clock>,
-        uuids: std::sync::Arc<dyn UuidSource>,
-    ) -> Self {
+    pub fn new(clock: std::sync::Arc<dyn Clock>, uuids: std::sync::Arc<dyn UuidSource>) -> Self {
         let epoch = uuids.v4();
         Self {
             clock,

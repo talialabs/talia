@@ -47,7 +47,10 @@ pub enum BrowserError {
     #[error(
         "T3's headless browser is not available on {os}-{arch}: Chrome for Testing has no headless shell for it."
     )]
-    Unsupported { os: &'static str, arch: &'static str },
+    Unsupported {
+        os: &'static str,
+        arch: &'static str,
+    },
     #[error(
         "T3's headless browser is not installed. Put chrome-headless-shell {VERSION} at {path}."
     )]
@@ -84,8 +87,13 @@ pub fn executable(base_dir: &Path) -> Result<PathBuf, BrowserError> {
 
 /// The first library the loader could not find.
 fn loader_error(output: &str) -> Option<&str> {
-    let after = output.split_once("error while loading shared libraries: ")?.1;
-    after.split([':', ' ', '\n']).next().filter(|s| !s.is_empty())
+    let after = output
+        .split_once("error while loading shared libraries: ")?
+        .1;
+    after
+        .split([':', ' ', '\n'])
+        .next()
+        .filter(|s| !s.is_empty())
 }
 
 async fn output_of(program: &Path, argument: &Path) -> String {

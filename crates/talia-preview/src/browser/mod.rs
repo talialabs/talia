@@ -124,7 +124,8 @@ impl ServerBrowser {
         match event.body {
             EventBody::Opened { snapshot } => {
                 // An agent's tab is made by the call that opens it.
-                if snapshot.runtime == Some(Runtime::Server) && snapshot.automation_owner.is_none() {
+                if snapshot.runtime == Some(Runtime::Server) && snapshot.automation_owner.is_none()
+                {
                     let browser = Arc::clone(self);
                     tokio::spawn(async move {
                         if let Err(error) = browser.ensure(&snapshot).await {
@@ -173,7 +174,10 @@ impl ServerBrowser {
     /// The page of a tab, if it has one.
     #[must_use]
     pub fn existing(&self, thread_id: &str, tab_id: &str) -> Option<Arc<Tab>> {
-        let slot = self.tabs().get(&(thread_id.to_owned(), tab_id.to_owned())).cloned()?;
+        let slot = self
+            .tabs()
+            .get(&(thread_id.to_owned(), tab_id.to_owned()))
+            .cloned()?;
         slot.tab.get().map(|(tab, _)| Arc::clone(tab))
     }
 
@@ -318,7 +322,6 @@ impl ServerBrowser {
             }
             Err(error) => return Err(failed(error)),
         };
-        self.watch_targets(&browser).await;
         browsers.insert(
             home.clone(),
             Held {
@@ -346,39 +349,6 @@ impl ServerBrowser {
                 let _ = tokio::fs::remove_dir_all(directory).await;
             }
         }
-    }
-
-    /// A title changes without the page loading anything.
-    async fn watch_targets(&self, browser: &Arc<Running>) {
-        let mut events = browser.connection.events(BROWSER);
-        let discover = browser.connection.send(
-            BROWSER,
-            "Target.setDiscoverTargets",
-            json!({ "discover": true }),
-        );
-        if let Err(error) = discover.await {
-            tracing::warn!(%error, "the preview browser does not report its targets");
-        }
-        let tabs = Arc::clone(&self.tabs);
-        tokio::spawn(async move {
-            while let Some(event) = events.recv().await {
-                if event.method != "Target.targetInfoChanged" {
-                    continue;
-                }
-                let target = event.params["targetInfo"]["targetId"].as_str();
-                let tab = tabs
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .values()
-                    .filter_map(|slot| slot.tab.get())
-                    .find(|(tab, _)| target == Some(tab.target.as_str()))
-                    .map(|(tab, _)| Arc::clone(tab));
-                if let Some(tab) = tab {
-                    // Not waited for here: asking the page may take a while.
-                    tokio::spawn(async move { tab.title_changed().await });
-                }
-            }
-        });
     }
 
     async fn drop_tab(&self, key: &Key) {

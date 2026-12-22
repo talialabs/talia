@@ -46,7 +46,9 @@ impl Run {
     }
 }
 
-fn snapshot(value: Result<talia_preview::model::Snapshot, PreviewError>) -> Result<Value, PreviewError> {
+fn snapshot(
+    value: Result<talia_preview::model::Snapshot, PreviewError>,
+) -> Result<Value, PreviewError> {
     value.map(|snapshot| serde_json::to_value(snapshot).expect("snapshot"))
 }
 
@@ -173,13 +175,9 @@ fn publishes_and_answers_what_upstream_does() {
         },
     );
     run.step("adjust", snapshot(outcome));
-    let outcome = run.sessions.adjust(
-        &server.0,
-        &server.1,
-        None,
-        Some(0.5),
-        Adjustment::default(),
-    );
+    let outcome = run
+        .sessions
+        .adjust(&server.0, &server.1, None, Some(0.5), Adjustment::default());
     run.step("adjust-zoom", snapshot(outcome));
     let outcome = run.sessions.mark_headless(&server.0, &server.1);
     run.step("headless", nothing(outcome));

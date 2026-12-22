@@ -45,7 +45,8 @@ struct State {
     /// Keys and buttons held down, to let go of when control is given up.
     keys: BTreeMap<String, (String, String)>,
     buttons: BTreeMap<String, (f64, f64)>,
-    next_ack: Option<tokio::time::Instant>,
+    /// When the next picture may be asked for, on the clock's monotonic time.
+    next_ack: Duration,
     /// Counts live pictures, so a still never follows a newer one.
     live: u64,
     /// Live pictures Chromium has not had an answer for.
@@ -85,7 +86,10 @@ fn number(value: &Value, fallback: f64) -> f64 {
 }
 
 fn modifiers(message: &Value) -> u64 {
-    message["modifiers"].as_u64().filter(|m| *m < 16).unwrap_or(0)
+    message["modifiers"]
+        .as_u64()
+        .filter(|m| *m < 16)
+        .unwrap_or(0)
 }
 
 /// Linux and headless Chromium need commands for Cmd editing shortcuts and for
@@ -157,10 +161,7 @@ impl Viewer {
         viewer.call(tab, "Page.enable", json!({})).await?;
         tab.add_viewer(Arc::clone(&viewer));
         // A person's tab is theirs as soon as they look; an agent's is not.
-        if ask.can_operate
-            && tab.control.agent_id().is_none()
-            && tab.control.viewer().is_none()
-        {
+        if ask.can_operate && tab.control.agent_id().is_none() && tab.control.viewer().is_none() {
             let _ = tab.control.take(&viewer.id).await;
         }
         tab.broadcast_control();
@@ -180,7 +181,7 @@ impl Viewer {
                     }
                     () = frames.closed.cancelled() => return,
                     // Starts again with every event, so this is after the last.
-                    () = tokio::time::sleep(SETTLE), if dropped => {
+                    () = page.clock.sleep(SETTLE), if dropped => {
                         frames.lock().may_have_dropped = false;
                         frames.still(&page).await;
                     }
@@ -234,16 +235,20 @@ impl Viewer {
     /// Lets Chromium send the next picture, at its turn.
     pub(crate) fn ack(self: &Arc<Self>, tab: &Arc<Tab>, ack: Option<i64>) {
         let Some(ack) = ack else { return };
-        let at = {
+        let wait = {
             let mut state = self.lock();
-            let now = tokio::time::Instant::now();
-            let at = state.next_ack.map_or(now, |next| next.max(now));
-            state.next_ack = Some(at + FRAME_INTERVAL);
-            at
+            let now = tab.clock.monotonic();
+            let at = state.next_ack.max(now);
+            state.next_ack = at + FRAME_INTERVAL;
+            at.saturating_sub(now)
         };
+        if wait.is_zero() {
+            self.ack_now(tab, Some(ack));
+            return;
+        }
         let (viewer, tab) = (Arc::clone(self), Arc::clone(tab));
         tokio::spawn(async move {
-            tokio::time::sleep_until(at).await;
+            tab.clock.sleep(wait).await;
             viewer.ack_now(&tab, Some(ack));
         });
     }
@@ -321,8 +326,8 @@ impl Viewer {
                 },
             }),
         );
-        let shot = tokio::time::timeout(Duration::from_secs(2), shot).await;
-        let Ok(Ok(shot)) = shot else { return };
+        let shot = talia_prims::timeout(&*tab.clock, Duration::from_secs(2), shot).await;
+        let Some(Ok(shot)) = shot else { return };
         let Ok(data) = STANDARD.decode(shot["data"].as_str().unwrap_or_default()) else {
             return;
         };
@@ -351,10 +356,7 @@ impl Viewer {
             let _ = self.call(tab, "Page.stopScreencast", json!({})).await;
             self.lock().screencasting = false;
             if tab.control.viewer().as_deref() == Some(&self.id) {
-                let _ = tab
-                    .control
-                    .human(&self.id, self.let_go(tab))
-                    .await;
+                let _ = tab.control.human(&self.id, self.let_go(tab)).await;
             }
         } else {
             self.cast(tab).await;
@@ -537,7 +539,11 @@ impl Viewer {
                 }
             }
             "history" => {
-                let delta = if number(&message["delta"], 0.0) < 0.0 { -1 } else { 1 };
+                let delta = if number(&message["delta"], 0.0) < 0.0 {
+                    -1
+                } else {
+                    1
+                };
                 tab.history(delta).await?;
             }
             "reload" => tab.reload(message["ignoreCache"] == true).await?,
