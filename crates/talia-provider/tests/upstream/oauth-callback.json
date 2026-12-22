@@ -1,0 +1,306 @@
+{
+ "pasted": [
+  {
+   "value": "",
+   "url": null
+  },
+  {
+   "value": "   ",
+   "url": null
+  },
+  {
+   "value": "not an address",
+   "url": null
+  },
+  {
+   "value": "localhost:1455/auth?code=a",
+   "url": "http://localhost:1455/auth?code=a"
+  },
+  {
+   "value": "  127.0.0.1:1455/cb?code=a&state=b  ",
+   "url": "http://127.0.0.1:1455/cb?code=a&state=b"
+  },
+  {
+   "value": "﻿http://localhost/cb\n",
+   "url": "http://localhost/cb"
+  },
+  {
+   "value": "HTTP://LocalHost:80/a/../b?x=%20+#",
+   "url": "http://localhost/b?x=%20+#"
+  },
+  {
+   "value": "https://example.test/cb?code=a b",
+   "url": "https://example.test/cb?code=a%20b"
+  },
+  {
+   "value": "custom+scheme.v1-x://host/path",
+   "url": "custom+scheme.v1-x://host/path"
+  },
+  {
+   "value": "1http://host",
+   "url": "http://1http//host"
+  },
+  {
+   "value": "://host",
+   "url": null
+  },
+  {
+   "value": "http://",
+   "url": null
+  },
+  {
+   "value": "http:///path",
+   "url": "http://path/"
+  },
+  {
+   "value": "http://[::1]:9/cb",
+   "url": "http://[::1]:9/cb"
+  },
+  {
+   "value": "http://user:pass@localhost/cb",
+   "url": "http://user:pass@localhost/cb"
+  },
+  {
+   "value": "localhost",
+   "url": "http://localhost/"
+  },
+  {
+   "value": "/cb?code=a",
+   "url": "http://cb/?code=a"
+  },
+  {
+   "value": "a://b://c",
+   "url": "a://b//c"
+  },
+  {
+   "value": "mailto:someone@example.test",
+   "url": "http://mailto:someone@example.test/"
+  },
+  {
+   "value": "http://exa mple.test/",
+   "url": null
+  },
+  {
+   "value": "http://localhost:99999/",
+   "url": null
+  }
+ ],
+ "callbacks": [
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?state=s&error=access_denied",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?state=s&error=access_denied"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s&more=1",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s&more=1"
+  },
+  {
+   "value": "127.0.0.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s"
+  },
+  {
+   "value": "  127.0.0.1:1455/auth/callback?code=c&state=s \n",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=t",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&code=d&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?error=&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&error=e&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&error=&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=&error=e&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s#",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s#"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s#x",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback/?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback/../callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s"
+  },
+  {
+   "value": "https://127.0.0.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://localhost:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.0.0.1:1456/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://127.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s"
+  },
+  {
+   "value": "http://u@127.0.0.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://:p@127.0.0.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "http://@127.0.0.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s%20t",
+   "state": "s t",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s%20t"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s+t",
+   "state": "s t",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": "http://127.0.0.1:1455/auth/callback?code=c&state=s+t"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "",
+   "state": "s",
+   "redirectUri": "http://127.0.0.1:1455/auth/callback",
+   "url": null
+  },
+  {
+   "value": "myapp://cb?code=c&state=s",
+   "state": "s",
+   "redirectUri": "myapp://cb",
+   "url": "myapp://cb?code=c&state=s"
+  },
+  {
+   "value": "cb?code=c&state=s",
+   "state": "s",
+   "redirectUri": "myapp://cb",
+   "url": "myapp://cb?code=c&state=s"
+  },
+  {
+   "value": "http://localhost/cb?code=c&state=s",
+   "state": "s",
+   "redirectUri": "http://localhost:80/cb",
+   "url": "http://localhost/cb?code=c&state=s"
+  },
+  {
+   "value": "https://app.test/cb?code=c&state=s",
+   "state": "s",
+   "redirectUri": "https://app.test/cb?kept=1",
+   "url": "https://app.test/cb?code=c&state=s"
+  },
+  {
+   "value": "http://127.0.0.1:1455/auth/callback?code=c&state=s",
+   "state": "s",
+   "redirectUri": "not a redirect",
+   "url": null
+  }
+ ]
+}

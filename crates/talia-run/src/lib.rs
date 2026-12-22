@@ -13,6 +13,7 @@ mod finish;
 mod ingest;
 mod items;
 mod job;
+mod rewind;
 mod routing;
 mod streaming;
 mod turn;

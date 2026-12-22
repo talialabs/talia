@@ -34,6 +34,10 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   is read and written; a definition's `store` is still not built).
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
   60 runs a minute, 1 MiB.
+- Waiting: `sleep`, `wait` (its timeout; nothing signals it yet) and `ask`, and
+  `workflows.answer`. A waiting body holds its call to the server open; the wait is a row and
+  the time a sleep wakes at is journalled, so another pass goes on where it was (`src/waits.rs`).
+  A timeout ends at its time, not at the next sweep as upstream's does.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
@@ -64,10 +68,10 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 
 ## Missing
 
-- Left for later (decided 2026-12-22): triggers, waits and signals; and `workflow start` with
-  the session it would make, so only a webhook or `t3_workflow` starts a run.
-- `workflows.answer` is registered and only refuses: no run can ask yet.
-- In a definition: `sleep`, `wait`, `signal`, `signalAll`, `ask`, `agent`, `invoke`, `start`,
+- `workflow start` with the session it would make, so only a webhook or `t3_workflow` starts
+  a run.
+- The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
+- In a definition: `signal`, `signalAll`, `agent`, `invoke`, `start`,
   `cancel`, `runs`, `withdraw`, `within`, `concurrency`, `store`; subjects other than a URL;
   the Issue and PullRequest payload schemas. Each fails with "not built".
 - Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
@@ -78,7 +82,8 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 
 ## Compared with upstream
 
-Parity scenarios `23-workflows` (lists, definitions) and `24-workflow-runs` (webhook, ends,
-pause, resume, cancel, restart in a step; answers and tables). Walk steps "a workflow file"
-and "a workflow run". Not compared: the route's 405, 413 and 429 answers.
+Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhook, ends,
+pause, resume, cancel, restart in a step; answers and tables) and `26-workflow-asks`
+(questions, sleep, timeouts). Walk steps "a workflow file", "a workflow run" and "a workflow's
+question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.
