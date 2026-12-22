@@ -30,6 +30,14 @@ const said = (page, text) => page.getByRole("region", { name: "Conversation" }).
  * Controls that a redesigned app has in another place or under another name
  * (`--look`). A step asks for what it wants done, the look knows where.
  */
+const accountRow = (page) =>
+  page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+
+async function chooseMethod(page, part, name) {
+  await part.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name }).click();
+}
+
 const LOOKS = {
   upstream: {
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
@@ -68,8 +76,29 @@ const LOOKS = {
     showTerminal: async () => {},
     /** The rows of a process in the diagnostics page's lists. */
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
+    /** An account in the settings of the providers. */
+    chooseProvider: (page, name) => page.getByRole("button", { name: `Select ${name}`, exact: true }).click(),
+    /** Where a sign-in that runs shows its link and its fields. */
+    signInPart: (page) => accountRow(page),
+    startSignIn: async (page, action, method) => {
+      if (method) await chooseMethod(page, page, method);
+      await accountRow(page).getByRole("button", { name: action, exact: true }).click();
+    },
+    signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
   },
   redesign: {
+    chooseProvider: (page, name) => page.getByRole("button", { name: `Configure ${name}`, exact: true }).click(),
+    signInPart: (page) => page.getByRole("dialog", { name: /^(Sign in to|Connect) / }),
+    /** In a dialog, which stays open when a sign-in fails. */
+    startSignIn: async (page, action, method) => {
+      const dialog = LOOKS.redesign.signInPart(page);
+      if (!(await dialog.isVisible())) {
+        await accountRow(page).getByRole("button", { name: action, exact: true }).click();
+      }
+      if (method) await chooseMethod(page, dialog, method);
+      await dialog.getByRole("button", { name: action, exact: true }).click();
+    },
+    signedIn: (page) => LOOKS.redesign.signInPart(page).getByRole("button", { name: "Done" }).click({ timeout: 30_000 }),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** The process id is part of the name's cell. */
@@ -1174,48 +1203,52 @@ async function claudeLogin(walk) {
  */
 async function codexLogin(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
+  const look = LOOKS[walk.look];
   addCodex(sandbox);
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select Codex", exact: true }).click();
-  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
-  const button = (name) => setup.getByRole("button", { name, exact: true });
-  await page.getByRole("combobox", { name: "Sign-in method" }).click();
-  await page.getByRole("option", { name: "API key" }).click();
-  await button("Change account").click();
+  await look.chooseProvider(page, "Codex");
+  const setup = accountRow(page);
+  const signIn = look.signInPart(page);
+  const button = (part, name) => part.getByRole("button", { name, exact: true });
+  const inTheBrowser = async () => {
+    await button(signIn, "Open browser").waitFor();
+    writeFileSync(`${sandbox.codexLog}.login`, "ok");
+    await look.signedIn(page);
+  };
+  await look.startSignIn(page, "Change account", "API key");
   await page.getByLabel("OpenAI API key").fill("bad-key");
   await shoot("codex-login-key");
-  await button("Connect").click();
+  await button(signIn, "Connect").click();
   await page.getByText("Codex did not accept the API key.").waitFor();
-  await button("Change account").click();
+  await look.startSignIn(page, "Change account");
   await page.getByLabel("OpenAI API key").fill("good-key");
-  await button("Connect").click();
+  await button(signIn, "Connect").click();
+  await look.signedIn(page);
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
 
-  await page.getByRole("combobox", { name: "Sign-in method" }).click();
-  await page.getByRole("option", { name: "ChatGPT account" }).click();
-  await button("Change account").click();
-  await button("Open browser").waitFor();
+  await look.startSignIn(page, "Change account", "ChatGPT account");
+  await button(signIn, "Open browser").waitFor();
   await shoot("codex-login-browser");
-  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await inTheBrowser();
   await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
   await settle();
-  await button("Toggle account email visibility").click();
+  await button(setup, "Toggle account email visibility").click();
   await setup.getByText("browser@localhost").waitFor();
   await shoot("codex-login-changed");
 
-  await button("Sign out").click();
+  await button(setup, "Sign out").click();
   await page.getByText("This stops running threads that share this sign-in.").waitFor();
   await page.getByRole("alertdialog").getByRole("button").last().click();
-  await button("Sign in").waitFor({ timeout: 30_000 });
+  await button(setup, "Sign in").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("codex-login-signed-out");
-  await button("Sign in").click();
-  await button("Open browser").waitFor();
-  await button("Cancel sign-in").click();
-  await button("Retry sign-in").click();
-  await button("Open browser").waitFor();
-  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await look.startSignIn(page, "Sign in");
+  await button(signIn, "Open browser").waitFor();
+  await button(signIn, "Cancel sign-in").click();
+  await button(setup, "Retry sign-in").waitFor();
+  await look.startSignIn(page, "Retry sign-in");
+  await inTheBrowser();
   await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
   await page.goto(origin);
   await settle();
