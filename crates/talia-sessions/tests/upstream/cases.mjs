@@ -656,6 +656,24 @@ const idle = [
     steps: [open(T1), wait(minute), open(T2), wait(minute), wait(minute)],
   },
   {
+    name: "a thread is loaded into a process that idles",
+    ...two,
+    steps: [open(T1), wait(minute), on("resume", second), wait(minute), wait(minute)],
+  },
+  {
+    name: "two native threads of one thread become idle",
+    stored: [...two.stored, providerThread("provider-thread:4", T1, S)],
+    steps: [
+      ...both,
+      on("start", ["provider-thread:4", T1], 2),
+      on("terminal"),
+      wait(minute),
+      on("terminal", ["provider-thread:4", T1], 2),
+      wait(minute),
+      wait(minute),
+    ],
+  },
+  {
     name: "a turn after everything was released",
     ...alone,
     steps: [open(), wait(2 * minute), on("start"), on("resume"), open(), on("start")],

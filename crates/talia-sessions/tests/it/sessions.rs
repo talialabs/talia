@@ -832,3 +832,21 @@ async fn no_timer_outlives_its_session() {
     world.settle().await;
     assert_eq!(world.clock.sleepers(), 0);
 }
+
+/// The process was idle when its timer looked, but the release first waits for
+/// a question that is being stored.
+#[tokio::test]
+async fn a_turn_that_starts_during_an_idle_release_keeps_the_session() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    world.clock.advance(Duration::from_secs(60)).await;
+    let gate = CancellationToken::new();
+    *locked(&world.session_events.1) = Some(gate.clone());
+    world.agent(0).emit(question()).await;
+    world.clock.advance(Duration::from_secs(60)).await;
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    gate.cancel();
+    world.settle().await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+}

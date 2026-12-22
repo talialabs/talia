@@ -343,7 +343,11 @@ impl Dispatcher for Commands {
 
 /// Records what the pump gives it.
 #[derive(Default)]
-pub struct SessionEvents(pub Mutex<Vec<(ThreadId, AdapterEvent)>>);
+pub struct SessionEvents(
+    pub Mutex<Vec<(ThreadId, AdapterEvent)>>,
+    /// Storing waits for this.
+    pub Mutex<Option<CancellationToken>>,
+);
 
 #[async_trait]
 impl SessionEventStore for SessionEvents {
@@ -353,6 +357,10 @@ impl SessionEventStore for SessionEvents {
         thread: &ThreadId,
         event: AdapterEvent,
     ) -> Result<(), Cause> {
+        let gate = locked(&self.1).clone();
+        if let Some(gate) = gate {
+            gate.cancelled().await;
+        }
         locked(&self.0).push((thread.clone(), event));
         Ok(())
     }
