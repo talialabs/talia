@@ -126,6 +126,8 @@ function failure(name, { driver, providerThreadId, runId, threadId, sessionId })
         detail: "Another client is using this conversation.",
         cause: detail,
       });
+    case "fork":
+      return new Adapter.ProviderAdapterForkThreadError({ driver, providerThreadId, cause: detail });
     case "ensure":
       return new Adapter.ProviderAdapterEnsureThreadError({ driver, threadId, cause: detail });
     case "interrupt":
@@ -171,21 +173,31 @@ export async function run(scenario) {
   let rootRun = null;
   let events = 0;
   let started = 0;
-  const records = {
-    thread: decode(C.OrchestrationV2AppThread, scenario.records.thread),
-  };
-  for (const [list, schema] of Object.entries(LISTS))
-    records[list] = (scenario.records[list] ?? []).map((row) => decode(schema, row));
   // Decoding fills in what older records lack; the Rust side starts from the
   // same.
-  const stored = {
-    thread: encode(C.OrchestrationV2AppThread, records.thread),
+  const decoded = (input) => ({
+    thread: decode(C.OrchestrationV2AppThread, input.thread),
+    ...Object.fromEntries(
+      Object.entries(LISTS).map(([list, schema]) => [
+        list,
+        (input[list] ?? []).map((row) => decode(schema, row)),
+      ]),
+    ),
+  });
+  const encoded = (rows) => ({
+    thread: encode(C.OrchestrationV2AppThread, rows.thread),
     ...Object.fromEntries(
       Object.entries(LISTS)
-        .filter(([list]) => records[list].length > 0)
-        .map(([list, schema]) => [list, records[list].map((row) => encode(schema, row))]),
+        .filter(([list]) => rows[list].length > 0)
+        .map(([list, schema]) => [list, rows[list].map((row) => encode(schema, row))]),
     ),
-  };
+  });
+  const records = decoded(scenario.records);
+  const otherRecords = (scenario.others ?? []).map(decoded);
+  const stored = encoded(records);
+  const others = otherRecords.map(encoded);
+  const recordsOf = (id) =>
+    id === records.thread.id ? records : otherRecords.find((other) => other.thread.id === id);
   const agent = scenario.agent ?? {};
   const runId = scenario.runId;
   const threadId = records.thread.id;
@@ -236,6 +248,30 @@ export async function run(scenario) {
         restartContinuationRun: input.restartContinuationRunId ?? null,
       });
       return answer(agent.resume, { ...input.providerThread, status: "idle" });
+    },
+    forkThread: (input) => {
+      const turns = input.sourceProviderTurns.map((turn) => turn.id);
+      call("forkThread", {
+        source: asThread(input.sourceProviderThread),
+        sourceTurns: turns,
+        turn: input.providerTurnId ?? null,
+        message: input.message?.id ?? null,
+        targetThreadId: input.targetThreadId,
+        model: input.modelSelection.model,
+        cwd: input.runtimePolicy.cwd,
+      });
+      const said = agent.fork?.startsWith("stopped") ? agent.fork : undefined;
+      if (said !== undefined) upsert(records.runs, { ...theRun(), status: "cancelled" });
+      if (said === undefined && agent.fork !== undefined) return answer(agent.fork, undefined);
+      if (said === "stopped-failing") return answer("fork", undefined);
+      return Effect.succeed({
+        ...input.sourceProviderThread,
+        id: "provider-thread:minted",
+        appThreadId: input.targetThreadId,
+        nativeThreadRef: nativeRef("native-copy"),
+        forkedFrom: { providerThreadId: input.sourceProviderThread.id },
+        status: "idle",
+      });
     },
     interruptTurn: (input) => {
       call("interruptTurn", {
@@ -396,9 +432,19 @@ export async function run(scenario) {
       getTurnStartHistory: (_, runIds) => Effect.sync(() => historyOf(runIds)),
       sumTurnStartHistory: (_, cost) =>
         Effect.sync(() => historyOf().reduce((sum, item) => sum + cost(item), 0)),
-      getThreadRecords: (_, fields, filter = {}) =>
+      getForkSourceRunIds: (id) => Effect.succeed(scenario.forkRuns?.[id] ?? []),
+      getHandoffItems: (id, runIds) =>
+        Effect.sync(() =>
+          recordsOf(id)
+            .turnItems.filter((item) => has(runIds, item.runId))
+            .toSorted((a, b) => a.ordinal - b.ordinal || (a.id < b.id ? -1 : 1)),
+        ),
+      getThreadRecords: (id, fields, filter = {}) =>
         Effect.sync(() => {
-          const picked = Object.fromEntries(fields.map((field) => [field, [...records[field]]]));
+          const from = recordsOf(id);
+          const picked = Object.fromEntries(fields.map((field) => [field, [...from[field]]]));
+          if (picked.messages)
+            picked.messages = picked.messages.filter((row) => has(filter.messageIds, row.id));
           if (picked.checkpoints)
             picked.checkpoints = picked.checkpoints.filter((row) => has(filter.checkpointIds, row.id));
           if (picked.subagents)
@@ -412,7 +458,7 @@ export async function run(scenario) {
                 has(filter.turnItemTypes, row.type) &&
                 has(filter.turnItemStatuses, row.status),
             );
-          return { thread: records.thread, ...picked };
+          return { thread: from.thread, ...picked };
         }),
     },
     sessions: {
@@ -452,6 +498,8 @@ export async function run(scenario) {
     runExecution: {
       forkBaseline: (input) =>
         Effect.sync(() => {
+          // RunExecutionService.ts:1219; talia's start knows this itself.
+          if (input.appThread.lineage.sideChat === true) return Effect.void;
           call("forkBaseline", {
             ordinalWithinScope: Math.max(0, input.run.ordinal - 1),
             sourceOrdinalWithinScope: input.sourceOrdinalWithinScope ?? null,
@@ -569,5 +617,5 @@ export async function run(scenario) {
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
   if (result._tag === "Failure" && !scenario.fails) throw result.failure;
-  return { stored, upstream: { calls, writes, rootRun, failed: result._tag === "Failure" } };
+  return { stored, others, upstream: { calls, writes, rootRun, failed: result._tag === "Failure" } };
 }

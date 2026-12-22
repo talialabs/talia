@@ -32,4 +32,5 @@ url.workspace = true
 
 [dev-dependencies]
 serde.workspace = true
+talia-cmd-fork = { path = "../talia-cmd-fork" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }

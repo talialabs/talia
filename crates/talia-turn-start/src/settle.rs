@@ -195,7 +195,7 @@ pub(crate) fn at_rest(thread: &ProviderThread, now: Timestamp) -> ProviderThread
 }
 
 /// The items are a union without shared accessors; their JSON has the fields.
-fn last_ordinal(items: &[TurnItem], run: &RunId) -> u64 {
+pub(crate) fn last_ordinal(items: &[TurnItem], run: &RunId) -> u64 {
     let ordinals = items.iter().filter_map(|item| {
         let item = serde_json::to_value(item).ok()?;
         (item["runId"] == run.as_str()).then(|| item["ordinal"].as_u64())?

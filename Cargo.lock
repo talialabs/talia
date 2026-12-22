@@ -3495,6 +3495,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-fork",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
