@@ -14,6 +14,7 @@ mod exposure;
 mod feature;
 mod http;
 mod methods;
+mod page;
 mod registry;
 mod rpc;
 mod sessions;
