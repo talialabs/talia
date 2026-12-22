@@ -113,6 +113,34 @@ async fn an_unbuilt_command_and_one_without_events_are_refused() {
 }
 
 #[tokio::test]
+async fn the_strict_forms_of_lenient_commands_must_change_something() {
+    let silent = handler(|_, _| Box::pin(async { Ok(()) }));
+    let server = Build::default().with(move |app| {
+        for kind in [
+            "thread.delete",
+            "run.interrupt",
+            "delegated_task.completion-delivery.acknowledge",
+        ] {
+            app.command(kind, silent.clone());
+        }
+    });
+    let strict = [
+        json!({ "type": "thread.delete" }),
+        json!({ "type": "run.interrupt", "runId": "r" }),
+        json!({
+            "type": "delegated_task.completion-delivery.acknowledge", "parentThreadId": "t",
+            "taskId": "n", "observedByRunId": "r",
+        }),
+    ];
+    for (n, mut json) in strict.into_iter().enumerate() {
+        json["commandId"] = json!(format!("c{n}"));
+        json["threadId"] = json!("t");
+        let error = server.dispatch(command(json)).await.expect_err("strict");
+        assert_eq!(reason(&error), "Command produced no domain events.");
+    }
+}
+
+#[tokio::test]
 async fn a_refusal_the_user_can_lift_is_not_stored() {
     let (log, sink) = (Log::default(), FakeSink::default());
     let blocked = {
@@ -523,7 +551,14 @@ async fn a_fork_waits_for_its_source_and_for_deletions() {
 #[tokio::test]
 async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     let log = Log::default();
-    let handler = emits(&log);
+    let handler = {
+        let log = log.clone();
+        handler(move |cx, command| {
+            log.add(format!("limit {:?}", cx.mode_limit));
+            emit(cx, command);
+            Box::pin(async { Ok(()) })
+        })
+    };
     let server = Build::default()
         .threads([thread("t", json!({ "runtimeMode": "auto" }))])
         .with(move |app| {
@@ -554,6 +589,8 @@ async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     // Not stored: the same command goes through once the limit allows it.
     let done = dispatch("c", Runtime::Auto, Interaction::Default).await;
     assert!(!done.expect("allowed").replayed);
+    // The decision knows the limit, for modes it reads itself.
+    assert_eq!(log.all(), ["limit Some((Auto, Default))"]);
 }
 
 struct Queue(Log);

@@ -8,18 +8,10 @@ use std::path::{Path, PathBuf};
 /// Defaults the services may keep for now, as `Trait::method`. Remove a line
 /// when the method is built; add one only with the reason.
 const KNOWN: &[&str] = &[
-    // talia-cmd-queue, in progress.
+    // talia-cmd-queue: steering is not built, so no message can be unread. Its
+    // `requeue_unread_steers` does nothing for the same reason.
     "QueueControl::requeue_all_unread_steers",
-    // talia-reads, for talia-recovery, archive and delete.
-    "Reads::command_effects",
-    "Reads::effect_created_at",
-    "Reads::has_provider_thread",
-    "Reads::live_nested_threads",
-    "Reads::recovery_records",
-    "Reads::stored_effect",
-    "Reads::threads_to_recover",
-    // talia-turn-start: handoffs and background work are left out so far.
-    "RunControls::dropped_inline_handoffs",
+    // talia-turn-start: background work is left out so far.
     "RunControls::inherited_background_items",
     // talia-settings: a changed setting is not announced.
     "SettingsReader::changes",

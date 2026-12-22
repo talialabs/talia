@@ -52,25 +52,10 @@ async fn a_pending_handoff_stops_the_turn_before_the_session_opens() {
     assert_eq!(world.called().last().unwrap(), "startTurn");
 }
 
-/// The first run failed before the agent got its message.
-fn missed(s: &mut Scenario) {
-    s.records["runs"][0]["status"] = json!("failed");
-    s.records["providerTurns"] = json!([]);
-}
-
-#[tokio::test]
-async fn a_message_the_agent_never_got_stops_the_next_one() {
-    let (message, calls) = refused(scenario(missed)).await;
-    assert!(message.contains("never reached the agent"), "{message}");
-    assert_eq!(calls, [""; 0]);
-
-    // Upstream sends commands without history too.
-    let world = World::new(scenario(|s| {
-        missed(s);
-        s.records["messages"][1]["text"] = json!("/review it");
-    }));
-    world.play().await;
-    assert_eq!(world.called().last().unwrap(), "startTurn");
+/// The conversation starts in another thread, which no summary here has.
+fn forked(s: &mut Scenario) {
+    let point = json!({ "type": "run", "threadId": "thread:0", "runId": "run:thread%3A0:1" });
+    s.records["thread"]["forkedFrom"] = point;
 }
 
 #[tokio::test]
@@ -86,9 +71,10 @@ async fn references_are_not_sent_as_links() {
 }
 
 #[tokio::test]
-async fn a_lost_conversation_is_not_continued_in_an_empty_session() {
+async fn a_lost_fork_is_not_continued_in_an_empty_session() {
     let lost = |will_retry| {
         scenario(|s| {
+            forked(s);
             s.agent.resume = Some("resume".into());
             s.will_retry = will_retry;
         })
@@ -106,8 +92,11 @@ async fn a_lost_conversation_is_not_continued_in_an_empty_session() {
 }
 
 #[tokio::test]
-async fn a_session_lost_on_start_keeps_the_conversation() {
-    let world = World::new(scenario(|s| s.agent.start = vec!["session-lost".into()]));
+async fn a_fork_lost_on_start_keeps_the_conversation() {
+    let world = World::new(scenario(|s| {
+        forked(s);
+        s.agent.start = vec!["session-lost".into()];
+    }));
     let done = world.play().await;
     assert_eq!(done["rootRun"]["recovered"], Value::Null);
     let calls = world.called();

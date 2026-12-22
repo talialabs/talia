@@ -25,10 +25,12 @@ use talia_provider::*;
 
 use crate::Services;
 use crate::controls::{Controls, Current};
-use crate::delivery::{DeliverySession, Prompt};
+use crate::delivery::{DeliverySession, Inline, Prompt};
 use crate::failure::{self, Class};
+use crate::handoff::Recovery;
+use crate::load::Loaded;
 use crate::settle::{Ending, Starting, settle};
-use crate::{notes, prompt, records};
+use crate::{checks, notes, prompt, records};
 
 /// Shown when nothing better is known (`START_GAVE_UP_MESSAGE`).
 const GAVE_UP: &str = "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
@@ -79,6 +81,9 @@ pub(crate) struct Start {
     pub will_retry: bool,
     /// The messages that a provider runs as commands; they take no context.
     pub commands: HashSet<MessageId>,
+    /// History that earlier starts prepared and no agent took.
+    pub carried: Vec<ContextHandoff>,
+    pub recovery: tokio::sync::OnceCell<Option<Recovery>>,
 }
 
 /// What [`Start::hand_over`] needs beyond the start itself.
@@ -87,10 +92,8 @@ struct Ready {
     policy: RuntimePolicy,
     prompt: Prompt,
     baseline: Option<BoxFuture<'static, ()>>,
-    loaded: ProviderThread,
-    moved: bool,
+    loaded: Loaded,
     resume: bool,
-    attachments: Vec<ChatAttachment>,
 }
 
 impl Starter {
@@ -234,8 +237,11 @@ impl Start {
         let scope = scopes.find(|known| known.id == *scope)?.clone();
         let commands = records.messages.iter();
         let commands = commands.filter(|message| prompt::is_slash_command(message));
+        let commands = commands.map(|message| message.id.clone()).collect();
         Some(Self {
-            commands: commands.map(|message| message.id.clone()).collect(),
+            carried: checks::pending_handoffs(records, run, &provider_thread, &commands),
+            recovery: tokio::sync::OnceCell::new(),
+            commands,
             session_id: provider_thread.provider_session_id.clone()?,
             message: message.clone(),
             services,
@@ -343,7 +349,7 @@ impl Start {
     }
 
     pub fn context_usage(&self, loaded: &ProviderThread) -> Option<ThreadTokenUsageSnapshot> {
-        records::context_usage(self.records(), self.run(), &self.provider_thread, loaded)
+        records::known_usage(self.records(), self.run(), &self.provider_thread, loaded).usage
     }
 
     /// Everything before the run is shown as running.
@@ -389,12 +395,16 @@ impl Start {
         let prompt = Prompt {
             text: self.user_text(message, &session),
             context,
+            attachments: message.attachments.clone(),
             slash_command: prompt::is_slash_command(message),
             continues_with_note: notes::continues_with_note(self.records(), run),
         };
-        let (loaded, moved) = self.load_thread(&session, &policy, opens_fresh).await?;
+        let loaded = self
+            .load_thread(&session, &policy, &prompt, opens_fresh)
+            .await?;
         self.still_starting().await?;
-        if resume && !session.features().resume_turn && !prompt.carries_context() {
+        let carries = prompt.carries_context() || !loaded.earlier.is_empty();
+        if resume && !session.features().resume_turn && !carries {
             let error = AdapterError::ResumeUnsupported {
                 driver: session.driver().clone(),
                 thread: self.provider_thread.id.clone(),
@@ -409,9 +419,7 @@ impl Start {
             prompt,
             baseline,
             loaded,
-            moved,
             resume,
-            attachments: message.attachments.clone(),
         })
     }
 
@@ -629,15 +637,31 @@ impl Start {
                 prompt,
                 baseline,
                 loaded,
-                moved,
                 resume,
-                attachments,
             } = ready;
+            let Loaded {
+                thread: loaded,
+                moved,
+                earlier,
+                item,
+            } = loaded;
             let now = self.env().now();
             let running = self.running(&session, &loaded, now);
             let (run, attempt, root_node, thread) = running;
+            let mut events =
+                self.running_events(&session, &run, &attempt, &root_node, &thread, now);
+            let at_run_start = item.as_ref().map(|_| self.recovered_item_place());
+            if let Some(item) = item {
+                let body = EventBody::TurnItemUpdated(Box::new(item));
+                let draft = self.draft(now, body).run(run.id.clone());
+                // After the records of the session, ahead of the run's.
+                events.insert(2, draft);
+            }
+            let events = events.into_iter();
+            let events = events.map(|draft| draft.with_id(self.env().event_id()));
             let written = self.sink().write(Write {
-                events: self.running_events(&session, &run, &attempt, &root_node, &thread, now),
+                events: events.collect(),
+                turn_item_at_run_start: at_run_start,
                 guard: self.starting.guard(RunStatus::Starting),
                 ..Write::default()
             });
@@ -664,11 +688,15 @@ impl Start {
                 records::next_provider_turn_ordinal(records, &thread.id, &attempt.id);
             let has_turns =
                 records::native_thread_has_turns(records, &self.provider_thread, &loaded);
-            let deliver: Arc<dyn SessionRuntime> = if prompt.carries_context() {
+            let inline = Arc::<Inline>::default();
+            let carries = prompt.carries_context() || !earlier.is_empty();
+            let deliver: Arc<dyn SessionRuntime> = if carries {
                 Arc::new(DeliverySession::new(
+                    Arc::clone(&self),
                     Arc::clone(&session),
                     prompt.clone(),
-                    self.current(),
+                    earlier,
+                    Arc::clone(&inline),
                 ))
             } else {
                 Arc::clone(&session)
@@ -677,7 +705,7 @@ impl Start {
             let message = TurnMessage {
                 message_id: message.id.clone(),
                 text: prompt.text.clone(),
-                attachments,
+                attachments: prompt.attachments.clone(),
                 created_by: message.created_by.as_str().to_owned(),
                 creation_source: message.creation_source.as_str().to_owned(),
                 scheduled_task_id: message
@@ -695,6 +723,7 @@ impl Start {
                 prompt,
                 provider_thread: thread.clone(),
                 attempt: attempt.clone(),
+                inline,
                 moved: AtomicBool::new(moved),
             };
             let run_id = run.id.clone();
@@ -778,7 +807,7 @@ impl Start {
         root_node: &Node,
         thread: &ProviderThread,
         now: Timestamp,
-    ) -> Vec<Event> {
+    ) -> Vec<EventDraft> {
         let of_session = [
             EventBody::ProviderSessionUpdated(Box::new(session.provider_session().clone())),
             EventBody::ProviderThreadUpdated(Box::new(thread.clone())),
@@ -797,9 +826,6 @@ impl Start {
             let draft = self.draft(now, body).run(run.id.clone());
             draft.node(root_node.id.clone())
         });
-        let drafts = of_session.into_iter().chain(of_run);
-        drafts
-            .map(|draft| draft.with_id(self.env().event_id()))
-            .collect()
+        of_session.into_iter().chain(of_run).collect()
     }
 }

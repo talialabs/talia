@@ -43,7 +43,8 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
 `tests/upstream/regenerate.sh` runs `cases.mjs` through `tools/upstream-decide` with `watch`, which
 records what the orchestrator writes by itself. The tests replay the events before the queue's own
 write and compare every event with its id and every effect. The big read must be the one upstream
-made. Written from the code, tested only against our own reading: the failed capture, the rewind, the
+made. `talia-server`'s `first_turn` test queues two messages behind a running turn of a scripted
+`claude`, stops it, and sees both run. Written from the code, tested only against our own reading: the failed capture, the rewind, the
 disabled agent. Not tested: a busy session, worktree setup that failed, pull request wakes.
 
 ## Surprises

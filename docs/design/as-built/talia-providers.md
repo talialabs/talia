@@ -22,7 +22,7 @@ An instance's environment and Claude home are `talia_claude::settings::Instance`
 - Upstream holds back a failed periodic check over a ready instance and tries again after 30 s; talia publishes it, keeping the models.
 - Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.
 - A probe does not wait for gateway model discovery after `initialize`, so a gateway's models may appear only at the next check.
-- `Adapters` passes a factory the whole settings entry as JSON. The catalog holds nothing until `talia-server` puts `talia_claude::ClaudeFactory` into `DriverList`; no test here runs that factory.
+- `Adapters` passes a factory the whole settings entry as JSON. `talia_claude::ClaudeFeature` puts `ClaudeFactory` into `DriverList` and `talia-server` loads it; no test here runs that factory.
 
 ## What surprised us
 

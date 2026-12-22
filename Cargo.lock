@@ -1378,6 +1378,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-checkpoints"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-git",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-claude"
 version = "0.1.0"
 dependencies = [
@@ -1456,13 +1477,16 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-message",
  "talia-contracts",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",
  "talia-provider",
  "talia-rules",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1938,6 +1962,7 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-checkpoints",
  "talia-claude",
  "talia-claude-cli",
  "talia-cmd-control",
@@ -1992,6 +2017,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -2036,12 +2062,14 @@ name = "talia-settings"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "futures-util",
  "serde_json",
  "talia-app",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
  "talia-schema",
+ "talia-store",
  "tempfile",
  "thiserror",
  "tokio",
