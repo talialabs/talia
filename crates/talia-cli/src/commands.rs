@@ -256,6 +256,16 @@ const SCOPE: Flag = Flag {
     kind: Kind::Text,
     description: "Authorization scope to grant. Repeat for multiple scopes; replaces the default set: orchestration:read, orchestration:operate, settings:write, providers:manage, environment:maintain, preview:operate, diagnostics:read, terminal:read, terminal:operate, source-control:write, filesystem:read, filesystem:write, relay:read, access:read, access:write, relay:write.",
 };
+const TTL: Flag = Flag {
+    name: "ttl",
+    kind: Kind::Text,
+    description: "TTL, for example `5m`, `1h`, `30d`, or `15 minutes`.",
+};
+const LABEL: Flag = Flag {
+    name: "label",
+    kind: Kind::Text,
+    description: "Optional human-readable label.",
+};
 
 const PAIR_FLAGS: &[Flag] = &[
     BASE_DIR,
@@ -282,6 +292,90 @@ const PAIR_FLAGS: &[Flag] = &[
     },
 ];
 
+const PAIRING_COMMANDS: &[Spec] = &[
+    leaf(
+        "create",
+        "Issue a new client pairing token.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "base-url",
+                kind: Kind::Text,
+                description: "Optional public base URL used to print a ready `/pair#token=...` link.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active client pairing tokens without revealing their secrets.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active client pairing token.",
+        &[Positional {
+            name: "id",
+            description: "Pairing credential id to revoke.",
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const SESSION_COMMANDS: &[Spec] = &[
+    leaf(
+        "issue",
+        "Issue a scoped bearer access token for headless or remote clients.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "subject",
+                kind: Kind::Text,
+                description: "Optional session subject.",
+            },
+            Flag {
+                name: "token-only",
+                kind: Kind::Switch,
+                description: "Print only the issued bearer token.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active sessions without revealing bearer tokens.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active session.",
+        &[Positional {
+            name: "session-id",
+            description: "Session id to revoke.",
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const AUTH_COMMANDS: &[Spec] = &[
+    group(
+        "pairing",
+        "Manage one-time client pairing tokens.",
+        PAIRING_COMMANDS,
+    ),
+    group("session", "Manage bearer sessions.", SESSION_COMMANDS),
+];
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -301,6 +395,11 @@ pub(crate) static ROOT: Spec = group(
             "trace",
             "Inspect the local server trace file.",
             TRACE_COMMANDS,
+        ),
+        group(
+            "auth",
+            "Manage the local auth control plane for headless deployments.",
+            AUTH_COMMANDS,
         ),
         leaf(
             "pair",
