@@ -196,7 +196,7 @@ impl Feature for VcsFeature {
 
     fn register(&self, app: &mut Registry) {
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["vcsBranchStatus"]);
+            .announce(&["vcsBranchStatus", "worktreesDirectory"]);
         let stopping = CancellationToken::new();
         let stop = stopping.clone();
         app.on_stop(move || {
