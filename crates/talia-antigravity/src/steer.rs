@@ -78,4 +78,9 @@ impl SteerBoundary for ReplyBoundary {
         }
         self.opened(state)
     }
+
+    fn resumed(&mut self) {
+        self.reply_open = true;
+        self.answered = false;
+    }
 }

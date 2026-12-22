@@ -14,7 +14,7 @@ use crate::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use crate::js::{Object, object, text, trimmed};
 use crate::update::mode_of_config;
 use crate::v2;
-use crate::wire::{self, Peer, Wire};
+use crate::wire::{self, Later, Peer, Wire};
 
 /// How long an agent has to start and open its session.
 const STARTUP: Duration = Duration::from_secs(90);
@@ -27,8 +27,9 @@ const CLOSE: Duration = Duration::from_secs(10);
 /// Who hears what the agent does in its sessions. Called from the reading
 /// task, so in order, and none may wait.
 pub trait Listener: Send + Sync {
-    /// The parameters of a `session/update`.
-    fn update(&self, runtime: &Arc<Runtime>, params: Object);
+    /// The parameters of a `session/update`. What is returned is done before
+    /// the agent's next message is read.
+    fn update(&self, runtime: &Arc<Runtime>, params: Object) -> Option<Later>;
     /// A request of the agent, to be answered through [`Runtime::respond`].
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
     /// The process is gone.
@@ -92,20 +93,31 @@ impl Ears {
 }
 
 impl Peer for Ears {
-    fn notification(&self, method: &str, params: Value) {
-        if let (Some(runtime), "session/update", Value::Object(mut params)) =
+    fn notification(&self, method: &str, params: Value) -> Option<Later> {
+        let (Some(runtime), "session/update", Value::Object(mut params)) =
             (self.runtime(), method, params)
-        {
-            let v2 = runtime.settings().v2;
-            if v2 {
-                v2::update(&mut params);
-            }
-            runtime.observe(&params);
-            let ended = v2.then(|| runtime.idle(&params)).flatten();
-            self.listener.update(&runtime, params);
-            // Only now: what came before the end is part of the turn.
-            if let Some((sender, answer)) = ended {
+        else {
+            return None;
+        };
+        let v2 = runtime.settings().v2;
+        if v2 {
+            v2::update(&mut params);
+        }
+        runtime.observe(&params);
+        let ended = v2.then(|| runtime.idle(&params)).flatten();
+        let later = self.listener.update(&runtime, params);
+        // Only now: what came before the end is part of the turn.
+        let Some((sender, answer)) = ended else {
+            return later;
+        };
+        match later {
+            Some(later) => Some(Box::pin(async move {
+                later.await;
                 let _ = sender.send(answer);
+            })),
+            None => {
+                let _ = sender.send(answer);
+                None
             }
         }
     }

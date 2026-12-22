@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_codex::{CodexFactory, Host};
 use talia_codex_client::{Connection, Control, ExitStatus};
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{DriverFactory, Env};
+use talia_kernel::{DriverFactory, Env, ImportedWork};
 use talia_model::{ModelSelection, ProviderInteractionMode, ProviderThread, RuntimeMode};
 use talia_prims::ManualClock;
 use talia_provider::{EnsureThread, OpenSession, ResumeThread, RuntimePolicy, SessionRuntime};
@@ -77,6 +77,26 @@ impl Codex {
         self.say(json!({ "id": id, "result": result })).await;
     }
 
+    /// Answers a request and gives what was asked for.
+    pub async fn takes(&mut self, method: &str, result: Value) -> Value {
+        loop {
+            let message = self.request().await;
+            let is_it = message["method"] == method;
+            let result = match is_it {
+                true => result.clone(),
+                false => {
+                    assert_eq!(message["method"], "config/read", "instead of {method}");
+                    json!({ "config": {} })
+                }
+            };
+            self.say(json!({ "id": message["id"], "result": result }))
+                .await;
+            if is_it {
+                return message["params"].clone();
+            }
+        }
+    }
+
     pub async fn closed(&mut self) {
         self.say(json!({ "method": "thread/closed", "params": { "threadId": "native" } }))
             .await;
@@ -106,6 +126,15 @@ pub fn policy() -> RuntimePolicy {
 
 /// A server with this home, and the `codex` each of its starts gets.
 pub fn factory(home: &Path, starts: usize) -> (CodexFactory, Vec<Codex>) {
+    factory_beside(home, starts, None)
+}
+
+/// The same with another server that goes on with some conversations.
+pub fn factory_beside(
+    home: &Path,
+    starts: usize,
+    imported: Option<Arc<dyn ImportedWork>>,
+) -> (CodexFactory, Vec<Codex>) {
     let mut waiting = Vec::new();
     let mut codexes = Vec::new();
     for _ in 0..starts {
@@ -133,6 +162,7 @@ pub fn factory(home: &Path, starts: usize) -> (CodexFactory, Vec<Codex>) {
         mcp: Default::default(),
         continuations: Default::default(),
         rate_limits: None,
+        imported,
         spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
     });
     (factory, codexes)

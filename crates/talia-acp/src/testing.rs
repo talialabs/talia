@@ -18,16 +18,17 @@ use talia_kernel::testing::CountingUuids;
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom};
 use talia_provider::{
-    AdapterError, AdapterEvent, AdapterEvents, Continuations, EnsureThread, InterruptTurn,
-    McpSessions, OpenAdapterSession, OpenSession, ProviderAdapter, RuntimePolicy, SessionRuntime,
-    StartTurn, TerminalStatus, TurnMessage,
+    AdapterError, AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread,
+    InterruptTurn, McpSessions, OpenAdapterSession, OpenSession, ProviderAdapter, RuntimePolicy,
+    SessionRuntime, StartTurn, TerminalStatus, TurnMessage,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AcpError;
-use crate::flavor::{Flavor, Rewrite, Start};
+use crate::flavor::{Flavor, Outliving, Rewrite, Start};
 use crate::js::Object;
 use crate::session::{AcpAdapter, Host, Instance};
 
@@ -362,6 +363,8 @@ pub struct Plain {
     pub restarts_after_interrupt: bool,
     pub steers_with_prompt: bool,
     pub cancels_resumed_work: bool,
+    /// What the agent's records say of its subagents.
+    pub outliving: Vec<Outliving>,
     /// Native sessions that may not be reopened.
     pub refused: Vec<String>,
     /// Called just before each prompt is sent.
@@ -423,6 +426,10 @@ impl Flavor for Plain {
         self.cancels_resumed_work
     }
 
+    async fn outliving_subagents(&self, _native: &str) -> Vec<Outliving> {
+        self.outliving.clone()
+    }
+
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
         self.steers_with_prompt
     }
@@ -474,6 +481,16 @@ pub fn open_input(mode: &str, native: Option<&str>) -> OpenSession {
 /// The adapter of `flavor` on the scripted agent.
 #[must_use]
 pub fn adapter(flavor: Arc<dyn Flavor>, agent: &Agent, clock: &ManualClock) -> Instance {
+    adapter_asking(flavor, agent, clock, Arc::new(Continuations::default()))
+}
+
+/// The same, with a place where the turns it asks for are left.
+fn adapter_asking(
+    flavor: Arc<dyn Flavor>,
+    agent: &Agent,
+    clock: &ManualClock,
+    continuations: Arc<Continuations>,
+) -> Instance {
     let host = Host {
         env: Env {
             clock: Arc::new(clock.clone()),
@@ -483,7 +500,7 @@ pub fn adapter(flavor: Arc<dyn Flavor>, agent: &Agent, clock: &ManualClock) -> I
         spawner: Arc::new(agent.clone()),
         attachments_dir: "/nowhere".into(),
         mcp: Arc::new(McpSessions::default()),
-        continuations: Arc::new(Continuations::default()),
+        continuations,
     };
     Instance(AcpAdapter::new(read(json!("plain")), flavor, host))
 }
@@ -523,6 +540,7 @@ pub struct Session {
     /// The turn that last began.
     pub turn: Option<ProviderTurnId>,
     events: AdapterEvents,
+    wakes: UnboundedReceiver<ContinuationRequest>,
     turns: i64,
     input: OpenSession,
 }
@@ -536,7 +554,9 @@ impl Session {
         input: OpenSession,
     ) -> Result<Self, AdapterError> {
         let clock = ManualClock::default();
-        let adapter = adapter(Arc::new(flavor), agent, &clock);
+        let continuations = Arc::new(Continuations::default());
+        let wakes = continuations.requests().expect("nobody has them yet");
+        let adapter = adapter_asking(Arc::new(flavor), agent, &clock, continuations);
         let opened: OpenAdapterSession =
             soon("the session", adapter.open_session(input.clone())).await?;
         let thread = match &input.initial_native_thread_id {
@@ -561,6 +581,7 @@ impl Session {
             thread,
             turn: None,
             events: opened.events,
+            wakes,
             turns: 0,
             input,
         })
@@ -624,6 +645,27 @@ impl Session {
         }
     }
 
+    /// The next turn the agent asks for by itself.
+    pub async fn wake(&mut self) -> ContinuationRequest {
+        let asked = soon("a turn to be asked for", self.wakes.recv()).await;
+        asked.expect("the adapter is there")
+    }
+
+    /// Whether a turn was asked for and not yet taken with [`Self::wake`].
+    pub async fn was_woken(&mut self) -> bool {
+        settle().await;
+        !self.wakes.is_empty()
+    }
+
+    /// Starts `input` as the turn that was asked for, which sends no prompt.
+    pub async fn start_woken(&mut self, mut input: StartTurn) {
+        "agent".clone_into(&mut input.message.created_by);
+        "provider".clone_into(&mut input.message.creation_source);
+        soon("the turn to start", self.runtime.start_turn(input))
+            .await
+            .expect("the turn starts");
+    }
+
     /// Starts a turn and returns the agent's view of its prompt.
     pub async fn start(&mut self, input: StartTurn) -> Heard {
         soon("the turn to start", self.runtime.start_turn(input))
@@ -676,11 +718,20 @@ impl Session {
 
     /// Stop, as a task of its own: the test plays the agent meanwhile.
     pub fn stop(&self) -> tokio::task::JoinHandle<Result<(), AdapterError>> {
+        self.interrupt(true)
+    }
+
+    /// What a message that takes the turn's place does first.
+    pub fn replace(&self) -> tokio::task::JoinHandle<Result<(), AdapterError>> {
+        self.interrupt(false)
+    }
+
+    fn interrupt(&self, restart: bool) -> tokio::task::JoinHandle<Result<(), AdapterError>> {
         let runtime = Arc::clone(&self.runtime);
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
             provider_turn_id: self.turn.clone().expect("a turn has begun"),
-            request_runtime_restart: true,
+            request_runtime_restart: restart,
         };
         tokio::spawn(async move { runtime.interrupt_turn(input).await })
     }
