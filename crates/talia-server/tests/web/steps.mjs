@@ -18,10 +18,12 @@ const said = (page, text) => page.getByRole("region", { name: "Conversation" }).
  */
 const LOOKS = {
   upstream: {
+    openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
     closePanel: (page) => page.getByRole("button", { name: "Toggle right panel" }).click(),
   },
   redesign: {
     /** The panel is a pane with tabs and goes with the last of them. */
+    openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
     closePanel: async (page) => {
       const panel = page.getByRole("region", { name: "Workspace panel" });
       while ((await panel.count()) > 0) {
@@ -429,15 +431,35 @@ async function queue(walk) {
   assert.equal(await page.getByRole("region", { name: /queued message/ }).count(), 0, "the queue is empty");
 }
 
+/** What a phone shows one after the other: a changed file, the threads, the settings. */
+async function smallWindow(walk) {
+  const { page, settle, shoot } = walk;
+  await page.getByRole("button", { name: /^Worked for/ }).first().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).first().click();
+  await settle(800);
+  await shoot("small-turn");
+  await page.getByRole("button", { name: "Open diff" }).first().click();
+  await settle();
+  await shoot("small-panel");
+  await LOOKS[walk.look].closePanel(page);
+  await LOOKS[walk.look].openThreads(page);
+  await settle(800);
+  await shoot("small-threads");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await settle();
+  await shoot("small-settings");
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
- * real agent takes it too, or only that one.
+ * real agent takes it too, or only that one. `small`: the same for a window as
+ * narrow as a phone's, where the list of threads is not beside the conversation.
  */
 const STEPS = [
-  { name: "sign in", run: signIn, real: true },
-  { name: "add a project", run: addProject, needs: ["sign in"], real: true },
-  { name: "a tool, a stop and an answer", run: converse, needs: ["add a project"], real: true },
-  { name: "the same after a restart", run: restart, needs: ["a tool, a stop and an answer"], real: true },
+  { name: "sign in", run: signIn, real: true, small: true },
+  { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
+  { name: "a tool, a stop and an answer", run: converse, needs: ["add a project"], real: true, small: true },
+  { name: "the same after a restart", run: restart, needs: ["a tool, a stop and an answer"], real: true, small: true },
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
@@ -447,12 +469,15 @@ const STEPS = [
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
+  { name: "a small window", run: smallWindow, needs: ["a tool, a stop and an answer"], small: "only" },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
-export function stepsFor({ real, only }) {
-  const possible = STEPS.filter((step) => (real ? step.real : step.real !== "only"));
+export function stepsFor({ real, small, only }) {
+  const possible = STEPS.filter((step) => (real ? step.real : step.real !== "only")).filter((step) =>
+    small ? step.small : step.small !== "only",
+  );
   if (!only) return possible;
   const wanted = new Set();
   const want = (step) => {
