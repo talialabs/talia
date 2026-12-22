@@ -1221,6 +1221,9 @@ impl ClaudeEvents {
                     .and_then(|owner| self.subagents.model(owner));
                 let model = launch.model.or_else(|| owners.map(str::to_owned));
                 let is_workflow = str_of(raw, "task_type") == Some(workflow::TASK_TYPE);
+                if let Some(call) = tool_use {
+                    self.recover_resumed(turn, task, call, description);
+                }
                 let change = Change {
                     tool_use,
                     workflow_frame: is_workflow.then_some(raw),
@@ -1533,6 +1536,7 @@ impl ClaudeEvents {
 
     fn end_by_result(&mut self, turn: &mut TurnState, frame: &Frame, result: &ResultFrame<'_>) {
         let message = &*frame.message;
+        self.name_models(turn);
         if !is_continuation(turn.input()) {
             let native = turn.native_thread_id.clone();
             self.absorb_wake(&native);

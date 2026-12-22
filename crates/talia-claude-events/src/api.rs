@@ -276,6 +276,12 @@ pub trait Lookup: Send + Sync {
         None
     }
 
+    /// The call that started `agent`, as the file beside its transcript in
+    /// `folder` names it.
+    fn agent_launch_call(&self, _cwd: Option<&str>, _folder: &str, _agent: &str) -> Option<String> {
+        None
+    }
+
     fn agent_transcript(
         &self,
         _cwd: Option<&str>,
