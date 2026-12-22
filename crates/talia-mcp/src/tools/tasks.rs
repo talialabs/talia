@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use talia_app::Want;
 use talia_kernel::{AgentCaller, AgentToolFailure, DelegatedTasks};
 use talia_model::NodeId;
+use talia_provider::McpCapability;
 
 use super::access::{Services, id_argument, unavailable};
 use super::output;
@@ -43,6 +44,8 @@ impl Tool for TaskTool {
             thread_id: grant.thread_id.clone(),
             instance_id: grant.instance_id.clone(),
             request_namespace: grant.credential_id.clone(),
+            may_orchestrate: call.caller.may(McpCapability::Orchestration),
+            environment_id: self.services.environment_id().await?.to_owned(),
         };
         let (name, result) = match self.task {
             Task::Delegate => (

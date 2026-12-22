@@ -171,6 +171,11 @@ pub struct OpenAdapterSession {
 pub trait ProviderAdapter: Send + Sync {
     fn instance_id(&self) -> &ProviderInstanceId;
     fn driver(&self) -> &ProviderDriverKind;
+    /// Instances with the same key can continue each other's native threads
+    /// (`continuationIdentity`).
+    fn continuation_key(&self) -> String {
+        format!("{}:instance:{}", self.driver(), self.instance_id())
+    }
     async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError>;
     async fn plan_selection_transition(
         &self,
@@ -199,7 +204,7 @@ pub trait AdapterCatalog: Send + Sync {
         let adapter = self.get(instance).await?;
         Some(InstanceMetadata {
             driver: adapter.driver().clone(),
-            continuation_key: format!("{}:instance:{instance}", adapter.driver()),
+            continuation_key: adapter.continuation_key(),
             enabled: true,
         })
     }

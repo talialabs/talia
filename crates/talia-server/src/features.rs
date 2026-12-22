@@ -39,6 +39,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_config::ConfigFeature::new()),
         Box::new(talia_files::FilesFeature),
         Box::new(talia_vcs::VcsFeature::default()),
+        Box::new(talia_terminal::TerminalFeature::default()),
+        Box::new(talia_git_actions::GitActionsFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

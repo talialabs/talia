@@ -27,8 +27,8 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
-talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
+talia-rules = { path = "../talia-rules" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

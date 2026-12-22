@@ -35,6 +35,59 @@ pub struct Entry {
     suffix: String,
     mtime: Option<u64>,
     mode: Option<u32>,
+    /// Arguments of a git command run in `path`.
+    git: Option<Vec<String>>,
+    /// Makes this many empty files `path0000ext`, `path0001ext`, ...
+    many: Option<usize>,
+    #[serde(default)]
+    ext: String,
+    /// Sets this time on every file below `path`.
+    touch: Option<u64>,
+}
+
+/// Outside `.git` and not through links.
+fn touch(folder: &Path, seconds: u64) {
+    for child in fs::read_dir(folder).expect("a folder") {
+        let child = child.expect("an entry");
+        let kind = child.file_type().expect("its kind");
+        if kind.is_dir() && child.file_name() != ".git" {
+            touch(&child.path(), seconds);
+        } else if kind.is_file() {
+            File::options()
+                .write(true)
+                .open(child.path())
+                .expect("the file")
+                .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+                .expect("its time");
+        }
+    }
+}
+
+/// git over the folders, with nothing of the machine's in what it writes.
+/// The same as tests/upstream/tree.mjs.
+fn git(root: &Path, at: &Path, arguments: &[String]) {
+    let done = Command::new("git")
+        .arg("-C")
+        .arg(at)
+        .args(arguments)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", root.join("home"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_AUTHOR_NAME", "tester")
+        .env("GIT_AUTHOR_EMAIL", "tester@example.com")
+        .env("GIT_AUTHOR_DATE", "1600000000 +0000")
+        .env("GIT_COMMITTER_NAME", "tester")
+        .env("GIT_COMMITTER_EMAIL", "tester@example.com")
+        .env("GIT_COMMITTER_DATE", "1600000000 +0000")
+        .output()
+        .expect("git");
+    assert!(
+        done.status.success(),
+        "git {arguments:?}: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
 }
 
 pub struct Sandbox {
@@ -101,7 +154,21 @@ impl Drop for Sandbox {
 
 fn make(root: &Path, entry: &Entry) {
     let path = root.join(&entry.path);
-    if entry.dir {
+    if let Some(seconds) = entry.touch {
+        touch(&path, seconds);
+    } else if let Some(arguments) = &entry.git {
+        git(root, &path, arguments);
+    } else if let Some(count) = entry.many {
+        fs::create_dir_all(path.parent().expect("a parent")).expect("a folder");
+        for index in 0..count {
+            let name = root.join(format!("{}{index:04}{}", entry.path, entry.ext));
+            let file = File::create(name).expect("a file");
+            if let Some(seconds) = entry.mtime {
+                file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+                    .expect("its time");
+            }
+        }
+    } else if entry.dir {
         fs::create_dir_all(&path).expect("a folder");
     } else {
         fs::create_dir_all(path.parent().expect("a parent")).expect("a folder");

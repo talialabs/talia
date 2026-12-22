@@ -691,6 +691,46 @@ async fn a_retry_that_goes_silent_is_stopped_and_fails_the_turn() {
 }
 
 #[tokio::test]
+async fn live_output_goes_past_the_run_and_ends_with_its_row() {
+    let world = World::new();
+    world.open("thread:1", S).await;
+    let mut events = world.events(S).await;
+    let output = AdapterEvent::CommandOutput {
+        thread: id("thread:1"),
+        item: id("item:1"),
+        chunk: "building".to_owned(),
+        replace: false,
+    };
+    world.agent(0).emit(output).await;
+    world.settle().await;
+    assert_silent(&mut events);
+
+    let row = |status: &str| {
+        let item = json!({
+            "id": "item:1", "threadId": "thread:1", "runId": null, "nodeId": null,
+            "providerThreadId": P1, "providerTurnId": null, "nativeItemRef": null,
+            "parentItemId": null, "ordinal": 3, "status": status, "title": null,
+            "startedAt": "1970-01-01T00:00:00.000Z", "completedAt": null,
+            "updatedAt": "1970-01-01T00:00:00.000Z", "type": "command_execution",
+            "input": "make",
+        });
+        AdapterEvent::TurnItemUpdated {
+            item: Box::new(serde_json::from_value(item).unwrap()),
+            rate_limited: None,
+            retry_model: None,
+            session_scoped: false,
+        }
+    };
+    world.agent(0).emit(row("running")).await;
+    world.agent(0).emit(row("completed")).await;
+    world.settle().await;
+    assert_eq!(
+        *locked(&world.command_output.0),
+        ["append thread:1 item:1 building", "finish thread:1 item:1"]
+    );
+}
+
+#[tokio::test]
 async fn closing_the_exposed_session_releases_it() {
     let world = World::new();
     let session = world.open("thread:1", S).await;

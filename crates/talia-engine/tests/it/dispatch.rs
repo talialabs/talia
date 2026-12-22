@@ -567,6 +567,7 @@ async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     let dispatch = |id: &str, runtime, interaction| {
         let options = DispatchOptions {
             mode_limit: Some((runtime, interaction)),
+            also: None,
         };
         let (dispatcher, command) = (server.dispatcher(), archive(id, "t"));
         async move { dispatcher.dispatch(command, options).await }

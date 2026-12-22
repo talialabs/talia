@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use talia_contracts::{ProviderInstanceId, ServerSettings};
 use talia_kernel::DriverList;
-use talia_provider::{AdapterCatalog, ProviderAdapter};
+use talia_provider::{AdapterCatalog, InstanceMetadata, ProviderAdapter};
 
 use crate::config::{self, Instance};
 
@@ -79,6 +79,17 @@ impl AdapterCatalog for Adapters {
         let instances = config::instances(&(self.settings)());
         let instance = instances.iter().find(|found| &found.id == instance)?;
         self.adapter(instance)
+    }
+
+    async fn metadata(&self, id: &ProviderInstanceId) -> Option<InstanceMetadata> {
+        let instances = config::instances(&(self.settings)());
+        let instance = instances.iter().find(|found| &found.id == id)?;
+        let adapter = self.adapter(instance)?;
+        Some(InstanceMetadata {
+            driver: adapter.driver().clone(),
+            continuation_key: adapter.continuation_key(),
+            enabled: instance.enabled(),
+        })
     }
 
     async fn list(&self) -> Vec<ProviderInstanceId> {

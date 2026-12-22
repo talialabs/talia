@@ -5,51 +5,6 @@
  null,
  null,
  {
-  "_tag": "Success",
-  "value": {
-   "threadIds": [
-    "one"
-   ]
-  }
- },
- {
-  "_tag": "Success",
-  "value": {
-   "threadIds": [
-    "two"
-   ]
-  }
- },
- {
-  "_tag": "Success",
-  "value": {
-   "threadIds": [
-    "two"
-   ]
-  }
- },
- {
-  "_tag": "Success",
-  "value": {
-   "threadIds": []
-  }
- },
- {
-  "_tag": "Success",
-  "value": {
-   "threadIds": [
-    "two",
-    "one"
-   ]
-  }
- },
- {
-  "_tag": "Success",
-  "value": {
-   "threadIds": []
-  }
- },
- {
   "_tag": "Failure",
   "cause": [
    {

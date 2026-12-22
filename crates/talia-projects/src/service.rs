@@ -9,7 +9,7 @@ use talia_contracts::{
     lit,
 };
 use talia_contracts_rpc::{
-    ProjectAddedFoldersItem, ProjectMutationProjectCreate, ProjectMutationProjectDelete,
+    Project, ProjectAddedFoldersItem, ProjectMutationProjectCreate, ProjectMutationProjectDelete,
     ProjectMutationProjectUpdate,
 };
 use talia_kernel::{Cause, Dispatcher, Env, KeyedLocks, ProjectSettings, ProjectSettingsChange};
@@ -150,6 +150,15 @@ impl Projects {
         self.store()
             .read(move |conn| rows::active_by_workspace_root(conn, &root))
             .await
+    }
+
+    /// Every project that was not deleted, oldest first (`snapshot`).
+    pub async fn active(&self) -> Result<Vec<Project>, ProjectError> {
+        let rows = self.store().read(rows::active).await;
+        rows.map_err(ProjectError::unlisted)?
+            .iter()
+            .map(|row| row.to_project().map_err(ProjectError::unreadable))
+            .collect()
     }
 
     /// Every project the sidebar lists, oldest first (`listShells`).

@@ -7,13 +7,13 @@ use serde_json::{Map, Value, json};
 use talia_app::{Need, ServerOptions, Want};
 use talia_contracts::{
     OrchestrationV2ThreadLaunchInput as LaunchInput,
-    OrchestrationV2ThreadLaunchInputWorkspaceStrategy as WireStrategy,
+    OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     CheckpointScopes, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
     PolicyResolver, ProjectFolders, ReadError, Reads, ReceiptStatus, RecordFilter, SettingsReader,
-    cause,
+    WorktreeLaunches, cause,
 };
 use talia_model::*;
 use talia_prims::ids;
@@ -24,6 +24,7 @@ use tokio_util::task::TaskTracker;
 use crate::error::{LaunchError, Underlying};
 use crate::prepare::Preparation;
 use crate::projection;
+use crate::strategy::{self, Checked};
 
 /// What a launch calls.
 #[derive(Clone)]
@@ -37,23 +38,8 @@ pub struct Services {
     pub settings: Want<dyn SettingsReader>,
     pub policy: Want<dyn PolicyResolver>,
     pub scopes: Want<dyn CheckpointScopes>,
+    pub worktrees: Want<dyn WorktreeLaunches>,
 }
-
-/// The folder a thread works in. Only the project's own folder so far; T29 adds
-/// the worktrees.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Strategy {
-    Root {
-        branch: Option<String>,
-    },
-    /// The thread was bound to a worktree since its launch was accepted.
-    Bound,
-}
-
-pub(crate) const NO_WORKTREE: &str =
-    "New worktrees are not available on this server yet. Choose the project folder.";
-const NO_EXISTING_WORKTREE: &str =
-    "Launching in a worktree is not available on this server yet. Choose the project folder.";
 
 #[derive(Clone)]
 pub struct Launcher(Arc<Inner>);
@@ -78,8 +64,8 @@ impl Launcher {
         }))
     }
 
-    /// Creates or takes over the thread, sends its first message and prepares
-    /// its folder in the background. Answers with the encoded
+    /// Refuses what cannot work, then creates or takes over the thread, sends
+    /// its first message and prepares its folder in the background. Answers with the encoded
     /// `OrchestrationV2ThreadLaunchResult`.
     ///
     /// It runs to its end when the caller goes away: the first message commits a
@@ -89,7 +75,10 @@ impl Launcher {
         match self
             .0
             .tasks
-            .spawn(async move { this.intake(input).await })
+            .spawn(async move {
+                let strategy = this.checked_strategy(&input).await?;
+                this.intake(input, strategy).await
+            })
             .await
         {
             Ok(result) => result,
@@ -150,11 +139,8 @@ impl Launcher {
             .map_err(Underlying::Port)
     }
 
-    /// The branch the thread records: the one asked for, or the folder's.
-    pub(crate) async fn launch_branch(&self, branch: Option<&str>, folder: &str) -> Option<String> {
-        if let Some(branch) = branch {
-            return Some(branch.to_owned());
-        }
+    /// The branch checked out in `folder`.
+    pub(crate) async fn current_branch(&self, folder: &str) -> Option<String> {
         let git = self.0.git.get_or_init(|| {
             let services = &self.0.services;
             let mut settings = GitSettings::new(std::env::vars_os().collect());
@@ -191,16 +177,14 @@ impl Launcher {
             .map_err(|error| projection_error(thread_id, error))
     }
 
-    pub(crate) async fn run(&self, input: LaunchInput) -> Result<Value, LaunchError> {
-        let strategy = match &input.workspace_strategy {
-            WireStrategy::OrchestrationV2ThreadLaunchWorkspaceStrategyRoot(root) => {
-                root.branch.clone().flatten().map(String::from)
-            }
-            WireStrategy::OrchestrationV2ThreadLaunchWorkspaceStrategyExistingWorktree(_) => {
-                return Err(LaunchError::Unbuilt(NO_EXISTING_WORKTREE));
-            }
-            WireStrategy::Worktree(_) => return Err(LaunchError::Unbuilt(NO_WORKTREE)),
-        };
+    pub(crate) async fn run(
+        &self,
+        input: LaunchInput,
+        Checked {
+            strategy,
+            project_check_started_at,
+        }: Checked,
+    ) -> Result<Value, LaunchError> {
         let command_id = input.command_id.clone();
         let project_id = input.project_id.clone();
         let failed = |operation: &'static str| {
@@ -277,8 +261,17 @@ impl Launcher {
                 .map_err(failed("update-thread"))?;
         }
 
-        let branch = self.launch_branch(strategy.as_deref(), &folder).await;
-        let strategy_json = json!(input.workspace_strategy);
+        // A launch into the project folder that names no branch records the
+        // folder's, as the composer does.
+        let branch = match (&strategy, strategy::branch(&strategy)) {
+            (WorkspaceStrategy::Root(_), None) => self.current_branch(&folder).await,
+            (_, branch) => branch.map(str::to_owned),
+        };
+        let worktree_path = match &strategy {
+            WorkspaceStrategy::ExistingWorktree(existing) => Some(existing.worktree_path.as_str()),
+            _ => None,
+        };
+        let strategy_json = json!(strategy);
         let creation_source = input
             .creation_source
             .flatten()
@@ -322,7 +315,7 @@ impl Launcher {
                 "runtimeMode": input.runtime_mode,
                 "interactionMode": input.interaction_mode,
                 "branch": branch,
-                "worktreePath": null,
+                "worktreePath": worktree_path,
                 "createdBy": "user",
                 "creationSource": creation_source,
             });
@@ -403,20 +396,28 @@ impl Launcher {
             }
         }
 
-        if (run_id.is_some() || receipt.is_none()) && self.scheduled().insert(command_id.clone()) {
+        // A launch without a message has no run to resume: its retry prepares the
+        // worktree again while the thread has none, as a cancelled setup leaves it.
+        let resumes_empty = run_id.is_none()
+            && receipt.is_some()
+            && matches!(strategy, WorkspaceStrategy::Worktree(_))
+            && committed.worktree_path.is_none();
+        if (run_id.is_some() || receipt.is_none() || resumes_empty)
+            && self.scheduled().insert(command_id.clone())
+        {
             let preparation = Preparation {
                 command_id: command_id.clone(),
+                reservation: command_id.clone(),
                 project_id: project_id.clone(),
                 thread_id: thread_id.clone(),
                 run_id,
-                // A retry must not unbind a worktree the thread has since taken.
-                strategy: if receipt.is_some() && committed.worktree_path.is_some() {
-                    Strategy::Bound
-                } else {
-                    Strategy::Root { branch: strategy }
-                },
+                strategy,
+                project_check_started_at,
             };
-            if let Err(error) = self.schedule(preparation).await {
+            let scheduled = self
+                .resume(preparation, receipt.is_some(), resumes_empty)
+                .await;
+            if let Err(error) = scheduled {
                 self.release_preparation(&command_id);
                 return Err(failed("update-thread")(error));
             }
@@ -442,7 +443,53 @@ impl Launcher {
         Ok(result)
     }
 
-    async fn receipt(
+    /// Schedules the preparation, unless an earlier attempt already did what
+    /// there is to do. The caller holds the launch's reservation, which this
+    /// takes over when it succeeds.
+    async fn resume(
+        &self,
+        mut preparation: Preparation,
+        is_retry: bool,
+        resumes_empty: bool,
+    ) -> Result<(), Underlying> {
+        let thread_id = preparation.thread_id.clone();
+        if resumes_empty {
+            // An overlapping retry may have bound a worktree since the thread was read.
+            let latest = self.thread(&thread_id).await?;
+            if latest.is_none_or(|thread| thread.worktree_path.is_some()) {
+                self.release_preparation(&preparation.reservation);
+                return Ok(());
+            }
+            // The first attempt's commands have their receipts.
+            let uuid = self.0.services.env.get().uuids.v4();
+            let command_id = format!("{}:resume:{uuid}", preparation.command_id);
+            preparation.command_id =
+                CommandId::new(command_id).map_err(|error| Underlying::Port(cause(error)))?;
+        }
+        let Some(run_id) = &preparation.run_id else {
+            self.schedule(preparation, 0);
+            return Ok(());
+        };
+        let sequence = { self.0.services.sink.get() }
+            .latest_sequence(Some(&thread_id))
+            .await
+            .map_err(|error| Underlying::Port(cause(error)))?;
+        let current = self.records(&thread_id, &[RecordField::Runs]).await?;
+        let run = current.runs.iter().find(|run| run.id == *run_id);
+        let Some(run) = run.filter(|run| run.status == RunStatus::Preparing) else {
+            self.release_preparation(&preparation.reservation);
+            return Ok(());
+        };
+        if is_retry {
+            let accepted = run.workspace_preparation.clone().flatten();
+            preparation.strategy =
+                strategy::of_retry(preparation.strategy, accepted, &current.thread);
+        }
+        self.schedule(preparation, sequence);
+        Ok(())
+    }
+
+    pub(crate) async fn receipt(
         &self,
         command_id: &CommandId,
     ) -> Result<Option<talia_kernel::CommandReceipt>, Underlying> {

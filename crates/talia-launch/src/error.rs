@@ -1,7 +1,7 @@
 //! Why a launch failed, and how that reaches the client (`ws.ts:3805-3934`).
 
 use serde_json::{Map, Value, json};
-use talia_kernel::{Cause, DispatchError, ReadError};
+use talia_kernel::{Cause, DispatchError, ReadError, WorktreeRefusal};
 use talia_model::{CommandId, ProjectId, ProviderInstanceId};
 
 #[derive(Debug, thiserror::Error)]
@@ -24,6 +24,12 @@ pub enum LaunchError {
     /// A part of upstream's launch this server does not have yet.
     #[error("{0}")]
     Unbuilt(&'static str),
+    /// The worktree cannot be made; nothing was stored.
+    #[error(transparent)]
+    Refused(WorktreeRefusal),
+    /// The preparation was cancelled, or its run was stopped.
+    #[error("Worktree setup cancelled.")]
+    Cancelled,
     /// `AttachmentClaimError`
     #[error("{0}")]
     Attachment(String),
@@ -84,7 +90,15 @@ impl LaunchError {
                     json!({ "name": name, "message": self.to_string() }),
                 );
             }
-            Self::Unbuilt(_) | Self::Stopped => {
+            Self::Refused(refusal) => {
+                let mut cause = json!({ "name": refusal.name, "message": refusal.message });
+                if let Some(under) = &refusal.cause {
+                    cause["cause"] = under.clone();
+                }
+                error.insert("message".into(), refusal.message.as_str().into());
+                error.insert("cause".into(), cause);
+            }
+            Self::Unbuilt(_) | Self::Stopped | Self::Cancelled => {
                 error.insert("message".into(), self.to_string().into());
             }
         }

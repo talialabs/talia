@@ -184,6 +184,7 @@ pub fn services(answer: &Value) -> Services {
         sessions: Want::ready(Arc::new(Alive::before(answer))),
         queue: Want::absent(),
         holds: Want::absent(),
+        settings: Want::absent(),
     }
 }
 

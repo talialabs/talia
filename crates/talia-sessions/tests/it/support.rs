@@ -723,6 +723,21 @@ pub fn terminal(provider_thread_id: &str, ordinal: i64) -> AdapterEvent {
     }
 }
 
+/// What was said about the live output of commands.
+#[derive(Default)]
+pub struct CommandOutputs(pub Mutex<Vec<String>>);
+
+impl CommandOutput for CommandOutputs {
+    fn append(&self, thread_id: &ThreadId, item_id: &TurnItemId, chunk: &str, replace: bool) {
+        let how = if replace { "replace" } else { "append" };
+        locked(&self.0).push(format!("{how} {thread_id} {item_id} {chunk}"));
+    }
+
+    fn finish(&self, thread_id: &ThreadId, item_id: &TurnItemId) {
+        locked(&self.0).push(format!("finish {thread_id} {item_id}"));
+    }
+}
+
 /// Numbers the credentials it gives and writes down what becomes of them.
 #[derive(Default)]
 pub struct Credentials {
@@ -765,6 +780,7 @@ pub struct World {
     pub store: Arc<Store>,
     pub commands: Arc<Commands>,
     pub session_events: Arc<SessionEvents>,
+    pub command_output: Arc<CommandOutputs>,
     pub adapter: Arc<Adapter>,
     pub credentials: Arc<Credentials>,
     pub manager: SessionManager,
@@ -813,6 +829,7 @@ impl World {
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
         let adapter = Adapter::new(clock.clone());
+        let command_output = Arc::new(CommandOutputs::default());
         let credentials = Arc::new(Credentials::default());
         let env = Env {
             clock: Arc::new(clock.clone()),
@@ -826,6 +843,7 @@ impl World {
             dispatcher: Need::ready(Arc::clone(&commands) as _),
             settings: Want::absent(),
             session_events: Want::ready(Arc::clone(&session_events) as _),
+            command_output: Want::ready(Arc::clone(&command_output) as _),
             mcp: Want::ready(Arc::clone(&credentials) as _),
         });
         Self {
@@ -833,6 +851,7 @@ impl World {
             store: Arc::default(),
             commands,
             session_events,
+            command_output,
             adapter,
             credentials,
             manager,
