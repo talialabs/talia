@@ -135,8 +135,24 @@ impl Instance {
     /// from its client, and Command Code cannot start the bridge on Windows.
     #[must_use]
     pub fn wants_http_mcp(&self) -> bool {
-        let copilot = ["copilot", "copilot.exe", "copilot.cmd"];
-        self.is_agent("github-copilot-cli", &copilot) || self.is_command_code()
+        self.is_copilot() || self.is_command_code()
+    }
+
+    /// How the server's tools are listed for this agent (`deferMcpTools`).
+    /// Claude finds tools on demand by itself, Copilot hears
+    /// `tools/list_changed`, and the others go through `tool_call`.
+    #[must_use]
+    pub fn tool_exposure(&self) -> Option<&'static str> {
+        if self.is_copilot() {
+            return Some("deferred");
+        }
+        let claude = self.is_agent("claude-acp", &["claude-agent-acp"]);
+        (!claude).then_some("deferred-proxy")
+    }
+
+    fn is_copilot(&self) -> bool {
+        let programs = ["copilot", "copilot.exe", "copilot.cmd"];
+        self.is_agent("github-copilot-cli", &programs)
     }
 
     /// A local command that is Command Code, by its name or its entry point.

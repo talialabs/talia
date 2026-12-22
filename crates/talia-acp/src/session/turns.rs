@@ -358,8 +358,8 @@ impl Shared {
         let plan = turn.is_some_and(|turn| {
             turn.runtime_policy.interaction_mode == ProviderInteractionMode::Plan
         });
-        let instructions =
-            Instructions::of(plan, session.as_deref(), flavor.tool_exposure().is_some());
+        let proxy = flavor.tool_exposure() == Some("deferred-proxy");
+        let instructions = Instructions::of(plan, session.as_deref(), proxy);
         let mut wrapped = text.clone();
         if turn.is_some() && !command && told.wrap.as_ref() != Some(&instructions) {
             wrapped = instructions.wrap(&text);

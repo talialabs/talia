@@ -224,10 +224,8 @@ impl Flavor for Registry {
             .is_none_or(|ceiling| ceiling == RuntimeMode::FullAccess)
     }
 
-    /// Claude finds tools on demand by itself.
     fn tool_exposure(&self) -> Option<&'static str> {
-        let claude = self.instance.is_agent("claude-acp", &["claude-agent-acp"]);
-        (!claude).then_some("deferred-proxy")
+        self.instance.tool_exposure()
     }
 
     fn failure(&self, error: &AcpError) -> Option<String> {

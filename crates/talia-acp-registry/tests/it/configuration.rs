@@ -211,3 +211,21 @@ fn only_copilot_and_command_code_get_the_tools_over_http() {
     assert!(!local("node", &["/x/my-command-code/dist/cli.mjs"]));
     assert!(!local("opencode", &["acp"]));
 }
+
+// Upstream's `deferMcpTools`: `"proxy"` for all but Claude, `true` for Copilot.
+#[test]
+fn copilot_defers_tools_its_own_way_and_claude_needs_none() {
+    let exposure = |config: Value| {
+        let entry = json!({ "config": config });
+        let instance = Instance::read(&entry, &Env::default(), "/home".as_ref()).unwrap();
+        instance.tool_exposure()
+    };
+    let local = |path: &str| exposure(json!({"source": "local", "commandPath": path}));
+    let registry = |id: &str| exposure(json!({"agentId": id}));
+    assert_eq!(registry("github-copilot-cli"), Some("deferred"));
+    assert_eq!(local("/opt/bin/copilot"), Some("deferred"));
+    assert_eq!(registry("claude-acp"), None);
+    assert_eq!(local("claude-agent-acp"), None);
+    assert_eq!(registry("gemini"), Some("deferred-proxy"));
+    assert_eq!(local("/usr/bin/cmdc"), Some("deferred-proxy"));
+}
