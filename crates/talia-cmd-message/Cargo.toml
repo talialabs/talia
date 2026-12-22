@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel" }
@@ -19,6 +20,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+talia-run-output = { path = "../talia-run-output" }
 thiserror.workspace = true
 tracing.workspace = true
 

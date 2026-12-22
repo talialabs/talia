@@ -97,18 +97,13 @@ impl Services {
                 "Nothing was sent: thread {id} is a subagent its provider runs, so it is read-only. Do not send to it again. t3_thread_read shows its work.{next}"
             )));
         }
-        if arguments.contains_key("outputSchema") {
-            return Err(refused(
-                "invalid_request",
-                "outputSchema is not built on this server yet. Nothing was sent. Send again without outputSchema and ask in the text for the answer in the form you need.",
-            ));
-        }
-
         let text = id_argument(arguments, "message").unwrap_or_default();
         let fresh = arguments.get("freshContext") == Some(&Value::Bool(true));
-        // A fresh send never joins a running turn.
+        let schema = arguments.get("outputSchema");
+        // A fresh send, or one that asks for a result, never joins a running turn.
+        let starts_new_turn = fresh || schema.is_some();
         let mode = match arguments.get("mode").and_then(Value::as_str) {
-            Some("steer" | "restart") if fresh => "queue",
+            Some("steer" | "restart") if starts_new_turn => "queue",
             Some(mode) => mode,
             None => "auto",
         };
@@ -116,6 +111,11 @@ impl Services {
             return Err(not_sendable(format!(
                 "Thread {id} is archived and cannot receive messages."
             )));
+        }
+        if let Some(schema) = schema
+            && let Some(problem) = talia_run_output::request_problem(schema, text, false)
+        {
+            return Err(refused("invalid_request", problem));
         }
         let steer_into = if mode == "queue" {
             None
@@ -131,7 +131,7 @@ impl Services {
         };
         let explicit = matches!(mode, "steer" | "restart");
         let dispatch_mode = match &steer_into {
-            Some(run) if !fresh && (explicit || mode == "auto") => {
+            Some(run) if !starts_new_turn && (explicit || mode == "auto") => {
                 let kind = match mode {
                     "restart" => "restart_active",
                     _ => "steer_active",
@@ -194,6 +194,9 @@ impl Services {
         }
         if fresh {
             command["freshContext"] = json!(true);
+        }
+        if let Some(schema) = schema {
+            command["outputSchema"] = schema.clone();
         }
         match mode {
             "auto" => command["deliveryIntent"] = json!("auto"),
