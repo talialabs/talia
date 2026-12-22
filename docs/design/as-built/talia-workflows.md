@@ -29,6 +29,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - The switch, the folder (watched; `TALIA_WORKFLOWS` names another folder or one file),
   `workflows.subscribe`, `.counts`, `.get`, `.about`, `.getDefinition`, `.saveDefinition`,
   `.deleteDefinition`, `.resume`, `.cancel`.
+- The MCP tool `t3_workflow` (`src/agent.rs`, the kernel's `WorkflowRuns`): runs with filters and
+  paging, start, resume, cancel, hooks with their secret paths, and the key-value store (its table
+  is read and written; a definition's `store` is still not built).
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
   60 runs a minute, 1 MiB.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
@@ -62,13 +65,13 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 ## Missing
 
 - Left for later (decided 2026-12-22): triggers, waits and signals; and `workflow start` with
-  the session it would make, so only a webhook starts a run.
+  the session it would make, so only a webhook or `t3_workflow` starts a run.
 - `workflows.answer` is registered and only refuses: no run can ask yet.
 - In a definition: `sleep`, `wait`, `signal`, `signalAll`, `ask`, `agent`, `invoke`, `start`,
   `cancel`, `runs`, `withdraw`, `within`, `concurrency`, `store`; subjects other than a URL;
   the Issue and PullRequest payload schemas. Each fails with "not built".
 - Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
-- The `t3_workflow` tool and the `workflow` CLI.
+- The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
 - For the rest: `talia-schedules` (next times),
   `ServerLaunches` and `CommandIntake` for an agent step's thread, `run.output.submit`.

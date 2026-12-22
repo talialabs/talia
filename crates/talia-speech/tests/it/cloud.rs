@@ -1,7 +1,9 @@
 //! Speech through the providers against a fake one: each request a provider
 //! gets and each answer of the server is what upstream's was.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -9,6 +11,11 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::Response;
 use base64::Engine as _;
 use serde_json::{Map, Value, json};
+use talia_kernel::Env;
+use talia_prims::clock::ManualClock;
+use talia_speech::SpeechFeature;
+use tokio::io::AsyncReadExt as _;
+use tokio::sync::Semaphore;
 
 use crate::server::Server;
 
@@ -218,6 +225,88 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
         let sent = Value::from(state.sent.clone());
         assert_eq!(sent.to_string(), step["sent"].to_string(), "{name}");
     }
-    assert_eq!(compared, 36);
+    assert_eq!(compared, 37);
+    Ok(())
+}
+
+/// Upstream asks a list's address once however many ask while it is read
+/// (`Effect.cachedWithTTL`).
+#[tokio::test]
+async fn one_read_of_a_list_answers_all_who_ask_while_it_runs() -> anyhow::Result<()> {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let held = Arc::new(Semaphore::new(0));
+    let (counted, gate) = (Arc::clone(&asked), Arc::clone(&held));
+    let router = Router::new().fallback(move || {
+        let (counted, gate) = (Arc::clone(&counted), Arc::clone(&gate));
+        async move {
+            counted.fetch_add(1, Ordering::SeqCst);
+            let _open = gate.acquire().await;
+            r#"{"data":[{"id":"openai/whisper-large-v3-turbo"}]}"#
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let origin = format!("http://{}", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    let server = Server::with_providers(Some(origin))?;
+    let path = "/api/voice/cloud/openrouter/models";
+    let list = || server.call("GET", path, Some("full"), None);
+    let open = async {
+        while asked.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+        held.add_permits(8);
+    };
+    let (first, second, ()) = tokio::join!(list(), list(), open);
+    assert_eq!((first?.0, second?.0), (200, 200));
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    Ok(())
+}
+
+/// A provider that takes a connection and never answers its TLS handshake.
+#[tokio::test]
+async fn gives_up_connecting_after_ten_seconds() -> anyhow::Result<()> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let origin = format!("https://{}", listener.local_addr()?);
+    let clock = ManualClock::at(0);
+    let env = Env {
+        clock: Arc::new(clock.clone()),
+        ..talia_kernel::testing::env()
+    };
+    let server = Server::of(SpeechFeature::with_providers_at(origin), env)?;
+    let expected: Value = serde_json::from_str(EXPECTED)?;
+    let steps = expected["cloud"].as_array().map_or(&[][..], Vec::as_slice);
+    let step = steps.iter().find(|step| step["name"] == "openai plain");
+    let recording = step.and_then(|step| step["base64"].as_str());
+    let recording =
+        base64::engine::general_purpose::STANDARD.decode(recording.unwrap_or_default())?;
+    let key = Some(("application/json", br#"{"key":"sk-test"}"#.to_vec()));
+    let path = "/api/voice/cloud/openai/key";
+    assert_eq!(server.call("POST", path, Some("full"), key).await?.0, 204);
+    let given_up = async {
+        let (mut socket, _) = listener.accept().await?;
+        // The handshake has begun, so the clock on it runs.
+        socket.read_exact(&mut [0; 1]).await?;
+        clock.advance(Duration::from_secs(10)).await;
+        for _ in 0..1000 {
+            tokio::task::yield_now().await;
+        }
+        anyhow::Ok(())
+    };
+    let body = Some(("application/octet-stream", recording));
+    let path = "/api/voice/cloud/openai/transcribe";
+    let answer = tokio::select! {
+        biased;
+        answer = server.call("POST", path, Some("full"), body) => answer?,
+        waited = given_up => {
+            waited?;
+            anyhow::bail!("still connecting after ten seconds");
+        }
+    };
+    let text = String::from_utf8(answer.2)?;
+    assert!(
+        text.contains(r#""reason":"unavailable""#),
+        "{}: {text}",
+        answer.0
+    );
     Ok(())
 }
