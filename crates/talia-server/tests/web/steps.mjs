@@ -1178,8 +1178,14 @@ async function branchOff(walk) {
 
 /** The composer's menu of agents and models, whichever it shows now. */
 async function modelMenu(page) {
-  await page.locator("[data-chat-provider-model-picker]").last().click();
-  return page.getByRole("dialog", { name: "Choose model" });
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  // A draft that is drawn anew just after it opened closes the menu again.
+  await waitUntil(async () => {
+    if (!(await picker.isVisible())) await page.locator("[data-chat-provider-model-picker]").last().click();
+    await delay(750);
+    return picker.isVisible();
+  }, "the model menu stays open");
+  return picker;
 }
 
 /** Codex and its first model, for a new thread. */
@@ -2855,7 +2861,9 @@ async function fx(walk) {
   const { page, sandbox, origin, settle, shoot } = walk;
   const agent = fileURLToPath(new URL("../../../../parity/fake-fx/fx.mjs", import.meta.url));
   const program = join(sandbox.bin, "walk-fx");
-  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
+  // The stand-in keeps what it was asked in `fx.log` there.
+  const kept = `PARITY_SANDBOX='${sandbox.dir}'`;
+  writeFileSync(program, `#!/bin/sh\n${kept} exec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
   const file = join(sandbox.base, "userdata", "settings.json");
   const settings = JSON.parse(readFileSync(file, "utf8"));
   settings.providerInstances = {
@@ -2876,8 +2884,10 @@ async function fx(walk) {
   await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
   const picker = page.getByRole("dialog", { name: "Choose model" });
   await picker.getByRole("button", { name: "fx", exact: true }).click();
-  // The other models are under their backend's name; "Default" stands on its own.
-  await picker.getByRole("option", { name: /^Default \(Claude Opus 5\.5\)/ }).click();
+  // Models stand under the backend they run on; one that is signed out says so.
+  await picker.getByText("Signed out. Run `fx login google` on this machine.").waitFor();
+  await picker.getByText("Vercel AI Gateway", { exact: true }).click();
+  await picker.getByRole("option", { name: /Claude Sonnet 5\.5/ }).first().click();
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
   await send(page, "PARITY TOOL please");
@@ -2888,6 +2898,13 @@ async function fx(walk) {
   await approve.click();
   await said(page, "fx ran it.").waitFor({ timeout: 30_000 });
 
+  await send(page, "PARITY SUB please");
+  await said(page, "The subagent read two files.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await said(page, "Two files read.").waitFor();
+  await settle();
+  await shoot("fx-subagent");
+
   await send(page, "PARITY HOLD please");
   await said(page, "fx is holding.").waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Stop generation" }).click();
@@ -2896,8 +2913,13 @@ async function fx(walk) {
   await shoot("fx-stopped");
   await send(page, "PARITY hello again");
   await said(page, "Hello from fx.").waitFor({ timeout: 30_000 });
+  // The process started after the Stop was given the thread's model again.
+  await said(page, "It runs anthropic/claude-sonnet-5.5 on gateway.").waitFor();
   await settle();
   await shoot("fx-thread");
+  const asked = readFileSync(join(sandbox.dir, "fx.log"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const written = asked.filter((entry) => entry.method === "session/set_config_option").map((entry) => entry.params);
+  assert.ok(written.some((it) => it.configId === "mode" && it.value === "ask"), "Supervised is fx's ask mode");
 }
 
 /**
