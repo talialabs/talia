@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
 import { Calls } from "./calls.mjs";
+import { addProject, converse, signIn } from "./walk.mjs";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: "string" } } });
 if (positionals.length !== 1) {
@@ -55,9 +56,12 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => v
 
 const calls = new Calls();
 const problems = [];
+let failed = false;
+let shoot;
 try {
   const sandbox = createSandbox(root, "web");
-  server = await startServer({ command, upstream, sandbox, port: await freePort() });
+  const port = await freePort();
+  server = await startServer({ command, upstream, sandbox, port });
   const { origin } = server;
 
   browser = await chromium.launch({
@@ -120,37 +124,25 @@ try {
     await delay(quiet);
     while (Date.now() - calls.lastChange < quiet && Date.now() < until) await delay(100);
   };
-  const shoot = async (name) => {
+  shoot = async (name) => {
     await page.screenshot({ path: join(out, `${name}.png`) });
     const seen = (await page.locator("body").innerText()).replaceAll(/\s*\n\s*/g, " | ");
     console.log(`\n${name}: ${new URL(page.url()).pathname}\n  ${seen.slice(0, 500)}`);
   };
 
-  await page.goto(`${origin}/pair#token=${server.token}`);
-  await settle();
-  await shoot("1-paired");
-  await page.reload();
-  await settle();
-  await shoot("2-reloaded");
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  await settle();
-  await shoot("3-started");
-  await page.getByRole("button", { name: "Add project" }).last().click();
-  await settle(1_500);
-  await shoot("4-add-project");
-  await page.getByRole("option", { name: /^Local folder/ }).click();
-  await settle(1_500);
-  const search = page.getByRole("dialog").getByRole("combobox");
-  await search.fill(sandbox.project);
-  await settle(1_500);
-  await shoot("5-folder");
-  console.log(await page.getByRole("dialog").ariaSnapshot().catch(String));
-  await search.press("Enter");
-  await settle();
-  await shoot("6-project");
-  console.log(await page.locator("body").ariaSnapshot().catch(String));
+  const walk = { page, calls, settle, shoot, problems, sandbox, origin, token: server.token };
+  await signIn(walk);
+  await addProject(walk);
+  await converse(walk, {
+    restart: async () => {
+      await server.stop();
+      server = await startServer({ command, upstream, sandbox, port });
+    },
+  });
 } catch (error) {
-  problems.push(`the run stopped: ${error.stack}`);
+  failed = true;
+  console.log(`\nSTOPPED: ${error.stack}`);
+  await shoot?.("failed").catch(() => {});
 }
 
 console.log(`\ncalls over ${calls.sockets} sockets\n${calls.lines().map((line) => `  ${line}`).join("\n")}`);
@@ -160,4 +152,4 @@ console.log(`\nconsole and HTTP\n${[...counted].map(([line, count]) => `  ${line
 writeFileSync(join(out, "calls.json"), JSON.stringify(calls.list, null, 2));
 if (server) writeFileSync(join(out, "server.log"), readFileSync(join(root, "web", "server.log")));
 console.log(`\npictures, calls and the server's log: ${out}`);
-await finish(0);
+await finish(failed ? 1 : 0);

@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn an_agent_that_is_on_but_cannot_run_is_an_error() {
-        let host = Host::default();
+        let host = Host::current("/nowhere".into());
         let listed = |driver: &str| {
             let instances = config::instances(&config::default_settings());
             let instance = instances.iter().find(|one| one.driver() == driver);
