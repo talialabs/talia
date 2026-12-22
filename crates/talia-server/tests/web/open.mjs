@@ -1,19 +1,39 @@
 // See `open`.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
 import { Calls } from "./calls.mjs";
-import { addProject, converse, signIn } from "./walk.mjs";
+import { addProject, converse, REAL, signIn } from "./walk.mjs";
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: "string" } } });
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { out: { type: "string" }, "real-claude": { type: "string" } },
+});
 if (positionals.length !== 1) {
-  console.error("usage: open <talia binary | upstream> [--out <directory>]");
+  console.error("usage: open <talia binary | upstream> [--out <directory>] [--real-claude <program>]");
+  process.exit(2);
+}
+const real = values["real-claude"];
+const configDir = process.env.TALIA_REAL_CLAUDE_CONFIG_DIR;
+if (real && !configDir) {
+  console.error("--real-claude needs TALIA_REAL_CLAUDE_CONFIG_DIR: the configuration folder of the login to use");
   process.exit(2);
 }
 const upstream = process.env.TALIA_UPSTREAM;
@@ -42,13 +62,54 @@ function installedBrowser() {
   return found;
 }
 
+/**
+ * Puts the real `claude` behind its guard in the sandbox. Returns what removes
+ * the transcripts the CLI leaves in the login's folder.
+ */
+function useRealClaude(sandbox) {
+  const settings = join(sandbox.dir, "real-claude.json");
+  const log = join(sandbox.dir, "real-claude.log");
+  writeFileSync(settings, JSON.stringify({ program: resolve(real), configDir, log, ...REAL }));
+  const guard = join(dirname(fileURLToPath(import.meta.url)), "real-claude.mjs");
+  writeFileSync(join(sandbox.bin, "claude"), `#!/bin/sh\nexec '${process.execPath}' '${guard}' '${settings}' "$@"\n`);
+  // The server looks for transcripts below its own HOME: it sees this project's
+  // and nothing else of the login's folder.
+  const name = sandbox.project.replaceAll(/[^A-Za-z0-9]/g, "-");
+  const transcripts = join(configDir, "projects", name);
+  if (existsSync(transcripts)) throw new Error("the temporary project has transcripts already");
+  mkdirSync(join(sandbox.home, ".claude", "projects"), { recursive: true });
+  symlinkSync(transcripts, join(sandbox.home, ".claude", "projects", name));
+  return () => {
+    if (existsSync(log)) copyFileSync(log, join(out, "real-claude.log"));
+    rmSync(transcripts, { recursive: true, force: true });
+  };
+}
+
+/** Whether a process of the sandbox runs exactly this command. */
+function runs(sandbox, command) {
+  return readdirSync("/proc").some((entry) => {
+    if (!/^\d+$/.test(entry)) return false;
+    try {
+      const words = readFileSync(`/proc/${entry}/cmdline`, "utf8").split("\0").filter(Boolean);
+      return (
+        words.join(" ") === command &&
+        readFileSync(`/proc/${entry}/environ`, "utf8").split("\0").includes(`PARITY_SANDBOX=${sandbox.dir}`)
+      );
+    } catch {
+      return false; // ended meanwhile, or somebody else's
+    }
+  });
+}
+
 const root = createRoot();
+let forgetClaude;
 let browser;
 let server;
 const finish = async (code) => {
   await browser?.close().catch(() => {});
   await server?.stop();
   killEverything();
+  forgetClaude?.();
   removeRoot(root);
   process.exit(code);
 };
@@ -60,6 +121,7 @@ let failed = false;
 let shoot;
 try {
   const sandbox = createSandbox(root, "web");
+  if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port });
   const { origin } = server;
@@ -130,10 +192,21 @@ try {
     console.log(`\n${name}: ${new URL(page.url()).pathname}\n  ${seen.slice(0, 500)}`);
   };
 
-  const walk = { page, calls, settle, shoot, problems, sandbox, origin, token: server.token };
+  const running = (command) => runs(sandbox, command);
+  const commandRuns = async (command) => {
+    const until = Date.now() + 90_000;
+    while (!running(command)) {
+      if (Date.now() > until) throw new Error(`the agent does not run ${command}`);
+      await delay(200);
+    }
+    // The app gets to know of it a moment later.
+    await delay(1_500);
+  };
+  const walk = { running, commandRuns, page, calls, settle, shoot, problems, sandbox, origin, token: server.token };
   await signIn(walk);
   await addProject(walk);
   await converse(walk, {
+    real: Boolean(real),
     restart: async () => {
       await server.stop();
       server = await startServer({ command, upstream, sandbox, port });
