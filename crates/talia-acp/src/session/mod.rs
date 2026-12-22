@@ -6,6 +6,7 @@
 //! for the agent does so outside the lock.
 
 mod background;
+mod carried;
 mod emit;
 mod history;
 mod open;
@@ -162,6 +163,8 @@ struct State {
     turn: Option<Turn>,
     /// What the agent does beside and between the turns.
     background: background::Background,
+    /// Subagents that work on after their turn.
+    carried: Vec<subagents::Subagent>,
     /// Cancelled when the running turn is over.
     turn_over: CancellationToken,
     usage: HashMap<String, Value>,
@@ -249,6 +252,16 @@ impl Listener for Ear {
             shared.adapter.flavor.reconfigured(runtime, update);
         }
         shared.receive(runtime, &params)
+    }
+
+    fn notified(&self, method: &str, params: &Value) {
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        let end = shared.rewritten(|rewrite| rewrite.notified(method, params));
+        if let Some(end) = end.flatten() {
+            shared.update(|state, out, now| state.subagent_over(end, out, now));
+        }
     }
 
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {

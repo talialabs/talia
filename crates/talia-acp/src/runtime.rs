@@ -35,6 +35,8 @@ pub trait Listener: Send + Sync {
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
     /// The process is gone.
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError);
+    /// Any other notification of the agent.
+    fn notified(&self, _method: &str, _params: &Value) {}
 }
 
 /// What the agent is told when it starts.
@@ -104,9 +106,11 @@ impl Ears {
 
 impl Peer for Ears {
     fn notification(&self, method: &str, params: Value) -> Option<Later> {
-        let (Some(runtime), "session/update", Value::Object(mut params)) =
-            (self.runtime(), method, params)
-        else {
+        if method != "session/update" {
+            self.listener.notified(method, &params);
+            return None;
+        }
+        let (Some(runtime), Value::Object(mut params)) = (self.runtime(), params) else {
             return None;
         };
         let v2 = runtime.settings().v2;

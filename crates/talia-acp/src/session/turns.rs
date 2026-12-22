@@ -133,7 +133,8 @@ impl State {
             now,
             out,
         };
-        turn.settle_subagents(&mut emit, ending);
+        let outlive = shared.adapter.flavor.subagents_outlive_turns();
+        self.finish_subagents(&mut emit, &mut turn, ending, outlive);
         if shared.adapter.flavor.works_after_prompt() {
             self.keep_idle(&turn, now.epoch_millis());
         }

@@ -150,7 +150,7 @@ impl Instance {
         (!claude).then_some("deferred-proxy")
     }
 
-    fn is_copilot(&self) -> bool {
+    pub(crate) fn is_copilot(&self) -> bool {
         let programs = ["copilot", "copilot.exe", "copilot.cmd"];
         self.is_agent("github-copilot-cli", &programs)
     }
