@@ -7,9 +7,10 @@
 //! client outside one is not here.
 
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use async_trait::async_trait;
+use regex::Regex;
 use serde_json::{Map, Value, json};
 use talia_app::{Registry, Want};
 use talia_git::{GitDriver, GitSettings, Invoke};
@@ -121,6 +122,64 @@ fn may_orchestrate(caller: &Caller) -> Result<(), ToolError> {
         "capability_denied",
         "This MCP credential does not grant orchestration capabilities.",
     ))
+}
+
+static TIME_OF_DAY: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^([01]?[0-9]|2[0-3]):([0-5][0-9])$").ok());
+static ISO_WITH_OFFSET: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"^([0-9]{4})-([0-9]{2})-([0-9]{2})T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]+)?)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+    )
+    .ok()
+});
+
+/// `isIsoWithOffset`: a real day, written with its offset.
+fn is_instant(text: &str) -> bool {
+    let Some(found) = ISO_WITH_OFFSET.as_ref().and_then(|it| it.captures(text)) else {
+        return false;
+    };
+    let part = |at: usize| found[at].parse::<u32>().unwrap_or(0);
+    let (year, month, day) = (part(1), part(2), part(3));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let february = if leap { 29 } else { 28 };
+    let days = [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let index = usize::try_from(month).ok().and_then(|it| it.checked_sub(1));
+    let last = index.and_then(|it| days.get(it));
+    last.is_some_and(|last| day >= 1 && day <= *last)
+}
+
+/// The schedule as upstream's decoder leaves it (`ScheduledTaskUpsertSchedule`):
+/// what the advertised schema cannot say of each kind, and no field of another
+/// kind.
+fn decoded_schedule(given: &Value) -> Result<Value, ToolError> {
+    let at = |problem: &str, key: &str| {
+        ToolError::InvalidArguments(format!("{problem}\n  at [\"schedule\"][\"{key}\"]"))
+    };
+    let field = |key: &str| given.get(key).ok_or_else(|| at("Missing key", key));
+    let word = |key: &str| Ok::<_, ToolError>(js::trim(field(key)?.as_str().unwrap_or_default()));
+    Ok(match text(given, "type") {
+        Some("interval") => json!({ "type": "interval", "everyMs": field("everyMs")? }),
+        Some("fixed_time") => {
+            let time = word("timeOfDay")?;
+            if !TIME_OF_DAY.as_ref().is_some_and(|it| it.is_match(time)) {
+                let problem = r"Expected a string matching the RegExp ^([01]?\d|2[0-3]):([0-5]\d)$";
+                return Err(at(problem, "timeOfDay"));
+            }
+            let mut schedule = json!({ "type": "fixed_time", "timeOfDay": time });
+            if let Some(weekdays) = given.get("weekdays") {
+                schedule["weekdays"] = weekdays.clone();
+            }
+            schedule
+        }
+        Some("once") => {
+            let run_at = word("runAt")?;
+            if !is_instant(run_at) {
+                return Err(at("Expected an ISO date and time with an offset.", "runAt"));
+            }
+            json!({ "type": "once", "runAt": run_at })
+        }
+        _ => given.clone(),
+    })
 }
 
 /// `firstLineTitle`.
@@ -617,7 +676,11 @@ impl Tool for ScheduleTool {
     }
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
-        let (caller, args) = (&call.caller, &call.arguments);
+        let (caller, mut args) = (&call.caller, call.arguments);
+        if let Some(schedule) = args.get_mut("schedule") {
+            *schedule = decoded_schedule(schedule)?;
+        }
+        let args = &args;
         self.services.only_here(args).await?;
         let (name, result) = match self.which {
             Which::Save => ("schedule_task", self.save(caller, args).await),

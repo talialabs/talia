@@ -13,9 +13,10 @@ use serde_json::{Value, json};
 use talia_contracts_rpc::PullRequestRef;
 use talia_git::{GitDriver, Invoke};
 use talia_kernel::{
-    BranchLookup as Lookup, Cause, CheckoutPullRequest, PullRequestOutcome, PullRequestReference,
-    PullRequestSummary, SettlementPullRequests, cause,
+    BranchLookup as Lookup, BranchPullRequests, Cause, CheckoutPullRequest, PullRequestMerge,
+    PullRequestOutcome, PullRequestReference, PullRequestSummary, SettlementPullRequests, cause,
 };
+use talia_prims::{Clock, DateTimeUtc};
 use tokio::sync::broadcast;
 
 use crate::branch::BranchLookup;
@@ -29,17 +30,52 @@ pub struct Settlement {
     summaries: Arc<Summaries>,
     branches: Arc<BranchLookup>,
     git: GitDriver,
+    clock: Arc<dyn Clock>,
     refreshes: broadcast::Sender<()>,
+    merges: broadcast::Sender<PullRequestMerge>,
 }
 
 impl Settlement {
-    pub fn new(summaries: Arc<Summaries>, branches: Arc<BranchLookup>, git: GitDriver) -> Self {
+    pub fn new(
+        summaries: Arc<Summaries>,
+        branches: Arc<BranchLookup>,
+        git: GitDriver,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             summaries,
             branches,
             git,
+            clock,
             refreshes: broadcast::channel(1).0,
+            merges: broadcast::channel(64).0,
         }
+    }
+
+    /// Publishes a merge made through the server, once GitHub says it
+    /// happened: the action may only have queued it. `input` is the action's.
+    pub async fn confirm_merge(&self, input: &Value) {
+        let Ok(reference) = serde_json::from_value::<PullRequestRef>(input.clone()) else {
+            return;
+        };
+        let Ok(found) = self.summaries.summary(&reference, false).await else {
+            return;
+        };
+        if found["state"] != "merged" {
+            return;
+        }
+        let repository = input["repository"].as_str().unwrap_or_default();
+        let merged_at = found["mergedAt"].as_str().map_or_else(
+            || DateTimeUtc::now(self.clock.as_ref()).format_iso(),
+            str::to_owned,
+        );
+        // Nobody may be listening.
+        let _ = self.merges.send(PullRequestMerge {
+            project_id: reference.project_id,
+            repository: talia_prims::js::trim(repository).to_owned(),
+            number: input["number"].as_u64().unwrap_or_default(),
+            merged_at,
+        });
     }
 
     /// Somebody refreshed pull requests by hand.
@@ -99,6 +135,10 @@ impl SettlementPullRequests for Settlement {
             .await
     }
 
+    async fn invalidate_status(&self, cwd: &str) {
+        self.branches.forget(cwd);
+    }
+
     async fn repository_key(&self, workspace_root: &str) -> Option<String> {
         let run = async |args: &[&str]| {
             let root = Path::new(workspace_root);
@@ -122,14 +162,25 @@ impl SettlementPullRequests for Settlement {
         Some(remote::normalize_url(url))
     }
 
-    fn refreshes(&self) -> BoxStream<'static, ()> {
-        let receiver = self.refreshes.subscribe();
-        stream::unfold(receiver, |mut receiver| async move {
-            match receiver.recv().await {
-                Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => Some(((), receiver)),
-                Err(broadcast::error::RecvError::Closed) => None,
-            }
-        })
-        .boxed()
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        received(self.merges.subscribe())
     }
+
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        received(self.refreshes.subscribe())
+    }
+}
+
+/// What is sent from now on.
+fn received<T: Clone + Send + 'static>(receiver: broadcast::Receiver<T>) -> BoxStream<'static, T> {
+    stream::unfold(receiver, |mut receiver| async move {
+        loop {
+            match receiver.recv().await {
+                Ok(found) => return Some((found, receiver)),
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => return None,
+            }
+        }
+    })
+    .boxed()
 }
