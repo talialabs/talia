@@ -29,10 +29,16 @@ fn answers(press: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
 /// The confirmation over the window, when one is asked for.
 pub fn overlay(look: &Look, main: &Main) -> Option<El> {
     let restores = main.rewind_question()?;
-    let cancel = button(look, "rewind-cancel", "Cancel", ButtonVariant::Neutral, true)
-        .on_press(answers(Main::cancel_rewind))
-        // It has the keyboard when the question opens, so that Return throws nothing away.
-        .autofocus();
+    let cancel = button(
+        look,
+        "rewind-cancel",
+        "Cancel",
+        ButtonVariant::Neutral,
+        true,
+    )
+    .on_press(answers(Main::cancel_rewind))
+    // It has the keyboard when the question opens, so that Return throws nothing away.
+    .autofocus();
     let files = button(
         look,
         "rewind-files",

@@ -18,15 +18,28 @@ pub enum Page {
     Appearance,
     Providers,
     Threads,
+    Scheduled,
 }
 
 impl Page {
+    /// The page's name in an element's key.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Appearance => "appearance",
+            Self::Providers => "providers",
+            Self::Threads => "threads",
+            Self::Scheduled => "scheduled",
+        }
+    }
+
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Appearance => "Appearance",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
+            Self::Scheduled => "Scheduled tasks",
         }
     }
 }
@@ -110,12 +123,14 @@ impl Main {
         self.settings.problem = None;
         self.close_menu();
         self.sync_sign_in();
+        self.sync_scheduled();
     }
 
     pub fn close_settings(&mut self) {
         self.settings.page = None;
         self.settings.choosing = None;
         self.close_sign_in();
+        self.sync_scheduled();
     }
 
     #[must_use]

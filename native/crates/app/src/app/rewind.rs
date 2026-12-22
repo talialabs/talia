@@ -120,10 +120,7 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let Some(&turn) = self
-            .thread()
-            .and_then(|open| open.rewind.targets.get(item))
-        else {
+        let Some(&turn) = self.thread().and_then(|open| open.rewind.targets.get(item)) else {
             return;
         };
         if let Some(why) = self.rewind_refusal(self.turn_runs() || self.rewinding()) {
@@ -303,7 +300,9 @@ impl Main {
             self.refold();
             return;
         }
-        let Some((watch, command)) = ready else { return };
+        let Some((watch, command)) = ready else {
+            return;
+        };
         if let Some(pending) = self.rewind.pending.get_mut(thread) {
             pending.sent = Some(Sent {
                 watch,

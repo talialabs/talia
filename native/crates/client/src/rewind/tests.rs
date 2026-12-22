@@ -66,29 +66,25 @@ fn facts() -> Facts {
 
 /// Each turn is a message and an answer.
 fn said() -> Vec<Said<'static>> {
-    [
-        ("ask-1", "run-1"),
-        ("ask-2", "run-2"),
-        ("ask-3", "run-3"),
-    ]
-    .into_iter()
-    .flat_map(|(item, run)| {
-        [
-            Said {
-                item,
-                run,
-                by_user: true,
-                starts: true,
-            },
-            Said {
-                item: "answer",
-                run,
-                by_user: false,
-                starts: false,
-            },
-        ]
-    })
-    .collect()
+    [("ask-1", "run-1"), ("ask-2", "run-2"), ("ask-3", "run-3")]
+        .into_iter()
+        .flat_map(|(item, run)| {
+            [
+                Said {
+                    item,
+                    run,
+                    by_user: true,
+                    starts: true,
+                },
+                Said {
+                    item: "answer",
+                    run,
+                    by_user: false,
+                    starts: false,
+                },
+            ]
+        })
+        .collect()
 }
 
 fn found(facts: &Facts, more_history: bool) -> Vec<(String, u32)> {
@@ -256,7 +252,11 @@ fn what_refuses_a_rewind() {
         supported: false,
         ..fine
     };
-    assert!(refusal(unsupported).expect("why").contains("does not support"));
+    assert!(
+        refusal(unsupported)
+            .expect("why")
+            .contains("does not support")
+    );
     let away = Conditions {
         connected: false,
         ..fine
@@ -437,7 +437,9 @@ fn the_text_comes_back_as_it_was_written() {
 fn a_chip_stays_as_its_words_except_in_code() {
     let chip = "[notes.md](t3-context://v1/thread/abc)";
     assert_eq!(
-        restored_prompt(&format!("see {chip} and ![a.png](t3-context://v1/image/x) now")),
+        restored_prompt(&format!(
+            "see {chip} and ![a.png](t3-context://v1/image/x) now"
+        )),
         "see notes.md and a.png now"
     );
     let code = format!("```\n{chip}\n```");
@@ -445,7 +447,10 @@ fn a_chip_stays_as_its_words_except_in_code() {
     // What only looks like one stays whole.
     let not = "[a](t3-context://v1/thread/abc def) [b] (t3-context://v1/x)";
     assert_eq!(restored_prompt(not), not);
-    assert_eq!(restored_prompt("](t3-context://v1/x)"), "](t3-context://v1/x)");
+    assert_eq!(
+        restored_prompt("](t3-context://v1/x)"),
+        "](t3-context://v1/x)"
+    );
 }
 
 #[test]

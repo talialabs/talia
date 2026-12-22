@@ -177,7 +177,11 @@ fn the_message_comes_back_only_when_the_thread_has_gone_back() {
     runtime.click("message");
     enter(&mut runtime, "meanwhile");
     settle(&mut runtime);
-    assert!(!actions(&runtime).iter().any(|a| matches!(a, Action::Send { .. })));
+    assert!(
+        !actions(&runtime)
+            .iter()
+            .any(|a| matches!(a, Action::Send { .. }))
+    );
     assert_eq!(draft(&runtime), "meanwhile");
     assert!(off(&runtime, "ask/actions/edit-from-here"));
 
@@ -200,7 +204,10 @@ fn a_failure_is_shown_and_the_field_stays_as_it_is() {
         text: "File restore requires an isolated worktree.".into(),
     };
     answer(&mut runtime, number, Err(refusal));
-    assert_eq!(notice(&runtime), Some("File restore requires an isolated worktree."));
+    assert_eq!(
+        notice(&runtime),
+        Some("File restore requires an isolated worktree.")
+    );
     assert_eq!(draft(&runtime), "");
     assert!(!off(&runtime, "again/actions/edit-from-here"));
 
@@ -216,7 +223,10 @@ fn a_failure_is_shown_and_the_field_stays_as_it_is() {
         });
         thread.rewind = Arc::new(facts);
     });
-    assert_eq!(notice(&runtime), Some("The thread could not be rolled back."));
+    assert_eq!(
+        notice(&runtime),
+        Some("The thread could not be rolled back.")
+    );
     assert_eq!(draft(&runtime), "");
     assert!(!runtime.state.main().expect("main").rewinding());
 }
@@ -306,7 +316,8 @@ fn carrying(runtime: &mut Runtime<App>, attachments: Vec<Value>, context: Value)
     });
 }
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89";
+const PNG: &[u8] =
+    b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89";
 
 fn stored(kind: &str, id: &str, name: &str, mime: &str) -> Value {
     json!({"type": kind, "id": id, "name": name, "mimeType": mime, "sizeBytes": 33})
@@ -358,16 +369,27 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
     let (number, payload) = urls(&runtime).pop().expect("asked");
     assert_eq!(payload["resource"]["attachmentId"], "a1");
     assert_eq!(rollbacks(&runtime), []);
-    answer(&mut runtime, number, Ok(json!({"relativeUrl": "/assets/a1"})));
+    answer(
+        &mut runtime,
+        number,
+        Ok(json!({"relativeUrl": "/assets/a1"})),
+    );
     arrives(&mut runtime, Err(()));
     assert_eq!(rollbacks(&runtime), []);
-    assert_eq!(notice(&runtime), Some("Could not restore attachment: shot.png"));
+    assert_eq!(
+        notice(&runtime),
+        Some("Could not restore attachment: shot.png")
+    );
     assert!(!runtime.state.main().expect("main").rewinding());
 
     // It can: then the command goes, and the picture is back in the field afterwards.
     ask(&mut runtime);
     let (number, _) = urls(&runtime).pop().expect("asked");
-    answer(&mut runtime, number, Ok(json!({"relativeUrl": "/assets/a1"})));
+    answer(
+        &mut runtime,
+        number,
+        Ok(json!({"relativeUrl": "/assets/a1"})),
+    );
     assert_eq!(rollbacks(&runtime), []);
     arrives(&mut runtime, Ok(PNG));
     let (number, _) = rollbacks(&runtime).pop().expect("a command");
@@ -452,7 +474,10 @@ fn turn(runtime: &mut Runtime<App>, line: &str) {
         let over = !runtime.state.main().is_some_and(|main| main.is_running());
         over && said(runtime).contains(&line)
             && runtime
-                .find(&format!("{}/actions/edit-from-here", message(runtime, &line)))
+                .find(&format!(
+                    "{}/actions/edit-from-here",
+                    message(runtime, &line)
+                ))
                 .is_some()
     });
 }
@@ -484,7 +509,11 @@ fn a_real_thread_goes_back_with_and_without_its_files() {
     git(&project, &user, &["add", "."]);
     git(&project, &user, &["commit", "-qm", "start"]);
     let folder = tree.display().to_string();
-    git(&project, &user, &["worktree", "add", "-q", "-b", "feature", &folder]);
+    git(
+        &project,
+        &user,
+        &["worktree", "add", "-q", "-b", "feature", &folder],
+    );
 
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;

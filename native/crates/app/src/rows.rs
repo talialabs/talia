@@ -269,7 +269,14 @@ fn user_buttons(item: &Item, words: &str, shown: &Shown) -> Vec<El> {
     let id = item.id.clone();
     let edit = shown.aside.rewind.map(|off| {
         let press = move |main: &mut Main, _: &mut Tx| main.ask_rewind(&id);
-        action_button(look, "edit-from-here", "Edit from here", &icons::PENCIL, off, press)
+        action_button(
+            look,
+            "edit-from-here",
+            "Edit from here",
+            &icons::PENCIL,
+            off,
+            press,
+        )
     });
     let copy = (!words.trim().is_empty()).then(|| {
         let (ink, hover) = (look.muted, look.hover);
@@ -297,7 +304,11 @@ pub fn action_button(
         .label(label)
         .help(label)
         .aria_disabled(off)
-        .child(icon(sign, 12.0).color(if off { look.muted.alpha(0.45) } else { look.muted }));
+        .child(icon(sign, 12.0).color(if off {
+            look.muted.alpha(0.45)
+        } else {
+            look.muted
+        }));
     if off {
         return button;
     }

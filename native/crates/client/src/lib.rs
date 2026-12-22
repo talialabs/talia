@@ -39,6 +39,7 @@ pub mod requests;
 pub mod retry;
 pub mod rewind;
 pub mod rpc;
+pub mod scheduled;
 pub mod send;
 pub mod settings;
 pub mod shell;

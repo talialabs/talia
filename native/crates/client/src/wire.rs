@@ -136,6 +136,9 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    pub relationship_to_parent: Option<String>,
+    pub side_chat: Option<bool>,
+    pub workflow_step: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -380,6 +383,8 @@ pub struct Run {
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    /// Whether the run waits for a word from the user, as after Stop.
+    pub queue_held: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
