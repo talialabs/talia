@@ -1,7 +1,9 @@
 //! Which missing worktrees are made again. How is compared with upstream by the
 //! cases `launch-restored*`.
 
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::{Result, anyhow};
 use serde_json::json;
@@ -113,5 +115,45 @@ async fn a_scratch_folder_comes_back_empty() -> Result<()> {
     assert!(comes_back(&server, "scratch", None, "other/scratch/a").await?);
     assert!(!comes_back(&server, "scratch", None, "other/scratch/a/b").await?);
     assert!(!comes_back(&server, "project", None, "other/scratch/b").await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stop_ends_git_and_its_hooks_and_leaves_the_checkout_to_be_finished() -> Result<()> {
+    let server = server().await?;
+    // The hook holds the pipe open for as long as any process of it lives.
+    server.sh(
+        "mkfifo alive; printf '#!/bin/sh\\nexec 4>\"%s/alive\"\\necho ready >&4\\nexec sleep 30\\n' \"$PWD\" \
+           > repo/.git/hooks/post-checkout; chmod +x repo/.git/hooks/post-checkout",
+    )?;
+    let folder = "other/worktrees/repo/one";
+    let thread = thread(&server, "project", Some("one"), folder)?;
+    let pipe = format!("{}/alive", server.root);
+    let hook_runs = tokio::task::spawn_blocking(move || -> std::io::Result<_> {
+        let mut pipe = BufReader::new(std::fs::File::open(pipe)?);
+        pipe.read_line(&mut String::new())?;
+        Ok(pipe)
+    });
+    let mut pipe = tokio::select! {
+        done = server.restores.restore(&thread) => return Err(anyhow!("it did not wait: {done:?}")),
+        pipe = hook_runs => pipe??,
+    };
+    // The restore was dropped just now, which ends the hook and closes the pipe.
+    let ended = tokio::task::spawn_blocking(move || pipe.read_to_end(&mut Vec::new()));
+    tokio::time::timeout(Duration::from_secs(10), ended).await???;
+
+    let mark = Path::new(&server.root).join("repo/.git/worktrees/one/t3-submodules-pending");
+    let mut looked = 0;
+    while !mark.exists() {
+        looked += 1;
+        assert!(looked < 1_000_000, "the cut-off checkout was not noted");
+        tokio::task::yield_now().await;
+    }
+    assert!(Path::new(&server.root).join(folder).join(".git").exists());
+
+    server.sh("rm repo/.git/hooks/post-checkout")?;
+    let again = server.restores.restore(&thread).await;
+    again.map_err(|error| anyhow!("{error}"))?;
+    assert!(!mark.exists());
     Ok(())
 }

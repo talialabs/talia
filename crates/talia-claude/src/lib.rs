@@ -11,6 +11,7 @@
 mod adapter;
 pub mod approvals;
 pub mod catalog;
+mod chrome;
 pub mod elicitation;
 mod exit;
 mod feature;

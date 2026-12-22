@@ -44,9 +44,16 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
+      # The preview's tests drive a real browser; without one they would pass by doing nothing.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-newest
+          restore-keys: chromium-${{ runner.os }}-
       - run: scripts/check-changed.sh --base "$BASE" -- --profile ci
         env:
           BASE: ${{ inputs.base }}
+          TALIA_NEEDS_BROWSER: "1"
       - if: inputs.walk != '' || inputs.parity != ''
         uses: ./.github/actions/upstream
       - if: inputs.walk != '' || inputs.parity != ''

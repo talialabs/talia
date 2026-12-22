@@ -109,6 +109,9 @@ pub struct Caller {
     pub origin: Option<String>,
     /// Which tools its client wants listed.
     pub(crate) exposure: Exposure,
+    /// Its client declared that it can put a question to a person (MCP
+    /// elicitation with a form).
+    pub asks_people: bool,
 }
 
 impl Caller {

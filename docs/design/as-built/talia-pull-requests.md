@@ -30,6 +30,8 @@ Proof: `tests/upstream/record.sh` runs upstream's service on invented replies an
 it asked GitHub and answered; `cargo test` replays that against a fake GitHub. The walk has
 `the pull requests page` and `the parts of a pull request page`, in both looks.
 
+`check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
+
 ## Missing, against `PullRequestService.ts`
 
 - A held detail is not answered at once while a new one is read behind it (`allowStale`): talia

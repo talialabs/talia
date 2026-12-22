@@ -50,6 +50,7 @@ talia-cmd-queue = { path = "../talia-cmd-queue" }
 talia-cmd-thread = { path = "../talia-cmd-thread" }
 talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
+talia-devices = { path = "../talia-devices" }
 talia-engine = { path = "../talia-engine" }
 talia-editors = { path = "../talia-editors" }
 talia-files = { path = "../talia-files" }
@@ -66,6 +67,7 @@ talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
 talia-peers = { path = "../talia-peers" }
 talia-placeholders = { path = "../talia-placeholders" }
+talia-preview = { path = "../talia-preview" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-issues = { path = "../talia-issues" }
@@ -83,6 +85,7 @@ talia-sessions = { path = "../talia-sessions" }
 talia-settlement = { path = "../talia-settlement" }
 talia-storage = { path = "../talia-storage" }
 talia-settings = { path = "../talia-settings" }
+talia-speech = { path = "../talia-speech" }
 talia-shell = { path = "../talia-shell" }
 talia-sign-ins = { path = "../talia-sign-ins" }
 talia-store = { path = "../talia-store" }
