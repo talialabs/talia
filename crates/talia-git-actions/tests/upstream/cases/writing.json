@@ -1,0 +1,363 @@
+{
+ "setup": [
+  "git init -q own && cd own && for n in one two; do echo $n >> a && git add -A && git commit -qm \"Feature: $n\"; done && git checkout -qb side && echo s > s && git add -A && git commit -qm 'Side work' && git checkout -q main && git merge -q --no-ff side -m 'Merge the side' && printf '  Use short subjects.\\n\\n' > AGENTS.md && echo 'Claude notes.' > CLAUDE.md && git add -A && git commit -qm 'Add notes' && echo more >> a && echo new > n",
+  "git init -q same && cd same && echo 'One file.' > AGENTS.md && ln -s AGENTS.md CLAUDE.md && git add -A && git commit -qm Start && echo b > b",
+  "echo 'Outside.' > outside && git init -q apart && cd apart && printf 'x%.0s' $(seq 1 20001) > AGENTS.md && ln -s ../outside CLAUDE.md && git add -A && git commit -qm Start && echo b > b",
+  "git init -q conventional && cd conventional && echo a > a && git add -A && git commit -qm Start && echo b >> a",
+  "git init -q custom && cd custom && echo a > a && git add -A && git commit -qm Start && echo b >> a",
+  "git init -q unsaid && cd unsaid && echo a > a && git add -A && git commit -qm Start && echo b >> a",
+  "git init -q unborn && cd unborn && echo a > a",
+  "git init -q detached && cd detached && echo a > a && git add -A && git commit -qm Start && git checkout -q --detach && echo b >> a",
+  "git init -q large && cd large && git commit -qm Start --allow-empty && for n in $(seq 100 400); do seq 1 40 > a-file-with-a-rather-long-name-$n; done"
+ ],
+ "steps": [
+  {
+   "project": "conventional",
+   "folder": "conventional"
+  },
+  {
+   "project": "custom",
+   "folder": "custom"
+  },
+  {
+   "project": "unsaid",
+   "folder": "unsaid"
+  },
+  {
+   "set": {
+    "projectSettingsOverrides": {
+     "conventional": {
+      "sourceControlWritingStyle": {
+       "mode": "conventional_commits"
+      }
+     },
+     "custom": {
+      "sourceControlWritingStyle": {
+       "mode": "custom",
+       "customInstructions": "Write in rhyme."
+      }
+     },
+     "unsaid": {
+      "sourceControlWritingStyle": {
+       "mode": "custom"
+      }
+     }
+    }
+   }
+  },
+  {
+   "run": {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "run": {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C same log -2 --format='%H%n%B--' && git -C same status --porcelain && git -C same branch --show-current"
+  },
+  {
+   "run": {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C apart log -2 --format='%H%n%B--' && git -C apart status --porcelain && git -C apart branch --show-current"
+  },
+  {
+   "run": {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C unborn log -2 --format='%H%n%B--' && git -C unborn status --porcelain && git -C unborn branch --show-current"
+  },
+  {
+   "run": {
+    "actionId": "detached",
+    "cwd": "$ROOT/detached",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C detached log -2 --format='%H%n%B--' && git -C detached status --porcelain && git -C detached branch --show-current"
+  },
+  {
+   "run": {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C large log -1 --format=%B"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": \"  feat(ui): Add IT..\\nsecond line\", \"body\": \"\\n  - why  \\n\\n\"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C conventional log -2 --format='%H%n%B--' && git -C conventional status --porcelain && git -C conventional branch --show-current"
+  },
+  {
+   "sh": "echo c >> own/a && rm answer"
+  },
+  {
+   "run": {
+    "actionId": "named",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "projectId": "custom"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "thread": "t",
+   "project": "unsaid",
+   "worktree": "$ROOT/same"
+  },
+  {
+   "sh": "echo c >> same/b"
+  },
+  {
+   "run": {
+    "actionId": "threads",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "threadId": "t",
+    "projectId": "custom"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "run": {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "run": {
+    "actionId": "unsaid",
+    "cwd": "$ROOT/unsaid",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "sh": "echo 0 >> own/a"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": \" . \", \"body\": \"\"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "odd-0",
+    "cwd": "$ROOT/own",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "echo 1 >> own/a"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\ud83d\\udc68\\u200d\\ud83d\\udc69\\u200d\\ud83d\\udc67 tail\", \"body\": \"Kept.\"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "odd-1",
+    "cwd": "$ROOT/own",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "echo 2 >> own/a"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": \"No body\"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "odd-2",
+    "cwd": "$ROOT/own",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "echo 3 >> own/a"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": 7, \"body\": \"\"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "odd-3",
+    "cwd": "$ROOT/own",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "rm answer && echo d >> own/a"
+  },
+  {
+   "run": {
+    "actionId": "branch",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "featureBranch": true
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "echo e >> own/a"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": \"Fix: Do It.\", \"body\": \"b\", \"branch\": \" Fix/The Thing!! \"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "branch-again",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "featureBranch": true
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "echo f >> own/a"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": \"Same name\", \"body\": \"\", \"branch\": \" Fix/The Thing!! \"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "branch-taken",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "featureBranch": true
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "echo g >> own/a"
+  },
+  {
+   "sh": "printf '%s' '{\"subject\": \"No branch\", \"body\": \"\"}' > answer"
+  },
+  {
+   "run": {
+    "actionId": "branch-missing",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "featureBranch": true
+   }
+  },
+  {
+   "show": "cat asked; rm asked"
+  },
+  {
+   "show": "git -C own log -2 --format='%H%n%B--' && git -C own status --porcelain && git -C own branch --show-current"
+  },
+  {
+   "sh": "git -C own checkout -qf . && rm answer"
+  },
+  {
+   "run": {
+    "actionId": "nothing",
+    "cwd": "$ROOT/own",
+    "action": "commit"
+   }
+  },
+  {
+   "show": "test ! -e asked && echo unasked"
+  }
+ ]
+}

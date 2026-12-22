@@ -157,7 +157,7 @@ async fn an_update_is_written_and_told_to_every_listener() {
 }
 
 #[tokio::test]
-async fn an_mcp_secret_is_refused_rather_than_written() {
+async fn an_mcp_secret_is_kept_apart_and_reaches_the_server() {
     let state = tempfile::tempdir().unwrap();
     let started = Started::new(state.path()).await;
     let server = json!({ "transport": {
@@ -165,19 +165,25 @@ async fn an_mcp_secret_is_refused_rather_than_written() {
         "url": "https://mcp.example",
         "headers": [{ "name": "Authorization", "value": "not-a-real-token", "sensitive": true }],
     } });
-    for patch in [
-        json!({ "mcpServers": { "s": server } }),
-        json!({ "projectSettingsOverrides": { "p": { "mcpServers": { "s": server } } } }),
-    ] {
-        let refused = started
-            .call("server.updateSettings", json!({ "patch": patch }))
-            .await;
-        let Err(RpcError::Fail(error)) = refused else {
-            panic!("{refused:?}");
-        };
-        assert_eq!(error["operation"], "write-secret");
-    }
-    assert!(!state.path().join("settings.json").exists());
+    let answer = started
+        .call(
+            "server.updateSettings",
+            json!({ "patch": { "mcpServers": { "s": server } } }),
+        )
+        .await
+        .unwrap();
+
+    // Neither the client nor the file holds it; whoever starts a session does.
+    let shown = &answer["mcpServers"]["s"]["transport"]["headers"][0];
+    assert_eq!(shown["value"], "");
+    assert_eq!(shown["valueRedacted"], true);
+    let file = fs::read_to_string(state.path().join("settings.json")).unwrap();
+    assert!(!file.contains("not-a-real-token"), "{file}");
+    let settings = serde_json::to_value(&*started.reader().current()).unwrap();
+    assert_eq!(
+        settings["mcpServers"]["s"]["transport"]["headers"][0]["value"],
+        "not-a-real-token"
+    );
 }
 
 #[tokio::test]

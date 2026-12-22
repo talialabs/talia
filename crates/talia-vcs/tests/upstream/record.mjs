@@ -7,7 +7,9 @@
 //   {"call": method, "payload": {}}       the exit, as on the wire
 //   {"open": name, "method", "payload"}   a subscription, kept open
 //   {"project": id, "folder", "tracked"}  a project in $ROOT/folder
-//   {"thread": id, "project", "worktree"} an idle thread, titled by its id
+//   {"thread": id, "project", "worktree", "branch"}  an idle thread, titled by
+//                                         its id
+//   {"say": thread, "text"}               a message; how its run ended and its errors
 //   {"settle": name}                      its state once it is quiet
 //   {"close": name}
 //   {"out": line}                         what a shell line prints
@@ -43,6 +45,7 @@ const steady = (text) =>
   text
     .replace(/-[0-9a-f]{16}\b/g, "-$$HASH")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "$$UUID")
+    .replace(/"(pid|sessionGeneration)": ("[^"]*"|\d+)/g, '"$1": null')
     .replace(/\b[0-9a-f]{8}\b/g, "$$HEX")
     .replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "$$TIME");
 
@@ -143,6 +146,29 @@ async function record(name) {
             .map((row) => JSON.parse(row.payload_json))
             .filter((payload) => payload.type === "system_notice"),
         );
+      } else if (step.say) {
+        const messageId = `message-${commands + 1}`;
+        await made("orchestration.dispatchCommand", {
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          threadId: step.say,
+          messageId,
+          text: step.text,
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+        });
+        for (let left = 1200; ; left -= 1) {
+          const payloads = stored(sandbox).map((row) => JSON.parse(row.payload_json));
+          const run = payloads.findLast((payload) => payload.userMessageId === messageId);
+          if (["completed", "failed", "interrupted", "cancelled"].includes(run?.status)) {
+            const errors = payloads.filter((payload) => payload.type === "error" && payload.runId === run.id);
+            answers.push({ status: run.status, began: run.startedAt !== null, errors });
+            break;
+          }
+          if (left === 0) throw new Error(`the run of ${messageId} did not end: ${JSON.stringify(run)}`);
+          await sleep(50);
+        }
       } else if (step.thread) {
         await made("orchestration.dispatchCommand", {
           type: "thread.create",
@@ -154,7 +180,7 @@ async function record(name) {
           modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" },
           runtimeMode: "full-access",
           interactionMode: "default",
-          branch: null,
+          branch: step.branch ?? null,
           worktreePath: step.worktree,
         });
         answers.push(null);

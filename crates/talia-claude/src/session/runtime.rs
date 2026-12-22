@@ -155,12 +155,16 @@ impl Shared {
         }
     }
 
-    /// `makeProviderThread`, with a session id nobody used.
+    /// A thread with a session id nobody used.
     pub(super) fn new_thread(&self, app_thread: Value) -> Value {
-        let native = self.adapter.host.env.uuids.v4();
+        self.thread_of(app_thread, &self.adapter.host.env.uuids.v4())
+    }
+
+    /// `makeProviderThread`.
+    pub(super) fn thread_of(&self, app_thread: Value, native: &str) -> Value {
         let now = self.adapter.host.env.now();
         json!({
-            "id": derive::provider_thread(&driver(), None, &native),
+            "id": derive::provider_thread(&driver(), None, native),
             "driver": DRIVER,
             "providerInstanceId": self.adapter.id,
             "providerSessionId": self.session_id,
@@ -179,6 +183,17 @@ impl Shared {
     }
 
     /// `closeLiveQueryForNativeThread`.
+    pub(super) async fn close_live_of(&self, native: &str) {
+        let is_live = {
+            let state = self.lock();
+            let known = state.events.native_thread_id(native);
+            { state.live.as_ref() }.is_some_and(|live| live.native == known)
+        };
+        if is_live {
+            self.close_live().await;
+        }
+    }
+
     pub(super) async fn close_live(&self) {
         let live = self.lock().mark_stopping();
         if let Some((_, query, closed)) = live {
@@ -211,6 +226,7 @@ impl SessionRuntime for ClaudeSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,
+            compact: true,
             apply_model_selection: true,
             apply_thread_title: true,
             reports_steer_acceptance: true,
@@ -329,10 +345,11 @@ impl SessionRuntime for ClaudeSession {
     }
 
     async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        Err(AdapterError::ForkThread {
+        let forked = self.0.fork(&input).await;
+        forked.map_err(|error| AdapterError::ForkThread {
             driver: driver(),
             thread: input.source.id,
-            cause: Some(cause("Forking a Claude thread is not supported yet.")),
+            cause: Some(error),
         })
     }
 
@@ -376,11 +393,9 @@ impl SessionRuntime for ClaudeSession {
         }))
     }
 
-    async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::CompactionUnsupported {
-            driver: driver(),
-            thread: input.provider_thread.id,
-        })
+    async fn compact_thread(&self, mut input: StartTurn) -> Result<(), AdapterError> {
+        input.message.text = "/compact".to_owned();
+        self.0.start_turn(input).await
     }
 
     async fn close(&self) {

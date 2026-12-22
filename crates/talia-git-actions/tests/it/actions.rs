@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, RpcError, RpcSink, SinkClosed};
-use talia_git_actions::{CommitQuestion, CommitWriter, WrittenCommit};
+use talia_kernel::{ModelQuestion, SourceControlModel};
 use talia_vcs::{CheckoutLease, GitActionHost, Leases};
 use tokio::sync::Notify;
 
@@ -15,7 +15,7 @@ use crate::fixture::Server;
 
 #[derive(Default)]
 struct Heard {
-    questions: Mutex<Vec<CommitQuestion>>,
+    questions: Mutex<Vec<ModelQuestion>>,
     held: Mutex<Vec<String>>,
     leases: Leases,
     refreshed: Notify,
@@ -28,14 +28,14 @@ fn push<T>(list: &Mutex<Vec<T>>, item: T) {
 }
 
 #[async_trait]
-impl CommitWriter for Heard {
-    async fn write(&self, question: CommitQuestion) -> Result<WrittenCommit, String> {
+impl SourceControlModel for Heard {
+    async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
         push(&self.questions, question);
-        Ok(WrittenCommit {
-            subject: "Written elsewhere.\nand more".to_owned(),
-            body: "\n  Why.\n".to_owned(),
-            branch: Some("written branch".to_owned()),
-        })
+        Ok(json!({
+            "subject": "Written elsewhere.\nand more",
+            "body": "\n  Why.\n",
+            "branch": "written branch",
+        }))
     }
 }
 
@@ -68,7 +68,9 @@ impl Feature for Host {
     fn register(&self, app: &mut Registry) {
         app.provides::<dyn GitActionHost>(Arc::clone(&self.heard) as Arc<dyn GitActionHost>);
         if self.writes {
-            app.provides::<dyn CommitWriter>(Arc::clone(&self.heard) as Arc<dyn CommitWriter>);
+            app.provides::<dyn SourceControlModel>(
+                Arc::clone(&self.heard) as Arc<dyn SourceControlModel>
+            );
         }
     }
 }
@@ -89,7 +91,7 @@ fn payload(server: &Server, extra: Value) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_blank_message_without_a_writer_commits_nothing() -> Result<()> {
+async fn a_blank_message_without_a_model_commits_nothing() -> Result<()> {
     let server = Server::new().await?;
     server.sh(SETUP)?;
     let state = "cd repo && git rev-parse HEAD && git status --porcelain";
@@ -102,7 +104,7 @@ async fn a_blank_message_without_a_writer_commits_nothing() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_writer_names_the_commit_and_the_branch() -> Result<()> {
+async fn a_model_names_the_commit_and_the_branch() -> Result<()> {
     let heard = Arc::new(Heard::default());
     let host = Host {
         heard: Arc::clone(&heard),
@@ -125,10 +127,10 @@ async fn a_writer_names_the_commit_and_the_branch() -> Result<()> {
         .unwrap_or_else(PoisonError::into_inner);
     let question = questions.first().context("asked")?;
     ensure!(
-        questions.len() == 1 && question.include_branch,
+        questions.len() == 1 && question.schema.contains(r#""branch""#),
         "{questions:?}"
     );
-    ensure!(question.staged_patch.contains("+b"), "{question:?}");
+    ensure!(question.prompt.contains("+b"), "{question:?}");
     let held = heard.held.lock().unwrap_or_else(PoisonError::into_inner);
     ensure!(*held == [format!("{}/repo", server.root)], "{held:?}");
     Ok(())

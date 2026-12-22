@@ -141,6 +141,11 @@ pub trait ImportedWork: Send + Sync {
     /// Removing or moving this folder would take one along that the other
     /// server uses.
     fn has_folder(&self, folder: &std::path::Path) -> bool;
+    /// The other server's home. An imported thread whose worktree is gone gets
+    /// it back in the folders there.
+    fn home(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// Project folders. `talia-projects`.
@@ -249,6 +254,13 @@ pub trait ProviderSnapshots: Send + Sync {
     fn current(&self) -> Vec<ProviderSnapshot>;
     /// Checks one instance first (`refreshInstance`).
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
+}
+
+/// Where the turns of a Claude instance report what its account has left
+/// (`onUsageLimits` of `ClaudeAdapter`). Always `wants`. `talia-providers`.
+pub trait RateLimitReports: Send + Sync {
+    /// `info` is the `rate_limit_info` of a `rate_limit_event`.
+    fn rate_limit(&self, instance: &ProviderInstanceId, info: &serde_json::Value);
 }
 
 /// Threads as the thread list shows them (`readShellRows`). Always `wants`:
@@ -381,6 +393,23 @@ pub trait RunPreparations: Send + Sync {
     /// with the reason. `command_id` committed the run and names the commands of
     /// the preparation; a second call with it does nothing.
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
+/// Brings back the worktree of a thread whose folder is gone, say after a cleanup
+/// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
+/// go on. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeRestore: Send + Sync {
+    /// The thread's worktree when it is gone or holds only leftovers
+    /// (`findRemovedWorktree`).
+    async fn removed(&self, thread: &Thread) -> Option<String>;
+    /// Checks the thread's branch out again where it was, if that is gone and in
+    /// a folder for worktrees. The message of an error is for the user.
+    async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// Runs the project's setup script in a restored worktree, again when it
+    /// failed before. False when nothing had to be done. The message of an error
+    /// is for the user.
+    async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
 /// Makes the worktrees of launched threads and shows clients how far each is
@@ -1296,4 +1325,49 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+}
+
+/// The scheduled tasks as the agent tools use them: `list`, `upsert`, `delete`
+/// and `runNow` of `ScheduledTaskService`. A task and an input are the JSON of
+/// upstream's `ScheduledTask` and `ScheduledTaskUpsertInput`. What the caller
+/// may see and change is for the tool to check. An error is the message of
+/// upstream's `ScheduledTaskError`.
+#[async_trait]
+pub trait ScheduledTaskTools: Send + Sync {
+    /// Every task, newest first.
+    async fn list_tasks(&self) -> Result<Vec<serde_json::Value>, String>;
+    async fn save_task(&self, input: serde_json::Value) -> Result<serde_json::Value, String>;
+    async fn delete_task(&self, task_id: &str) -> Result<(), String>;
+    /// Runs on when the caller leaves.
+    async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
+}
+
+/// What a run asked for by hand left.
+#[derive(Debug, Clone)]
+pub struct ScheduledTaskRan {
+    /// The task afterwards.
+    pub task: serde_json::Value,
+    /// The thread that took the prompt.
+    pub thread_id: Option<ThreadId>,
+    pub dispatch_failed: bool,
+}
+
+/// One question to the model that writes for source control.
+#[derive(Debug, Clone)]
+pub struct ModelQuestion {
+    pub cwd: String,
+    /// Whose settings choose the model.
+    pub project_id: Option<String>,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// Upstream's `textGeneration` with the model of the source control writer:
+/// commit messages and change request texts. `talia-launch`.
+#[async_trait]
+pub trait SourceControlModel: Send + Sync {
+    /// The object the model answered with. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
 }

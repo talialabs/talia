@@ -16,9 +16,11 @@ import {
   MessageId,
   OrchestrationV2ConversationMessage,
   OrchestrationV2Run,
+  OrchestrationV2TurnItem,
   ProjectId,
   RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -77,6 +79,10 @@ const pause = (name, when) => ({
 // The prompt the timed or manual run at `when` sends.
 const fired = (name, when, trigger = "scheduled") =>
   `scheduled-task-message:${id(name)}:${Date.parse(when)}:${trigger}`;
+// Writes the turn item of a steered prompt as read.
+const read = (fired, when) => ({ op: "read", fired, at: when });
+// Only time passes.
+const later = (when) => ({ op: "advance", at: when });
 const launched = (thread) => ({ launch: { thread } });
 const launchFails = (error) => ({ launch: { error } });
 const sent = (delivery) => ({ send: { delivery } });
@@ -228,6 +234,27 @@ const scenarios = [
     ],
   },
   {
+    name: "steered prompts",
+    zone: "UTC",
+    start: at(1, "08:00"),
+    steps: [
+      save("steered", { threadId: "thread-1", sendMode: "auto" }),
+      tick(at(1, "09:00"), sent("started")),
+      tick(at(1, "10:00"), sent("steered")),
+      // The agent has not read it, so no second copy is sent.
+      tick(at(1, "11:00")),
+      finish("steered", fired("steered", at(1, "09:00")), "completed", at(1, "11:05")),
+      // Nothing came of it.
+      later(at(1, "11:06")),
+      tick(at(1, "12:00"), sent("started")),
+      tick(at(1, "13:00"), sent("steered")),
+      read(fired("steered", at(1, "13:00")), at(1, "13:05")),
+      tick(at(1, "14:00"), sent("steered")),
+      read(fired("steered", at(1, "14:00")), at(1, "14:05")),
+      finish("steered", fired("steered", at(1, "12:00")), "completed", at(1, "14:10")),
+    ],
+  },
+  {
     name: "gate scripts",
     zone: "UTC",
     start: at(1, "08:00"),
@@ -260,6 +287,7 @@ const errorOf = (cause) => {
 };
 const encodeRun = Schema.encodeSync(OrchestrationV2Run);
 const encodeMessage = Schema.encodeSync(OrchestrationV2ConversationMessage);
+const encodeItem = Schema.encodeSync(OrchestrationV2TurnItem);
 const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 150)));
 
 const run = (scenario) => {
@@ -268,7 +296,10 @@ const run = (scenario) => {
   let reply = {};
   let calls = [];
   const runs = new Map();
+  const items = new Map();
   const ordinals = new Map();
+  // The last run started on each thread, which a steer joins.
+  const latest = new Map();
 
   const writeRun = (record, type, eventId) =>
     sink
@@ -326,6 +357,65 @@ const run = (scenario) => {
             return yield* Effect.fail(new Error(wanted?.error ?? "No reply was planned."));
           }
           const now = yield* DateTime.now;
+          if (wanted.delivery === "steered") {
+            const target = runs.get(latest.get(input.threadId));
+            const message = makeMessage(input.threadId, MessageId.make(input.messageId), now, {
+              role: "user",
+              runId: target.id,
+              text: input.text,
+              scheduledTaskId: input.scheduledTaskId,
+              createdBy: input.createdBy,
+              creationSource: input.creationSource,
+            });
+            const item = {
+              id: TurnItemId.make(`turn-item:message:${encodeURIComponent(input.messageId)}`),
+              threadId: input.threadId,
+              runId: target.id,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: items.size,
+              status: "pending",
+              title: null,
+              startedAt: now,
+              completedAt: null,
+              updatedAt: now,
+              type: "user_message",
+              messageId: message.id,
+              inputIntent: "steer",
+              text: input.text,
+              attachments: [],
+              createdBy: input.createdBy,
+              creationSource: input.creationSource,
+            };
+            items.set(input.messageId, item);
+            calls.push({ send: input, message: encodeMessage(message), item: encodeItem(item) });
+            yield* sink
+              .write({
+                events: [
+                  {
+                    id: EventId.make(`message:${input.messageId}`),
+                    type: "message.updated",
+                    threadId: input.threadId,
+                    runId: target.id,
+                    occurredAt: now,
+                    payload: message,
+                  },
+                  {
+                    id: EventId.make(`item:${input.messageId}`),
+                    type: "turn-item.updated",
+                    threadId: input.threadId,
+                    runId: target.id,
+                    occurredAt: now,
+                    payload: item,
+                  },
+                ],
+              })
+              .pipe(Effect.orDie);
+            return { delivery: "steered" };
+          }
           const runId = RunId.make(`run:${input.messageId}`);
           const ordinal = (ordinals.get(input.threadId) ?? 0) + 1;
           ordinals.set(input.threadId, ordinal);
@@ -343,6 +433,7 @@ const run = (scenario) => {
             creationSource: input.creationSource,
           });
           runs.set(input.messageId, record);
+          latest.set(input.threadId, input.messageId);
           calls.push({ send: input, run: encodeRun(record), message: encodeMessage(message) });
           yield* writeRun(record, "run.created", `created:${runId}`);
           yield* sink
@@ -413,6 +504,33 @@ const run = (scenario) => {
             runs.set(step.fired, record);
             written = encodeRun(record);
             yield* writeRun(record, "run.updated", `finish:${step.fired}:${now.epochMilliseconds}`);
+          }),
+        advance: () => Effect.void,
+        read: () =>
+          Effect.gen(function* () {
+            const now = yield* DateTime.now;
+            const item = {
+              ...items.get(step.fired),
+              status: "completed",
+              completedAt: now,
+              updatedAt: now,
+            };
+            items.set(step.fired, item);
+            written = encodeItem(item);
+            yield* sink
+              .write({
+                events: [
+                  {
+                    id: EventId.make(`read:${step.fired}`),
+                    type: "turn-item.updated",
+                    threadId: item.threadId,
+                    runId: item.runId,
+                    occurredAt: now,
+                    payload: item,
+                  },
+                ],
+              })
+              .pipe(Effect.orDie);
           }),
       }[step.op]();
       const exit = yield* Effect.exit(call);

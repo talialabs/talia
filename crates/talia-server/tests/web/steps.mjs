@@ -616,6 +616,23 @@ async function commit(walk) {
   await shoot("committed");
   assert.equal(git("log", "-1", "--format=%s"), "Committed by the walk\n", "the commit");
   assert.equal(git("status", "--porcelain"), "", "nothing is left");
+
+  // The one-click button: a model writes the message.
+  const remote = join(sandbox.dir, "remote.git");
+  git("init", "-q", "--bare", remote);
+  git("remote", "add", "origin", remote);
+  git("push", "-q", "-u", "origin", "HEAD");
+  writeFileSync(join(sandbox.project, "parity.txt"), "parity\nmore\n");
+  // The end of a turn has the app look at the checkout again.
+  await send(page, "Changed");
+  await said(page, "Changed").waitFor();
+  await page.getByRole("button", { name: "Commit & push", exact: true }).click();
+  await page.getByRole("button", { name: "Commit & push to main" }).click();
+  await page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor();
+  await shoot("committed-with-a-written-message");
+  assert.equal(git("log", "-1", "--format=%B").trim(), "Parity subject\n\nParity body", "the written message");
+  assert.equal(git("rev-parse", "origin/main"), git("rev-parse", "HEAD"), "pushed");
+  assert.equal(git("status", "--porcelain"), "", "nothing is left again");
 }
 
 /** The threads of the steps before are the same after another restart, and go on. */
@@ -747,6 +764,56 @@ async function otherAccount(walk) {
   await remember(walk, "account");
 }
 
+/** Whether the element can be seen without scrolling. */
+const inView = (locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight;
+  });
+
+/**
+ * Words from a message far up in a long thread are searched for by somebody who
+ * has not had the thread open: the thread opens there, not at its end.
+ */
+async function find(walk) {
+  const { page, settle, shoot, detail, calls } = walk;
+  const words = "The zebra keeps the ledger";
+  await newThread(walk);
+  const answers = page.getByRole("region", { name: "Conversation" }).getByText(HELLO);
+  for (let turn = 1; turn <= 14; turn += 1) {
+    const message = turn === 2 ? words : `Message ${turn} of a searched thread`;
+    await send(page, message);
+    await said(page, message).waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await answers.last().waitFor();
+    await settle(400);
+  }
+  await newThread(walk);
+
+  const fresh = await walk.open(await page.context().cookies());
+  await fresh.goto(walk.origin);
+  const search = fresh.getByRole("combobox", { name: "Search threads" });
+  await search.waitFor();
+  await settle();
+  await search.click();
+  await search.fill("zebra ledger");
+  const results = fresh.getByRole("listbox", { name: "Thread search results" }).getByRole("option");
+  await results.first().waitFor();
+  await shoot("searched", fresh);
+  assert.equal(await results.count(), 1, "one thread has these words");
+  const from = calls.list.length;
+  await results.first().click();
+  const found = fresh.getByRole("region", { name: "Conversation" }).getByText(words, { exact: false }).first();
+  await found.waitFor();
+  await settle();
+  await shoot("found-message", fresh);
+  detail(`calls after the click: ${calls.list.slice(from).map((call) => call.method)}`);
+  await waitUntil(() => inView(found), "the message with the words is on the screen");
+  const last = fresh.getByRole("region", { name: "Conversation" }).getByText("Message 14 of a searched thread");
+  assert.ok((await last.count()) === 0 || !(await inView(last.first())), "the thread did not open at its end");
+  await fresh.context().close();
+}
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -856,6 +923,7 @@ const STEPS = [
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
   { name: "another account", run: otherAccount, needs: ["add a project"] },
+  { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 

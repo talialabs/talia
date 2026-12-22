@@ -1,0 +1,451 @@
+//! Brings back a thread's worktree that is gone
+//! (`workspace/restoreMissingWorktree.ts`).
+//!
+//! The folders of tasks in several repositories (`TaskFolders.ts`) are left as
+//! they are: this server makes none, an imported thread may work in one.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use async_trait::async_trait;
+use sha2::{Digest, Sha256};
+use talia_git::{NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory};
+use talia_kernel::{Cause, WorktreeRestore, cause};
+use talia_model::Thread;
+
+use crate::broadcaster::real_folder;
+use crate::feature::{Services, Shared};
+use crate::launches::SetupOf;
+use crate::locks::Locks;
+use crate::records::{self, ProjectPlace};
+use crate::scripts;
+
+/// `git worktree remove` skips some folders on Windows and leaves these behind.
+const LEFTOVERS: [&str; 2] = ["node_modules", ".next"];
+
+/// In the worktree's git folder while its submodules are not all there: it
+/// outlasts a restart and leaves with the worktree.
+const SUBMODULES_PENDING: &str = "t3-submodules-pending";
+
+#[derive(Debug, thiserror::Error)]
+enum RestoreError {
+    #[error("Could not recreate the worktree for branch '{branch}' at {path}.")]
+    Failed {
+        branch: String,
+        path: String,
+        source: Cause,
+    },
+    #[error(
+        "Could not recreate branch '{branch}' at {path}: the project workspace has no commit to start it from."
+    )]
+    NoBase { branch: String, path: String },
+}
+
+/// The setups that restored worktrees still need. The marks lie on disk by
+/// checkout and go only once a setup worked, so one that failed, was stopped or
+/// cut off by a restart runs again with the next turn.
+pub(crate) struct Restores {
+    marks: PathBuf,
+    restoring: Locks,
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    running: HashSet<PathBuf>,
+    /// Marks that could not be written.
+    unwritten: HashSet<PathBuf>,
+}
+
+/// Ends the claim on a setup when dropped.
+struct Claim<'a>(&'a Restores, PathBuf);
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.0.state().running.remove(&self.1);
+    }
+}
+
+impl Restores {
+    pub fn new(marks: PathBuf) -> Self {
+        Self {
+            marks,
+            restoring: Locks::default(),
+            state: Mutex::default(),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn mark(&self, worktree: &Path) -> PathBuf {
+        let digest = Sha256::digest(worktree.as_os_str().as_encoded_bytes());
+        let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        self.marks.join(name)
+    }
+
+    async fn mark_pending(&self, worktree: &Path) {
+        let written = async {
+            tokio::fs::create_dir_all(&self.marks).await?;
+            tokio::fs::write(self.mark(worktree), "").await
+        };
+        if let Err(error) = written.await {
+            tracing::warn!(%error, worktree = %worktree.display(), "could not note that a worktree needs its setup");
+            self.state().unwritten.insert(worktree.to_owned());
+        }
+    }
+
+    async fn is_pending(&self, worktree: &Path) -> bool {
+        self.state().unwritten.contains(worktree) || exists_or(&self.mark(worktree), false).await
+    }
+
+    async fn done(&self, worktree: &Path) -> std::io::Result<()> {
+        use std::io::ErrorKind::{NotADirectory, NotFound};
+        match tokio::fs::remove_file(self.mark(worktree)).await {
+            Err(error) if ![NotFound, NotADirectory].contains(&error.kind()) => return Err(error),
+            _ => {}
+        }
+        self.state().unwritten.remove(worktree);
+        Ok(())
+    }
+
+    /// `None` while another thread sets the same checkout up.
+    fn claim(&self, worktree: &Path) -> Option<Claim<'_>> {
+        let is_first = self.state().running.insert(worktree.to_owned());
+        is_first.then(|| Claim(self, worktree.to_owned()))
+    }
+}
+
+async fn exists_or(path: &Path, unknown: bool) -> bool {
+    tokio::fs::try_exists(path).await.unwrap_or(unknown)
+}
+
+/// The folder has no checkout and nothing but folders that a removal leaves, so
+/// nothing of the user's.
+async fn holds_only_leftovers(worktree: &Path) -> bool {
+    let look = async {
+        if tokio::fs::try_exists(worktree.join(".git")).await? {
+            return Ok::<_, std::io::Error>(false);
+        }
+        let mut entries = tokio::fs::read_dir(worktree).await?;
+        while let Some(entry) = entries.next_entry().await? {
+            let is_known = LEFTOVERS.iter().any(|name| entry.file_name() == *name);
+            if !is_known || !tokio::fs::metadata(entry.path()).await?.is_dir() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    };
+    look.await.unwrap_or(false)
+}
+
+/// Keeps the folder itself, which git accepts when it is empty.
+async fn clear(worktree: &Path) -> std::io::Result<()> {
+    let mut entries = tokio::fs::read_dir(worktree).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        if entry.file_type().await?.is_symlink() {
+            tokio::fs::remove_file(entry.path()).await?;
+        } else {
+            tokio::fs::remove_dir_all(entry.path()).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Where the worktree's git folder says that submodules are missing.
+fn submodules_mark(worktree: &Path) -> Option<PathBuf> {
+    let file = std::fs::read_to_string(worktree.join(".git")).ok()?;
+    let target = file
+        .strip_prefix("gitdir: ")?
+        .trim_end_matches(['\r', '\n']);
+    (!target.is_empty()).then(|| resolve_path(worktree, target).join(SUBMODULES_PENDING))
+}
+
+fn note_pending_submodules(worktree: &Path) {
+    if let Some(mark) = submodules_mark(worktree)
+        && let Err(error) = std::fs::write(&mark, "")
+    {
+        tracing::warn!(%error, mark = %mark.display(), "could not note that submodules are missing");
+    }
+}
+
+async fn forget(mark: &Path) -> std::io::Result<()> {
+    match tokio::fs::remove_file(mark).await {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// The path with the links of its nearest existing ancestor followed, as git
+/// does.
+async fn real_location(path: &Path) -> PathBuf {
+    let mut missing = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(real) = tokio::fs::canonicalize(at).await {
+            return missing
+                .iter()
+                .rev()
+                .fold(real, |path, name| path.join(name));
+        }
+        let (Some(parent), Some(name)) = (at.parent(), at.file_name()) else {
+            return path.to_owned();
+        };
+        missing.push(name);
+        at = parent;
+    }
+}
+
+impl Services {
+    /// Whether the path is `<worktrees>/<repository>/<branch>`
+    /// (`isManagedWorktreePath`): clients name worktrees freely, and only
+    /// folders this server could have made are made again. An imported thread
+    /// keeps the worktree the other server made.
+    async fn is_managed_worktree(&self, worktree: &str) -> bool {
+        let path = Path::new(worktree);
+        if !path.is_absolute() || resolve_path(path, "").as_os_str() != worktree {
+            return false;
+        }
+        let mut settings = self.worktree_settings("").await;
+        let earlier = self
+            .settings
+            .current()
+            .previous_worktrees_directories
+            .clone();
+        let mut roots = vec![self.worktrees.clone()];
+        roots.extend(self.imported_home().map(|home| home.join("worktrees")));
+        roots.extend(worktrees_directory(&settings));
+        for setting in earlier {
+            settings.directory = setting.to_string();
+            roots.extend(worktrees_directory(&settings));
+        }
+        let path = real_location(path).await;
+        for root in roots {
+            let root = real_location(&root).await;
+            let below = path.strip_prefix(&root);
+            if root.parent().is_some() && below.is_ok_and(|it| it.components().count() == 2) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn imported_home(&self) -> Option<PathBuf> {
+        self.imported.as_ref()?.home()
+    }
+
+    /// A thread without a project gets an empty folder again, straight below
+    /// that project's own root (`recreateScratchFolder`). What fails is left to
+    /// the start, which finds the folder missing.
+    async fn restore_scratch_folder(&self, thread: &Thread, folder: &str) {
+        let folder = Path::new(folder);
+        if resolve_path(folder, "") != folder || exists_or(folder, true).await {
+            return;
+        }
+        let Some(project) = self.project(&thread.project_id).await else {
+            return;
+        };
+        let parent = folder.parent();
+        if parent != Some(&*resolve_path(Path::new(&project.workspace_root), "")) {
+            return;
+        }
+        let own = self.worktrees.parent().map(Path::to_owned);
+        for home in own.into_iter().chain(self.imported_home()) {
+            let root = home.join("scratch");
+            let real = tokio::fs::canonicalize(&root).await.ok();
+            if parent == Some(&*root) || parent == real.as_deref() {
+                tracing::warn!(thread = %thread.id, folder = %folder.display(), "recreating a missing scratch folder");
+                if let Err(error) = tokio::fs::create_dir_all(folder).await {
+                    tracing::warn!(%error, "could not recreate a scratch folder");
+                }
+                return;
+            }
+        }
+    }
+
+    async fn is_task_folder(&self, worktree: &str) -> bool {
+        let real = real_folder(worktree).await;
+        for path in [worktree, &real] {
+            match records::is_task_folder(&self.store, path).await {
+                Ok(false) => {}
+                Ok(true) => return true,
+                Err(error) => tracing::warn!(%error, "could not read the folders of tasks"),
+            }
+        }
+        false
+    }
+
+    async fn recreate(
+        &self,
+        project: &ProjectPlace,
+        worktree: &Path,
+        request: &NewWorktree,
+    ) -> Result<(), Cause> {
+        let settings = self.worktree_settings(&project.workspace_root).await;
+        let claimed = Arc::new(Mutex::new(false));
+        let progress: WorktreeProgress = Arc::new({
+            let claimed = Arc::clone(&claimed);
+            move |event| {
+                if let WorktreeEvent::Claimed(path) = event {
+                    note_pending_submodules(Path::new(path));
+                    *claimed.lock().unwrap_or_else(PoisonError::into_inner) = true;
+                }
+            }
+        });
+        let git = &self.workflow.git;
+        let made = git.create_worktree(request, &settings, Some(&progress));
+        if let Err(error) = made.await {
+            // A hook that fails leaves the worktree, without its submodules.
+            if !*claimed.lock().unwrap_or_else(PoisonError::into_inner) {
+                note_pending_submodules(worktree);
+            }
+            return Err(cause(error));
+        }
+        match submodules_mark(worktree) {
+            Some(mark) => forget(&mark).await.map_err(cause),
+            None => Ok(()),
+        }
+    }
+
+    /// Checks the branch out again. False when nothing was missing.
+    async fn restore_missing(&self, thread: &Thread) -> Result<bool, RestoreError> {
+        let Some(path) = &thread.worktree_path else {
+            return Ok(false);
+        };
+        let Some(branch) = &thread.branch else {
+            self.restore_scratch_folder(thread, path.as_str()).await;
+            return Ok(false);
+        };
+        let (path, branch) = (path.to_string(), branch.to_string());
+        let worktree = Path::new(&path);
+        let there = exists_or(worktree, true).await;
+        let leftovers = there && holds_only_leftovers(worktree).await;
+        let mut unfinished = None;
+        if there && !leftovers {
+            let mark = submodules_mark(worktree);
+            match mark {
+                Some(mark) if exists_or(&mark, false).await => unfinished = Some(mark),
+                _ => return Ok(false),
+            }
+        }
+        if self.is_task_folder(&path).await || !self.is_managed_worktree(&path).await {
+            return Ok(false);
+        }
+        let Some(project) = self.project(&thread.project_id).await else {
+            return Ok(false);
+        };
+        let failed = |source: Cause| RestoreError::Failed {
+            branch: branch.clone(),
+            path: path.clone(),
+            source,
+        };
+        tracing::warn!(thread = %thread.id, worktree = path, branch, "recreating a missing worktree");
+        let git = &self.workflow.git;
+        if let Some(mark) = unfinished {
+            let settings = self.worktree_settings(&project.workspace_root).await;
+            let filled = git.update_worktree_submodules(worktree, &settings).await;
+            filled.map_err(|error| failed(cause(error)))?;
+            forget(&mark).await.map_err(|error| failed(cause(error)))?;
+            return Ok(true);
+        }
+        let cwd = Path::new(&project.workspace_root);
+        let recreated = async {
+            if leftovers {
+                clear(worktree)
+                    .await
+                    .map_err(|error| failed(cause(error)))?;
+            }
+            let pruned = git.prune_worktrees(cwd).await;
+            pruned.map_err(|error| failed(cause(error)))?;
+            let request = git.recreated_worktree(cwd, &branch, &path).await;
+            let request = request.map_err(|error| failed(cause(error)))?;
+            let request = request.ok_or_else(|| RestoreError::NoBase {
+                branch: branch.clone(),
+                path: path.clone(),
+            })?;
+            let made = self.recreate(&project, worktree, &request).await;
+            made.map_err(failed)
+        };
+        let recreated = recreated.await;
+        if recreated.is_err() && exists_or(&worktree.join(".git"), false).await {
+            // A failed hook leaves a checkout that can be used once it is set up.
+            self.restores.mark_pending(worktree).await;
+        }
+        recreated.map(|()| true)
+    }
+}
+
+#[async_trait]
+impl WorktreeRestore for Shared {
+    async fn removed(&self, thread: &Thread) -> Option<String> {
+        let (Some(path), Some(_)) = (&thread.worktree_path, &thread.branch) else {
+            return None;
+        };
+        let worktree = Path::new(path.as_str());
+        let removed = !exists_or(worktree, true).await || holds_only_leftovers(worktree).await;
+        (removed && !self.get().is_task_folder(path.as_str()).await).then(|| path.to_string())
+    }
+
+    async fn restore(&self, thread: &Thread) -> Result<(), Cause> {
+        let Some(path) = &thread.worktree_path else {
+            return Ok(());
+        };
+        let key = resolve_path(Path::new(path.as_str()), "");
+        let (services, thread) = (self.clone(), thread.clone());
+        // Goes on when the turn is stopped: dropped halfway, git leaves pieces.
+        let restored = tokio::spawn(async move {
+            let services = services.get();
+            let restores = &services.restores;
+            let _one = restores.restoring.lock(&key.to_string_lossy()).await;
+            if services.restore_missing(&thread).await? {
+                restores.mark_pending(&key).await;
+            }
+            Ok::<_, RestoreError>(())
+        });
+        restored.await.map_err(cause)?.map_err(cause)
+    }
+
+    async fn set_up(&self, thread: &Thread) -> Result<bool, Cause> {
+        let services = self.get();
+        let restores = &services.restores;
+        let Some(path) = &thread.worktree_path else {
+            return Ok(false);
+        };
+        let key = resolve_path(Path::new(path.as_str()), "");
+        let Some(_claim) = restores.claim(&key) else {
+            return Ok(false);
+        };
+        // Without the project the mark stays for the next turn.
+        if !restores.is_pending(&key).await || services.project(&thread.project_id).await.is_none()
+        {
+            return Ok(false);
+        }
+        let setup = SetupOf {
+            services: self,
+            thread: &thread.id,
+            project: &thread.project_id,
+            worktree: path.as_str(),
+            asked_by: None,
+            terminal: &Mutex::default(),
+        };
+        let started = setup.start(Some(Arc::new(|_: &str| {}))).await;
+        if let Some((script, Some(completion))) = started.map_err(cause)? {
+            if scripts::is_async(&script) {
+                tokio::spawn(async move { completion.end().await });
+            } else {
+                let end = completion.end().await;
+                if end.exit_code != Some(0) {
+                    let code = end.exit_code.map(|code| code.to_string());
+                    let code = code.unwrap_or_else(|| "no exit code".to_owned());
+                    return Err(cause(format!(
+                        "Setup script exited with {code} in '{path}'."
+                    )));
+                }
+            }
+        }
+        restores.done(&key).await.map_err(cause)?;
+        Ok(true)
+    }
+}

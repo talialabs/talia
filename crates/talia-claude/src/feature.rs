@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ImportedWork};
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ImportedWork, RateLimitReports};
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
@@ -31,6 +31,7 @@ impl Feature for ClaudeFeature {
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
             imported: app.wants::<dyn ImportedWork>(),
+            rate_limits: app.wants::<dyn RateLimitReports>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -43,6 +44,7 @@ struct Driver {
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
     imported: Want<dyn ImportedWork>,
+    rate_limits: Want<dyn RateLimitReports>,
     factory: OnceLock<ClaudeFactory>,
 }
 
@@ -63,6 +65,7 @@ impl Driver {
             );
             ClaudeFactory::new(Host {
                 imported: self.imported.get().cloned(),
+                rate_limits: self.rate_limits.get().cloned(),
                 ..host
             })
         })
