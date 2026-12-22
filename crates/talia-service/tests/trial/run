@@ -234,8 +234,7 @@ try:
     with open(f"{units}/{UNIT}") as file:
         check("no secret in the unit", SECRET not in file.read())
     logged = journal(began)
-    print("--- the journal, all of it\n" + logged + "---", flush=True)
-    check("no way in and no secret in the journal", not re.search("token|/pair#", logged, re.I) and SECRET not in logged)
+    check("no way in and no secret in the journal", not re.search("token|/pair#", logged, re.I) and SECRET not in logged, logged)
 
     said = talia("service", "uninstall")
     print(said.stdout, flush=True)

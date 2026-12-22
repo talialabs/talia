@@ -117,7 +117,11 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            eprintln!("{error}\n\n{USAGE}");
+            eprintln!("{error}");
+            // Not into the system's journal at each try.
+            if !std::env::args_os().any(|argument| argument == "--service") {
+                eprintln!("\n{USAGE}");
+            }
             return ExitCode::from(1);
         }
     };
