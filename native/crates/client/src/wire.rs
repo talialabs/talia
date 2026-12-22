@@ -384,6 +384,10 @@ pub struct TurnItem {
     pub streaming: bool,
     pub input_intent: Option<String>,
     pub attachments: Option<Vec<Value>>,
+    /// What a message carries beside its text and files: diff comments, quoted text, and so on.
+    pub context: Value,
+    /// The failed run whose message this one sends again.
+    pub retry_of_run_id: Option<String>,
 
     // Approvals and questions; `prompt` above is what an approval is about.
     pub request_id: Option<String>,
