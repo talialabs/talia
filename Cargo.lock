@@ -1384,6 +1384,7 @@ dependencies = [
  "async-trait",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-contracts",
  "talia-git",
@@ -1522,6 +1523,7 @@ dependencies = [
  "talia-provider",
  "talia-rules",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
