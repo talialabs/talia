@@ -102,7 +102,7 @@ fn machine(server_pid: u32, signal: SignalGroup) -> Machine {
         linux: true,
         listeners: true,
         signal_group: signal,
-        signal_process: Machine::current().signal_process,
+        ..Machine::current()
     }
 }
 
