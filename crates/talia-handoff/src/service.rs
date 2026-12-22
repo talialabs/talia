@@ -21,6 +21,7 @@ use talia_model::{
 };
 use talia_store::Store;
 use tokio::sync::OnceCell;
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::depart::Recovery;
@@ -62,6 +63,11 @@ pub(crate) struct Inner {
     pub repositories: KeyedLocks<String>,
     /// What goes on after the caller stopped waiting.
     pub tasks: TaskTracker,
+    /// The imports under way. The server's stop ends and waits for them: what
+    /// they made is taken back. A move that is cut off on the sending side is
+    /// picked up at the next start.
+    pub arriving: TaskTracker,
+    pub stopping: CancellationToken,
 }
 
 impl std::ops::Deref for Moves {
@@ -96,7 +102,15 @@ impl Moves {
             imports: KeyedLocks::default(),
             repositories: KeyedLocks::default(),
             tasks: TaskTracker::new(),
+            arriving: TaskTracker::new(),
+            stopping: CancellationToken::new(),
         }))
+    }
+
+    pub async fn stop_arriving(&self) {
+        self.stopping.cancel();
+        self.arriving.close();
+        self.arriving.wait().await;
     }
 
     /// Git for the other machine's files: no hook of a repository runs.

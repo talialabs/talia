@@ -16,7 +16,7 @@ use talia_contracts::{
     ModelSelection, OrchestrationV2ProviderCapabilities as ProviderCapabilities, ProviderDriverKind,
 };
 use talia_kernel::testing::{CountingUuids, FakeReads, id};
-use talia_kernel::{Env, McpCredentials, McpLease, Reads, SettingsReader};
+use talia_kernel::{Cause, Env, McpCredentials, McpLease, Reads, SettingsReader, SettingsWriter};
 use talia_mcp::{AgentToolsFeature, DEFINITIONS, McpFeature, ToolCall, ToolError, add_tool};
 use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId, ThreadRecords};
 use talia_prims::{ManualClock, SeededRandom};
@@ -119,6 +119,19 @@ impl SettingsReader for Settings {
     }
 }
 
+#[async_trait]
+impl SettingsWriter for Settings {
+    /// The patch, field by field.
+    async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        let mut value = self.0.lock().unwrap();
+        for (key, held) in patch.as_object().cloned().unwrap_or_default() {
+            value[key] = held;
+        }
+        drop(value);
+        Ok(self.current())
+    }
+}
+
 /// What the crate needs of the others, and the tools the recorder faked.
 struct Surroundings {
     clock: ManualClock,
@@ -199,6 +212,7 @@ impl Feature for Surroundings {
         }
         app.provides::<dyn AdapterCatalog>(Arc::new(Catalog));
         app.provides::<dyn SettingsReader>(self.settings.clone());
+        app.provides::<dyn SettingsWriter>(self.settings.clone());
         *self.needs.lock().unwrap() = Some(Needs {
             credentials: app.needs::<dyn McpCredentials>(),
             sessions: app.needs::<McpSessions>(),

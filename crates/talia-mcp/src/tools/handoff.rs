@@ -10,11 +10,12 @@ use serde_json::{Value, json};
 use talia_app::{Registry, Want};
 use talia_contracts::ModelSelection;
 use talia_kernel::{InstanceModes, ProviderSnapshots, ServerLaunches, ThreadImport, ThreadMoves};
+use talia_model::RuntimeMode;
 
 use super::access::{Services, unavailable};
 use super::output;
 use super::routed::refused;
-use super::threads::{refuse_agent_mode, started_modes, step_down};
+use super::threads::{current, refuse_agent_mode, started_modes, step_down};
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool, add_tool};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,7 +91,28 @@ impl Handoff {
                 let why = format!("Invalid modelSelection: {error}");
                 ToolError::orchestrator("invalid_request", why)
             })?;
-        refuse_agent_mode(&self.providers, calling.runtime_mode, None, &selection)?;
+        self.project_worktree(&mut arguments).await?;
+        let cwd = self.started_in(&arguments).await?;
+        let cwd = cwd.as_deref();
+        let mut providers = current(&self.providers);
+        let picks = selection
+            .options
+            .as_ref()
+            .is_some_and(|it| !it.0.is_empty());
+        // What the folder itself offers, if nothing has looked yet.
+        if calling.runtime_mode != RuntimeMode::FullAccess
+            && picks
+            && let Some(cwd) = cwd
+            && !providers.iter().any(|provider| {
+                let mut folders = provider.workspace_snapshots.iter().flatten();
+                provider.instance_id == selection.instance_id
+                    && folders.any(|folder| folder.cwd.as_str() == cwd)
+            })
+            && let Some(service) = self.providers.get()
+        {
+            providers = service.refresh_folder(&selection.instance_id, cwd).await;
+        }
+        refuse_agent_mode(&providers, cwd, calling.runtime_mode, None, &selection)?;
         // A mode this provider does not offer steps down, so the thread shows
         // what it runs in.
         let supported = match self.modes.get() {
@@ -98,7 +120,6 @@ impl Handoff {
             None => Vec::new(),
         };
         let runtime = step_down(runtime, &supported)?;
-        self.project_worktree(&mut arguments).await?;
         let interaction = serde_json::from_value(json!(interaction)).map_err(unavailable)?;
         let imported = self
             .moves()?
@@ -113,6 +134,24 @@ impl Handoff {
             .await
             .map_err(refused)?;
         Ok(output("t3_thread_import", &imported))
+    }
+
+    /// The folder the imported thread will run in, as far as it is known yet.
+    async fn started_in(
+        &self,
+        arguments: &serde_json::Map<String, Value>,
+    ) -> Result<Option<String>, ToolError> {
+        if let Some(path) = arguments.get("worktreePath").and_then(Value::as_str) {
+            return Ok(Some(path.to_owned()));
+        }
+        let project = arguments.get("projectId").and_then(Value::as_str);
+        let listed = match self.services.projects.get() {
+            Some(projects) => projects.list().await.map_err(unavailable)?,
+            None => Vec::new(),
+        };
+        let mut listed = listed.into_iter();
+        let found = listed.find(|it| Some(it.id.as_str()) == project);
+        Ok(found.map(|it| it.workspace_root.to_string()))
     }
 
     /// A named worktree has to be one of the project's (`projectWorktreePath`).

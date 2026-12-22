@@ -12,6 +12,7 @@ use talia_git::{Env, GitDriver, GitSettings};
 use talia_kernel::KeyedLocks;
 use talia_kernel::testing::CountingUuids;
 use talia_model::Thread;
+use tokio_util::sync::CancellationToken;
 
 use super::apply::{ApplyRequest, apply_in};
 use super::pack::{PackRequest, Package, pack_from};
@@ -173,6 +174,7 @@ impl World {
             bundle_path: &file,
             bundle: sent,
             extras,
+            stop: &CancellationToken::new(),
         };
         let folder = self.worktree();
         let locks = KeyedLocks::default();
@@ -388,4 +390,103 @@ async fn a_checkout_in_conflict_stays_home() {
         refused.message,
         "Resolve the merge conflicts in README.md, then move again."
     );
+}
+
+/// `git`, with a command that never ends in place of its `checkout`; it says on
+/// the pipe `reached` that it got there.
+fn stuck_git(dir: &Path) -> (PathBuf, PathBuf) {
+    let reached = dir.join("reached");
+    let made = Command::new("mkfifo").arg(&reached).status().unwrap();
+    assert!(made.success());
+    let program = dir.join("stuck-git");
+    let script = format!(
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = checkout ]; then echo > '{}'; exec sleep 100; fi\ndone\nexec git \"$@\"\n",
+        reached.display()
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    (program, reached)
+}
+
+#[tokio::test]
+async fn a_stop_in_the_middle_takes_everything_back_and_a_retry_works() {
+    let world = World::new();
+    world.work();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let before = world.refs_there();
+    let (program, reached) = stuck_git(world.dir.path());
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let stuck = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let stop = CancellationToken::new();
+    let stopping = stop.clone();
+    // Reading a pipe waits for its writer.
+    let there = tokio::task::spawn_blocking(move || {
+        fs::read(reached).unwrap();
+        stopping.cancel();
+    });
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let request = ApplyRequest {
+        repo_root: world.there.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        bundle_path: &file,
+        bundle: &sent,
+        extras: &[],
+        stop: &stop,
+    };
+    let folder = world.worktree();
+    let locks = KeyedLocks::default();
+    let refused = apply_in(&stuck, &locks, &request, |_| Ok(folder)).await;
+    assert_eq!(
+        refused.err().unwrap().message,
+        "This environment is stopping."
+    );
+    there.await.unwrap();
+    assert_eq!(world.refs_there(), before);
+    assert!(!world.worktree().exists());
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert_eq!(listed.matches("worktree ").count(), 1);
+
+    let applied = world.apply(&package).await.unwrap();
+    assert_eq!(applied.branch.as_deref(), Some("feature/move"));
+}
+
+#[tokio::test]
+async fn no_filter_or_fsmonitor_here_runs_a_file_that_was_sent() {
+    let world = World::new();
+    world.git(&world.source, &["switch", "--quiet", "-c", "feature/move"]);
+    let ran = world.dir.path().join("ran");
+    let script = format!("#!/bin/sh\ntouch '{}'\ncat\n", ran.display());
+    write(&world.source, "a/run", &script);
+    let executable = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(world.source.join("a/run"), executable).unwrap();
+    write(
+        &world.source,
+        ".gitattributes",
+        "*.txt filter=x\n*.md filter=y.z\n",
+    );
+    write(&world.source, "note.txt", "note\n");
+    write(&world.source, "README.md", "changed\n");
+    let package = world.pack(Vec::new()).await.unwrap();
+    for (name, value) in [
+        ("filter.x.smudge", "./a/run"),
+        ("filter.x.clean", "./a/run"),
+        ("filter.x.required", "true"),
+        ("filter.y.z.process", "./a/run"),
+        ("core.fsmonitor", "a/run"),
+    ] {
+        world.git(&world.there, &["config", name, value]);
+    }
+    let applied = world.apply(&package).await.unwrap();
+    assert!(!ran.exists(), "a sent file ran");
+    let note = Path::new(&applied.worktree_path).join("note.txt");
+    assert_eq!(fs::read_to_string(note).unwrap(), "note\n");
 }

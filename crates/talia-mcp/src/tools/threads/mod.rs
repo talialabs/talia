@@ -16,13 +16,15 @@ mod read;
 mod rows;
 mod search;
 mod send;
+mod transfer;
 mod update;
 mod wait;
 mod workflow_stop;
 
-pub(super) use configure::refuse_agent_mode;
+pub(super) use configure::{current, refuse_agent_mode};
 pub(super) use launch::{started_modes, step_down};
 pub(super) use notice::Launched;
+pub(super) use queue::cut;
 pub(super) use wait::wait_timeout;
 
 use std::sync::Arc;
@@ -159,5 +161,15 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         "t3_queue",
         Check::WritesIf(queue::writes),
         queue,
+    );
+    let transfer = transfer::Transfer {
+        services: Arc::clone(services),
+    };
+    add_routed(
+        app,
+        services,
+        "t3_thread_transfer",
+        Check::WritesIf(transfer::writes),
+        transfer,
     );
 }
