@@ -198,6 +198,7 @@ impl Machine {
         Command::Install(Install {
             base_dir: self.base_dir(),
             host: "127.0.0.1".to_owned(),
+            lan: false,
             port: self.port,
             static_dir: None,
             log_level: None,

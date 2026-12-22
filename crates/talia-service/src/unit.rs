@@ -11,6 +11,9 @@ pub const UNIT: &str = "talia.service";
 /// would not help, and could take the folder in the moment the other restarts.
 const FOLDER_IN_USE: u8 = 78;
 
+/// Where `--lan` listens.
+const EVERYWHERE: &str = "0.0.0.0";
+
 /// Variables for the server and its agents, below the data folder. Optional;
 /// a service sees nothing that a terminal's shell exported.
 pub const ENVIRONMENT_FILE: &str = "service.env";
@@ -54,11 +57,15 @@ fn arguments(options: &Install) -> Result<Vec<String>, Refused> {
         "--service".to_owned(),
         "--base-dir".to_owned(),
         text_of(&options.base_dir)?.to_owned(),
-        "--host".to_owned(),
-        text_of(Path::new(&options.host))?.to_owned(),
         "--port".to_owned(),
         options.port.to_string(),
     ];
+    if options.lan {
+        arguments.push("--lan=true".to_owned());
+    } else {
+        let host = text_of(Path::new(&options.host))?;
+        arguments.extend(["--host".to_owned(), host.to_owned()]);
+    }
     if let Some(folder) = &options.static_dir {
         arguments.extend(["--static-dir".to_owned(), text_of(folder)?.to_owned()]);
     }
@@ -159,8 +166,14 @@ pub fn read(unit: &str) -> Option<Install> {
     };
     let (mut base_dir, mut host, mut port) = (None, None, None);
     let (mut static_dir, mut log_level) = (None, None);
-    for option in options.chunks(2) {
-        let [name, value] = option else { return None };
+    let mut lan = false;
+    let mut options = options.iter();
+    while let Some(name) = options.next() {
+        if name == "--lan=true" {
+            (lan, host) = (true, Some(EVERYWHERE.to_owned()));
+            continue;
+        }
+        let value = options.next()?;
         match name.as_str() {
             "--base-dir" => base_dir = Some(PathBuf::from(value)),
             "--host" => host = Some(value.clone()),
@@ -173,6 +186,7 @@ pub fn read(unit: &str) -> Option<Install> {
     Some(Install {
         base_dir: base_dir?,
         host: host?,
+        lan,
         port: port?,
         static_dir,
         log_level,
@@ -187,6 +201,7 @@ mod tests {
         Install {
             base_dir: "/home/a/.talia".into(),
             host: "127.0.0.1".to_owned(),
+            lan: false,
             port: 4773,
             static_dir: None,
             log_level: None,
@@ -198,6 +213,11 @@ mod tests {
         let program = Path::new("/home/a b/50%/talia");
         for options in [
             options(),
+            Install {
+                host: EVERYWHERE.to_owned(),
+                lan: true,
+                ..options()
+            },
             Install {
                 base_dir: "/data/100% \"mine\" $HOME \\ é".into(),
                 host: "::1".to_owned(),

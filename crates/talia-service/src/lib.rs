@@ -61,6 +61,9 @@ pub struct Refused(String);
 pub struct Install {
     pub base_dir: PathBuf,
     pub host: String,
+    /// `--lan`: on every address, for the private network only. It takes the
+    /// place of `host`, which then says where that listens.
+    pub lan: bool,
     /// Always one port, so that the address stays the same.
     pub port: u16,
     /// As it was named, links unresolved: after an update it is the new
@@ -391,10 +394,14 @@ impl Service<'_> {
                 |folder| folder.display().to_string(),
             )
         };
+        let host = |options: &Install| match options.lan {
+            true => "the private network (--lan)".to_owned(),
+            false => options.host.clone(),
+        };
         let level = |options: &Install| options.log_level.clone().unwrap_or("info".to_owned());
         let both = [
             ("port", before.port.to_string(), now.port.to_string()),
-            ("host", before.host.clone(), now.host.clone()),
+            ("host", host(before), host(now)),
             ("web app", folder(before), folder(now)),
             ("log level", level(before), level(now)),
         ];
@@ -568,7 +575,9 @@ impl Service<'_> {
     fn by_hand(&self, options: &Install) -> String {
         let home = &self.around.home;
         let mut words = format!("serve --port {}", options.port);
-        if options.host != "127.0.0.1" {
+        if options.lan {
+            words.push_str(" --lan");
+        } else if options.host != "127.0.0.1" {
             words.push_str(&format!(" --host {}", options.host));
         }
         if options.base_dir != home.join(".talia") {

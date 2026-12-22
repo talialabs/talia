@@ -54,7 +54,7 @@ In the order in which a person would miss it:
 1. An update from the web app, with the way back when the new version does not start (`service update`,
    `serviceLauncher.ts`, `serverInstallation`). talia has no releases yet.
 2. macOS (launchd). There, `talia service` says that it needs systemd.
-3. `talia up`, which asks how other devices reach the server, and `--lan` for the service.
+3. `talia up`, which asks how other devices reach the server.
 4. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`, the weights): the
    memory limit has another owner.
 5. After an update that changes the unit itself, only `service install` writes the new one.

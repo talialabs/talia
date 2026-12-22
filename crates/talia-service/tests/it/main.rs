@@ -24,7 +24,7 @@ async fn install_writes_enables_and_starts() {
     assert!(
         unit.contains(&format!(
             "ExecStart=\"{home}/.local/share/talia-app/talia\" \"serve\" \"--service\" \
-             \"--base-dir\" \"{home}/.talia\" \"--host\" \"127.0.0.1\" \"--port\" \"{}\"\n",
+             \"--base-dir\" \"{home}/.talia\" \"--port\" \"{}\" \"--host\" \"127.0.0.1\"\n",
             machine.port
         )),
         "{unit}"
