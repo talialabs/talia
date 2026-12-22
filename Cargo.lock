@@ -3295,9 +3295,14 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "jsonc-parser",
  "regex",
  "rustix",
+ "rustls",
  "serde",
  "serde_json",
  "talia-app",
@@ -3311,12 +3316,14 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-providers",
+ "talia-settings",
  "talia-store",
  "tempfile",
  "tokio",
  "tokio-util",
  "toml",
  "tracing",
+ "url",
 ]
 
 [[package]]
