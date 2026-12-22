@@ -50,6 +50,8 @@ pub struct Answer {
     pub models: Vec<Value>,
     /// The answer to `get_settings`; `None` if there was none.
     pub settings: Option<Value>,
+    /// The answer to `get_usage`; `None` if there was none.
+    pub usage: Option<Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,11 +64,20 @@ pub enum Failure {
 /// on, so that it signs in as chats do.
 pub type AuthEnv = serde_json::Map<String, Value>;
 
+/// What to ask after `initialize`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Everything,
+    /// For a reading of the limits alone.
+    Usage,
+}
+
 pub async fn ask(
     host: &Host,
     executable: &str,
     env: &Env,
     auth_env: AuthEnv,
+    wanted: Ask,
 ) -> Result<Answer, Failure> {
     let mut env = env.clone();
     for (name, value) in [
@@ -99,7 +110,7 @@ pub async fn ask(
         Some(file)
     };
 
-    let answer = run(host, options).await;
+    let answer = run(host, options, wanted).await;
     drop(file);
     answer
 }
@@ -113,7 +124,7 @@ fn write_private(settings: &Value) -> std::io::Result<tempfile::NamedTempFile> {
     Ok(file)
 }
 
-async fn run(host: &Host, options: Options) -> Result<Answer, Failure> {
+async fn run(host: &Host, options: Options, wanted: Ask) -> Result<Answer, Failure> {
     // Dropping the query, also when this future is dropped, ends the process.
     let (query, _messages) = Query::start(
         options,
@@ -134,10 +145,24 @@ async fn run(host: &Host, options: Options) -> Result<Answer, Failure> {
             return Err(Failure::TimedOut);
         }
     };
-    let settings = tokio::time::timeout(host.timeouts.settings, query.get_settings())
-        .await
-        .ok()
-        .and_then(Result::ok);
+    // Each has its own deadline, so that a slow one costs nothing else. The
+    // scan of transcripts behind `behaviors` is skipped: only limits are read.
+    let settings = async {
+        if wanted == Ask::Usage {
+            return None;
+        }
+        tokio::time::timeout(host.timeouts.settings, query.get_settings())
+            .await
+            .ok()
+            .and_then(Result::ok)
+    };
+    let usage = async {
+        tokio::time::timeout(host.timeouts.usage, query.get_usage(true))
+            .await
+            .ok()
+            .and_then(Result::ok)
+    };
+    let (usage, settings) = tokio::join!(usage, settings);
     query.close();
     let account = |key: &str| {
         let value = initialized.account()?.get(key)?.as_str()?;
@@ -152,5 +177,6 @@ async fn run(host: &Host, options: Options) -> Result<Answer, Failure> {
         commands: initialized.commands().to_vec(),
         models: initialized.models().to_vec(),
         settings,
+        usage,
     })
 }

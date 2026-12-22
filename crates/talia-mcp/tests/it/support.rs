@@ -10,7 +10,7 @@ use axum::handler::Handler as _;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::MethodRouter;
 use serde_json::{Value, json};
-use talia_app::{App, Feature, Need, Registry, ServerOptions};
+use talia_app::{App, Feature, Need, Phase, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts::{
     ModelSelection, OrchestrationV2ProviderCapabilities as ProviderCapabilities, ProviderDriverKind,
 };
@@ -23,6 +23,7 @@ use talia_provider::{
     AdapterCatalog, AdapterError, McpSession, McpSessions, OpenAdapterSession, OpenSession,
     ProviderAdapter, SelectionTransition,
 };
+use tokio_util::sync::CancellationToken;
 
 pub const CLAUDE: &str = "claudeAgent";
 pub const CODEX: &str = "codex";
@@ -122,6 +123,8 @@ struct Surroundings {
     needs: Mutex<Option<Needs>>,
     /// Without the fakes, for the crate's own tools.
     bare: bool,
+    /// The threads come from a real store, not from the fakes here.
+    stored: bool,
     state_dir: PathBuf,
 }
 
@@ -188,7 +191,9 @@ impl Feature for Surroundings {
         let reads = FakeReads {
             threads: threads.into(),
         };
-        app.provides::<dyn Reads>(Arc::new(reads));
+        if !self.stored {
+            app.provides::<dyn Reads>(Arc::new(reads));
+        }
         app.provides::<dyn AdapterCatalog>(Arc::new(Catalog));
         app.provides::<dyn SettingsReader>(self.settings.clone());
         *self.needs.lock().unwrap() = Some(Needs {
@@ -236,20 +241,32 @@ pub struct Answer {
 
 impl World {
     pub fn new() -> Self {
-        Self::of(false, Path::new("/nowhere"), &[])
+        Self::of(false, false, Path::new("/nowhere"), &[])
     }
 
     /// The server's own tools over these services, without fakes.
     pub fn with_tools(state_dir: &Path, services: &dyn Feature) -> Self {
-        Self::of(true, state_dir, &[services, &AgentToolsFeature])
+        Self::of(true, false, state_dir, &[services, &AgentToolsFeature])
     }
 
-    fn of(bare: bool, state_dir: &Path, more: &[&dyn Feature]) -> Self {
+    /// The same, with `services` bringing the threads from a real store.
+    pub fn stored(state_dir: &Path, services: &dyn Feature) -> Self {
+        Self::of(true, true, state_dir, &[services, &AgentToolsFeature])
+    }
+
+    /// What the web app would get back.
+    pub async fn rpc(&self, method: &str, payload: Value) -> Result<Value, RpcError> {
+        let request = RpcRequest::local(method, payload);
+        self.app.rpc.call(request).await
+    }
+
+    fn of(bare: bool, stored: bool, state_dir: &Path, more: &[&dyn Feature]) -> Self {
         let around = Surroundings {
             clock: ManualClock::at(0),
             settings: Arc::new(Settings(Mutex::new(json!({})))),
             needs: Mutex::default(),
             bare,
+            stored,
             state_dir: state_dir.to_owned(),
         };
         let feature = McpFeature {
@@ -272,6 +289,15 @@ impl World {
 
     pub fn set(&self, settings: Value) {
         *self.settings.0.lock().unwrap() = settings;
+    }
+
+    /// What the server runs once it is up.
+    pub async fn start_background(&self) {
+        for (phase, _, hook) in &self.app.start {
+            if *phase == Phase::Background {
+                hook(CancellationToken::new()).await.expect("it starts");
+            }
+        }
     }
 
     pub async fn stop(&self) {

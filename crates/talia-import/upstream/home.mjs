@@ -19,6 +19,35 @@ import {
 export const SECRET = "import-secret";
 const WORK_MODEL = { instanceId: "claudeAgent", model: "claude-sonnet-4-6" };
 
+/** A thread that wrote a file in a worktree of its own; the worktree's path. */
+export async function worktreeThread(t, sandbox, projectId, name) {
+  const worktree = join(sandbox.base, "worktrees", "project", name);
+  execFileSync("git", ["worktree", "add", "-q", "-b", `t3/${name}`, worktree], {
+    cwd: sandbox.project,
+    env: sandbox.env,
+  });
+  const threadId = t.id(name);
+  await t.dispatch(`create ${name}`, {
+    type: "thread.create",
+    commandId: t.id(`create-${name}`),
+    createdBy: "user",
+    creationSource: "web",
+    threadId,
+    projectId,
+    title: `In the worktree ${name}`,
+    modelSelection: t.model,
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: `t3/${name}`,
+    worktreePath: worktree,
+  });
+  const thread = await watchThread(t, threadId, name);
+  await sendMessage(t, threadId, `write-${name}`, "PARITY WRITE a file");
+  await turnEnds(thread, "completed", 1);
+  await thread.close();
+  return worktree;
+}
+
 /** Everything here has ended when the server stops. */
 export const calm = (sandbox) => ({
   title: "a calm home",
@@ -64,32 +93,9 @@ export const calm = (sandbox) => ({
     await turnEnds(talking, "completed", 2);
     await talking.close();
 
-    const tree = join(sandbox.base, "worktrees", "project", "tree");
-    execFileSync("git", ["worktree", "add", "-q", "-b", "t3/tree", tree], {
-      cwd: sandbox.project,
-      env: sandbox.env,
-    });
-    const inTree = t.id("tree");
-    await t.dispatch("create tree", {
-      type: "thread.create",
-      commandId: t.id("create-tree"),
-      createdBy: "user",
-      creationSource: "web",
-      threadId: inTree,
-      projectId,
-      title: "In a worktree",
-      modelSelection: t.model,
-      runtimeMode: "full-access",
-      interactionMode: "default",
-      branch: "t3/tree",
-      worktreePath: tree,
-    });
-    const writing = await watchThread(t, inTree, "tree");
-    await sendMessage(t, inTree, "write", "PARITY WRITE a file");
-    await turnEnds(writing, "completed", 1);
+    await worktreeThread(t, sandbox, projectId, "tree");
     // The checkpoint after the turn.
     await t.settle(1500);
-    await writing.close();
   },
 });
 

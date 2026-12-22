@@ -27,7 +27,7 @@ const GIT_ENVIRONMENT: [(&str, &str); 8] = [
     ("GIT_COMMITTER_DATE", "2023-11-14T00:00:00Z"),
 ];
 
-fn git(folder: &Path, args: &[&str]) -> String {
+pub fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
         .args(args)
         .current_dir(folder)
@@ -38,7 +38,7 @@ fn git(folder: &Path, args: &[&str]) -> String {
     String::from_utf8(done.stdout).unwrap()
 }
 
-fn git_driver(home: &Path) -> GitDriver {
+pub fn git_driver(home: &Path) -> GitDriver {
     let mut environment: Vec<(OsString, OsString)> = GIT_ENVIRONMENT
         .iter()
         .map(|(name, value)| (OsString::from(name), OsString::from(value)))

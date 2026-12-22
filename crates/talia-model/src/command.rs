@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_contracts::{
-    OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHandoff, TrimmedNonEmptyString,
+    OrchestrationV2RemoteTaskChild, OrchestrationV2SecretRequestDelivery,
+    OrchestrationV2SecretRequestField, OrchestrationV2SecretRequestStatus,
+    OrchestrationV2ThreadHandoff, TrimmedNonEmptyString,
 };
 
 use crate::records::*;
@@ -142,7 +144,7 @@ macro_rules! internal_commands {
         /// Commands only the server issues (`OrchestrationV2InternalCommand`,
         /// `orchestrationV2.ts:4129-4445`). Upstream does not export their schema,
         /// so they are written here. Missing, to be added by whoever builds the
-        /// feature: guest shares, pull request watches, and the four
+        /// feature: guest shares, pull request watches, and the other
         /// `*_request.record` cards.
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
         #[serde(tag = "type")]
@@ -247,6 +249,23 @@ internal_commands! {
         reason: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         subagent: Option<SubagentStopped>,
+    },
+    /// The card of `request_secret` and how it ended. It never holds the value.
+    SecretRequestRecord(thread_id) = "secret_request.record" {
+        run_id: RunId,
+        node_id: NodeId,
+        turn_item_id: TurnItemId,
+        label: TrimmedNonEmptyString,
+        reason: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        placeholder: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delivery: Option<OrchestrationV2SecretRequestDelivery>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fields: Option<Vec<OrchestrationV2SecretRequestField>>,
+        secret_status: OrchestrationV2SecretRequestStatus,
     },
 }
 

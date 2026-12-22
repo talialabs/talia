@@ -15,6 +15,9 @@ one (`ThreadFind.ts`).
 - The text find searches, one entry per block as the chat shows it
   (`shared/threadFindText.ts`, `proposedPlanText.ts`), and where a query occurs
   in it in UTF-16 units (`threadSearch.ts`).
+- A client that sends no skills gets the provider's, and the server config
+  says `threadFind`, `threadFindProgressive` and `threadFindServerSkills`,
+  without which the web app does not ask.
 - A search takes turns for two of the store's four readers and stops when its
   caller gives up. Find renders off the runtime and keeps the last thread
   rendered (8192 entries, 2 MiB) until one of the threads it shows changes.
@@ -33,8 +36,6 @@ The recordings are upstream's own code on made-up input:
   written (`upgradeLegacyContextMessage` is not ported).
 - Find reads the whole thread's projection; upstream reads an index of it first.
   It also sends the first match again for a query it has just counted.
-- The provider's skills are looked up for a client that sends none, which no
-  recording covers (`ws.ts`, not the store).
 - Upstream drops the kept rendering after a minute without a search.
 
 ## Surprises

@@ -24,7 +24,7 @@
 // directory, that transcript and the files beside its log; the one thing it
 // talks to is the server's own MCP server, on this machine.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -225,6 +225,12 @@ async function callServer(name, input) {
   toolResult(id, answer.result?.content ?? [{ type: "text", text: JSON.stringify(answer) }], failed);
   await beat();
   return !failed;
+}
+
+// A fork begins as a copy of the session it resumes, which stays as it is.
+if (args.includes("--fork-session")) {
+  const source = join(transcripts, `${flag("--resume")}.jsonl`);
+  if (existsSync(source)) copyFileSync(source, join(transcripts, `${session}.jsonl`));
 }
 
 /** Every `The password is <word>` this agent was told: in its transcript, or in this prompt. */

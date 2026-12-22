@@ -10,6 +10,8 @@
 //! cargo run -p talia-claude --example live -- <empty folder> --skill
 //! cargo run -p talia-claude --example live -- <empty folder> --output
 //! cargo run -p talia-claude --example live -- <empty folder> --wake
+//! cargo run -p talia-claude --example live -- <empty folder> --compact
+//! cargo run -p talia-claude --example live -- <empty folder> --auto-compact
 //! ```
 //!
 //! The first form runs one turn. `--stop` interrupts a turn during a command,
@@ -21,7 +23,10 @@
 //! `--skill` names a skill of the folder in a message. `--output` runs a command
 //! that prints slowly, and wants to see it before the command is over.
 //! `--wake` leaves a command running after the turn, and gives Claude the turn it
-//! asks for when the command ends.
+//! asks for when the command ends. `--compact` compacts a conversation that is too
+//! short for it, then one that is not, and asks what was said; `--auto-compact`
+//! fills a small context window until Claude compacts by itself. With
+//! `TALIA_LIVE_RAW` set, the lines of the CLI are printed too.
 //!
 //! `CLAUDE_CONFIG_DIR` has to name the Claude configuration with the login. Of
 //! that configuration only the login is used: see `guard.rs`, which also checks
@@ -69,6 +74,8 @@ struct Open {
     said: String,
     /// What commands printed while they ran.
     printed: Vec<String>,
+    /// The last item of a compaction.
+    compaction: Value,
 }
 
 /// When to stop reading the events of a turn.
@@ -82,7 +89,7 @@ enum Until {
 }
 
 impl Live {
-    fn new(bare: &Bare, model: &str) -> Result<Self, Failure> {
+    fn new(bare: &Bare, model: &str, settings: &Value) -> Result<Self, Failure> {
         let env = bare.env();
         let home = env.get("HOME".as_ref() as &std::ffi::OsStr);
         let home = home.ok_or("no HOME")?.into();
@@ -114,7 +121,7 @@ impl Live {
             )
         };
         Ok(Self {
-            adapter: ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, &json!({}))?,
+            adapter: ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, settings)?,
             selection: read(json!({"instanceId": "claudeAgent", "model": model}))?,
             policy: RuntimePolicy {
                 runtime_mode: read(json!("full-access"))?,
@@ -172,6 +179,7 @@ impl Live {
             turn: None,
             said: String::new(),
             printed: Vec::new(),
+            compaction: Value::Null,
         })
     }
 
@@ -189,7 +197,8 @@ impl Live {
     ) -> Result<(), Failure> {
         self.turns += 1;
         let number = self.turns;
-        println!("--- turn {number}: {prompt:?}");
+        let shown: String = prompt.chars().take(300).collect();
+        println!("--- turn {number}: {shown:?}");
         let thread = &open.thread;
         let turn = StartTurn {
             app_thread: read(json!({
@@ -232,7 +241,11 @@ impl Live {
             app_context: Vec::new(),
             agent_feedback: None,
         };
-        open.runtime.start_turn(turn).await?;
+        match prompt {
+            // As the server does it.
+            "/compact" => open.runtime.compact_thread(turn).await?,
+            _ => open.runtime.start_turn(turn).await?,
+        }
         Ok(())
     }
 }
@@ -274,6 +287,10 @@ impl Open {
                     let item = serde_json::to_value(item)?;
                     println!("item: {} {}", item["type"], item["status"]);
                     let command = item["type"] == "command_execution";
+                    if item["type"] == "compaction" {
+                        println!("compaction: {item}");
+                        self.compaction = item.clone();
+                    }
                     if until == Until::Command && command && item["status"] == "running" {
                         break;
                     }
@@ -328,13 +345,21 @@ async fn main() -> Result<(), Failure> {
 
 async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
     bare.check(model).await?;
-    let mut live = Live::new(bare, model)?;
+    // The smallest window Claude accepts: it compacts 33,000 tokens before it.
+    let small = json!({"config": {"autoCompactWindow": "100000"}});
+    let settings = match what {
+        "--auto-compact" => small,
+        _ => json!({}),
+    };
+    let mut live = Live::new(bare, model, &settings)?;
     match what {
         "--stop" => stop(&mut live).await,
         "--steer" => steer(&mut live).await,
         "--back" => back(&mut live).await,
         "--output" => output(&mut live).await,
         "--wake" => wake(&mut live).await,
+        "--compact" => compact(&mut live).await,
+        "--auto-compact" => auto_compact(&mut live).await,
         "--skill" => skill(&mut live, bare).await,
         "--ask" => {
             live.policy.runtime_mode = read(json!("approval-required"))?;
@@ -450,6 +475,59 @@ async fn wake(live: &mut Live) -> Result<(), Failure> {
     open.runtime.close().await;
     if working || !open.said.to_lowercase().contains("quince") {
         return Err(format!("Claude said {first:?} and then {:?}", open.said).into());
+    }
+    Ok(())
+}
+
+const WHICH: &str = "Which fruit did I choose? Answer with that word only, or with none.";
+
+async fn compact(live: &mut Live) -> Result<(), Failure> {
+    let mut open = live.open(None).await?;
+    live.start(&open, "/compact", false).await?;
+    open.follow(Until::End).await?;
+    println!("nothing to compact: {}", open.compaction);
+    live.start(&open, "I choose the quince. Say ok.", false)
+        .await?;
+    open.follow(Until::End).await?;
+    live.start(&open, "/compact", false).await?;
+    open.follow(Until::End).await?;
+    if open.compaction["status"] != "completed" {
+        return Err(format!("the compaction: {}", open.compaction).into());
+    }
+    live.start(&open, WHICH, false).await?;
+    open.follow(Until::End).await?;
+    open.runtime.close().await;
+    if !open.said.to_lowercase().contains("quince") {
+        return Err(format!("Claude said {:?}", open.said).into());
+    }
+    Ok(())
+}
+
+async fn auto_compact(live: &mut Live) -> Result<(), Failure> {
+    let mut open = live.open(None).await?;
+    let filler = |from: usize| -> String {
+        let lines = (from..from + 900).map(|n| format!("Line {n} of a list without meaning.\n"));
+        lines.collect()
+    };
+    for part in 0..10 {
+        let prompt = format!(
+            "I choose the quince. Say ok, and nothing about this list:\n{}",
+            filler(part * 900)
+        );
+        live.start(&open, &prompt, false).await?;
+        open.follow(Until::End).await?;
+        if open.compaction["status"] == "completed" {
+            break;
+        }
+    }
+    if open.compaction["status"] != "completed" {
+        return Err(format!("the compaction: {}", open.compaction).into());
+    }
+    live.start(&open, WHICH, false).await?;
+    open.follow(Until::End).await?;
+    open.runtime.close().await;
+    if !open.said.to_lowercase().contains("quince") {
+        return Err(format!("Claude said {:?}", open.said).into());
     }
     Ok(())
 }
