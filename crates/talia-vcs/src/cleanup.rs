@@ -224,7 +224,7 @@ impl Services {
     }
 
     async fn remove_unneeded(&self, request: &UnneededWorktree) -> Result<WorktreeRemoval, Stop> {
-        let _one = self.restores.hold(Path::new(&request.path)).await;
+        let _one = self.leases.folder(Path::new(&request.path)).await;
         let real = match self.place_of(&request.path).await {
             WorktreePlace::Missing => return Ok(WorktreeRemoval::Missing),
             WorktreePlace::OffLimits(reason) => return Err(Stop::Kept(reason)),

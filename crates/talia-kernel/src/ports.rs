@@ -634,9 +634,19 @@ pub trait WorktreeRestore: Send + Sync {
     /// Checks the thread's branch out again where it was, if that is gone and in
     /// a folder for worktrees. The message of an error is for the user.
     async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// The same for a caller that has the folder already ([`FolderLeases`]), for
+    /// whom `restore` would wait for ever.
+    async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
+        self.restore(thread).await
+    }
+    /// Whether [`Self::set_up`] has something to do.
+    async fn needs_set_up(&self, _thread: &Thread) -> bool {
+        false
+    }
     /// Runs the project's setup script in a restored worktree, again when it
     /// failed before. False when nothing had to be done. The message of an error
-    /// is for the user.
+    /// is for the user. It opens a terminal there, so the caller must not have
+    /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
@@ -652,9 +662,14 @@ pub trait FolderLeases: Send + Sync {
     /// the folder, in one above it or in one below it meanwhile.
     async fn undo(&self, worktree: &str) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
-    /// (`withTurnStartReservation`). Without a worktree the thread works in its
-    /// project's folder.
+    /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
+    /// or commit meanwhile, no terminal opens and nobody removes the folder.
+    /// Without a worktree the thread works in its project's folder and in those
+    /// the project lists.
     async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+    /// For opening a terminal in the folder, until its shell runs
+    /// (`withTerminalLease`).
+    async fn open_terminal(&self, folder: &str) -> FolderLease;
 }
 
 /// Gives the folder back when dropped.

@@ -69,7 +69,7 @@ impl Services {
         let start_from_origin = self.starts_from_origin(&project_id);
         let found = self.task_folder_of(&worktree).await?;
         // The same lock that restore and cleanup take for the thread's folder.
-        let _one = self.restores.hold(Path::new(&found.project_path)).await;
+        let _one = self.leases.folder(Path::new(&found.project_path)).await;
         // Read again: the thread may have been deleted or moved meanwhile, and
         // another add may have landed.
         let (worktree, branch, _) = self.worktree_of_thread(thread_id).await?;

@@ -1059,7 +1059,7 @@ impl WorktreeAttempt for Attempt {
             let _one = match folder {
                 Some(folder) => {
                     let project = Path::new(&folder.project_path);
-                    Some(services.restores.hold(project).await)
+                    Some(services.leases.folder(project).await)
                 }
                 None => None,
             };
