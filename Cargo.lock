@@ -2520,6 +2520,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
 ]
@@ -4651,6 +4652,7 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-rules",
+ "talia-settings",
  "tempfile",
  "tokio",
  "tracing",
