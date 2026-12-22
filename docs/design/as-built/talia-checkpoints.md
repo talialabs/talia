@@ -51,6 +51,9 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   sentence for them ("had no snapshot from before these turns") is upstream's.
   Whether a rewind is accepted is as upstream. A project folder that is only linked
   has no checkpoint of its own; there the conversation alone goes back.
+  What the discarded turns left in a repository is no work of the next one: the undo
+  takes a snapshot of it as that turn's start (`…/ordinal/<n>-start`), which the
+  capture and the diff of that turn compare with.
 - Repositories that somebody checked out in a task folder later
   (`checkedOutSince`) count like the others from the start of the next turn on.
   One that came during a turn is recorded without a baseline, so an undo names it.

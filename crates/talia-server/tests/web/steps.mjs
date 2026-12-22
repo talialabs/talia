@@ -5224,6 +5224,11 @@ async function repositoryFromTheMiddle(walk, shop, folder) {
   await settle();
   await empty(page);
   git(tools, "worktree", "remove", "--force", late);
+  // Their worktrees do not go with the thread while they hold work.
+  for (const name of ["api", "web"]) {
+    git(join(folder, name), "checkout", "--quiet", ".");
+    git(join(folder, name), "clean", "--quiet", "--force");
+  }
 }
 
 /** A local page that says to its server what is done to it. */
