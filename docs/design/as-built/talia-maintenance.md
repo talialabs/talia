@@ -47,6 +47,8 @@ neither, as upstream.
   `mise ls`, talia takes what lies there for npm's and would update it.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
+- A release that upstream's model manifest has withdrawn is still offered for
+  fx, Pi and Antigravity.
 - Automatic updates (`autoUpdateProviders`).
 - Another server's agents on the same CLI are not seen; only its updates are,
   through the lock.
