@@ -16,10 +16,10 @@ use talia_app::{
 };
 use talia_auth::SessionCheck;
 use talia_contracts_rpc::{
-    PullRequestCommentUpdateInput, PullRequestInvalidateInput, PullRequestLabelChangeInput,
-    PullRequestReactionInput, PullRequestRef, PullRequestReviewerCandidatesInput,
-    PullRequestReviewerRequestInput, PullRequestSetFilesViewedInput, PullRequestThreadReplyInput,
-    PullRequestThreadResolutionInput,
+    PullRequestArtifactsInput, PullRequestCommentUpdateInput, PullRequestInvalidateInput,
+    PullRequestLabelChangeInput, PullRequestReactionInput, PullRequestRef,
+    PullRequestReviewerCandidatesInput, PullRequestReviewerRequestInput,
+    PullRequestSetFilesViewedInput, PullRequestThreadReplyInput, PullRequestThreadResolutionInput,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
@@ -365,6 +365,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     }
     register_talk(app, services);
     register_viewed(app, services);
+    register_around(app, services);
     let shared = services.clone();
     app.unary("pullRequests.activity", move |request: RpcRequest| {
         let shared = shared.clone();
@@ -442,6 +443,27 @@ where
             }
         },
     );
+}
+
+fn register_around(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("pullRequests.stack", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let stack = shared.0.listing.stack(&input).await;
+            stack.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.artifacts", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestArtifactsInput>(request.payload)?;
+            let page = shared.0.listing.artifacts(&input).await;
+            page.map_err(RpcError::Fail)
+        }
+    });
 }
 
 fn register_viewed(app: &mut Registry, services: &Shared) {
