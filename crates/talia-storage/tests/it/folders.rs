@@ -88,8 +88,14 @@ fn stricter(group: &str, thread: &str) -> Option<&'static str> {
 }
 
 /// Both keep it, and say it differently.
-fn other_words<'a>(upstream: &'a str, talia: &str) -> &'a str {
+fn other_words<'a>(thread: &str, upstream: &'a str, talia: &str) -> &'a str {
     match (upstream, talia) {
+        // Newer versions of git refuse a link in the place of a submodule.
+        (_, "failed: Git command exited with a non-zero status.")
+            if thread == "never-filled-link" =>
+        {
+            "failed: Git command exited with a non-zero status."
+        }
         // The first of two reasons.
         ("kept: Contains a nested Git repository", "kept: Has local files (.git)") => {
             "kept: Has local files (.git)"
@@ -179,7 +185,7 @@ async fn compare(group: &Group) -> Result<()> {
         let ours = outcomes.get(id).map(String::as_str);
         let theirs = group.outcomes.get(id).map(String::as_str);
         let expected = stricter(&group.name, id)
-            .or_else(|| Some(other_words(theirs?, ours.unwrap_or_default())));
+            .or_else(|| Some(other_words(id, theirs?, ours.unwrap_or_default())));
         if ours != expected {
             differ.push(format!("{id}: {ours:?}, not {expected:?}"));
         }
