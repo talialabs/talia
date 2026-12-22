@@ -37,6 +37,8 @@ and what it stands on. What is special about one agent is a `Flavor`:
   command that is silent for 30 min is no longer waited for. What the agent says or asks
   with no turn is held and asks for one (`Continuations`). The flavor's records say which
   subagents still work, sleep or were killed, also for those of earlier turns.
+- `/compact` goes to an agent that compacts by its own command only if it offers
+  one, and a completed one is shown as "Context compacted".
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
@@ -74,7 +76,7 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
 - `acp-mcp-call` (tools for agents without MCP over HTTP) and the text about it.
-- Audio in the general prompt; `/compact` has no item of its own.
+- Audio in the general prompt.
 
 ## What surprised us
 

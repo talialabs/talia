@@ -104,6 +104,8 @@ pub(crate) struct Start {
     pub fork: Option<ContextTransfer>,
     pub side_chat: SideChat,
     pub recovery: tokio::sync::OnceCell<Option<Recovery>>,
+    /// The session of this start, once it is open.
+    session: std::sync::OnceLock<Arc<dyn SessionRuntime>>,
 }
 
 /// What [`Start::hand_over`] needs beyond the start itself.
@@ -320,6 +322,7 @@ impl Start {
             carried: checks::pending_handoffs(records, run, &provider_thread, &commands, &rewound),
             rewound,
             recovery: tokio::sync::OnceCell::new(),
+            session: std::sync::OnceLock::new(),
             commands,
             session_id: provider_thread.provider_session_id.clone()?,
             message: message.clone(),
@@ -423,7 +426,14 @@ impl Start {
     }
 
     pub fn context_usage(&self, loaded: &ProviderThread) -> Option<ThreadTokenUsageSnapshot> {
-        records::known_usage(self.records(), self.run(), &self.provider_thread, loaded).usage
+        self.known_usage(loaded).usage
+    }
+
+    /// How full `loaded` is, with what its session knows of the chosen model.
+    pub fn known_usage(&self, loaded: &ProviderThread) -> records::KnownUsage {
+        let session = self.session.get().map(AsRef::as_ref);
+        let stored = &self.provider_thread;
+        records::known_usage(self.records(), self.run(), stored, loaded, session)
     }
 
     /// Everything before the run is shown as running.
@@ -462,7 +472,9 @@ impl Start {
             && self.provider_thread.native_thread_ref.is_some()
             && self.sessions().get(&self.session_id).await.is_none();
         let session = self.open(&policy, manual).await?;
+        let _ = self.session.set(Arc::clone(&session));
         self.still_starting().await?;
+        self.check_compaction(message, &session).await?;
         if self.settle_dropped_turns(&session).await? {
             // The start that follows takes the same baseline; the two must not
             // write at once.
