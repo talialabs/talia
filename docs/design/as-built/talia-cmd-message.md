@@ -65,8 +65,8 @@ fails. Goals and answers run `talia-cmd-control`'s handler too. `talia-server`'s
 message into a running turn of the scripted `claude`.
 
 Written from the code but not compared: a session with background work, `defer_start` on a thread
-that already ran, the resume notice after a usage limit or a missing folder,
-and a queued run whose provider was removed.
+that already ran, the resume notice after a usage limit or a missing folder, a queued run whose
+provider was removed, and a turn that restarts on another instance which shares its conversation.
 
 ## Surprises
 
