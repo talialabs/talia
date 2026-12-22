@@ -243,6 +243,12 @@ impl SessionRuntime for Exposed {
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         self.runtime().has_background_work(thread).await
     }
+    async fn await_background_tasks(
+        &self,
+        input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        self.runtime().await_background_tasks(input).await
+    }
     async fn native_turn_kept(
         &self,
         thread: &ProviderThread,
