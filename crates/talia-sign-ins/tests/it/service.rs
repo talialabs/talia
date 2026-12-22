@@ -240,6 +240,7 @@ impl World {
                 state_dir: folder.path().into(),
                 managed_dir: folder.path().join("managed"),
                 timeouts: Timeouts::default(),
+                models: Arc::new(talia_claude::ClaudeModels::bundled()),
             },
             settings: Arc::new(move || current.current()),
             reads: Arc::new(Threads(sessions)),
