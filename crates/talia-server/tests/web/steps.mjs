@@ -71,6 +71,8 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** A page opened for the thread shows at once, in a window of its own. */
+    showOpenedPage: async () => {},
     /** The panel beside the conversation offers a browser. */
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
@@ -249,6 +251,8 @@ const LOOKS = {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
     },
+    /** A page opened for the thread waits in a tab. */
+    showOpenedPage: (page, title) => page.getByText(title, { exact: true }).filter({ visible: true }).click(),
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Browser/ }).click();
@@ -5655,15 +5659,52 @@ const PREVIEWED = `<!doctype html><title>a page to preview</title>
  * A page of a local server in the panel beside the conversation: the server's
  * own browser draws it, and what is done in the panel happens on the page.
  */
-async function preview(walk) {
-  const { page, sandbox, shoot } = walk;
-  // The server looks for its browser in its home, at the version it pins
-  // (`talia-preview/src/chrome`).
+/** Puts a browser where the server looks for its own, at the version it pins (`talia-preview/src/chrome`). */
+function installServerBrowser({ sandbox, headlessShell }) {
   const system = process.arch === "arm64" ? "linux-arm64" : "linux64";
   const installed = join(sandbox.base, "tools", "chrome-headless-shell", system, "159.0.8154.112");
   mkdirSync(installed, { recursive: true });
   const link = join(installed, "chrome-headless-shell");
-  if (!existsSync(link)) symlinkSync(walk.headlessShell, link);
+  if (!existsSync(link)) symlinkSync(headlessShell, link);
+}
+
+/**
+ * A link that a program in the terminal hands to `BROWSER`, as `gh auth login`
+ * does on a server, shows in the thread's browser.
+ */
+async function terminalLink(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
+  const heard = [];
+  const site = createHttpServer((request, response) => {
+    heard.push(request.url);
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(PREVIEWED);
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  try {
+    await newThread(walk);
+    await send(page, "A thread that opens a link");
+    await said(page, HELLO).waitFor();
+    await LOOKS[walk.look].openTerminal(page);
+    await prompt(page);
+    await page.getByRole("textbox", { name: "Terminal input" }).focus();
+    await page.keyboard.type(`"$BROWSER" http://127.0.0.1:${site.address().port}/sign-in`);
+    await page.keyboard.press("Enter");
+    await waitUntil(() => heard.includes("/sign-in"), "the server's browser asks for the page", 30_000);
+    await LOOKS[walk.look].showOpenedPage(page, "a page to preview");
+    await page.getByLabel("Browser page").locator("..").locator("canvas").waitFor();
+    await delay(500);
+    await shoot("link-from-terminal");
+  } finally {
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
+async function preview(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
 
   const heard = [];
   const site = createHttpServer((request, response) => {
@@ -6191,6 +6232,7 @@ const STEPS = [
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
+  { name: "a link from a terminal", run: terminalLink, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "device hosts saved in the settings", run: savedHosts, needs: ["sign in"] },
