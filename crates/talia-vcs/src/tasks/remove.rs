@@ -160,6 +160,12 @@ fn only_links_beside(folder: &Path, checkouts: &[PathBuf]) -> bool {
     })
 }
 
+/// Nothing is at the path. What cannot be looked at counts as there.
+fn is_gone(path: impl AsRef<Path>) -> bool {
+    let looked = std::fs::symlink_metadata(path);
+    looked.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
 /// The places below `checkout` of recorded checkouts that are not there any
 /// more. One with anything in its place counts as a change.
 fn gone_inside(folder: &Folder, checkout: &str) -> Vec<PathBuf> {
@@ -167,7 +173,7 @@ fn gone_inside(folder: &Folder, checkout: &str) -> Vec<PathBuf> {
         .repositories
         .iter()
         .map(|it| it.worktree_path.as_str())
-        .filter(|inner| holds(checkout, inner) && std::fs::symlink_metadata(inner).is_err())
+        .filter(|inner| holds(checkout, inner) && is_gone(inner))
         .filter_map(|inner| Path::new(inner).strip_prefix(checkout).ok())
         .map(Path::to_path_buf)
         .collect()
@@ -197,7 +203,7 @@ async fn nested_gitlinks_only(git: &GitDriver, worktree: &Path, nested: &[PathBu
         };
         if nested.iter().any(|it| it == Path::new(file)) {
             found = true;
-        } else if std::fs::symlink_metadata(worktree.join(file)).is_ok() {
+        } else if !is_gone(worktree.join(file)) {
             return false;
         }
     }
@@ -208,7 +214,7 @@ async fn nested_gitlinks_only(git: &GitDriver, worktree: &Path, nested: &[PathBu
 /// `git worktree prune` would also drop those of the user's own that are only
 /// out of reach for now, with what they have staged.
 async fn unregister_gone(git: &GitDriver, repository: &str, worktree: &str) {
-    if std::fs::symlink_metadata(worktree).is_ok() {
+    if !is_gone(worktree) {
         return;
     }
     let args = ["worktree", "remove", "--force", "--", worktree];
@@ -592,16 +598,13 @@ impl Services {
             if !lies_in(folder, worktree) || !Path::new(worktree).join(".git").is_file() {
                 return false;
             }
-            real.push(real_location(Path::new(worktree)).await);
+            real.push((real_location(Path::new(worktree)).await, worktree));
         }
-        for (checkout, (_, recorded)) in real.iter().zip(
-            all.iter()
-                .filter(|(_, worktree)| Path::new(worktree).exists()),
-        ) {
+        for (checkout, recorded) in &real {
             let mut nested: Vec<PathBuf> = real
                 .iter()
-                .filter(|other| *other != checkout)
-                .filter_map(|other| other.strip_prefix(checkout).ok())
+                .filter(|(other, _)| other != checkout)
+                .filter_map(|(other, _)| other.strip_prefix(checkout).ok())
                 .map(Path::to_path_buf)
                 .collect();
             nested.extend(gone_inside(folder, recorded));
@@ -611,6 +614,7 @@ impl Services {
             }
         }
         let root = real_location(Path::new(&folder.root)).await;
+        let real: Vec<PathBuf> = real.into_iter().map(|(checkout, _)| checkout).collect();
         let beside = tokio::task::spawn_blocking(move || only_links_beside(&root, &real));
         beside.await.unwrap_or(false)
     }
