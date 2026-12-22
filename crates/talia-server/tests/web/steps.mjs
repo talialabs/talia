@@ -7,7 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
+import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -1053,6 +1053,34 @@ async function codex(walk) {
   await said(page, "The answer was accept.").waitFor();
   await settle();
   await shoot("codex-answered");
+}
+
+/** OpenCode is turned on, says what it found, and offers its models. */
+async function openCode(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "opencode");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    opencode: { driver: "opencode", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
+  await page.getByText("1 upstream provider connected through OpenCode.").first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-settings");
+  await page.goto(origin);
+  await newThread(walk);
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "OpenCode", exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().waitFor();
+  await shoot("opencode-models");
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -2889,6 +2917,7 @@ const STEPS = [
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
