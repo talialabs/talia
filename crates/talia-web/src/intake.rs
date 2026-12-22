@@ -3,8 +3,9 @@
 //! a provider the project has turned off is refused
 //! (`ThreadManagementService.dispatch`).
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -22,6 +23,8 @@ use talia_model::{
     ClientCommand, Command, CommandId, EventBody, ProviderInstanceId, RecordField, RunId,
     RunStatus, ThreadId, ThreadRecords, TurnItem,
 };
+
+use tokio_util::sync::CancellationToken;
 
 use crate::claims;
 use crate::cleanup::AttachmentCleanup;
@@ -44,6 +47,7 @@ impl Feature for IntakeFeature {
             settings: app.wants::<dyn SettingsReader>(),
             preparations: app.wants::<dyn RunPreparations>(),
             holds: app.wants::<dyn WorkspaceHolds>(),
+            retries: Mutex::default(),
             documents: std::sync::OnceLock::new(),
         };
         app.provides::<dyn CommandIntake>(Arc::new(intake));
@@ -65,6 +69,8 @@ struct Intake {
     settings: Want<dyn SettingsReader>,
     preparations: Want<dyn RunPreparations>,
     holds: Want<dyn WorkspaceHolds>,
+    /// Calls off the retries of a thread that have not started yet.
+    retries: Mutex<HashMap<ThreadId, CancellationToken>>,
     documents: std::sync::OnceLock<DocumentText>,
 }
 
@@ -115,6 +121,17 @@ impl CommandIntake for Intake {
                 let (thread_id, run_id) = (retry.thread_id.clone(), retry.run_id.clone());
                 self.retry_preparation(command, thread_id, run_id).await
             }
+            ClientCommand::ThreadStop(ref stop) => {
+                let thread_id = stop.thread_id.clone();
+                let sent = self.send(command).await?;
+                // `stopWorkspaceRetries`, after a Stop that was accepted.
+                if !sent.replayed
+                    && let Some(waiting) = self.retries().remove(&thread_id)
+                {
+                    waiting.cancel();
+                }
+                Ok(sent)
+            }
             command => self.send(command).await,
         }
     }
@@ -129,13 +146,21 @@ impl Intake {
         thread_id: ThreadId,
         run_id: RunId,
     ) -> Result<Dispatched, DispatchError> {
+        let called_off = self.retries().entry(thread_id.clone()).or_default().clone();
         // A stopped preparation may still be removing its checkout.
         if let Some(holds) = self.holds.get()
             && self.was_stopped(&thread_id, &run_id).await?
         {
-            holds.released(&thread_id).await;
+            tokio::select! {
+                () = holds.released(&thread_id) => {}
+                () = called_off.cancelled() => {}
+            }
         }
         self.check_provider(&command).await?;
+        if called_off.is_cancelled() {
+            let why = cause("Workspace preparation retry was stopped.");
+            return Err(DispatchError::failed(&command.into(), why));
+        }
         let command_id = Command::from(command.clone()).command_id().clone();
         let engine = Arc::clone(self.engine.get());
         let preparations = self.preparations.get().map(Arc::clone);
@@ -155,6 +180,10 @@ impl Intake {
             Ok(done) => done,
             Err(error) => std::panic::resume_unwind(error.into_panic()),
         }
+    }
+
+    fn retries(&self) -> MutexGuard<'_, HashMap<ThreadId, CancellationToken>> {
+        self.retries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn was_stopped(

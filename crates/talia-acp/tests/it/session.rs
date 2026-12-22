@@ -977,6 +977,65 @@ async fn the_bridge_to_the_servers_own_tools_is_told_to_list_them_behind_tool_ca
     assert_eq!(told("deferred").await, [None, None]);
 }
 
+#[tokio::test]
+async fn a_request_the_agent_makes_again_is_shown_until_its_output_comes() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    let retrying = |session: &str, detail: &str| {
+        let params = json!({"sessionId": session, "detail": detail});
+        let notice = json!({"jsonrpc": "2.0", "method": "_plain/retrying", "params": params});
+        agent.send(0, &notice);
+    };
+    let says = |kind: &str| {
+        let content = json!({"type": "text", "text": "Here."});
+        let update = json!({"sessionUpdate": kind, "content": content});
+        agent.update(0, "native-1", update);
+    };
+    retrying("native-1", "Too many requests.");
+    retrying("native-1", "Too many requests.");
+    retrying("someone-else", "Not this turn's.");
+    // The user's words back are not the model's output.
+    says("user_message_chunk");
+    says("agent_message_chunk");
+    retrying("native-1", "The connection dropped.");
+    let refusal = json!({"code": -32603, "message": "Still no connection."});
+    let refused = json!({"jsonrpc": "2.0", "id": prompt.message["id"], "error": refusal});
+    agent.send(0, &refused);
+
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let events = session.until(over).await;
+    let rows: Vec<Value> = events
+        .iter()
+        .filter_map(|event| {
+            let AdapterEvent::TurnItemUpdated { item, .. } = event else {
+                return None;
+            };
+            let item = serde_json::to_value(item).unwrap();
+            (item["type"] == "error")
+                .then(|| json!([item["title"], item["status"], item["retry"]["attempt"]]))
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            json!(["Provider retry", "running", 1]),
+            json!(["Provider retry", "running", 2]),
+            json!(["Provider recovered", "completed", 2]),
+            json!(["Provider retry", "running", 1]),
+        ]
+    );
+    // The row of the failed turn says what was tried.
+    let Some(AdapterEvent::TurnTerminal {
+        status: TerminalStatus::Failed(failed),
+        ..
+    }) = events.last()
+    else {
+        panic!("{events:?}");
+    };
+    assert_eq!(failed.retry.as_ref().map(|it| it.attempt), Some(1));
+    assert!(failed.retry_started_at.is_some());
+}
+
 /// What a subagent says and calls in its own session is read in its thread, and
 /// not in the one that started it.
 #[tokio::test]
