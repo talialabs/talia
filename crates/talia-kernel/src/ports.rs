@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
 use talia_app::ClientSession;
+pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
@@ -207,6 +208,15 @@ pub trait ThreadFolders: Send + Sync {
 #[async_trait]
 pub trait ForgeEnvironment: Send + Sync {
     async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
+}
+
+/// What each provider instance last said of itself, as the web app is told: its
+/// health and its models. Always `wants`. `talia-providers`.
+#[async_trait]
+pub trait ProviderSnapshots: Send + Sync {
+    fn current(&self) -> Vec<ProviderSnapshot>;
+    /// Checks one instance first (`refreshInstance`).
+    async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
 }
 
 /// Threads as the thread list shows them (`readShellRows`). Always `wants`:
