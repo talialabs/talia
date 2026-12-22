@@ -19,8 +19,8 @@ pub trait EventSink: Send + Sync {
     /// command id with its events (`committed: false`). The engine also reads a
     /// replay this way.
     ///
-    /// A plan without events and effects is stored too: its receipt has the
-    /// thread's last sequence (upstream's `insertIfAbsent` beside the sink).
+    /// A plan with nothing in it is stored too: its receipt has the thread's last
+    /// sequence (upstream's `insertIfAbsent` beside the sink).
     async fn commit_command(&self, commit: CommandCommit) -> Result<Committed, SinkError>;
 
     /// Records that a command was refused, so a retry gets the same answer.
@@ -137,6 +137,9 @@ pub struct Write {
     pub delegated_completion_only: bool,
     pub skip_unchanged_node: bool,
     pub move_turn_item_to_end: Option<TurnItemId>,
+    /// This item, when it is new, goes ahead of the other items of the run
+    /// (`placement: "run_start"` of `TurnItemPositionStore.ts`).
+    pub turn_item_at_run_start: Option<(RunId, TurnItemId)>,
 }
 
 /// What must still hold inside the transaction. Otherwise nothing is written

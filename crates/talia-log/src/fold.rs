@@ -57,13 +57,14 @@ pub(crate) fn reserve(
     thread_id: &ThreadId,
     item_id: &TurnItemId,
     run_id: Option<&RunId>,
+    placement: Placement,
 ) -> Result<(), FoldError> {
     let wanted = Allocation {
         thread_id,
         turn_item_id: item_id,
         run_id,
         run_ordinal: None,
-        placement: Placement::Append,
+        placement,
         keep_existing: false,
         move_to_end: false,
     };

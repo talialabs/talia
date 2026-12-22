@@ -420,7 +420,7 @@
      "updatedAt": "2026-01-02T03:04:30.000Z"
     },
     "text": "Note: Stop on this thread also stopped these delegated tasks before they finished. They will not report back on their own, so check them with task_status and start again what you still need:\n- Find the bug (task node:task:1)\n\nUser message:\nRequest 2",
-    "attachments": 0,
+    "attachments": [],
     "inlineContextLength": 240,
     "resume": false,
     "restartContinuationOf": null

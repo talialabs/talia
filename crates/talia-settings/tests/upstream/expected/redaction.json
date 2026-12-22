@@ -1,0 +1,1029 @@
+{
+ "name": "redaction",
+ "files": {
+  "settings.json": "{\n  \"observability\": {\n    \"otlpTracesUrl\": \"  https://user@collector.example/v1?a=1&b&c=&=d#frag?x=1\",\n    \"otlpMetricsUrl\": \"custom://name:pass@host/path@not?key=v%20v&other=@\",\n    \"otlpLogsUrl\": \"http:/\\\\\\\\user:p@ss@host\\\\\\\\path?q=1#\"\n  },\n  \"secretProviders\": {\n    \"vault\": {\n      \"kind\": \"one_password\",\n      \"label\": \"Vault\",\n      \"config\": {\n        \"account\": \"example\"\n      }\n    },\n    \"odd\": {\n      \"kind\": \"one_password\",\n      \"label\": \"Odd\",\n      \"config\": {\n        \"account\": \"has space\"\n      }\n    },\n    \"later\": {\n      \"kind\": \"from-a-newer-version\",\n      \"label\": \"Later\",\n      \"config\": {\n        \"token\": \"not-a-real-token\"\n      }\n    }\n  },\n  \"cloudSpeechCredentials\": {\n    \"xai\": {\n      \"provider\": \"vault\",\n      \"reference\": \"op://a/b/c\"\n    }\n  },\n  \"usageLimitSources\": {\n    \"web\": {\n      \"kind\": \"http\",\n      \"url\": \"https://limits.example\",\n      \"managementKey\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      }\n    },\n    \"proxy\": {\n      \"kind\": \"cliproxy\",\n      \"url\": \"http://127.0.0.1:8317\",\n      \"managementKey\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      },\n      \"enabled\": false\n    }\n  },\n  \"sourceControlHosts\": {\n    \"github\": {\n      \"tokens\": {\n        \"A.example\": {\n          \"provider\": \"vault\",\n          \"reference\": \"op://a/b/c\"\n        },\n        \"b.example\": \"••••••\"\n      }\n    },\n    \"gitcafe\": {\n      \"token\": \"inline-not-a-real-token\"\n    }\n  },\n  \"textGenerators\": {\n    \"g\": {\n      \"kind\": \"openaiCompatible\",\n      \"baseUrl\": \"http://127.0.0.1:1\",\n      \"apiKey\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      },\n      \"model\": \"m\"\n    }\n  },\n  \"easDeviceHosts\": [\n    {\n      \"kind\": \"eas\",\n      \"id\": \"e\",\n      \"label\": \"E\",\n      \"accessToken\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      }\n    }\n  ],\n  \"simlockDeviceHosts\": [\n    {\n      \"kind\": \"simlock\",\n      \"id\": \"s\",\n      \"label\": \"S\",\n      \"gatewayUrl\": \"http://127.0.0.1:4700\",\n      \"agentToken\": \"inline-not-a-real-token\"\n    }\n  ],\n  \"providerInstances\": {\n    \"anti\": {\n      \"driver\": \"antigravity\",\n      \"config\": {\n        \"apiKey\": \"inline-not-a-real-key\"\n      }\n    },\n    \"odd\": {\n      \"driver\": \"somethingNew\",\n      \"config\": {\n        \"apiKey\": \"not-a-secret-field-here\"\n      },\n      \"environment\": [\n        {\n          \"name\": \"K\",\n          \"value\": \"shown\",\n          \"sensitive\": false,\n          \"valueRedacted\": true\n        }\n      ]\n    }\n  },\n  \"mcpServers\": {\n    \"local\": {\n      \"transport\": {\n        \"type\": \"stdio\",\n        \"command\": \"c\",\n        \"args\": [],\n        \"env\": [\n          {\n            \"name\": \"A\",\n            \"value\": \"not-a-real-value\",\n            \"sensitive\": true\n          },\n          {\n            \"name\": \"C\",\n            \"value\": \"\",\n            \"sensitive\": true\n          },\n          {\n            \"name\": \"D\",\n            \"value\": \"shown\",\n            \"valueRedacted\": true\n          }\n        ]\n      }\n    },\n    \"remote\": {\n      \"transport\": {\n        \"type\": \"http\",\n        \"url\": \"https://mcp.example\",\n        \"headers\": [\n          {\n            \"name\": \"Authorization\",\n            \"value\": \"not-a-real-header\",\n            \"sensitive\": true\n          }\n        ],\n        \"oauth\": {\n          \"clientId\": \"id\",\n          \"clientSecret\": {\n            \"value\": \"not-a-real-secret\",\n            \"sensitive\": true\n          }\n        }\n      }\n    }\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"mcpServers\": {\n        \"local\": {\n          \"enabled\": false\n        },\n        \"own\": {\n          \"transport\": {\n            \"type\": \"stdio\",\n            \"command\": \"c\",\n            \"args\": [],\n            \"env\": [\n              {\n                \"name\": \"A\",\n                \"value\": \"not-a-real-value\",\n                \"sensitive\": true\n              }\n            ]\n          }\n        }\n      }\n    }\n  }\n}\n"
+ },
+ "loaded": {
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": {
+     "provider": "vault",
+     "reference": "op://a/b/c"
+    },
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {
+    "p": {
+     "mcpServers": {
+      "local": {
+       "enabled": false
+      },
+      "own": {
+       "enabled": true,
+       "transport": {
+        "type": "stdio",
+        "command": "c",
+        "args": [],
+        "env": [
+         {
+          "name": "A",
+          "value": "not-a-real-value",
+          "sensitive": true
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": true,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [
+    {
+     "kind": "eas",
+     "id": "e",
+     "label": "E",
+     "accessToken": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "maxSessionMinutes": 30,
+     "idleMinutes": 10,
+     "maxConcurrentSessions": 2
+    }
+   ],
+   "simlockDeviceHosts": [
+    {
+     "kind": "simlock",
+     "id": "s",
+     "label": "S",
+     "gatewayUrl": "http://127.0.0.1:4700",
+     "agentToken": "inline-not-a-real-token",
+     "maxLeases": 2,
+     "maxLeaseMinutes": 60
+    }
+   ],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {
+    "anti": {
+     "driver": "antigravity",
+     "config": {
+      "apiKey": "inline-not-a-real-key"
+     }
+    },
+    "odd": {
+     "driver": "somethingNew",
+     "environment": [
+      {
+       "name": "K",
+       "value": "shown",
+       "sensitive": false
+      }
+     ],
+     "config": {
+      "apiKey": "not-a-secret-field-here"
+     }
+    }
+   },
+   "observability": {
+    "otlpTracesUrl": "https://user@collector.example/v1?a=1&b&c=&=d#frag?x=1",
+    "otlpMetricsUrl": "custom://name:pass@host/path@not?key=v%20v&other=@",
+    "otlpLogsUrl": "http:/\\\\user:p@ss@host\\\\path?q=1#"
+   },
+   "sourceControlHosts": {
+    "github": {
+     "tokens": {
+      "a.example": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "b.example": ""
+     }
+    },
+    "gitcafe": {
+     "token": "inline-not-a-real-token"
+    }
+   },
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {
+    "web": {
+     "kind": "http",
+     "url": "https://limits.example",
+     "managementKey": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "enabled": true
+    },
+    "proxy": {
+     "kind": "cliproxy",
+     "url": "http://127.0.0.1:8317",
+     "managementKey": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "enabled": false
+    }
+   },
+   "textGenerators": {
+    "g": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:1",
+     "apiKey": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "enabled": true
+    }
+   },
+   "secretProviders": {
+    "vault": {
+     "kind": "one_password",
+     "label": "Vault",
+     "config": {
+      "account": "example"
+     }
+    },
+    "odd": {
+     "kind": "one_password",
+     "label": "Odd",
+     "config": {
+      "account": "has space"
+     }
+    },
+    "later": {
+     "kind": "from-a-newer-version",
+     "label": "Later",
+     "config": {
+      "token": "not-a-real-token"
+     }
+    }
+   },
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {
+    "local": {
+     "enabled": true,
+     "transport": {
+      "type": "stdio",
+      "command": "c",
+      "args": [],
+      "env": [
+       {
+        "name": "A",
+        "value": "not-a-real-value",
+        "sensitive": true
+       },
+       {
+        "name": "C",
+        "value": "",
+        "sensitive": true
+       },
+       {
+        "name": "D",
+        "value": "shown",
+        "sensitive": false,
+        "valueRedacted": true
+       }
+      ]
+     }
+    },
+    "remote": {
+     "enabled": true,
+     "transport": {
+      "type": "http",
+      "url": "https://mcp.example",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "not-a-real-header",
+        "sensitive": true
+       }
+      ],
+      "oauth": {
+       "clientId": "id",
+       "clientSecret": {
+        "value": "not-a-real-secret",
+        "sensitive": true
+       }
+      }
+     }
+    }
+   },
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "clients": {
+   "old": {
+    "favorites": null,
+    "providerModelPreferences": null,
+    "worktreeCleanup": null,
+    "storageCleanup": {
+     "worktreeKeepWhen": "uncommitted-changes",
+     "worktreeAfterDays": null,
+     "worktreeSettledAfterDays": null,
+     "worktreeOnMerge": false,
+     "worktreeOnDelete": false,
+     "worktreeUnchanged": false,
+     "browserArtifactsAfterDays": null,
+     "logsAfterDays": null
+    },
+    "worktreesDirectory": "",
+    "fastWorktreeCheckout": false,
+    "previousWorktreesDirectories": [],
+    "responseStreamingMode": "paragraph",
+    "agentFeedback": {
+     "mode": "on-request"
+    },
+    "enableProviderUpdateChecks": true,
+    "autoUpdateProviders": false,
+    "continueThreadsAfterServerUpdate": true,
+    "keepAwakeWhileAgentsWork": true,
+    "requireConnectDeviceApproval": false,
+    "enableAgentBrowserAccess": true,
+    "enablePreviewTunnel": true,
+    "cloudSpeechCredentials": {
+     "openai": "",
+     "xai": "••••••",
+     "openrouter": "",
+     "elevenlabs": ""
+    },
+    "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+    "speechAcceleration": "auto",
+    "speechModelUnloadTimeout": "min_15",
+    "speechProjectCustomWords": [],
+    "speechPostProcessingModelSelection": null,
+    "projectAgentBrowserAccessOverrides": {},
+    "defaultAutoPull": false,
+    "defaultProjectScripts": [],
+    "projectScriptOverrides": {},
+    "projectAutoPullOverrides": {},
+    "defaultModelSelection": null,
+    "fallbackModelSelection": null,
+    "defaultRuntimeMode": "full-access",
+    "projectSettingsOverrides": {
+     "p": {
+      "mcpServers": {
+       "local": {
+        "enabled": false
+       },
+       "own": {
+        "enabled": true,
+        "transport": {
+         "type": "stdio",
+         "command": "c",
+         "args": [],
+         "env": [
+          {
+           "name": "A",
+           "value": "",
+           "sensitive": true,
+           "valueRedacted": true
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "projectSettingsFolded": false,
+    "providerDisplayNamesMigrated": true,
+    "enableAgentDeviceAccess": false,
+    "enableDeviceSupport": false,
+    "deviceOnboardingCompleted": false,
+    "githubStarPromptDismissed": false,
+    "deviceHosts": [],
+    "easDeviceHosts": [
+     {
+      "kind": "eas",
+      "id": "e",
+      "label": "E",
+      "accessToken": "••••••",
+      "maxSessionMinutes": 30,
+      "idleMinutes": 10,
+      "maxConcurrentSessions": 2
+     }
+    ],
+    "simlockDeviceHosts": [
+     {
+      "kind": "simlock",
+      "id": "s",
+      "label": "S",
+      "gatewayUrl": "http://127.0.0.1:4700",
+      "agentToken": "••••••",
+      "maxLeases": 2,
+      "maxLeaseMinutes": 60
+     }
+    ],
+    "simlockDeviceHostsEnabled": false,
+    "sidebarAutoSettleAfterDays": 7,
+    "compactIdleThreads": false,
+    "idleCompaction": "onReturn",
+    "snoozeLimitedThreads": false,
+    "autoResumeLimitedThreads": false,
+    "snoozePresets": [
+     {
+      "kind": "after",
+      "minutes": 60
+     },
+     {
+      "kind": "after",
+      "minutes": 180
+     },
+     {
+      "kind": "at",
+      "day": "today",
+      "time": "18:00"
+     },
+     {
+      "kind": "at",
+      "day": "tomorrow",
+      "time": "09:00"
+     },
+     {
+      "kind": "at",
+      "day": "monday",
+      "time": "09:00"
+     }
+    ],
+    "hiddenThreadTags": [],
+    "hideTaggedThreads": false,
+    "guestSharingEnabled": false,
+    "threadGroupsEnabled": false,
+    "workflowsEnabled": false,
+    "workflowSkippedRunsKept": 500,
+    "promptSuggestionsEnabled": true,
+    "backgroundCompactionEnabled": false,
+    "mcpGatewayEnabled": false,
+    "dismissedMcpSignIns": [],
+    "disabledAgentMcpServers": [],
+    "sidebarAutoSettleKeepPullRequests": false,
+    "sidebarAutoSettleOnMerge": true,
+    "backgroundActivity": {
+     "schemaVersion": 1,
+     "profile": "balanced",
+     "overrides": {}
+    },
+    "automaticGitFetchInterval": 30000,
+    "providerHealthRefreshInterval": 300000,
+    "backgroundActivityProfile": "balanced",
+    "defaultTheme": "",
+    "defaultThemeSetAt": "",
+    "defaultAppearance": "",
+    "defaultAppearanceSetAt": "",
+    "defaultSidebarRowLayout": {},
+    "defaultSidebarRowLayoutSetAt": "",
+    "environmentIcon": null,
+    "environmentName": "",
+    "newWorktreesStartFromOrigin": true,
+    "worktreeSubmodules": null,
+    "addProjectBaseDirectory": "",
+    "ghqCloneLayout": false,
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-6-luna",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    },
+    "threadTitleInstructions": "",
+    "branchNamingMode": "static",
+    "branchNamePrefix": "t3",
+    "branchNameInstructions": "",
+    "removeAgentCreditsOnMerge": false,
+    "sourceControlWritingStyle": {
+     "mode": "repo_conventions",
+     "customInstructions": "",
+     "followChangeRequestTemplates": true
+    },
+    "sourceControlWriterModelSelection": null,
+    "reviewGuidesEnabled": false,
+    "reviewGuideModelSelection": null,
+    "reviewGuideInstructions": "",
+    "pullRequestMergeMethod": null,
+    "providerInstances": {
+     "anti": {
+      "driver": "antigravity",
+      "config": {
+       "apiKey": "••••••"
+      }
+     },
+     "odd": {
+      "driver": "somethingNew",
+      "environment": [
+       {
+        "name": "K",
+        "value": "shown",
+        "sensitive": false
+       }
+      ],
+      "config": {
+       "apiKey": "not-a-secret-field-here"
+      }
+     }
+    },
+    "observability": {
+     "otlpTracesUrl": "https://REDACTED:REDACTED@collector.example/v1?a=REDACTED&b&c=REDACTED&=REDACTED#frag?x=1",
+     "otlpMetricsUrl": "custom://REDACTED:REDACTED@host/path@not?key=REDACTED&other=REDACTED",
+     "otlpLogsUrl": "http:/\\\\REDACTED:REDACTED@host\\\\path?q=REDACTED#"
+    },
+    "sourceControlHosts": {
+     "github": {
+      "tokens": {
+       "a.example": "••••••",
+       "b.example": ""
+      }
+     },
+     "gitcafe": {
+      "token": "••••••"
+     }
+    },
+    "offeredSourceControlProviders": {},
+    "usageLimitSources": {
+     "proxy": {
+      "kind": "cliproxy",
+      "url": "http://127.0.0.1:8317",
+      "managementKey": "••••••",
+      "enabled": false
+     }
+    },
+    "textGenerators": {
+     "g": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1",
+      "apiKey": "••••••",
+      "enabled": true
+     }
+    },
+    "secretProviders": {
+     "vault": {
+      "kind": "one_password",
+      "label": "Vault",
+      "config": {
+       "account": "example"
+      }
+     },
+     "odd": {
+      "kind": "one_password",
+      "label": "Odd",
+      "config": {
+       "account": "has space"
+      }
+     },
+     "later": {
+      "kind": "from-a-newer-version",
+      "label": "Later"
+     }
+    },
+    "usageHistoryRetentionDays": 92,
+    "usagePriceOverrides": {},
+    "usageModelAliases": {},
+    "mcpServers": {
+     "local": {
+      "enabled": true,
+      "transport": {
+       "type": "stdio",
+       "command": "c",
+       "args": [],
+       "env": [
+        {
+         "name": "A",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        },
+        {
+         "name": "C",
+         "value": "",
+         "sensitive": true
+        },
+        {
+         "name": "D",
+         "value": "shown",
+         "sensitive": false
+        }
+       ]
+      }
+     },
+     "remote": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://mcp.example",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ],
+       "oauth": {
+        "clientId": "id",
+        "clientSecret": {
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       }
+      }
+     }
+    },
+    "codexMcpToolApprovals": [],
+    "disabledSkills": []
+   },
+   "current": {
+    "favorites": null,
+    "providerModelPreferences": null,
+    "worktreeCleanup": null,
+    "storageCleanup": {
+     "worktreeKeepWhen": "uncommitted-changes",
+     "worktreeAfterDays": null,
+     "worktreeSettledAfterDays": null,
+     "worktreeOnMerge": false,
+     "worktreeOnDelete": false,
+     "worktreeUnchanged": false,
+     "browserArtifactsAfterDays": null,
+     "logsAfterDays": null
+    },
+    "worktreesDirectory": "",
+    "fastWorktreeCheckout": false,
+    "previousWorktreesDirectories": [],
+    "responseStreamingMode": "paragraph",
+    "agentFeedback": {
+     "mode": "on-request"
+    },
+    "enableProviderUpdateChecks": true,
+    "autoUpdateProviders": false,
+    "continueThreadsAfterServerUpdate": true,
+    "keepAwakeWhileAgentsWork": true,
+    "requireConnectDeviceApproval": false,
+    "enableAgentBrowserAccess": true,
+    "enablePreviewTunnel": true,
+    "cloudSpeechCredentials": {
+     "openai": "",
+     "xai": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "openrouter": "",
+     "elevenlabs": ""
+    },
+    "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+    "speechAcceleration": "auto",
+    "speechModelUnloadTimeout": "min_15",
+    "speechProjectCustomWords": [],
+    "speechPostProcessingModelSelection": null,
+    "projectAgentBrowserAccessOverrides": {},
+    "defaultAutoPull": false,
+    "defaultProjectScripts": [],
+    "projectScriptOverrides": {},
+    "projectAutoPullOverrides": {},
+    "defaultModelSelection": null,
+    "fallbackModelSelection": null,
+    "defaultRuntimeMode": "full-access",
+    "projectSettingsOverrides": {
+     "p": {
+      "mcpServers": {
+       "local": {
+        "enabled": false
+       },
+       "own": {
+        "enabled": true,
+        "transport": {
+         "type": "stdio",
+         "command": "c",
+         "args": [],
+         "env": [
+          {
+           "name": "A",
+           "value": "",
+           "sensitive": true,
+           "valueRedacted": true
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "projectSettingsFolded": false,
+    "providerDisplayNamesMigrated": true,
+    "enableAgentDeviceAccess": false,
+    "enableDeviceSupport": false,
+    "deviceOnboardingCompleted": false,
+    "githubStarPromptDismissed": false,
+    "deviceHosts": [],
+    "easDeviceHosts": [
+     {
+      "kind": "eas",
+      "id": "e",
+      "label": "E",
+      "accessToken": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "maxSessionMinutes": 30,
+      "idleMinutes": 10,
+      "maxConcurrentSessions": 2
+     }
+    ],
+    "simlockDeviceHosts": [
+     {
+      "kind": "simlock",
+      "id": "s",
+      "label": "S",
+      "gatewayUrl": "http://127.0.0.1:4700",
+      "agentToken": "••••••",
+      "maxLeases": 2,
+      "maxLeaseMinutes": 60
+     }
+    ],
+    "simlockDeviceHostsEnabled": false,
+    "sidebarAutoSettleAfterDays": 7,
+    "compactIdleThreads": false,
+    "idleCompaction": "onReturn",
+    "snoozeLimitedThreads": false,
+    "autoResumeLimitedThreads": false,
+    "snoozePresets": [
+     {
+      "kind": "after",
+      "minutes": 60
+     },
+     {
+      "kind": "after",
+      "minutes": 180
+     },
+     {
+      "kind": "at",
+      "day": "today",
+      "time": "18:00"
+     },
+     {
+      "kind": "at",
+      "day": "tomorrow",
+      "time": "09:00"
+     },
+     {
+      "kind": "at",
+      "day": "monday",
+      "time": "09:00"
+     }
+    ],
+    "hiddenThreadTags": [],
+    "hideTaggedThreads": false,
+    "guestSharingEnabled": false,
+    "threadGroupsEnabled": false,
+    "workflowsEnabled": false,
+    "workflowSkippedRunsKept": 500,
+    "promptSuggestionsEnabled": true,
+    "backgroundCompactionEnabled": false,
+    "mcpGatewayEnabled": false,
+    "dismissedMcpSignIns": [],
+    "disabledAgentMcpServers": [],
+    "sidebarAutoSettleKeepPullRequests": false,
+    "sidebarAutoSettleOnMerge": true,
+    "backgroundActivity": {
+     "schemaVersion": 1,
+     "profile": "balanced",
+     "overrides": {}
+    },
+    "automaticGitFetchInterval": 30000,
+    "providerHealthRefreshInterval": 300000,
+    "backgroundActivityProfile": "balanced",
+    "defaultTheme": "",
+    "defaultThemeSetAt": "",
+    "defaultAppearance": "",
+    "defaultAppearanceSetAt": "",
+    "defaultSidebarRowLayout": {},
+    "defaultSidebarRowLayoutSetAt": "",
+    "environmentIcon": null,
+    "environmentName": "",
+    "newWorktreesStartFromOrigin": true,
+    "worktreeSubmodules": null,
+    "addProjectBaseDirectory": "",
+    "ghqCloneLayout": false,
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-6-luna",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    },
+    "threadTitleInstructions": "",
+    "branchNamingMode": "static",
+    "branchNamePrefix": "t3",
+    "branchNameInstructions": "",
+    "removeAgentCreditsOnMerge": false,
+    "sourceControlWritingStyle": {
+     "mode": "repo_conventions",
+     "customInstructions": "",
+     "followChangeRequestTemplates": true
+    },
+    "sourceControlWriterModelSelection": null,
+    "reviewGuidesEnabled": false,
+    "reviewGuideModelSelection": null,
+    "reviewGuideInstructions": "",
+    "pullRequestMergeMethod": null,
+    "providerInstances": {
+     "anti": {
+      "driver": "antigravity",
+      "config": {
+       "apiKey": "••••••"
+      }
+     },
+     "odd": {
+      "driver": "somethingNew",
+      "environment": [
+       {
+        "name": "K",
+        "value": "shown",
+        "sensitive": false
+       }
+      ],
+      "config": {
+       "apiKey": "not-a-secret-field-here"
+      }
+     }
+    },
+    "observability": {
+     "otlpTracesUrl": "https://REDACTED:REDACTED@collector.example/v1?a=REDACTED&b&c=REDACTED&=REDACTED#frag?x=1",
+     "otlpMetricsUrl": "custom://REDACTED:REDACTED@host/path@not?key=REDACTED&other=REDACTED",
+     "otlpLogsUrl": "http:/\\\\REDACTED:REDACTED@host\\\\path?q=REDACTED#"
+    },
+    "sourceControlHosts": {
+     "github": {
+      "tokens": {
+       "a.example": {
+        "provider": "vault",
+        "reference": "op://a/b/c"
+       },
+       "b.example": ""
+      }
+     },
+     "gitcafe": {
+      "token": "••••••"
+     }
+    },
+    "offeredSourceControlProviders": {},
+    "usageLimitSources": {
+     "web": {
+      "kind": "http",
+      "url": "https://limits.example",
+      "managementKey": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "enabled": true
+     },
+     "proxy": {
+      "kind": "cliproxy",
+      "url": "http://127.0.0.1:8317",
+      "managementKey": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "enabled": false
+     }
+    },
+    "textGenerators": {
+     "g": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1",
+      "apiKey": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "enabled": true
+     }
+    },
+    "secretProviders": {
+     "vault": {
+      "kind": "one_password",
+      "label": "Vault",
+      "config": {
+       "account": "example"
+      }
+     },
+     "odd": {
+      "kind": "one_password",
+      "label": "Odd",
+      "config": {
+       "account": "has space"
+      }
+     },
+     "later": {
+      "kind": "from-a-newer-version",
+      "label": "Later"
+     }
+    },
+    "usageHistoryRetentionDays": 92,
+    "usagePriceOverrides": {},
+    "usageModelAliases": {},
+    "mcpServers": {
+     "local": {
+      "enabled": true,
+      "transport": {
+       "type": "stdio",
+       "command": "c",
+       "args": [],
+       "env": [
+        {
+         "name": "A",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        },
+        {
+         "name": "C",
+         "value": "",
+         "sensitive": true
+        },
+        {
+         "name": "D",
+         "value": "shown",
+         "sensitive": false
+        }
+       ]
+      }
+     },
+     "remote": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://mcp.example",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ],
+       "oauth": {
+        "clientId": "id",
+        "clientSecret": {
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       }
+      }
+     }
+    },
+    "codexMcpToolApprovals": [],
+    "disabledSkills": []
+   }
+  },
+  "file": "{\n  \"cloudSpeechCredentials\": {\n    \"xai\": {\n      \"provider\": \"vault\",\n      \"reference\": \"op://a/b/c\"\n    }\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"mcpServers\": {\n        \"local\": {\n          \"enabled\": false\n        },\n        \"own\": {\n          \"enabled\": true,\n          \"transport\": {\n            \"type\": \"stdio\",\n            \"command\": \"c\",\n            \"args\": [],\n            \"env\": [\n              {\n                \"name\": \"A\",\n                \"value\": \"not-a-real-value\",\n                \"sensitive\": true\n              }\n            ]\n          }\n        }\n      }\n    }\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"easDeviceHosts\": [\n    {\n      \"kind\": \"eas\",\n      \"id\": \"e\",\n      \"label\": \"E\",\n      \"accessToken\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      },\n      \"maxSessionMinutes\": 30,\n      \"idleMinutes\": 10,\n      \"maxConcurrentSessions\": 2\n    }\n  ],\n  \"simlockDeviceHosts\": [\n    {\n      \"kind\": \"simlock\",\n      \"id\": \"s\",\n      \"label\": \"S\",\n      \"gatewayUrl\": \"http://127.0.0.1:4700\",\n      \"agentToken\": \"••••••\",\n      \"maxLeases\": 2,\n      \"maxLeaseMinutes\": 60\n    }\n  ],\n  \"idleCompaction\": \"onReturn\",\n  \"providerInstances\": {\n    \"anti\": {\n      \"driver\": \"antigravity\",\n      \"config\": {\n        \"apiKey\": \"••••••\"\n      }\n    },\n    \"odd\": {\n      \"driver\": \"somethingNew\",\n      \"environment\": [\n        {\n          \"name\": \"K\",\n          \"value\": \"shown\",\n          \"sensitive\": false,\n          \"valueRedacted\": true\n        }\n      ],\n      \"config\": {\n        \"apiKey\": \"not-a-secret-field-here\"\n      }\n    }\n  },\n  \"observability\": {\n    \"otlpTracesUrl\": \"https://user@collector.example/v1?a=1&b&c=&=d#frag?x=1\",\n    \"otlpMetricsUrl\": \"custom://name:pass@host/path@not?key=v%20v&other=@\",\n    \"otlpLogsUrl\": \"http:/\\\\\\\\user:p@ss@host\\\\\\\\path?q=1#\"\n  },\n  \"sourceControlHosts\": {\n    \"github\": {\n      \"tokens\": {\n        \"a.example\": {\n          \"provider\": \"vault\",\n          \"reference\": \"op://a/b/c\"\n        },\n        \"b.example\": \"••••••\"\n      }\n    },\n    \"gitcafe\": {\n      \"token\": \"••••••\"\n    }\n  },\n  \"usageLimitSources\": {\n    \"web\": {\n      \"kind\": \"http\",\n      \"url\": \"https://limits.example\",\n      \"managementKey\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      },\n      \"enabled\": true\n    },\n    \"proxy\": {\n      \"kind\": \"cliproxy\",\n      \"url\": \"http://127.0.0.1:8317\",\n      \"managementKey\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      },\n      \"enabled\": false\n    }\n  },\n  \"textGenerators\": {\n    \"g\": {\n      \"kind\": \"openaiCompatible\",\n      \"baseUrl\": \"http://127.0.0.1:1\",\n      \"apiKey\": {\n        \"provider\": \"vault\",\n        \"reference\": \"op://a/b/c\"\n      },\n      \"enabled\": true\n    }\n  },\n  \"secretProviders\": {\n    \"vault\": {\n      \"kind\": \"one_password\",\n      \"label\": \"Vault\",\n      \"config\": {\n        \"account\": \"example\"\n      }\n    },\n    \"odd\": {\n      \"kind\": \"one_password\",\n      \"label\": \"Odd\",\n      \"config\": {\n        \"account\": \"has space\"\n      }\n    },\n    \"later\": {\n      \"kind\": \"from-a-newer-version\",\n      \"label\": \"Later\",\n      \"config\": {\n        \"token\": \"not-a-real-token\"\n      }\n    }\n  },\n  \"mcpServers\": {\n    \"local\": {\n      \"enabled\": true,\n      \"transport\": {\n        \"type\": \"stdio\",\n        \"command\": \"c\",\n        \"args\": [],\n        \"env\": [\n          {\n            \"name\": \"A\",\n            \"value\": \"not-a-real-value\",\n            \"sensitive\": true\n          },\n          {\n            \"name\": \"C\",\n            \"value\": \"\",\n            \"sensitive\": true\n          },\n          {\n            \"name\": \"D\",\n            \"value\": \"shown\",\n            \"sensitive\": false,\n            \"valueRedacted\": true\n          }\n        ]\n      }\n    },\n    \"remote\": {\n      \"enabled\": true,\n      \"transport\": {\n        \"type\": \"http\",\n        \"url\": \"https://mcp.example\",\n        \"headers\": [\n          {\n            \"name\": \"Authorization\",\n            \"value\": \"not-a-real-header\",\n            \"sensitive\": true\n          }\n        ],\n        \"oauth\": {\n          \"clientId\": \"id\",\n          \"clientSecret\": {\n            \"value\": \"not-a-real-secret\",\n            \"sensitive\": true\n          }\n        }\n      }\n    }\n  }\n}\n",
+  "secrets": {
+   "provider-config-YW50aQ-YW50aWdyYXZpdHk-YXBpS2V5": "inline-not-a-real-key",
+   "simlock-device-host-cw-YWdlbnRUb2tlbg": "inline-not-a-real-token",
+   "source-control-Z2l0Y2FmZQ-dG9rZW4": "inline-not-a-real-token"
+  }
+ },
+ "steps": [],
+ "refusal": null
+}

@@ -38,7 +38,7 @@ async fn does_what_upstream_does() {
         .map(|entry| entry.unwrap().path())
         .collect();
     names.sort();
-    assert!(names.len() > 50, "the recordings are missing");
+    assert!(names.len() >= 85, "the recordings are missing");
     for file in names {
         let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
         let scenario = Scenario::read(&std::fs::read_to_string(&file).unwrap());

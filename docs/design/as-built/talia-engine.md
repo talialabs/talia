@@ -29,9 +29,12 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 
 ## For the crates that plug in
 
-- Stop hooks run in reverse feature order. `talia-recovery` must come before
-  the engine in `FEATURES`, so that it reconciles after the workers stopped. The
-  log must be readable when the engine's `Configure` hook runs.
+- Stop hooks run in reverse feature order. Upstream stops the effect workers
+  first, then the sessions, then reconciles. So the engine should come after
+  `talia-sessions`, `talia-run` and `talia-recovery` in `features()`. The log
+  must be readable when the engine's `Configure` hook runs.
+- `tests/it/with_log.rs` runs the engine over the real `talia-log`; everything
+  else in its tests uses fakes.
 - The engine never calls `reconcile_after_process_loss`; recovery does.
 - `EffectHandler`: end soon after `cancelled`. After 5 s, and at the server's
   stop, the call is dropped, so what must not leak needs a drop guard.
@@ -40,8 +43,8 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   `starting`.
 - `Outbox`: a lane waits before it claims, so `wait_available` may wake too
   often but must not miss an effect added after its first poll.
-- `commit_command` with an empty plan stores a receipt with the thread's last
-  sequence, and for a known id returns the stored events.
+- `commit_command` with a plan that has nothing in it stores a receipt with the
+  thread's last sequence, and for a known id returns the stored events.
 
 ## What is missing
 
@@ -52,6 +55,9 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   uploaded file is refused.
 - Usage-limit recovery when a command is repeated, `endRestartLoad` and
   worktree retries on Stop, `awaitLatestRunCapture`, `ensureLaunchWorktree`.
+- A Stop during a pending restart may change nothing whatever its type
+  (`pendingRestartStop`, `Orchestrator.ts:19470`); here only the listed types may.
+- Tree locks for archive and delete.
 - The advice sentences for SQLite failures and policy refusals in
   `userFacingDispatchErrorMessage`.
 - The internal commands `thread.pull-request-watch.sync` and `checks-reopen`.

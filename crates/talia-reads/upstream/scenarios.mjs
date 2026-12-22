@@ -5,25 +5,23 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+import { Contracts, Schema } from "./lib.mjs";
+
 const expected = NodePath.resolve(
   NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
   "../../../verifier/expected",
 );
 
-/** The events of one recording, as the current upstream decodes them. */
+// The recordings write `null` for a key the database leaves out.
+const fromRecording = Schema.decodeUnknownSync(
+  Schema.toCodecJson(Contracts.OrchestrationV2DomainEvent),
+);
+const stored = Schema.encodeSync(Contracts.OrchestrationV2DomainEventJson);
+
+/** The events of one recording, in the form the database keeps them. */
 export function recording(path) {
   const { result } = JSON.parse(NodeFS.readFileSync(NodePath.join(expected, path), "utf8"));
-  return result.storedEvents.map(({ event }) => {
-    // The recordings are older than the pin: these keys used to be sent as null.
-    if (event.payload.historyOrigin === null) delete event.payload.historyOrigin;
-    if (event.payload.sourceTokenUsage === null) delete event.payload.sourceTokenUsage;
-    for (const point of [event.payload.sourcePoint, event.payload.basePoint]) {
-      for (const [key, value] of Object.entries(point ?? {})) {
-        if (value === null) delete point[key];
-      }
-    }
-    return event;
-  });
+  return result.storedEvents.map(({ event }) => stored(fromRecording(event)));
 }
 
 const templates = new Map();
@@ -1032,4 +1030,402 @@ export function turnStartScenario() {
 
   calls.push({ read: "turnStart", threadId: "thread:none", runId: "run:plain:7" });
   return { events, calls };
+}
+
+/** A thread with several things open at once, and settled ones next to them. */
+function recoveryRich(thread) {
+  const rich = thread("rich");
+  const { threadId, put } = rich;
+  const addRun = (n, over) =>
+    put(
+      "run.created",
+      run(threadId, n, {
+        id: `run:rich:${n}`,
+        rootNodeId: `node:rich:${n}`,
+        userMessageId: `msg:rich:${n}`,
+        activeAttemptId: `att:rich:${n}`,
+        providerThreadId: "pt:rich:1",
+        completedAt: at(n * 100 + 50),
+        ...over,
+      }),
+    );
+  addRun(1, { providerThreadId: "pt:rich:lost" });
+  addRun(2, { providerThreadId: "pt:rich:lost" });
+  // Ended after run 2 and never started, so it owns no work.
+  addRun(3, {
+    providerThreadId: "pt:rich:lost",
+    status: "cancelled",
+    startedAt: null,
+    completedAt: at(900),
+  });
+  addRun(4, {});
+  addRun(5, { status: "rolled_back" });
+  addRun(6, { status: "running", completedAt: null });
+  addRun(7, { status: "queued", completedAt: null, startedAt: null, queuePosition: 1 });
+  addRun(8, {});
+  for (const n of [1, 4, 6, 8]) {
+    put(
+      "run-attempt.created",
+      attempt(`att:rich:${n}`, `run:rich:${n}`, 1, {
+        providerThreadId: "pt:rich:1",
+        rootNodeId: `node:rich:${n}`,
+      }),
+    );
+    put(
+      "provider-turn.updated",
+      providerTurn(`turn:rich:${n}`, "pt:rich:1", `att:rich:${n}`, n, {
+        nodeId: `node:rich:${n}`,
+        status: n === 6 || n === 4 ? "running" : "completed",
+      }),
+    );
+    put("node.updated", node(threadId, `node:rich:${n}`, `run:rich:${n}`, {}));
+  }
+  const open = (id, runId, over) =>
+    put("node.updated", node(threadId, `node:rich:${id}`, runId, { status: "running", ...over }));
+  open("root", null, {});
+  open("loose", null, { kind: "tool_call" });
+  open("active", "run:rich:6", { kind: "tool_call" });
+  open("item", "run:rich:4", { kind: "tool_call" });
+  open("native", "run:rich:4", { kind: "subagent" });
+  open("asked", "run:rich:4", { kind: "user_input_request" });
+  open("settled-run", "run:rich:4", { kind: "tool_call" });
+  put(
+    "provider-turn.updated",
+    providerTurn("turn:rich:root", "pt:rich:1", null, 20, {
+      nodeId: "node:rich:root",
+      status: "running",
+    }),
+  );
+
+  for (const [id, over] of [
+    ["native", { origin: "provider_native", status: "running", providerThreadId: "pt:rich:child" }],
+    ["parked", { origin: "provider_native", status: "idle", parked: true }],
+    ["idle", { origin: "provider_native", status: "idle" }],
+    ["done", { origin: "provider_native", status: "completed" }],
+    ["app-active", { status: "running", runId: "run:rich:6" }],
+    ["app-settled-run", { status: "running", runId: "run:rich:4" }],
+    ["app-item", { status: "running", runId: "run:rich:4" }],
+  ]) {
+    put(
+      "subagent.updated",
+      subagent(threadId, `node:rich:${id}`, over.runId ?? "run:rich:4", over),
+    );
+  }
+
+  const bindSession = (name, over) =>
+    put("provider-session.attached", session(`ps:rich:${name}`, over));
+  bindSession("ready", { status: "ready", updatedAt: at(9) });
+  bindSession("stopped", { status: "stopped", updatedAt: at(8) });
+  bindSession("stopped-active", { status: "stopped", updatedAt: at(7) });
+  bindSession("error", { status: "error", extensionStatuses: [], updatedAt: at(6) });
+  bindSession("detached", { status: "ready", updatedAt: at(5) });
+  put("provider-session.detached", { providerSessionId: "ps:rich:detached", detachedAt: at(6) });
+
+  const owned = (id, over, appThreadId = threadId) =>
+    put("provider-thread.updated", providerThread(id, appThreadId, over));
+  owned("pt:rich:1", { providerSessionId: "ps:rich:stopped-active", firstRunOrdinal: 4 });
+  owned("pt:rich:lost", {
+    firstRunOrdinal: 1,
+    pendingBackgroundTasks: [{ taskId: "task:1", kind: "command", description: "sleep" }],
+  });
+  owned("pt:rich:active", { status: "active" });
+  owned("pt:rich:idle", { status: "idle" });
+  owned("pt:rich:item", {});
+  owned("pt:rich:run-item", { firstRunOrdinal: 2 });
+  owned("pt:rich:owned", { status: "active", ownerNodeId: "node:rich:root" }, null);
+
+  const toolItem = (id, type, runId, ordinal, over) =>
+    put("turn-item.updated", item(threadId, type, `item:rich:${id}`, runId, ordinal, over));
+  toolItem("command", "command_execution", "run:rich:1", 100, {
+    status: "running",
+    providerThreadId: "pt:rich:item",
+    nodeId: "node:rich:item",
+  });
+  toolItem("done", "command_execution", "run:rich:6", 600, { status: "completed" });
+  toolItem("text", "assistant_message", "run:rich:6", 601, { status: "running" });
+  toolItem("old-text", "assistant_message", "run:rich:4", 401, { status: "running" });
+  toolItem("loose", "assistant_message", null, 900, {
+    status: "running",
+    nodeId: "node:rich:root",
+  });
+
+  for (const [id, status, kind] of [
+    ["ask", "pending", "user_input"],
+    ["answered", "resolved", "user_input"],
+  ]) {
+    put(
+      "runtime-request.updated",
+      request(`request:rich:${id}`, 1, { status, kind, nodeId: "node:rich:asked" }),
+    );
+  }
+
+  for (const [id, n, streaming] of [
+    ["live", 6, true],
+    ["written", 6, false],
+    ["old", 4, true],
+  ]) {
+    put(
+      "message.updated",
+      message(threadId, `msg:rich:${id}`, `run:rich:${n}`, n * 100, {
+        role: "assistant",
+        streaming,
+      }),
+    );
+  }
+  return threadId;
+}
+
+/**
+ * One thread for each thing a server process can leave open, and some it
+ * cannot; then a family of threads with subagents and side chats.
+ */
+export function recoveryScenario() {
+  const events = [];
+  const outbox = [];
+  const calls = [];
+  const add = (type, threadId, payload) => {
+    events.push({
+      id: `event:${events.length + 1}`,
+      type,
+      threadId,
+      occurredAt: at(events.length),
+      payload,
+    });
+  };
+  let updated = 1000;
+  const thread = (name, over = {}) => {
+    const threadId = `thread:rc-${name}`;
+    // Later threads were updated earlier, so the answer is not in id order.
+    updated -= 1;
+    add("thread.created", threadId, threadRecord(threadId, { updatedAt: at(updated), ...over }));
+    const put = (type, payload) => add(type, threadId, payload);
+    const id = (kind) => `${kind}:rc-${name}`;
+    const addRun = (status, over = {}) =>
+      put(
+        "run.created",
+        run(threadId, 1, {
+          id: id("run"),
+          rootNodeId: id("node"),
+          userMessageId: id("msg"),
+          activeAttemptId: null,
+          providerThreadId: null,
+          status,
+          completedAt: null,
+          ...over,
+        }),
+      );
+    return { threadId, put, id, addRun };
+  };
+
+  thread("idle");
+  thread("done").addRun("completed", { completedAt: at(2) });
+  for (const status of ["queued", "preparing", "starting", "running", "waiting"]) {
+    thread(status).addRun(status);
+  }
+  thread("held").addRun("queued", { queueHeld: true, queuePosition: 1 });
+  thread("unheld").addRun("queued", { queueHeld: false, queuePosition: 1 });
+  thread("deleted", { deletedAt: at(5) }).addRun("running");
+  thread("archived", { archivedAt: at(5) }).addRun("running");
+  for (const status of ["pending", "resolved"]) {
+    const each = thread(`request-${status}`);
+    each.put("runtime-request.updated", request(each.id("request"), 1, { status, nodeId: "node:x" }));
+  }
+
+  const bound = (name, over) => {
+    const each = thread(name);
+    each.put("provider-session.attached", session(each.id("ps"), over));
+    return each;
+  };
+  bound("session-ready", { status: "ready" });
+  bound("session-stopped", { status: "stopped" });
+  bound("session-error", { status: "error", extensionStatuses: [] });
+  bound("session-error-status", {
+    status: "error",
+    extensionStatuses: [{ key: "a", text: "b" }],
+  });
+  // A second thread bound to the first one's session: one of them is enough.
+  thread("session-second").put(
+    "provider-session.attached",
+    session("ps:rc-session-ready", { status: "ready" }),
+  );
+  for (const [name, status] of [
+    ["detached", "ready"],
+    ["detached-error", "error"],
+  ]) {
+    const each = bound(name, { status, extensionStatuses: [{ key: "a", text: "b" }] });
+    each.put("provider-session.detached", {
+      providerSessionId: each.id("ps"),
+      detachedAt: at(6),
+    });
+  }
+
+  const owned = (name, over) => {
+    const each = thread(name);
+    each.put("provider-thread.updated", providerThread(each.id("pt"), each.threadId, over));
+    calls.push({
+      read: "hasProviderThread",
+      threadId: each.threadId,
+      providerThreadId: each.id("pt"),
+    });
+    return each;
+  };
+  owned("provider-active", { status: "active" });
+  owned("provider-idle", { status: "idle" });
+  owned("provider-tasks", {
+    pendingBackgroundTasks: [{ taskId: "task:1", kind: "command", description: "sleep" }],
+  });
+  owned("provider-no-tasks", { pendingBackgroundTasks: [] });
+
+  // A provider thread whose owner node, or whose native subagent, is elsewhere.
+  const owner = thread("owner-node");
+  owner.put("node.updated", node(owner.threadId, owner.id("node"), null, {}));
+  const native = thread("native-parent");
+  native.put(
+    "subagent.updated",
+    subagent(native.threadId, native.id("sub"), "run:none", {
+      origin: "provider_native",
+      providerThreadId: "pt:rc-held-by-child",
+      status: "completed",
+    }),
+  );
+  const holder = thread("holder");
+  holder.put(
+    "provider-thread.updated",
+    providerThread("pt:rc-held-by-child", null, {
+      status: "active",
+      ownerNodeId: owner.id("node"),
+    }),
+  );
+
+  // A child of a task with its own root node still open and no run.
+  for (const [name, over, task] of [
+    ["live-child", {}, true],
+    ["live-child-run", { runId: "run:x" }, true],
+    ["live-no-task", {}, false],
+    ["settled-child", { status: "completed" }, true],
+  ]) {
+    const each = thread(name);
+    each.put(
+      "node.updated",
+      node(each.threadId, each.id("node"), null, { status: "running", ...over }),
+    );
+    if (task) {
+      const parent = thread(`${name}-parent`);
+      parent.put(
+        "subagent.updated",
+        subagent(parent.threadId, parent.id("sub"), "run:none", { childThreadId: each.threadId }),
+      );
+    }
+  }
+  for (const [name, origin, status] of [
+    ["native-running", "provider_native", "running"],
+    ["native-done", "provider_native", "completed"],
+    ["app-running", "app_owned", "running"],
+  ]) {
+    const each = thread(name);
+    each.put(
+      "subagent.updated",
+      subagent(each.threadId, each.id("sub"), "run:none", { origin, status }),
+    );
+  }
+
+  for (const [name, type, status, runStatus] of [
+    ["item-running", "command_execution", "running", "completed"],
+    ["item-rolled-back", "command_execution", "running", "rolled_back"],
+    ["item-done", "command_execution", "completed", "completed"],
+    ["item-message", "assistant_message", "running", "completed"],
+  ]) {
+    const each = thread(name);
+    each.addRun(runStatus, { completedAt: at(2) });
+    each.put("turn-item.updated", item(each.threadId, type, each.id("item"), each.id("run"), 1, { status }));
+  }
+
+  for (const [index, status] of ["pending", "running", "succeeded", "failed", "cancelled"].entries()) {
+    const { threadId } = thread(`effect-${status}`);
+    const effectId = `effect:rc:${status}`;
+    outbox.push({ effectId, threadId, type: "checkpoint.capture", status, createdAt: at(index * 7) });
+    calls.push({ read: "effectCreatedAt", threadId, effectId });
+  }
+  calls.push({ read: "effectCreatedAt", threadId: "thread:rc-idle", effectId: "effect:none" });
+
+  // One command's effects, of several kinds; stored newest first.
+  const commanded = thread("commanded");
+  const effect = (name, seconds, status, type, request, attempts) => {
+    const effectId = `effect:commanded:${name}`;
+    outbox.push({
+      effectId,
+      commandId: "command:commanded",
+      threadId: commanded.threadId,
+      type,
+      status,
+      attempts,
+      createdAt: at(seconds),
+      request: { type, ...request },
+    });
+    calls.push({ read: "storedEffect", threadId: commanded.threadId, effectId });
+  };
+  const provider = {
+    providerSessionId: "ps:x",
+    providerThreadId: "pt:x",
+    providerTurnId: "turn:x",
+  };
+  effect("late", 30, "cancelled", "provider-turn.start", { runId: "run:x" }, 2);
+  effect("stop", 20, "succeeded", "provider-turn.interrupt", {
+    ...provider,
+    subagent: { id: "node:x", nativeTaskId: "task" },
+  });
+  effect("answer", 10, "failed", "runtime-request.respond", {
+    providerSessionId: "ps:x",
+    requestId: "request:x",
+    decision: "accept",
+    answers: { question: "yes", several: ["a", "b"] },
+  });
+  effect("go", 10, "pending", "provider-runtime.continue", {
+    sourceRunId: "run:x",
+    processLossCount: 2,
+  });
+  effect("title", 40, "running", "provider-session.apply-thread-title", { title: "Title" });
+  for (const commandId of ["command:commanded", "command:none"]) {
+    calls.push({ read: "commandEffects", threadId: commanded.threadId, commandId });
+  }
+  calls.push({ read: "storedEffect", threadId: commanded.threadId, effectId: "effect:none" });
+
+  calls.push({ read: "recoveryRecords", threadId: recoveryRich(thread) });
+  calls.push({ read: "threadsToRecover", threadId: "thread:rc-idle" });
+  calls.push({ read: "hasProviderThread", threadId: "thread:rc-idle", providerThreadId: "pt:none" });
+  // Asked from a thread that does not hold it.
+  calls.push({
+    read: "hasProviderThread",
+    threadId: "thread:none",
+    providerThreadId: "pt:rc-provider-idle",
+  });
+
+  const child = (name, parent, root, over = {}, lineage = {}) =>
+    thread(name, {
+      lineage: {
+        parentThreadId: `thread:rc-${parent}`,
+        relationshipToParent: "subagent",
+        rootThreadId: `thread:rc-${root}`,
+        ...lineage,
+      },
+      ...over,
+    });
+  thread("family");
+  child("family-sub", "family", "family");
+  child("family-grandchild", "family-sub", "family");
+  child("family-side", "family", "family", {}, { relationshipToParent: "fork", sideChat: true });
+  child("family-fork", "family", "family", {}, { relationshipToParent: "fork" });
+  child("family-gone", "family", "family", { deletedAt: at(1) });
+  child("family-archived", "family", "family", { archivedAt: at(1) });
+  thread("stranger");
+  child("stranger-sub", "stranger", "stranger");
+  for (const each of events.filter((event) => event.type === "thread.created")) {
+    calls.push({ read: "recoveryRecords", threadId: each.threadId });
+  }
+  for (const name of ["family", "family-sub", "family-gone", "family-fork", "stranger", "idle"]) {
+    calls.push({ read: "liveNestedThreads", threadId: `thread:rc-${name}` });
+  }
+  calls.push({ read: "liveNestedThreads", threadId: "thread:none" });
+
+  return { events, outbox, calls };
 }
