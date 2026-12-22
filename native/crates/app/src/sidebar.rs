@@ -18,7 +18,7 @@ use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::settings_page;
+use crate::pages_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -114,7 +114,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
-        .child(settings_page::footer(look))
+        .child(pages_view::footer(look, main))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.

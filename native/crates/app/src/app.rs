@@ -549,7 +549,7 @@ impl Main {
             && let Some(first) = self.view.shell.threads.first()
         {
             let first = first.id.clone();
-            self.open_thread(&first);
+            self.switch(&first);
             crate::composer::focus(tx);
         }
     }
