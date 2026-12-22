@@ -175,12 +175,12 @@ fn read_file(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn declared_submodules(folder: &Path) -> Vec<String> {
+pub(crate) fn declared_submodules(folder: &Path) -> Vec<String> {
     let text = read_file(&folder.join(".gitmodules"));
     text.map_or_else(Vec::new, |text| submodule_paths(&text))
 }
 
-fn real(path: &Path) -> PathBuf {
+pub(crate) fn real(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
@@ -198,7 +198,7 @@ fn is_declared_submodule(folder: &Path) -> bool {
 
 /// Whether the folder is a repository of its own rather than a worktree or a
 /// submodule of another. `git` is its `.git`.
-fn owns_history(folder: &Path, git: &Metadata) -> bool {
+pub(crate) fn owns_history(folder: &Path, git: &Metadata) -> bool {
     if git.is_dir() {
         return true;
     }

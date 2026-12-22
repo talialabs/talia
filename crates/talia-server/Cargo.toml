@@ -54,12 +54,14 @@ talia-contracts = { path = "../talia-contracts" }
 talia-devices = { path = "../talia-devices" }
 talia-engine = { path = "../talia-engine" }
 talia-editors = { path = "../talia-editors" }
+talia-feedback = { path = "../talia-feedback" }
 talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-git-actions = { path = "../talia-git-actions" }
 talia-handoff = { path = "../talia-handoff" }
 talia-host = { path = "../talia-host" }
 talia-import = { path = "../talia-import" }
+talia-install = { path = "../talia-install" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-launch = { path = "../talia-launch" }

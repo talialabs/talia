@@ -60,6 +60,11 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Ok(held);
         }
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let activity = self.gitlab_activity(glab, &repository, input).await?;
+            self.hold(key, activity.clone());
+            return Ok(activity);
+        }
         let repository = self.addressed(input).await?;
         let failed = |error: GitHubError| {
             let mut wire = ReadFailure::from(error).wire();

@@ -1,0 +1,244 @@
+//! `sourceControl.publishRepository`: a local project becomes a repository on
+//! GitHub or GitLab, added as a remote and pushed (upstream
+//! `SourceControlRepositoryService.publishRepository` and those providers'
+//! `createRepository`).
+
+use std::path::Path;
+
+use hyper::Method;
+use serde_json::{Value, json};
+use talia_git::{Error as GitError, GitFailureReason, Invoke, LocalStatusOptions};
+
+use crate::clone::{Failure, Repositories, refused};
+use crate::github::{Context, RestRequest};
+use crate::remote;
+use crate::repository;
+
+/// Upstream's words where no provider explains itself, which none does here.
+const UNFINISHED: &str = "The source control operation could not be completed.";
+const UNCONFIRMED: &str =
+    "The GitLab destination could not be confirmed. Reopen the publish dialog and try again.";
+const NOT_BUILT: &str = "Publishing to this provider is not built yet. Create the repository on \
+     it, then add it as a remote.";
+
+/// The repository the provider made.
+struct Created {
+    name_with_owner: String,
+    url: String,
+    ssh_url: String,
+}
+
+impl Repositories {
+    /// `publishRepository`. `input` is the request's payload, strings trimmed.
+    pub async fn publish(&self, input: &Value) -> Result<Value, Failure> {
+        let text = |key: &str| input[key].as_str().unwrap_or_default();
+        let provider = input["provider"].as_str().unwrap_or("unknown");
+        let failed = |detail: &str| refused("publishRepository", provider, detail);
+        if provider == "unknown" {
+            return Err(failed(
+                "Choose a source control provider before continuing.",
+            ));
+        }
+        let cwd = Path::new(text("cwd"));
+        let private = text("visibility") == "private";
+        let created = match provider {
+            "github" => self.create_repository(text("repository"), private).await,
+            "gitlab" => {
+                // talia names no host to publish to (`publishHost`), so the one
+                // a client expects cannot be confirmed.
+                if !text("expectedHost").is_empty() {
+                    return Err(failed(UNCONFIRMED));
+                }
+                self.create_project(cwd, text("repository"), text("visibility"))
+                    .await
+            }
+            _ => return Err(failed(NOT_BUILT)),
+        };
+        let created = created.ok_or_else(|| failed(UNFINISHED))?;
+        let protocol = input["protocol"].as_str().unwrap_or("auto");
+        let mut remote_url = match protocol {
+            "https" => created.url.clone(),
+            _ => created.ssh_url.clone(),
+        };
+        let preferred = Some(text("remoteName").trim()).filter(|name| !name.is_empty());
+        let remote_name = self
+            .git
+            .ensure_remote(
+                cwd,
+                preferred.unwrap_or("origin"),
+                &remote_url,
+                &remote::normalize_url,
+            )
+            .await
+            .map_err(|_| failed(UNFINISHED))?;
+        let repository = json!({
+            "provider": provider,
+            "nameWithOwner": created.name_with_owner,
+            "url": created.url,
+            "sshUrl": created.ssh_url,
+        });
+        let done = |remote_url: &str, branch: &str, status: &str| {
+            json!({
+                "repository": repository,
+                "remoteName": remote_name,
+                "remoteUrl": remote_url,
+                "branch": branch,
+                "status": status,
+            })
+        };
+
+        // A repository with nothing committed cannot be pushed, and the remote
+        // is there by now: a partial success.
+        let head = ["rev-parse", "--verify", "HEAD"];
+        let head = Invoke::new(
+            "SourceControlRepositoryService.publishRepository.headCheck",
+            cwd,
+            head,
+        );
+        if self.git.run(head).await.is_err() {
+            let details = self
+                .git
+                .status_details(cwd, LocalStatusOptions::default())
+                .await;
+            let branch = details.ok().and_then(|details| details.branch);
+            let branch = branch.as_deref().unwrap_or("main");
+            return Ok(done(&remote_url, branch, "remote_added"));
+        }
+
+        let mut pushed = self.git.push_current_branch_to(cwd, &remote_name).await;
+        // As a clone does: a remote over SSH that SSH turns away would fail
+        // every later fetch and push too.
+        if let Err(error) = &pushed
+            && protocol != "ssh"
+            && remote_url == created.ssh_url
+            && matches!(
+                reason(error),
+                Some(GitFailureReason::AuthenticationFailed | GitFailureReason::HostKeyUnverified)
+            )
+        {
+            let set = ["remote", "set-url", &remote_name, &created.url];
+            let set = Invoke::new(
+                "SourceControlRepositoryService.publishRepository.switchToHttps",
+                cwd,
+                set,
+            );
+            if self.git.run(set).await.is_ok() {
+                remote_url.clone_from(&created.url);
+                pushed = self.git.push_current_branch_to(cwd, &remote_name).await;
+            }
+        }
+        match pushed {
+            Ok(pushed) => Ok(done(&remote_url, &pushed.branch, "pushed")),
+            Err(error) => Err(failed(&push_failure(
+                &created,
+                &remote_name,
+                &remote_url,
+                reason(&error),
+            ))),
+        }
+    }
+
+    /// GitLab's `createRepository`.
+    async fn create_project(&self, cwd: &Path, asked: &str, visibility: &str) -> Option<Created> {
+        let glab = self.glab.as_ref()?;
+        let cwd = cwd.to_string_lossy();
+        let made = glab.create_repository(&cwd, asked, visibility).await;
+        let (name_with_owner, urls) = made.ok()?;
+        Some(Created {
+            name_with_owner,
+            url: urls.https,
+            ssh_url: urls.ssh,
+        })
+    }
+
+    /// GitHub's `createRepository`. `None` for any failure: upstream tells none
+    /// of them apart to the reader.
+    async fn create_repository(&self, asked: &str, private: bool) -> Option<Created> {
+        let default = self.default_host.as_deref().unwrap_or("github.com");
+        let locator = repository::parse_selector(asked, &default.to_lowercase());
+        let (owner, name, host) = match &locator {
+            Some(found) => (
+                Some(found.owner.as_str()),
+                found.name.as_str(),
+                found.host.clone(),
+            ),
+            None => {
+                let host = default.trim().to_lowercase();
+                (None, asked, host)
+            }
+        };
+        // An organization's repository is made by the account Settings choose
+        // for its owner.
+        let context = |operation| {
+            let context = Context::new(&host, operation).interactive(true);
+            match owner {
+                Some(owner) => context.repository(owner),
+                None => context,
+            }
+        };
+        let path = match owner {
+            Some(owner) => {
+                let user = RestRequest::get("user");
+                let user = self.github.rest(&context("getViewer"), user).await.ok()?;
+                let login = user.json()?["login"].as_str()?.trim().to_owned();
+                if owner.eq_ignore_ascii_case(&login) {
+                    "user/repos".to_owned()
+                } else {
+                    format!("orgs/{}/repos", remote::encode_component(owner))
+                }
+            }
+            None => "user/repos".to_owned(),
+        };
+        let body = json!({ "name": name, "private": private });
+        let request = RestRequest::new(Method::POST, path).body(body);
+        let context = context("createRepository");
+        let made = self.github.rest(&context, request).await;
+        let made = made.ok()?.json()?;
+        let text = |key: &str| {
+            let text = made[key].as_str().map(str::trim);
+            text.filter(|text| !text.is_empty()).map(str::to_owned)
+        };
+        Some(Created {
+            name_with_owner: text("full_name")?,
+            url: text("html_url")?,
+            ssh_url: text("ssh_url")?,
+        })
+    }
+}
+
+fn reason(error: &GitError) -> Option<GitFailureReason> {
+    match error {
+        GitError::Git(error) => error.reason,
+        _ => None,
+    }
+}
+
+/// `publishPushFailureDetail`: the repository exists by now, so the reader is
+/// told how to push it. Git's own words can carry credentials and are not
+/// repeated.
+fn push_failure(
+    created: &Created,
+    remote: &str,
+    remote_url: &str,
+    reason: Option<GitFailureReason>,
+) -> String {
+    let made = format!(
+        "Created {} and added it as remote \"{remote}\", but the push failed",
+        created.name_with_owner
+    );
+    let https = format!("git remote set-url {remote} {}", created.url);
+    match reason {
+        Some(GitFailureReason::AuthenticationFailed) if remote_url == created.ssh_url => format!(
+            "{made} because SSH authentication was rejected. Add an SSH key to your account, or \
+             switch the remote to HTTPS with \"{https}\", then push again."
+        ),
+        Some(GitFailureReason::AuthenticationFailed) => format!(
+            "{made} because Git could not authenticate. Check your Git credentials, then push again."
+        ),
+        Some(GitFailureReason::HostKeyUnverified) => format!(
+            "{made} because the host's SSH key is not trusted yet. Verify it by connecting once \
+             with ssh, or switch the remote to HTTPS with \"{https}\", then push again."
+        ),
+        _ => format!("{made}. Fix the problem, then push again."),
+    }
+}

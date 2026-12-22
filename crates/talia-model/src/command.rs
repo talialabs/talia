@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_contracts::{
-    AuthMcpClientAccess, EnvironmentId, OrchestrationV2HandoffRequestStatus,
-    OrchestrationV2LinkRequestStatus, OrchestrationV2Notification, OrchestrationV2RemoteTaskChild,
+    AgentFeedbackPreview, AgentFeedbackRequestStatus, AgentFeedbackTrace, AuthMcpClientAccess,
+    EnvironmentId, OrchestrationV2HandoffRequestStatus, OrchestrationV2LinkRequestStatus,
+    OrchestrationV2Notification, OrchestrationV2RemoteTaskChild,
     OrchestrationV2SecretRequestDelivery, OrchestrationV2SecretRequestField,
     OrchestrationV2SecretRequestStatus, OrchestrationV2ThreadHandoff, TrimmedNonEmptyString,
 };
@@ -289,6 +290,16 @@ internal_commands! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         continuation_prompt: Option<String>,
         handoff_status: OrchestrationV2HandoffRequestStatus,
+    },
+    /// The card of a feedback report that the user asked the agent for.
+    FeedbackRequestRecord(thread_id) = "feedback_request.record" {
+        run_id: RunId,
+        node_id: NodeId,
+        turn_item_id: TurnItemId,
+        preview: AgentFeedbackPreview,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation_trace: Option<AgentFeedbackTrace>,
+        feedback_status: AgentFeedbackRequestStatus,
     },
     /// The card of `t3_environment_link` and how it ended. It never holds a
     /// pairing code.

@@ -10,6 +10,8 @@ pub enum Source {
     Settings,
     Env,
     Gh,
+    /// The sign-in to the server's GitHub App.
+    App,
 }
 
 const SETTINGS: &str = "Settings → Source control & issues";
@@ -37,6 +39,9 @@ pub fn credential_access_hint(host: &str, source: Option<Source>, account: Optio
         ),
         Some(Source::Env) => format!(
             "T3 Code used the server's environment token for {host}{as_account}, which outranks the account picked in {SETTINGS}. If another account can see it, change or unset that token."
+        ),
+        Some(Source::App) => format!(
+            "T3 Code used its T3 Code for GitHub sign-in for {host}{as_account}, which reaches only repositories where the app is installed. Change how T3 Code signs in under {SETTINGS}."
         ),
         None => format!("If another GitHub account can see it, pick that account in {SETTINGS}."),
     }
@@ -76,6 +81,10 @@ pub enum CredentialError {
         "Could not read the credential from the secret provider \"{provider}\". Unlock or fix it in Settings, then try again."
     )]
     SecretUnresolved { provider: String },
+    #[error(
+        "Could not refresh the T3 Code for GitHub sign-in for {host}. Check the server's connection to GitHub, or sign in again in Settings → Source control & issues."
+    )]
+    AppSession { host: String },
 }
 
 fn not_signed_in(host: &str, account: Option<&str>) -> String {
@@ -99,6 +108,7 @@ impl CredentialError {
             Self::CliFailed { .. } => "GitHubCliFailedError",
             Self::CliTimeout { .. } => "GitHubCliTimeoutError",
             Self::SecretUnresolved { .. } => "SettingsSecretUnresolvedError",
+            Self::AppSession { .. } => "GitHubAppSessionError",
         }
     }
 }

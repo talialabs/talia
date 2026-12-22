@@ -7,12 +7,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use axum::extract::Request;
+use axum::http::Method;
+use axum::routing::any;
 use futures_util::StreamExt as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{
     Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming,
 };
+use talia_auth::SessionCheck;
 use talia_kernel::{Env, SettingsReader, SettingsWriter};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
@@ -22,6 +26,7 @@ use crate::error::DeviceError;
 use crate::host::{DeviceHost, OpenContext};
 use crate::http::Http;
 use crate::local::{LocalConfig, LocalHost, PortSource, reserve_loopback_port};
+use crate::proxy::{HubProxy, ROUTE_PREFIX};
 use crate::service::{Deps, DeviceService, LocalInstaller};
 use crate::settings::{Flags, Settings};
 use crate::toolchain::Tool;
@@ -58,6 +63,7 @@ struct Needs {
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
     writer: Need<dyn SettingsWriter>,
+    auth: Need<dyn SessionCheck>,
 }
 
 /// The service, made at its first use: features get their services only after
@@ -221,6 +227,37 @@ async fn configure(service: Arc<DeviceService>, request: RpcRequest) -> Result<V
     Ok(state.wire())
 }
 
+/// The device hub behind the server.
+fn hub_routes(app: &mut Registry, devices: &Devices) {
+    let proxy = Arc::new(OnceCell::new());
+    // Upstream's route takes the prefix alone too, and refuses it.
+    for path in ["", "/", "/{*rest}"] {
+        let devices = devices.clone();
+        let proxy = Arc::clone(&proxy);
+        app.http(
+            Method::GET,
+            &format!("{ROUTE_PREFIX}{path}"),
+            any(move |request: Request| {
+                let devices = devices.clone();
+                let proxy = Arc::clone(&proxy);
+                async move {
+                    let proxy: &HubProxy = proxy
+                        .get_or_init(|| async {
+                            HubProxy {
+                                devices: Arc::clone(devices.get().await),
+                                auth: devices.needs.auth.get().clone(),
+                                uuids: devices.needs.env.get().uuids.clone(),
+                                http: Http::default(),
+                            }
+                        })
+                        .await;
+                    proxy.handle(request).await
+                }
+            }),
+        );
+    }
+}
+
 impl Feature for DeviceFeature {
     fn name(&self) -> &'static str {
         "devices"
@@ -237,6 +274,7 @@ impl Feature for DeviceFeature {
                 env: app.needs(),
                 settings: app.needs(),
                 writer: app.needs(),
+                auth: app.needs(),
             }),
             service: Arc::new(OnceCell::new()),
         };
@@ -287,6 +325,8 @@ impl Feature for DeviceFeature {
             "device.action",
             |service, request| async move { service.action(payload(&request)?).await.map_err(fail) },
         );
+
+        hub_routes(app, &devices);
 
         let watched = devices.clone();
         app.on_start(Phase::Background, move |stop: CancellationToken| {

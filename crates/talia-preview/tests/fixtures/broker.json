@@ -1,0 +1,2822 @@
+{
+ "calls": [
+  {
+   "step": {
+    "operation": "status",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": null
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-0",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": null
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "open",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_a"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-1",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "open",
+    "input": {},
+    "timeoutMs": 660000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_a"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "status",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_a"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-2",
+    "threadId": "thread-1",
+    "tabId": "tab_a",
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_a"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "open",
+    "session": "session-2",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_z"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-3",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-2\u0000thread-1",
+    "operation": "open",
+    "input": {},
+    "timeoutMs": 660000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_z"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "tabId": "tab_b",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_b"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-4",
+    "threadId": "thread-1",
+    "tabId": "tab_b",
+    "tabIdExplicit": true,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_b"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "evaluate",
+    "answer": {
+     "ok": true,
+     "result": 3
+    }
+   },
+   "asked": {
+    "requestId": "preview-5",
+    "threadId": "thread-1",
+    "tabId": "tab_b",
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "evaluate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": 3
+   }
+  },
+  {
+   "step": {
+    "operation": "resize",
+    "session": "session-2",
+    "timeoutMs": 5000,
+    "answer": {
+     "ok": true,
+     "result": {
+      "tabId": "tab_z"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-6",
+    "threadId": "thread-1",
+    "tabId": "tab_z",
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-2\u0000thread-1",
+    "operation": "resize",
+    "input": {},
+    "timeoutMs": 5000
+   },
+   "outcome": {
+    "ok": {
+     "tabId": "tab_z"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTabNotFoundError",
+      "message": "gone"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-7",
+    "threadId": "thread-1",
+    "tabId": "tab_b",
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTabNotFoundError",
+     "message": "No active preview tab was found for navigate. Call preview_open first.",
+     "json": {
+      "_tag": "PreviewAutomationTabNotFoundError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-7",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTabNotFoundError",
+      "remoteMessageLength": 4,
+      "cause": {
+       "_tag": "PreviewAutomationTabNotFoundError",
+       "message": "gone"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTabNotFoundError",
+      "message": "gone"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-8",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTabNotFoundError",
+     "message": "No active preview tab was found for navigate. Call preview_open first.",
+     "json": {
+      "_tag": "PreviewAutomationTabNotFoundError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-8",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTabNotFoundError",
+      "remoteMessageLength": 4,
+      "cause": {
+       "_tag": "PreviewAutomationTabNotFoundError",
+       "message": "gone"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "tabId": "tab_b",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTabNotFoundError",
+      "message": "gone"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-9",
+    "threadId": "thread-1",
+    "tabId": "tab_b",
+    "tabIdExplicit": true,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTabNotFoundError",
+     "message": "Preview tab tab_b was not found for navigate. Omit tabId to use the current tab, or call preview_open.",
+     "json": {
+      "_tag": "PreviewAutomationTabNotFoundError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-9",
+      "tabId": "tab_b",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTabNotFoundError",
+      "remoteMessageLength": 4,
+      "cause": {
+       "_tag": "PreviewAutomationTabNotFoundError",
+       "message": "gone"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "open",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_c"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-10",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "open",
+    "input": {},
+    "timeoutMs": 660000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_c"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "status",
+    "updateCurrentTab": false,
+    "tabId": "tab_d",
+    "timeoutMs": 500,
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_d"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-11",
+    "threadId": "thread-1",
+    "tabId": "tab_d",
+    "tabIdExplicit": true,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 500
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_d"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "status",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_c"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-12",
+    "threadId": "thread-1",
+    "tabId": "tab_c",
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_c"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "close",
+    "tabId": "tab_other",
+    "answer": {
+     "ok": true,
+     "result": {}
+    }
+   },
+   "asked": {
+    "requestId": "preview-13",
+    "threadId": "thread-1",
+    "tabId": "tab_other",
+    "tabIdExplicit": true,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "close",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {}
+   }
+  },
+  {
+   "step": {
+    "operation": "status",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_c"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-14",
+    "threadId": "thread-1",
+    "tabId": "tab_c",
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_c"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "close",
+    "tabId": "tab_c",
+    "answer": {
+     "ok": true,
+     "result": {}
+    }
+   },
+   "asked": {
+    "requestId": "preview-15",
+    "threadId": "thread-1",
+    "tabId": "tab_c",
+    "tabIdExplicit": true,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "close",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {}
+   }
+  },
+  {
+   "step": {
+    "operation": "status",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": null
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-16",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": null
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "open",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": "tab_e"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-17",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "open",
+    "input": {},
+    "timeoutMs": 660000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": "tab_e"
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "status",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": null
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-18",
+    "threadId": "thread-1",
+    "tabId": "tab_e",
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": null
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "status",
+    "answer": {
+     "ok": true,
+     "result": {
+      "available": true,
+      "tabId": null
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-19",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "status",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "ok": {
+     "available": true,
+     "tabId": null
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "agentMismatch"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-20",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "This browser tab belongs to another agent session or a human. Open your own tab.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-20",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "agentMismatch"
+      },
+      "reason": "agentMismatch"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "unclaimedTab"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-21",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "This tab has no agent owner. Ask the user to close it in the browser panel.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-21",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "unclaimedTab"
+      },
+      "reason": "unclaimedTab"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "humanControl"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-22",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "A human controls this browser tab. Wait until they release control.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-22",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "humanControl"
+      },
+      "reason": "humanControl"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "tabRequired"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-23",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "Multiple browser tabs belong to this session. Pass a tabId from preview_open or from the tabs listed by preview_status.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-23",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "tabRequired"
+      },
+      "reason": "tabRequired"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "closed"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-24",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "This browser tab is closed. Call preview_open.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-24",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "closed"
+      },
+      "reason": "closed"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "interrupted"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-25",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "Browser control changed. Take a fresh snapshot before trying again.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-25",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "interrupted"
+      },
+      "reason": "interrupted"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "dialogPending"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-26",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "A browser dialog is pending. Read preview_status and resolve it with preview_dialog.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-26",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "dialogPending"
+      },
+      "reason": "dialogPending"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "tabLimit"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-27",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "Too many server browser tabs are open. Close one with t3_preview_close, or reuse a tabId from preview_status tabs.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-27",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "tabLimit"
+      },
+      "reason": "tabLimit"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped",
+      "detail": "no such reason"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-28",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "Preview automation navigate was interrupted on client server-browser.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-28",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "remoteDetailKind": "string",
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped",
+       "detail": "no such reason"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "message": "stopped"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-29",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationControlInterruptedError",
+     "message": "Preview automation navigate was interrupted on client server-browser.",
+     "json": {
+      "_tag": "PreviewAutomationControlInterruptedError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-29",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationControlInterruptedError",
+      "remoteMessageLength": 7,
+      "cause": {
+       "_tag": "PreviewAutomationControlInterruptedError",
+       "message": "stopped"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationExecutionError",
+      "message": "Navigation to http://localhost:1/ failed: ERR_CONNECTION_REFUSED"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-30",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationExecutionError",
+     "message": "Preview automation navigate failed: Navigation to http://localhost:1/ failed: ERR_CONNECTION_REFUSED",
+     "json": {
+      "_tag": "PreviewAutomationExecutionError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-30",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationExecutionError",
+      "remoteMessageLength": 64,
+      "cause": {
+       "_tag": "PreviewAutomationExecutionError",
+       "message": "Navigation to http://localhost:1/ failed: ERR_CONNECTION_REFUSED"
+      },
+      "reason": "Navigation to http://localhost:1/ failed: ERR_CONNECTION_REFUSED"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationExecutionError",
+      "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀 and more"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-31",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationExecutionError",
+     "message": "Preview automation navigate failed: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "json": {
+      "_tag": "PreviewAutomationExecutionError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-31",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationExecutionError",
+      "remoteMessageLength": 510,
+      "cause": {
+       "_tag": "PreviewAutomationExecutionError",
+       "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀 and more"
+      },
+      "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "open",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationUnknownProfileError",
+      "message": "No browser profile is named \"x\"."
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-32",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "open",
+    "input": {},
+    "timeoutMs": 660000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationExecutionError",
+     "message": "Preview automation open failed: No browser profile is named \"x\".",
+     "json": {
+      "_tag": "PreviewAutomationExecutionError",
+      "operation": "open",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-32",
+      "timeoutMs": 660000,
+      "remoteTag": "PreviewAutomationUnknownProfileError",
+      "remoteMessageLength": 32,
+      "cause": {
+       "_tag": "PreviewAutomationUnknownProfileError",
+       "message": "No browser profile is named \"x\"."
+      },
+      "reason": "No browser profile is named \"x\"."
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "message": "page.goto: Timeout 15000ms exceeded."
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-33",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTimeoutError",
+     "message": "Preview automation navigate timed out after 15000ms.",
+     "json": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-33",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTimeoutError",
+      "remoteMessageLength": 36,
+      "cause": {
+       "_tag": "PreviewAutomationTimeoutError",
+       "message": "page.goto: Timeout 15000ms exceeded."
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "message": "late",
+      "detail": {
+       "timeoutMs": 400
+      }
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-34",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTimeoutError",
+     "message": "Preview automation navigate timed out after 400ms.",
+     "json": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-34",
+      "timeoutMs": 400,
+      "remoteTag": "PreviewAutomationTimeoutError",
+      "remoteMessageLength": 4,
+      "remoteDetailKind": "object",
+      "cause": {
+       "_tag": "PreviewAutomationTimeoutError",
+       "message": "late",
+       "detail": {
+        "timeoutMs": 400
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "navigate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "message": "late",
+      "detail": {
+       "timeoutMs": 90000,
+       "reason": "element is not visible"
+      }
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-35",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "navigate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTimeoutError",
+     "message": "Preview automation navigate timed out after 15000ms. element is not visible",
+     "json": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "operation": "navigate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-35",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTimeoutError",
+      "remoteMessageLength": 4,
+      "remoteDetailKind": "object",
+      "cause": {
+       "_tag": "PreviewAutomationTimeoutError",
+       "message": "late",
+       "detail": {
+        "timeoutMs": 90000,
+        "reason": "element is not visible"
+       }
+      },
+      "reason": "element is not visible"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "snapshot",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "message": "late",
+      "detail": {
+       "timeoutMs": 10000,
+       "pendingStages": [
+        "screenshot",
+        "accessibility tree"
+       ]
+      }
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-36",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "snapshot",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTimeoutError",
+     "message": "Preview automation snapshot timed out after 10000ms. Waiting for: screenshot, accessibility tree.",
+     "json": {
+      "_tag": "PreviewAutomationTimeoutError",
+      "operation": "snapshot",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-36",
+      "timeoutMs": 10000,
+      "remoteTag": "PreviewAutomationTimeoutError",
+      "remoteMessageLength": 4,
+      "remoteDetailKind": "object",
+      "cause": {
+       "_tag": "PreviewAutomationTimeoutError",
+       "message": "late",
+       "detail": {
+        "timeoutMs": 10000,
+        "pendingStages": [
+         "screenshot",
+         "accessibility tree"
+        ]
+       }
+      },
+      "pendingStages": [
+       "screenshot",
+       "accessibility tree"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "click",
+    "input": {
+     "locator": "role=button"
+    },
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "message": "bad"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-37",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "click",
+    "input": {
+     "locator": "role=button"
+    },
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationInvalidSelectorError",
+     "message": "Preview automation click received an invalid locator (11 characters). Use aria-ref=<ref> from the latest snapshot or a Playwright role/text selector; put CSS in selector.",
+     "json": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "operation": "click",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-37",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationInvalidSelectorError",
+      "remoteMessageLength": 3,
+      "cause": {
+       "_tag": "PreviewAutomationInvalidSelectorError",
+       "message": "bad"
+      },
+      "selectorKind": "locator",
+      "selectorLength": 11
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "click",
+    "input": {
+     "selector": "div >>"
+    },
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "message": "bad"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-38",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "click",
+    "input": {
+     "selector": "div >>"
+    },
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationInvalidSelectorError",
+     "message": "Preview automation click received an invalid selector (6 characters). selector takes CSS; use locator for aria-ref=<ref>, role, or text targets.",
+     "json": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "operation": "click",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-38",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationInvalidSelectorError",
+      "remoteMessageLength": 3,
+      "cause": {
+       "_tag": "PreviewAutomationInvalidSelectorError",
+       "message": "bad"
+      },
+      "selectorKind": "selector",
+      "selectorLength": 6
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "click",
+    "input": {
+     "x": 1,
+     "y": 2
+    },
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "message": "bad"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-39",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "click",
+    "input": {
+     "x": 1,
+     "y": 2
+    },
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationInvalidSelectorError",
+     "message": "Preview automation click received an invalid selector.",
+     "json": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "operation": "click",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-39",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationInvalidSelectorError",
+      "remoteMessageLength": 3,
+      "cause": {
+       "_tag": "PreviewAutomationInvalidSelectorError",
+       "message": "bad"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "click",
+    "input": {
+     "locator": "aria-ref=t3-1-e2"
+    },
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "message": "stale",
+      "detail": {
+       "staleRef": true
+      }
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-40",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "click",
+    "input": {
+     "locator": "aria-ref=t3-1-e2"
+    },
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationInvalidSelectorError",
+     "message": "This element ref is stale. Navigation, dialogs, and new snapshots replace refs; take a fresh snapshot and use its refs.",
+     "json": {
+      "_tag": "PreviewAutomationInvalidSelectorError",
+      "operation": "click",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-40",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationInvalidSelectorError",
+      "remoteMessageLength": 5,
+      "remoteDetailKind": "object",
+      "cause": {
+       "_tag": "PreviewAutomationInvalidSelectorError",
+       "message": "stale",
+       "detail": {
+        "staleRef": true
+       }
+      },
+      "selectorKind": "locator",
+      "selectorLength": 16,
+      "staleRef": true
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "type",
+    "input": {
+     "locator": "role=button"
+    },
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTargetNotEditableError",
+      "message": "not an <input>"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-41",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "type",
+    "input": {
+     "locator": "role=button"
+    },
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTargetNotEditableError",
+     "message": "Preview automation type requires an editable locator (11 characters).",
+     "json": {
+      "_tag": "PreviewAutomationTargetNotEditableError",
+      "operation": "type",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-41",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTargetNotEditableError",
+      "remoteMessageLength": 14,
+      "cause": {
+       "_tag": "PreviewAutomationTargetNotEditableError",
+       "message": "not an <input>"
+      },
+      "selectorKind": "locator",
+      "selectorLength": 11
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "type",
+    "input": {},
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTargetNotEditableError",
+      "message": "not editable",
+      "detail": {
+       "selectorKind": "focused-element"
+      }
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-42",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "type",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTargetNotEditableError",
+     "message": "Preview automation type requires an editable focused element.",
+     "json": {
+      "_tag": "PreviewAutomationTargetNotEditableError",
+      "operation": "type",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-42",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTargetNotEditableError",
+      "remoteMessageLength": 12,
+      "remoteDetailKind": "object",
+      "cause": {
+       "_tag": "PreviewAutomationTargetNotEditableError",
+       "message": "not editable",
+       "detail": {
+        "selectorKind": "focused-element"
+       }
+      },
+      "selectorKind": "focused-element"
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "type",
+    "input": {},
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationTargetNotEditableError",
+      "message": "not editable"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-43",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "type",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationTargetNotEditableError",
+     "message": "Preview automation type requires an editable target.",
+     "json": {
+      "_tag": "PreviewAutomationTargetNotEditableError",
+      "operation": "type",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-43",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationTargetNotEditableError",
+      "remoteMessageLength": 12,
+      "cause": {
+       "_tag": "PreviewAutomationTargetNotEditableError",
+       "message": "not editable"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "evaluate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationResultTooLargeError",
+      "message": "big",
+      "detail": {
+       "maximumBytes": 64000
+      }
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-44",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "evaluate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationResultTooLargeError",
+     "message": "Preview automation evaluate produced a result larger than 64000 bytes.",
+     "json": {
+      "_tag": "PreviewAutomationResultTooLargeError",
+      "operation": "evaluate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-44",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationResultTooLargeError",
+      "remoteMessageLength": 3,
+      "remoteDetailKind": "object",
+      "cause": {
+       "_tag": "PreviewAutomationResultTooLargeError",
+       "message": "big",
+       "detail": {
+        "maximumBytes": 64000
+       }
+      },
+      "maximumBytes": 64000
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "evaluate",
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationResultTooLargeError",
+      "message": "big"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-45",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "evaluate",
+    "input": {},
+    "timeoutMs": 15000
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationResultTooLargeError",
+     "message": "Preview automation evaluate produced a result that is too large.",
+     "json": {
+      "_tag": "PreviewAutomationResultTooLargeError",
+      "operation": "evaluate",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-45",
+      "timeoutMs": 15000,
+      "remoteTag": "PreviewAutomationResultTooLargeError",
+      "remoteMessageLength": 3,
+      "cause": {
+       "_tag": "PreviewAutomationResultTooLargeError",
+       "message": "big"
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": {
+    "operation": "waitFor",
+    "timeoutMs": 700,
+    "answer": {
+     "ok": false,
+     "error": {
+      "_tag": "PreviewAutomationUnavailableError",
+      "message": "no"
+     }
+    }
+   },
+   "asked": {
+    "requestId": "preview-46",
+    "threadId": "thread-1",
+    "tabId": null,
+    "tabIdExplicit": false,
+    "agentSessionId": "environment-1\u0000session-1\u0000thread-1",
+    "operation": "waitFor",
+    "input": {},
+    "timeoutMs": 700
+   },
+   "outcome": {
+    "error": {
+     "tag": "PreviewAutomationRemoteUnavailableError",
+     "message": "Preview automation waitFor is unavailable on client server-browser.",
+     "json": {
+      "_tag": "PreviewAutomationRemoteUnavailableError",
+      "operation": "waitFor",
+      "environmentId": "environment-1",
+      "threadId": "thread-1",
+      "providerSessionId": "session-1",
+      "providerInstanceId": "codex",
+      "clientId": "server-browser",
+      "connectionId": "connection",
+      "requestId": "preview-46",
+      "timeoutMs": 700,
+      "remoteTag": "PreviewAutomationUnavailableError",
+      "remoteMessageLength": 2,
+      "cause": {
+       "_tag": "PreviewAutomationUnavailableError",
+       "message": "no"
+      }
+     }
+    }
+   }
+  }
+ ],
+ "refusals": [
+  {
+   "name": "PreviewAutomationOpenInput",
+   "input": {
+    "tabId": "tab_1",
+    "reuseExistingTab": false
+   },
+   "message": "tabId cannot be combined with reuseExistingTab=false."
+  },
+  {
+   "name": "PreviewAutomationOpenInput",
+   "input": {
+    "tabId": "tab_1",
+    "reuseExistingTab": true
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationNavigateInput",
+   "input": {},
+   "message": "Provide exactly one of url or target."
+  },
+  {
+   "name": "PreviewAutomationNavigateInput",
+   "input": {
+    "url": "http://localhost:1",
+    "target": {
+     "kind": "environment-port",
+     "port": 3000
+    }
+   },
+   "message": "Provide exactly one of url or target."
+  },
+  {
+   "name": "PreviewAutomationNavigateInput",
+   "input": {
+    "target": {
+     "kind": "environment-port",
+     "port": 3000
+    }
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "fill",
+    "width": 300
+   },
+   "message": "Custom dimensions require both width and height."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "fill",
+    "height": 300
+   },
+   "message": "Custom dimensions require both width and height."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "fill",
+    "preset": "iphone-se"
+   },
+   "message": "Fill mode does not accept a preset, dimensions, or orientation."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "fill",
+    "orientation": "portrait"
+   },
+   "message": "Fill mode does not accept a preset, dimensions, or orientation."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "fill",
+    "width": 300,
+    "height": 300
+   },
+   "message": "Fill mode does not accept a preset, dimensions, or orientation."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "freeform"
+   },
+   "message": "Freeform mode requires width and height and does not accept a preset or orientation."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "freeform",
+    "width": 300,
+    "height": 300,
+    "preset": "iphone-se"
+   },
+   "message": "Freeform mode requires width and height and does not accept a preset or orientation."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "freeform",
+    "width": 300,
+    "height": 300,
+    "orientation": "landscape"
+   },
+   "message": "Freeform mode requires width and height and does not accept a preset or orientation."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "freeform",
+    "width": 3840,
+    "height": 2161
+   },
+   "message": "Custom viewport area must not exceed 8294400 pixels."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "freeform",
+    "width": 3840,
+    "height": 2160
+   },
+   "message": null
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "preset"
+   },
+   "message": "Preset mode requires a preset and does not accept custom dimensions."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-se",
+    "width": 300,
+    "height": 300
+   },
+   "message": "Preset mode requires a preset and does not accept custom dimensions."
+  },
+  {
+   "name": "PreviewAutomationResizeInput",
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-se",
+    "orientation": "landscape"
+   },
+   "message": null
+  }
+ ],
+ "viewports": [
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-se"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 375,
+    "height": 667,
+    "presetId": "iphone-se"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-se",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 375,
+    "height": 667,
+    "presetId": "iphone-se"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-se",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 667,
+    "height": 375,
+    "presetId": "iphone-se"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-xr"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 414,
+    "height": 896,
+    "presetId": "iphone-xr"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-xr",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 414,
+    "height": 896,
+    "presetId": "iphone-xr"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-xr",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 896,
+    "height": 414,
+    "presetId": "iphone-xr"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-12-pro"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 390,
+    "height": 844,
+    "presetId": "iphone-12-pro"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-12-pro",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 390,
+    "height": 844,
+    "presetId": "iphone-12-pro"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-12-pro",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 844,
+    "height": 390,
+    "presetId": "iphone-12-pro"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-14-pro-max"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 430,
+    "height": 932,
+    "presetId": "iphone-14-pro-max"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-14-pro-max",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 430,
+    "height": 932,
+    "presetId": "iphone-14-pro-max"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "iphone-14-pro-max",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 932,
+    "height": 430,
+    "presetId": "iphone-14-pro-max"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "pixel-7"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 412,
+    "height": 915,
+    "presetId": "pixel-7"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "pixel-7",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 412,
+    "height": 915,
+    "presetId": "pixel-7"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "pixel-7",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 915,
+    "height": 412,
+    "presetId": "pixel-7"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-s8-plus"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 360,
+    "height": 740,
+    "presetId": "samsung-galaxy-s8-plus"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-s8-plus",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 360,
+    "height": 740,
+    "presetId": "samsung-galaxy-s8-plus"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-s8-plus",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 740,
+    "height": 360,
+    "presetId": "samsung-galaxy-s8-plus"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-s20-ultra"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 412,
+    "height": 915,
+    "presetId": "samsung-galaxy-s20-ultra"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-s20-ultra",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 412,
+    "height": 915,
+    "presetId": "samsung-galaxy-s20-ultra"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-s20-ultra",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 915,
+    "height": 412,
+    "presetId": "samsung-galaxy-s20-ultra"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-mini"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 768,
+    "height": 1024,
+    "presetId": "ipad-mini"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-mini",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 768,
+    "height": 1024,
+    "presetId": "ipad-mini"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-mini",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1024,
+    "height": 768,
+    "presetId": "ipad-mini"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-air"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 820,
+    "height": 1180,
+    "presetId": "ipad-air"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-air",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 820,
+    "height": 1180,
+    "presetId": "ipad-air"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-air",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1180,
+    "height": 820,
+    "presetId": "ipad-air"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-pro"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1024,
+    "height": 1366,
+    "presetId": "ipad-pro"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-pro",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1024,
+    "height": 1366,
+    "presetId": "ipad-pro"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "ipad-pro",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1366,
+    "height": 1024,
+    "presetId": "ipad-pro"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "surface-pro-7"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 912,
+    "height": 1368,
+    "presetId": "surface-pro-7"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "surface-pro-7",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 912,
+    "height": 1368,
+    "presetId": "surface-pro-7"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "surface-pro-7",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1368,
+    "height": 912,
+    "presetId": "surface-pro-7"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "surface-duo"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 540,
+    "height": 720,
+    "presetId": "surface-duo"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "surface-duo",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 540,
+    "height": 720,
+    "presetId": "surface-duo"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "surface-duo",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 720,
+    "height": 540,
+    "presetId": "surface-duo"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "galaxy-z-fold-5"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 344,
+    "height": 882,
+    "presetId": "galaxy-z-fold-5"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "galaxy-z-fold-5",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 344,
+    "height": 882,
+    "presetId": "galaxy-z-fold-5"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "galaxy-z-fold-5",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 882,
+    "height": 344,
+    "presetId": "galaxy-z-fold-5"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "asus-zenbook-fold"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 853,
+    "height": 1280,
+    "presetId": "asus-zenbook-fold"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "asus-zenbook-fold",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 853,
+    "height": 1280,
+    "presetId": "asus-zenbook-fold"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "asus-zenbook-fold",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1280,
+    "height": 853,
+    "presetId": "asus-zenbook-fold"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-a51-71"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 412,
+    "height": 914,
+    "presetId": "samsung-galaxy-a51-71"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-a51-71",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 412,
+    "height": 914,
+    "presetId": "samsung-galaxy-a51-71"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "samsung-galaxy-a51-71",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 914,
+    "height": 412,
+    "presetId": "samsung-galaxy-a51-71"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "nest-hub"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1024,
+    "height": 600,
+    "presetId": "nest-hub"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "nest-hub",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 600,
+    "height": 1024,
+    "presetId": "nest-hub"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "nest-hub",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1024,
+    "height": 600,
+    "presetId": "nest-hub"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "nest-hub-max"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1280,
+    "height": 800,
+    "presetId": "nest-hub-max"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "nest-hub-max",
+    "orientation": "portrait"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 800,
+    "height": 1280,
+    "presetId": "nest-hub-max"
+   }
+  },
+  {
+   "input": {
+    "mode": "preset",
+    "preset": "nest-hub-max",
+    "orientation": "landscape"
+   },
+   "setting": {
+    "_tag": "preset",
+    "width": 1280,
+    "height": 800,
+    "presetId": "nest-hub-max"
+   }
+  },
+  {
+   "input": {
+    "mode": "fill"
+   },
+   "setting": {
+    "_tag": "fill"
+   }
+  },
+  {
+   "input": {
+    "mode": "freeform",
+    "width": 640,
+    "height": 480
+   },
+   "setting": {
+    "_tag": "freeform",
+    "width": 640,
+    "height": 480
+   }
+  }
+ ],
+ "unavailable": {
+  "message": "MCP credential does not grant the preview capability: browser preview tools are off for this thread. Do not retry them. To check a page, use a headless browser from the shell, such as Playwright, or curl. The user can turn on \"Agent browser access\" in Settings; it applies when the agent session next starts.",
+  "json": {
+   "_tag": "PreviewAutomationUnavailableError",
+   "capability": "preview",
+   "environmentId": "environment-1",
+   "threadId": "thread-1",
+   "providerSessionId": "session-1",
+   "providerInstanceId": "codex"
+  }
+ }
+}
