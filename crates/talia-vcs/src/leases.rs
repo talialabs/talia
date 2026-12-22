@@ -260,6 +260,8 @@ impl Services {
             return self.project_checkouts(project_id).await.map_err(cause);
         };
         let mut checkouts = vec![worktree.to_owned()];
+        // A thread can be bound to a folder inside its checkout.
+        checkouts.extend(self.workflow.root(worktree).await);
         // In a task folder also the others, which upstream leaves out.
         for path in [worktree, &real_folder(worktree).await] {
             let folder = store::find_containing(&self.store, path).await;

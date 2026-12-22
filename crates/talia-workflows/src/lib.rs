@@ -11,6 +11,8 @@ mod host;
 mod rpc;
 mod runs;
 mod service;
+mod signals;
+mod steps;
 mod store;
 mod streams;
 #[cfg(test)]

@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// With this in the user's config, git would write into submodules before anyone
+/// has looked whether they were saved.
+const ALONE: [&str; 2] = ["-c", "submodule.recurse=false"];
+
 impl GitDriver {
     /// Puts the files and index of `cwd` back to a checkpoint, and those of its
     /// submodules. `None` when there is none to restore, else why submodules
@@ -34,27 +38,33 @@ impl GitDriver {
             }
             result?;
             let mut failed = Vec::new();
-            if !self.has_gitlinks(cwd).await? {
-                return Ok(Some(failed));
-            }
             // The root is restored, so a failing submodule must not hide that.
-            let submodules = match self.list_submodules(cwd).await {
-                Ok(submodules) => submodules,
-                Err(error) if error.is_cancelled() => return Err(error),
-                Err(error) => {
-                    // With a snapshot nothing is lost: they are not touched. Else
-                    // this may be the way back from a restore that did.
-                    if restore.snapshot_ref.is_none() {
-                        failed.push(error);
-                    }
-                    Vec::new()
-                }
+            let submodules = match &restore.submodules {
+                Submodules::These(submodules) => submodules.clone(),
+                _ if !self.has_gitlinks(cwd).await? => Vec::new(),
+                _ => match self.list_submodules(cwd).await {
+                    Ok(submodules) => submodules,
+                    Err(error) if error.is_cancelled() => return Err(error),
+                    // `.gitmodules` cannot be read, or lacks one.
+                    Err(error) => match self.checked_out_gitlinks(cwd, &commit).await {
+                        Ok(submodules) => submodules,
+                        Err(also) if also.is_cancelled() => return Err(also),
+                        Err(_) => {
+                            failed.push(error);
+                            Vec::new()
+                        }
+                    },
+                },
             };
             for submodule in submodules {
                 let own = Restore {
                     cwd: submodule,
                     checkpoint_ref: restore.checkpoint_ref.clone(),
-                    snapshot_ref: restore.snapshot_ref.clone(),
+                    submodules: match &restore.submodules {
+                        // Those within are among them.
+                        Submodules::These(_) => Submodules::These(Vec::new()),
+                        other => other.clone(),
+                    },
                     ..Restore::default()
                 };
                 match self.restore_submodule(&own).await {
@@ -75,11 +85,11 @@ impl GitDriver {
     }
 
     async fn restore_submodule(&self, own: &Restore) -> Result<Option<Vec<Error>>> {
-        if let Some(snapshot) = &own.snapshot_ref
+        if let Submodules::Saved(saved) = &own.submodules
+            && !saved.contains(&own.cwd)
             && self
                 .has_checkpoint_ref(&own.cwd, &own.checkpoint_ref)
                 .await?
-            && !self.has_checkpoint_ref(&own.cwd, snapshot).await?
         {
             let detail = "The submodule's present files could not be saved first.";
             return Err(Error::exit(RESTORE, "git restore", &own.cwd, 1, detail));
@@ -90,7 +100,7 @@ impl GitDriver {
     async fn reset_index(&self, cwd: &Path, scope: &[String]) -> Result<()> {
         // clean can remove './' itself.
         recreate(cwd).await?;
-        let mut command = args([&["reset", "--quiet", "--"]]);
+        let mut command = args([&ALONE, &["reset", "--quiet", "--"]]);
         command.extend(scope.iter().map(OsString::from));
         self.git(RESTORE, cwd, command).await?;
         Ok(())
@@ -136,7 +146,15 @@ impl GitDriver {
                 .await?;
             let sparse = config_enabled(&config.stdout, "core.sparsecheckout");
             let ignore_case = config_enabled(&config.stdout, "core.ignorecase");
-            let base: &[&str] = &["restore", "--source", commit, "--worktree", "--staged"];
+            let base: &[&str] = &[
+                ALONE[0],
+                ALONE[1],
+                "restore",
+                "--source",
+                commit,
+                "--worktree",
+                "--staged",
+            ];
             // Outside sparse checkout every skip-worktree bit was set by hand.
             let all: &[&str] = if sparse {
                 &["--"]

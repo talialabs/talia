@@ -29,6 +29,6 @@ pub mod titles;
 pub mod vcs;
 pub mod wire;
 
-pub use client::{Action, Client, Event, View};
+pub use client::{Action, Client, Event, RunView, Script, View};
 pub use pairing::Pairing;
 pub use store::{Session, Store};

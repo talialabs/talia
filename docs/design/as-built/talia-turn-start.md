@@ -65,7 +65,9 @@ holds the folder (`FolderLeases::start_turn`, `talia-vcs`), so that no undo,
 switch, pull or commit works in it. The setup script of a restored worktree runs
 without the lease, since it opens a terminal, which waits for starts; then the
 start begins again (`Halt::NeedsSetUp`). It also begins again when the thread
-has moved while it waited (`Halt::Moved`). `tests/it/folders.rs` has these.
+has moved while it waited (`Halt::Moved`). `tests/it/folders.rs` has these. The
+attempt is noted before the wait, so that a folder that cannot be read ends the
+run with a message on the last try and not in an endless "starting".
 
 A message `/logout` never reaches the agent of an instance whose sign-in takes it
 (Antigravity): `checks.rs` asks the kernel's `SignInGate::prompt_command`
@@ -79,7 +81,6 @@ person's message does this, not an agent's or a schedule's.
 - `/compact` while the whole summary still waits for a new session is not
   refused ("Nothing to compact yet").
 - Prepared compactions are not used.
-- There are no launch slots for delegated tasks.
 - After a change of model the stored context usage has no window from the new
   model (`getModelContextWindow`).
 - Codex only: message references, receipts for steers carried into a restart,

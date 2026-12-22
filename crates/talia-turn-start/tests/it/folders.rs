@@ -230,4 +230,10 @@ async fn a_start_whose_folder_cannot_be_read_is_tried_again() {
     assert!(failed.unwrap_err().retry);
     assert_eq!(world.called(), [""; 0]);
     assert_eq!(world.writes().len(), 0);
+
+    // The last time the person is told, instead of a run that starts for ever.
+    starter.start(&thread, &run, false).await.unwrap();
+    assert_eq!(world.called(), [""; 0]);
+    let writes = serde_json::to_string(&world.writes()).unwrap();
+    assert!(writes.contains("could not start this turn"), "{writes}");
 }

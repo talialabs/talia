@@ -25,6 +25,9 @@ its model is chosen for; `talia-launch` calls it.
 The capabilities `otlpEndpointCheck`, `npmReleaseLookup` and, everywhere but on
 Windows, `localServerStop` are announced.
 
+The same scan answers `talia_kernel::AgentServers` (upstream's `hasAgentServerForThreads`): whether an agent
+of one of these threads has a listener, with every owner asked anew. The sessions ask before they end.
+
 ## What sends a key
 
 `generators.rs`: only to the address of the API itself, a saved key only to the

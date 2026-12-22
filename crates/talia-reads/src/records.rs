@@ -541,10 +541,15 @@ impl Read<'_> {
             .bind(&result.environment_id)
             .push("AND json_extract(payload_json, '$.remoteChild.threadId') =")
             .bind(result.thread_id.as_str())
-            .push(
-                "AND json_extract(payload_json, '$.completionDelivery.sharedRemoteResult') IS NULL
-                AND completion_delivery_state IS NOT 'disposed'",
-            );
+            .push(match result.shared {
+                true => {
+                    "AND json_extract(payload_json, '$.completionDelivery.sharedRemoteResult') = 1"
+                }
+                false => {
+                    "AND json_extract(payload_json, '$.completionDelivery.sharedRemoteResult') IS NULL
+                    AND completion_delivery_state IS NOT 'disposed'"
+                }
+            });
         }
         if let Some(run_ids) = &filter.subagent_run_ids {
             sql.push("AND run_id IN").each(run_ids)?;

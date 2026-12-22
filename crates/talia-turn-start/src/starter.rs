@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
@@ -16,7 +16,7 @@ use talia_contracts::{
     OrchestrationV2UserMessageInputIntent as Intent, ThreadTokenUsageSnapshot,
 };
 use talia_kernel::{
-    BaselineInput, Cause, ContextHandoffs, EffectError, Env, EventSink, FolderLease,
+    Admission, BaselineInput, Cause, ContextHandoffs, EffectError, Env, EventSink, FolderLease,
     PolicyAboveCeiling, ReadError, Reads, RecordFilter, RootRun, RunControls, SessionError,
     SinkError, StartingRun, TurnStartContext, TurnStarter, Write, cause,
 };
@@ -49,6 +49,9 @@ pub(crate) enum Halt {
     /// The worktree was made again and its setup has to run, without the lease.
     /// It can take long, so everything is read again after it.
     NeedsSetUp(Arc<Start>),
+    /// A delegated task lost its launch slot and waits for another, without the
+    /// lease too.
+    NotAdmitted,
     /// The thread got another folder while this waited for the one it had.
     Moved,
     Failed(Cause),
@@ -77,12 +80,15 @@ pub(crate) enum StartError {
 
 /// [`TurnStarter`] over the services around it.
 pub struct Starter {
-    services: Services,
+    pub(crate) services: Services,
+    /// Of the one start of a delegated task this was made for.
+    pub(crate) admission: Option<Arc<dyn Admission>>,
 }
 
 /// One start: the run, what was read about it and whom to call.
 pub(crate) struct Start {
     pub services: Services,
+    pub admission: Option<Arc<dyn Admission>>,
     pub context: TurnStartContext,
     pub starting: Starting,
     pub provider_thread: ProviderThread,
@@ -113,7 +119,10 @@ struct Ready {
 
 impl Starter {
     pub fn new(services: Services) -> Self {
-        Self { services }
+        Self {
+            services,
+            admission: None,
+        }
     }
 
     async fn run(
@@ -121,8 +130,13 @@ impl Starter {
         thread_id: &ThreadId,
         run_id: &RunId,
         will_retry: bool,
-        captured: &OnceLock<StartingRun>,
+        captured: &Captured,
     ) -> Result<(), Halt> {
+        // Before the wait for the folder, which can fail too.
+        captured.note(
+            thread_id,
+            self.stored_run(thread_id, run_id).await?.as_ref(),
+        );
         let leased = self.lease(thread_id).await?;
         let context = self
             .services
@@ -135,22 +149,15 @@ impl Starter {
         if context.records.thread.deleted_at.is_some() || run.status != RunStatus::Starting {
             return Ok(());
         }
-        if let (Some(attempt), Some(node)) = (&run.active_attempt_id, &run.root_node_id) {
-            let _ = captured.set(StartingRun {
-                thread_id: thread_id.clone(),
-                run_id: run_id.clone(),
-                attempt_id: attempt.clone(),
-                root_node_id: node.clone(),
-                message: None,
-            });
-        }
+        captured.note(thread_id, Some(run));
         let (lease, folder) = leased.unzip();
         let lease = lease.map(Arc::new);
         if folder.is_some_and(|folder| folder != folder_of(&context.records.thread)) {
             return Err(Halt::Moved);
         }
-        let start = Start::new(self.services.clone(), context, run_id, will_retry)
+        let mut start = Start::new(self.services.clone(), context, run_id, will_retry)
             .ok_or_else(|| StartError::Incomplete(run_id.clone()))?;
+        start.admission.clone_from(&self.admission);
         let start = Arc::new(start);
         let ready = start.prepare(lease.as_ref()).await?;
         // From the write on the run must have an owner, also when the caller
@@ -162,6 +169,21 @@ impl Starter {
             Ok(result) => result,
             Err(error) => Err(Halt::Failed(cause(error))),
         }
+    }
+
+    async fn stored_run(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<Option<Run>, ReadError> {
+        let filter = RecordFilter {
+            run_ids: Some(vec![run_id.clone()]),
+            ..RecordFilter::default()
+        };
+        let reads = self.services.reads.get();
+        let records = reads.thread_records(thread_id, &[RecordField::Runs], filter);
+        let mut runs = records.await?.runs.into_iter();
+        Ok(runs.find(|run| run.id == *run_id))
     }
 
     /// Waits until nobody changes the thread's folder, and keeps it so until the
@@ -181,6 +203,29 @@ impl Starter {
     }
 }
 
+/// The attempt that a start is for, which is the one to end when the last try
+/// fails. Another can be current by then.
+#[derive(Default)]
+struct Captured(Mutex<Option<StartingRun>>);
+
+impl Captured {
+    fn note(&self, thread_id: &ThreadId, run: Option<&Run>) {
+        let Some(run) = run.filter(|run| run.status == RunStatus::Starting) else {
+            return;
+        };
+        if let (Some(attempt), Some(node)) = (&run.active_attempt_id, &run.root_node_id) {
+            let starting = StartingRun {
+                thread_id: thread_id.clone(),
+                run_id: run.id.clone(),
+                attempt_id: attempt.clone(),
+                root_node_id: node.clone(),
+                message: None,
+            };
+            *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(starting);
+        }
+    }
+}
+
 /// What says where a thread works: its worktree, or its project's folder.
 type Folder = (ProjectId, Option<String>);
 
@@ -197,12 +242,16 @@ impl TurnStarter for Starter {
         run_id: &RunId,
         will_retry: bool,
     ) -> Result<(), EffectError> {
-        let captured = OnceLock::new();
+        let captured = Captured::default();
         // Upstream starts again at most twice, and as often after each setup.
         let mut again = 0;
         let started = loop {
             match self.run(thread_id, run_id, will_retry, &captured).await {
                 Err(Halt::NeedsSetUp(start)) => match start.set_up_worktree().await {
+                    Ok(()) => again = 0,
+                    ended => break ended,
+                },
+                Err(Halt::NotAdmitted) => match self.wait_again().await {
                     Ok(()) => again = 0,
                     ended => break ended,
                 },
@@ -212,12 +261,16 @@ impl TurnStarter for Starter {
             }
         };
         let error = match started {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::NeedsSetUp(_) | Halt::Moved) => {
+            Ok(())
+            | Err(
+                Halt::Settled | Halt::Again | Halt::NeedsSetUp(_) | Halt::NotAdmitted | Halt::Moved,
+            ) => {
                 return Ok(());
             }
             Err(Halt::Failed(error)) => error,
         };
-        match captured.into_inner() {
+        let captured = captured.0.into_inner();
+        match captured.unwrap_or_else(PoisonError::into_inner) {
             Some(run) if !will_retry => {
                 let run_id = run_id.as_str();
                 tracing::warn!(run = run_id, %error, "the last attempt to start a run failed");
@@ -264,13 +317,16 @@ impl TurnStarter for Starter {
         let services = &self.services;
         let (env, sink) = (services.env.get(), services.sink.get());
         match settle(env, &**sink, &state, &records.turn_items, ending).await {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::NeedsSetUp(_) | Halt::Moved) => Ok(()),
+            Ok(())
+            | Err(
+                Halt::Settled | Halt::Again | Halt::NeedsSetUp(_) | Halt::NotAdmitted | Halt::Moved,
+            ) => Ok(()),
             Err(Halt::Failed(error)) => Err(failed(run_id, error, true)),
         }
     }
 }
 
-fn failed(run: &RunId, cause: Cause, retry: bool) -> EffectError {
+pub(crate) fn failed(run: &RunId, cause: Cause, retry: bool) -> EffectError {
     EffectError {
         message: format!("Failed to start provider turn for run {run}."),
         retry,
@@ -302,6 +358,7 @@ impl Start {
         let commands = commands.map(|message| message.id.clone()).collect();
         let rewound = Rewound::of(records, run, &provider_thread, &commands);
         Some(Self {
+            admission: None,
             fork: fork::pending_native_fork(records, run),
             side_chat: SideChat::of(records, run, &commands),
             carried: checks::pending_handoffs(records, run, &provider_thread, &commands, &rewound),
@@ -440,6 +497,7 @@ impl Start {
         let policy = self.policy().await?;
         self.still_starting().await?;
         self.end_abandoned_turns().await?;
+        self.still_admitted().await?;
         let baseline = self.baseline().await;
         let broken = self.provider_thread.status == ProviderThreadStatus::Error;
         // Opened without the broken native id, a session that was not live
