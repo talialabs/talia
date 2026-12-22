@@ -15,7 +15,7 @@ mod signal;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest};
+use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::ClientActivityReportInput;
 use talia_kernel::{Env, SettingsReader};
 
@@ -131,6 +131,12 @@ impl Feature for TelemetryFeature {
         let Some((machine, claude)) = parts else {
             return;
         };
+        // What shows the app's button to stop a found server; upstream offers
+        // it everywhere but on Windows.
+        if !cfg!(windows) {
+            app.slot::<EnvironmentCapabilities>()
+                .announce(&["localServerStop"]);
+        }
         let env: Need<Env> = app.needs();
         let settings: Need<dyn SettingsReader> = app.needs();
         let leases = Arc::new(Leases::default());
