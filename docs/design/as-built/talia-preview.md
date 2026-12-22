@@ -63,4 +63,28 @@ Less than upstream:
 - `upload` needs the file input's locator: no file picker is intercepted, so `preview_status`
   never reports one.
 - The covering element is checked for in the main frame only.
-- Recordings (`preview_recording_start`, `_stop`), downloads and HTTP sign-in are not built.
+
+## The download
+
+The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
+upstream's 15 minutes for it all, the server has 30 s to be reached and the download may stand
+still for 60 s. After an install, other versions go, but for the newest of them.
+
+## Missing
+
+Not built:
+
+- Recordings (`preview_recording_start`, `_stop`).
+- Downloads and uploads by the person, with their two HTTP routes; an address that is a download
+  ends as `Idle`, where upstream says `LoadFailed` (-3, `ERR_ABORTED`).
+- HTTP sign-in, `<select>` menus, copying to the person's clipboard, PDF pages.
+- `preview.clearProfile` (the settings button has no handler) and `subscribeHtmlPreviewTheme`.
+
+Less than upstream:
+
+- A viewer's mouse moves are not merged when they pile up.
+- Cookies that last a session go with the last tab of a profile; upstream keeps a profile's
+  context until the server stops, and closes only the incognito browser after 5 idle minutes.
+- A crashed page is not noticed.
+- Closing has no time limit (upstream: 5 s).
+- No smaller pictures during motion, no close code 4503, no badge for service workers.

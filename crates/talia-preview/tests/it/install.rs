@@ -275,3 +275,83 @@ async fn an_entry_outside_the_browsers_folder_is_refused() -> anyhow::Result<()>
     assert_eq!(refused(empty.clone(), &empty).await?, words("noProgram"));
     Ok(())
 }
+
+fn root(home: &Path) -> std::path::PathBuf {
+    home.join("tools/chrome-headless-shell/linux64")
+}
+
+fn left(home: &Path) -> anyhow::Result<Vec<String>> {
+    let mut names = std::fs::read_dir(root(home))?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    names.sort();
+    Ok(names)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_that_stands_still_is_given_up() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let archive = shell()?;
+    let (installer, _served) = installer(home.path(), &archive, archive.clone(), 0);
+    let refused = installer.executable(Duration::from_secs(120)).await;
+    let said = refused.err().map(|error| error.to_string());
+    assert_eq!(said, Some(words("downloadFailed")));
+    assert_eq!(left(home.path())?, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_install_removes_all_but_the_newest_other_version() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    // The last is a download of another server's that still runs.
+    for name in ["99.0.0.0", "100.0.0.2", "100.0.0.10", ".install-running"] {
+        std::fs::create_dir_all(root(home.path()).join(name))?;
+    }
+    let archive = shell()?;
+    let (installer, _served) = installer(home.path(), &archive, archive.clone(), 1);
+    installer.executable(LONG).await?;
+    assert_eq!(
+        left(home.path())?,
+        [".install-running", "100.0.0.10", VERSION]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_browser_installed_meanwhile_is_left_alone() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let home = tempfile::tempdir()?;
+    let archive = shell()?;
+    let (installer, served) = installer(home.path(), &archive, archive.clone(), 0);
+    assert!(installer.executable(Duration::ZERO).await.is_err());
+    // As another server sharing the home would.
+    let folder = root(home.path()).join(VERSION);
+    std::fs::create_dir_all(&folder)?;
+    let theirs = folder.join("chrome-headless-shell");
+    std::fs::write(&theirs, "theirs")?;
+    std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755))?;
+    served.gate.add_permits(1);
+    assert_eq!(installer.executable(LONG).await?, theirs);
+    assert_eq!(std::fs::read(&theirs)?, b"theirs");
+    assert_eq!(left(home.path())?, [VERSION]);
+    Ok(())
+}
+
+#[test]
+fn a_server_that_stops_leaves_nothing_of_its_download() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let archive = shell()?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let (installer, _served) = installer(home.path(), &archive, archive.clone(), 0);
+    runtime.block_on(async {
+        assert!(installer.executable(Duration::ZERO).await.is_err());
+        while !left(home.path()).is_ok_and(|names| !names.is_empty()) {
+            tokio::task::yield_now().await;
+        }
+    });
+    drop(runtime);
+    assert_eq!(left(home.path())?, Vec::<String>::new());
+    Ok(())
+}
