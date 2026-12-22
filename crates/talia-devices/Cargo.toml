@@ -30,7 +30,6 @@ talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
-talia-settings = { path = "../talia-settings" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -44,6 +43,7 @@ axum.workspace = true
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 [[test]]
 name = "it"

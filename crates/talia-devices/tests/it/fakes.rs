@@ -19,9 +19,8 @@ use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, ServerOptions};
 use talia_contracts::ServerSettings;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Cause, Env, SettingsReader, SettingsWriter};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
-use talia_settings::SettingsWriter;
 
 const TOOLS: [(&str, &str, &str); 2] = [
     ("expo-device-hub", "0.26.1", "dist/server/cli.mjs"),
@@ -256,12 +255,14 @@ impl SettingsReader for Settings {
 
 #[async_trait]
 impl SettingsWriter for Settings {
-    async fn patch(&self, patch: Value) -> Result<(), talia_app::RpcError> {
-        let mut current = lock(&self.0);
-        for (key, value) in patch.as_object().into_iter().flatten() {
-            current[key] = value.clone();
+    async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        {
+            let mut current = lock(&self.0);
+            for (key, value) in patch.as_object().into_iter().flatten() {
+                current[key] = value.clone();
+            }
         }
-        Ok(())
+        Ok(SettingsReader::current(self))
     }
 }
 

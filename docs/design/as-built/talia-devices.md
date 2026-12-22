@@ -18,6 +18,15 @@ Files that install, delete, stop processes or hold tokens: `toolchain.rs` (insta
 tool versions), `local.rs` (stops a hub or daemon a previous server left), `agent_target.rs`
 (writes a daemon's token to a file).
 
+## Where it differs
+
+- A hub that does not leave within 30 s of `SIGTERM` is killed, so that the server can always
+  stop. Upstream waits without end.
+
+`tests/it/tools.rs` and the unit tests of `toolchain.rs` and `maintenance.rs` are upstream's
+startup, install and pruning tests, on a `node` and an `npm` that are scripts (pruning needs a
+real `node`, and checks nothing without one).
+
 ## Missing
 
 - The hub proxy (`/api/device-hub/*`), so the panel has no picture yet.

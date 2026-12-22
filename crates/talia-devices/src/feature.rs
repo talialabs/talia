@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -12,8 +13,7 @@ use serde_json::{Value, json};
 use talia_app::{
     Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming,
 };
-use talia_kernel::{Env, SettingsReader};
-use talia_settings::SettingsWriter;
+use talia_kernel::{Env, SettingsReader, SettingsWriter};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -44,10 +44,8 @@ impl Settings for Switches {
     }
 
     async fn update(&self, patch: Value) -> Result<(), String> {
-        self.writer
-            .patch(patch)
-            .await
-            .map_err(|error| error.to_string())
+        let changed = self.writer.update(patch).await;
+        changed.map(drop).map_err(|error| error.to_string())
     }
 }
 
@@ -55,6 +53,7 @@ struct Needs {
     vars: BTreeMap<OsString, OsString>,
     os: Os,
     ports: PortSource,
+    working_directory: PathBuf,
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
@@ -78,7 +77,7 @@ impl Devices {
                 let env = HostEnv {
                     os: needs.os,
                     vars: needs.vars.clone(),
-                    cwd: options.cwd.clone(),
+                    cwd: needs.working_directory.clone(),
                 };
                 let local: Arc<dyn DeviceHost> = Arc::new(LocalHost::new(
                     LocalConfig {
@@ -116,6 +115,10 @@ pub struct DeviceFeature {
     pub os: Os,
     /// The port the device hub is told to listen on.
     pub ports: PortSource,
+    /// Where the device tools are run: the folder the server was started in, as
+    /// upstream's, not the project's, whose `.npmrc` could name another
+    /// registry for what is installed.
+    pub working_directory: PathBuf,
 }
 
 impl Default for DeviceFeature {
@@ -124,6 +127,7 @@ impl Default for DeviceFeature {
             environment: std::env::vars_os().collect(),
             os: Os::current(),
             ports: Arc::new(reserve_loopback_port),
+            working_directory: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
         }
     }
 }
@@ -228,6 +232,7 @@ impl Feature for DeviceFeature {
                 vars: self.environment.iter().cloned().collect(),
                 os: self.os,
                 ports: self.ports.clone(),
+                working_directory: self.working_directory.clone(),
                 options: app.needs(),
                 env: app.needs(),
                 settings: app.needs(),
@@ -305,9 +310,10 @@ impl Feature for DeviceFeature {
         app.on_stop(move || {
             let devices = devices.clone();
             async move {
-                if let Some(service) = devices.service.get() {
-                    service.stop_local_helpers().await;
-                }
+                // Made here if nothing was asked: an agent daemon that a server
+                // which crashed left behind is stopped by the next one to stop.
+                // Making it only looks at files.
+                devices.get().await.stop_local_helpers().await;
                 Ok(())
             }
         });
