@@ -11,6 +11,7 @@ const AGAIN = "these threads after a restart";
 const SECONDS = {
   "a tool, a stop and an answer": 18,
   "a picture with a message": 20,
+  "a document with a message": 10,
   "two threads at once": 14,
   "a queued message": 15,
   "a long thread": 36,
@@ -35,6 +36,7 @@ const SECONDS = {
   "another login for Antigravity": 17,
   "a thread of Codex": 31,
   "Antigravity installed from its settings": 20,
+  "Claude Code installed by its own script": 20,
   "the issue trackers": 20,
   "the issues of GitLab": 14,
   "every settings page": 130,

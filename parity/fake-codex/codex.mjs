@@ -8,6 +8,14 @@
 //   PARITY STEER    waits for a steer and answers with it
 //   PARITY ASK      asks whether a command may run, and says what the answer was
 //   PARITY QUESTION asks the user a question, and says what the answer was
+//   PARITY FORM     an MCP server asks something, and it says what the answer was
+//   PARITY TOOL     asks whether a tool of the server's own MCP server may run
+//   PARITY LATER    a message with questions, and goes on without the answers
+//   PARITY SPAWN    a subagent runs a command and answers, and so does the turn
+//   PARITY NEST     a subagent whose own subagent asks whether a command may run
+//   PARITY OUTLIVE  a subagent that is done only after its turn
+//   PARITY AGAIN    says something to the latest subagent of the thread
+//   PARITY CREW     a subagent that goes on, as the turn does, until it is interrupted
 //   PARITY FAIL     the turn fails
 //   PARITY RECALL   names every "the password is X" its conversation has
 //   anything else   one final answer
@@ -20,6 +28,11 @@
 // while `.parity-no-device-code` is in HOME, and no key that starts with `bad`
 // is taken. The account is kept in `auth.json`; without one of these it is the
 // API key that every scenario begins with.
+//
+// What it answers to a method (`config/read`, `account/rateLimits/read`, …) can
+// be given in `parity-answers.json` in CODEX_HOME, by method.
+//
+// `codex exec` writes a short text that fits the schema it is given.
 //
 // Threads are kept in CODEX_HOME with their turns, so that they can be resumed,
 // by one process at a time (`thread-writer-locks`), copied (`thread/fork`) and
@@ -37,6 +50,26 @@ const VERSION = "0.177.0";
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   console.log(`codex-cli ${VERSION}`);
+  process.exit(0);
+}
+if (args.at(-1) === "--json" && args.includes("mcp")) {
+  console.log(JSON.stringify([{ name: "notes", enabled: true }, { name: "a.b", enabled: true }, { name: "off", enabled: false }]));
+  process.exit(0);
+}
+if (args[0] === "exec") {
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  const prompt = readFileSync(0, "utf8");
+  const { properties } = JSON.parse(readFileSync(after("--output-schema"), "utf8"));
+  const shown = args.map((arg, at) => (args[at - 1]?.startsWith("--output-") ? "<file>" : arg));
+  const entry = { exec: shown, prompt, cwd: process.cwd(), schema: Object.keys(properties) };
+  if (process.env.PARITY_CODEX_LOG) appendFileSync(process.env.PARITY_CODEX_LOG, `${JSON.stringify(entry)}\n`);
+  if (prompt.includes("PARITY NOTEXT")) {
+    console.error("no text today");
+    process.exit(1);
+  }
+  const texts = { title: "A title by Codex", branch: "a-branch-by-codex", subject: "A subject by Codex", body: "A body by Codex" };
+  const answer = Object.fromEntries(Object.keys(properties).map((key) => [key, texts[key] ?? false]));
+  writeFileSync(after("--output-last-message"), JSON.stringify(answer));
   process.exit(0);
 }
 if (!args.includes("app-server")) {
@@ -161,6 +194,17 @@ const MODELS = [
 
 class Interrupted extends Error {}
 
+/** The server orders what is shown by time, and then by random ids. */
+const apart = () => delay(5);
+
+/** Codex tells whole seconds, which would come before or after what is shown beside
+ * them by chance. So subagents begin an hour before everything else. Not days before: a thread
+ * that was quiet for days is settled on its own, at a moment that differs from run to run. */
+const LONG_AGO = Math.floor(Date.now() / 1000) - 3600;
+
+/** Who waits for the server to have read a thread. */
+const reads = new Map();
+
 class Turn {
   constructor(threadId, params) {
     this.threadId = threadId;
@@ -241,6 +285,89 @@ class Turn {
     return item;
   }
 
+  /** Asks whether a command may run, and runs it. */
+  async asks(command) {
+    const item = this.command(command);
+    await apart();
+    const answer = await Promise.race([
+      ask("item/commandExecution/requestApproval", {
+        threadId: this.threadId,
+        turnId: this.id,
+        itemId: item.id,
+        startedAtMs: Date.now(),
+        reason: "It writes a file.",
+        command,
+        cwd: item.cwd,
+        commandActions: item.commandActions,
+      }),
+      this.stopped,
+    ]);
+    this.ran(item, "", String(answer.decision).startsWith("accept") ? 0 : 1);
+    return answer;
+  }
+
+  /** Starts a subagent's turn: `does` is what it does, the end is its answer. */
+  child(threadId, does) {
+    const turn = new Turn(threadId, { ...this.params, input: [] });
+    turn.startedAt = LONG_AGO + 60 * (1 + (readThreads()[threadId].turns ?? []).length);
+    running.set(threadId, turn);
+    turn.begun = new Promise((done) => (turn.begins = done));
+    turn.done = (async () => {
+      // The server first asks what one runs on that it does not know.
+      await Promise.race([new Promise((done) => reads.set(threadId, done)), delay(1000)]);
+      await delay(60);
+      notify("thread/status/changed", { threadId, status: { type: "active", activeFlags: [] } });
+      notify("turn/started", { threadId, turn: turn.record("inProgress") });
+      turn.begins();
+      await does(turn);
+      turn.usage();
+      turn.end("completed");
+    })().catch((error) => {
+      if (!(error instanceof Interrupted)) throw error;
+      left.set(threadId, turn.processes);
+      turn.end("interrupted");
+    });
+    return turn;
+  }
+
+  /** Its id is the same in every run: the server makes a digest of it. */
+  newChild() {
+    const count = Object.values(readThreads()).filter((thread) => thread.agent).length;
+    const id = `01a0d600-0000-7000-8000-${String(count).padStart(12, "0")}`;
+    writeThread(id, { id, agent: true, cwd: this.params.cwd ?? process.cwd(), createdAt: LONG_AGO + count });
+    writeThread(this.threadId, { ...readThreads()[this.threadId], child: id });
+    return id;
+  }
+
+  /** A subagent as newer models start one. */
+  agent(name, does) {
+    const agentThreadId = this.newChild();
+    const activity = (id, kind) => this.whole({ type: "subAgentActivity", id, kind, agentThreadId, agentPath: `/root/${name}` });
+    activity(`call-${randomUUID()}`, "started");
+    const turn = this.child(agentThreadId, does);
+    turn.over = turn.done.then(() => activity(`subagent-completed-${turn.id}`, "completed"));
+    return turn;
+  }
+
+  /** A tool call about subagents, as older models make them. */
+  collab(tool, before, after) {
+    const call = {
+      type: "collabAgentToolCall",
+      id: `call-${randomUUID()}`,
+      tool,
+      status: "inProgress",
+      senderThreadId: this.threadId,
+      receiverThreadIds: [],
+      prompt: null,
+      model: null,
+      reasoningEffort: null,
+      agentsStates: {},
+      ...before,
+    };
+    this.started(call);
+    return () => this.completed({ ...call, status: "completed", ...after });
+  }
+
   ran(item, output, exitCode = 0) {
     this.processes.delete(item.processId);
     this.completed({
@@ -284,21 +411,7 @@ class Turn {
       this.user(steer.input, steer.clientUserMessageId ?? null);
       this.say(`You added: ${steer.input.find((it) => it.type === "text")?.text ?? ""}`, "final_answer");
     } else if (does("ASK")) {
-      const item = this.command("touch asked");
-      const answer = await Promise.race([
-        ask("item/commandExecution/requestApproval", {
-          threadId: this.threadId,
-          turnId: this.id,
-          itemId: item.id,
-          startedAtMs: Date.now(),
-          reason: "It writes a file.",
-          command: "touch asked",
-          cwd: item.cwd,
-          commandActions: item.commandActions,
-        }),
-        this.stopped,
-      ]);
-      this.ran(item, "", String(answer.decision).startsWith("accept") ? 0 : 1);
+      const answer = await this.asks("touch asked");
       this.say(`The answer was ${answer.decision}.`, "final_answer");
     } else if (does("QUESTION")) {
       const answer = await Promise.race([
@@ -322,6 +435,115 @@ class Turn {
         this.stopped,
       ]);
       this.say(`You chose ${answer.answers.color?.answers.join(", ")}.`, "final_answer");
+    } else if (does("FORM") || does("TOOL")) {
+      const own = does("TOOL");
+      const answer = await Promise.race([
+        ask("mcpServer/elicitation/request", {
+          threadId: this.threadId,
+          turnId: this.id,
+          serverName: own ? "t3-code" : "notes",
+          mode: "form",
+          message: own ? "Allow the t3-code MCP server to run tool \"t3_thread_list\"?" : "May I keep a note?",
+          _meta: own
+            ? { codex_approval_kind: "mcp_tool_call", tool_name: "t3_thread_list", persist: ["session", "always"] }
+            : { app_name: "Notes" },
+          requestedSchema: {
+            type: "object",
+            properties: own
+              ? {}
+              : {
+                  how: { type: "string", title: "How long", enum: ["once", "for_session"], enumNames: ["Once", "For this session"] },
+                  folder: { type: "string", title: "Folder", default: "inbox" },
+                },
+            ...(own ? {} : { required: ["how"] }),
+          },
+        }),
+        this.stopped,
+      ]);
+      this.say(`The answer was ${JSON.stringify(answer)}.`, "final_answer");
+    } else if (does("LATER")) {
+      const item = { type: "agentMessage", id: randomUUID(), text: "", phase: null, memoryCitation: null, delivery: "async", questions: null };
+      const questions = [
+        { title: "Which color?", options: ["Red", "Blue"] },
+        { title: "Anything else?", options: null },
+      ];
+      this.started(item);
+      this.completed({ ...item, text: "Which color?\nAnything else?", questions });
+      this.say("I go on meanwhile.", "final_answer");
+    } else if (does("SPAWN")) {
+      const id = this.newChild();
+      const prompt = "Look the word up.";
+      this.collab(
+        "spawnAgent",
+        { prompt, model: "", reasoningEffort: "low" },
+        {
+          model: "gpt-parity-mini",
+          receiverThreadIds: [id],
+          agentsStates: { [id]: { status: "pendingInit", message: null } },
+        },
+      )();
+      const turn = this.child(id, async (child) => {
+        child.user([{ type: "text", text: prompt }]);
+        await apart();
+        const item = child.command("printf child");
+        await apart();
+        child.ran(item, "child");
+        child.say("The word is child.", "final_answer");
+      });
+      const waited = this.collab(
+        "wait",
+        { receiverThreadIds: [id] },
+        { agentsStates: { [id]: { status: "completed", message: "The word is child." } } },
+      );
+      await turn.done;
+      waited();
+      await apart();
+      this.say("The subagent says child.", "final_answer");
+    } else if (does("NEST")) {
+      const first = this.agent("first", async (child) => {
+        const second = child.agent("first/second", async (grandchild) => {
+          await apart();
+          const answer = await grandchild.asks("touch asked");
+          await apart();
+          grandchild.say(`I was told ${answer.decision}.`, "final_answer");
+        });
+        await Promise.race([second.over, child.stopped]);
+        await apart();
+        child.say("The second is done.", "final_answer");
+      });
+      await Promise.race([first.over, this.stopped]);
+      await apart();
+      this.say("Both are done.", "final_answer");
+    } else if (does("OUTLIVE")) {
+      const turn = this.agent("late", async (child) => {
+        while (!existsSync(`${LOG}.go`)) await delay(20);
+        child.say("Done at last.", "final_answer");
+      });
+      await turn.begun;
+      await delay(60);
+      this.say("A subagent goes on.", "final_answer");
+    } else if (does("AGAIN")) {
+      const agentThreadId = readThreads()[this.threadId].child;
+      await apart();
+      this.whole({ type: "subAgentActivity", id: `call-${randomUUID()}`, kind: "interacted", agentThreadId, agentPath: "/root/late" });
+      const turn = this.child(agentThreadId, async (child) => {
+        child.user([{ type: "text", text: "Once more." }]);
+        await apart();
+        child.say("Done once more.", "final_answer");
+      });
+      await turn.done;
+      await apart();
+      this.say("It is done once more.", "final_answer");
+    } else if (does("CREW")) {
+      const turn = this.agent("crew", async (child) => {
+        await apart();
+        child.command("sleep 700");
+        await child.stopped;
+      });
+      await turn.begun;
+      await delay(60);
+      this.command("sleep 600");
+      await this.stopped;
     } else if (does("RECALL")) {
       const said = (readThreads()[this.threadId]?.turns ?? []).map((turn) => /password is (\w+)/u.exec(turn.prompt)?.[1]);
       this.say(`I recall ${said.filter(Boolean).join(" and ") || "nothing"}.`, "final_answer");
@@ -408,9 +630,20 @@ class Turn {
     this.say("Everything is done.", "final_answer");
   }
 
-  usage() {
+  /** The turn Codex makes for `thread/compact/start`. */
+  compact() {
+    notify("thread/status/changed", { threadId: this.threadId, status: { type: "active", activeFlags: [] } });
+    notify("turn/started", { threadId: this.threadId, turn: this.record("inProgress") });
+    const item = { type: "contextCompaction", id: randomUUID() };
+    this.started(item);
+    this.usage(300);
+    this.completed(item);
+    this.end("completed");
+  }
+
+  usage(totalTokens = 1200) {
     const count = {
-      totalTokens: 1200,
+      totalTokens,
       inputTokens: 1000,
       cachedInputTokens: 400,
       cacheWriteInputTokens: 0,
@@ -582,6 +815,7 @@ const METHODS = {
   },
   "thread/read": ({ threadId, includeTurns }) => {
     const thread = threadOf(threadId);
+    reads.get(threadId)?.();
     return { thread: { ...threadRecord(thread), turns: includeTurns ? (thread.turns ?? []).map(turnRecord) : [] } };
   },
   "thread/turns/list": ({ threadId, cursor, limit, sortDirection }) => {
@@ -664,6 +898,13 @@ const METHODS = {
     );
     return { turn: turn.record("inProgress") };
   },
+  "thread/compact/start": ({ threadId }) => {
+    if (running.has(threadId)) refuse("a turn is already running");
+    const turn = new Turn(threadId, { threadId, input: [] });
+    running.set(threadId, turn);
+    setImmediate(() => turn.compact());
+    return {};
+  },
   "turn/steer": (params) => {
     const turn = running.get(params.threadId);
     if (turn?.id !== params.expectedTurnId) refuse("no active turn to steer");
@@ -678,6 +919,11 @@ const METHODS = {
   },
 };
 
+const given = (method) => {
+  const path = join(home, "parity-answers.json");
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8"))[method] : undefined;
+};
+
 createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line);
   if (message.method === undefined) {
@@ -690,6 +936,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (message.id === undefined) return;
   const method = METHODS[message.method];
   try {
+    const answer = given(message.method);
+    if (answer !== undefined) {
+      if (answer.error) refuse(answer.error.message, answer.error.code);
+      send({ id: message.id, result: answer });
+      return;
+    }
     if (!method) refuse(`Method not found: ${message.method}`, -32601);
     send({ id: message.id, result: method(message.params ?? {}) });
   } catch (error) {

@@ -47,7 +47,9 @@ pub struct Ran {
 
 #[derive(Clone, Debug)]
 pub struct RunOptions {
-    pub timeout: Duration,
+    /// `None` for what the host gives a command that names no limit: 20 s on
+    /// this machine, 60 s over `ssh`, as upstream has it.
+    pub timeout: Option<Duration>,
     pub stdin: Option<Vec<u8>>,
     pub max_output_bytes: usize,
     /// Ends the program's whole group and waits for it, which dropping the
@@ -58,7 +60,7 @@ pub struct RunOptions {
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            timeout: Duration::from_secs(20),
+            timeout: None,
             stdin: None,
             max_output_bytes: 8 * 1024 * 1024,
             cancel: CancellationToken::new(),
@@ -92,9 +94,11 @@ impl HostEnv {
             .find(|candidate| is_executable(candidate))
     }
 
-    /// `node` on `PATH`, which upstream's packaged server looks for the same way.
+    /// `node` on `PATH`, which upstream's packaged server looks for the same
+    /// way. Absolute, as a relative `PATH` entry would otherwise name another
+    /// program in whatever folder a launcher is run from.
     pub fn node(&self) -> Option<PathBuf> {
-        self.which("node")
+        std::path::absolute(self.which("node")?).ok()
     }
 
     /// Runs a program and keeps what it said. A program that cannot be started
@@ -157,7 +161,7 @@ impl HostEnv {
             env,
             cwd: Some(&self.cwd),
             stdin: options.stdin.as_deref(),
-            timeout: Some(options.timeout),
+            timeout: Some(options.timeout.unwrap_or(Duration::from_secs(20))),
             max_output_bytes: options.max_output_bytes,
             output_mode: OutputMode::Error,
             truncated_marker: "",
@@ -174,4 +178,37 @@ impl HostEnv {
 pub fn is_executable(path: &Path) -> bool {
     std::fs::metadata(path)
         .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::{Component, PathBuf};
+
+    use super::{HostEnv, Os};
+
+    #[test]
+    fn a_relative_path_entry_gives_an_absolute_node() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let node = dir.path().join("node");
+        std::fs::write(&node, "")?;
+        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755))?;
+        // The temporary folder, as it is named from where the tests run.
+        let up = std::env::current_dir()?
+            .components()
+            .filter(|part| matches!(part, Component::Normal(_)))
+            .map(|_| "..")
+            .collect::<PathBuf>();
+        let relative = up.join(dir.path().strip_prefix("/")?);
+        let env = HostEnv {
+            os: Os::current(),
+            vars: BTreeMap::from([("PATH".into(), relative.into())]),
+            cwd: dir.path().to_owned(),
+        };
+        let found = env.node().ok_or_else(|| anyhow::anyhow!("no node"))?;
+        assert!(found.is_absolute(), "{}", found.display());
+        assert_eq!(found.canonicalize()?, node.canonicalize()?);
+        Ok(())
+    }
 }

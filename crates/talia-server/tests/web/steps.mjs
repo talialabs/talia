@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
-import { antigravityReleases } from "./releases.mjs";
+import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -132,8 +132,16 @@ const LOOKS = {
       await accountRow(page).getByRole("button", { name: action, exact: true }).click();
     },
     signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
+    /** An answer that a question offers, and the button that sends all answers. */
+    offered: (page, answer) => page.getByRole("button", { name: new RegExp(`^${answer}`) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit/ }).click(),
+    /** What the conversation says of a context that was made shorter. */
+    compacted: "Context compacted",
   },
   redesign: {
+    offered: (page, answer) => page.getByRole("radio", { name: new RegExp(answer) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit answers/ }).click(),
+    compacted: "Compacted",
     commandSearch: (page) => page.getByPlaceholder("Search threads, projects, and commands…"),
     /** It is a tab, which stays in front of the thread until it is closed. */
     closeWorkflows: async (page) => {
@@ -565,6 +573,31 @@ async function image(walk) {
   await answers.nth(1).waitFor();
   await settle();
   assert.equal(await shown(), 2, "the pictures after a reload");
+}
+
+/** A document goes with a message, and the agent is told where its text is. */
+async function attachedDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const buffer = readFileSync(new URL("../../../talia-web/tests/fixtures/documents/hello.docx", import.meta.url));
+  const mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  await page.locator("input[type=file]").first().setInputFiles({ name: "hello.docx", mimeType, buffer });
+  await settle(800);
+  await shoot("document-attached");
+  const asked = "What does this document say?";
+  await send(page, asked);
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("document-sent");
+  const prompt = readFileSync(sandbox.claudeLog, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).prompt)
+    // The composer's chip for the file stands before what was typed.
+    .findLast((text) => text?.includes(asked));
+  const [, text] = / \(text extracted to: (.+)\)\]$/.exec(prompt ?? "") ?? [];
+  assert.ok(text, `the agent is told where the text is: ${prompt}`);
+  assert.equal(readFileSync(text, "utf8"), "Hello from a document");
 }
 
 /** A file of the project is found by its name and named in the message. */
@@ -1230,6 +1263,101 @@ async function codexUndo(walk) {
   await shoot("codex-forked");
 }
 
+/** An MCP server asks through Codex, and Codex asks in a message without waiting for the answer. */
+async function codexQuestions(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await choose(walk, "Supervised");
+  const told = page.getByRole("region", { name: "Conversation" }).getByText('The answer was {"action":"accept"');
+  await send(page, "PARITY FORM please");
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await approve.waitFor({ timeout: 30_000 });
+  await page.getByText("May I keep a note?").first().waitFor();
+  await settle(800);
+  await shoot("codex-form");
+  await approve.click();
+  await told.first().waitFor();
+  await settle();
+
+  await send(page, "PARITY TOOL please");
+  await page.getByRole("button", { name: "More approval options" }).click();
+  await shoot("codex-tool");
+  await page.getByRole("menuitem", { name: "Always allow in this project" }).click();
+  await told.nth(1).waitFor();
+  await settle();
+  // The project remembers it, also after a restart.
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await settle();
+  await send(page, "PARITY TOOL again");
+  await told.nth(2).waitFor({ timeout: 30_000 });
+  await settle();
+
+  await send(page, "PARITY LATER please");
+  await said(page, "I go on meanwhile.").waitFor();
+  await page.getByText("Which color?").first().waitFor();
+  await settle(800);
+  await shoot("codex-question");
+  await LOOKS[walk.look].offered(page, "Blue").click();
+  await page.getByText("Anything else?").last().waitFor();
+  await composer(page).click();
+  await composer(page).pressSequentially("No, thanks");
+  await LOOKS[walk.look].submitAnswers(page);
+  await said(page, "No, thanks").waitFor();
+  await settle();
+  await shoot("codex-question-answered");
+}
+
+/** The context of a thread of Codex is made shorter, with the command its list offers. */
+async function codexCompact(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY hello");
+  await said(page, "Parity says hello.").waitFor({ timeout: 30_000 });
+  await settle();
+  await composer(page).click();
+  await composer(page).pressSequentially("/comp");
+  await page.getByRole("option", { name: /compact/ }).first().waitFor();
+  await shoot("codex-commands");
+  await empty(page);
+  await send(page, "/compact");
+  await said(page, LOOKS[walk.look].compacted).waitFor();
+  await settle();
+  await shoot("codex-compacted");
+}
+
+/** A subagent of Codex asks the person, and has a thread of its own beside the conversation. */
+async function codexSubagents(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY SPAWN please");
+  await said(page, "The subagent says child.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-subagent");
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look the word up/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The word is child.").waitFor();
+  await settle();
+  await shoot("codex-subagent-thread");
+}
+
 /** OpenCode is turned on, says what it found, and offers its models. */
 async function openCode(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -1278,6 +1406,19 @@ async function openCode(walk) {
   await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-after-restart");
+
+  // A subagent's session is given the thread's rules.
+  await send(page, "PARITY TASK for a helper");
+  await said(page, "The helper is done.").waitFor({ timeout: 30_000 });
+  const rules = readFileSync(join(sandbox.dir, "opencode.log"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((entry) => entry.method === "PATCH")
+    .map((entry) => entry.body.permission)
+    .filter((list) => list?.some((rule) => rule.permission === "t3code/child-rules"));
+  const bash = (list) => list.findLast((rule) => rule.permission === "bash" || rule.permission === "*").action;
+  assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -1585,6 +1726,26 @@ async function antigravityLogin(walk) {
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
   await page.goto(origin);
   await settle();
+}
+
+/**
+ * Claude Code installed from its settings by Anthropic's script, on a machine
+ * that has no `claude`. A `curl` of the step's own hands the script out, which
+ * installs the scripted stand-in.
+ */
+async function installClaude(walk) {
+  const { open, settle, shoot, another, look } = walk;
+  const its = await another("vendor", { prepare: replaceClaudeWithItsInstaller });
+  const page = await open(undefined, its.origin);
+  await page.goto(`${its.origin}/pair#token=${its.token}`);
+  await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+  await page.goto(`${its.origin}/settings/providers`);
+  await LOOKS[look].chooseProvider(page, "Claude");
+  await page.getByRole("button", { name: /^Install Claude/ }).click();
+  await page.getByText(/^Installed(\.| on )/).first().waitFor({ timeout: 60_000 });
+  await page.getByText("parity@localhost").or(page.getByText(/^Authenticated/)).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("claude-installed", page);
 }
 
 /**
@@ -2060,7 +2221,6 @@ const UNANSWERED = {
   // Comes from a thread an earlier step left open behind the settings.
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
-  "server.getTraceDiagnostics": "its error field says that no trace files are written",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -2068,6 +2228,13 @@ const LOADING =
   /\b(Loading|Checking|Discovering|Collecting|Fetching|Scanning|Connecting|Detecting)\b[^|]{0,60}(…|\.\.\.)|\bWaiting for\b|^(\.\.\.|…)$/;
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
+
+/** What the calls that failed said, from the server's trace file. */
+function tracedFailures(sandbox) {
+  const file = join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
+  const records = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  return records.map((line) => JSON.parse(line).exit).flatMap((exit) => (exit._tag === "Failure" ? [exit.cause] : []));
+}
 
 /**
  * Every page of the settings, with a second Claude account and MCP servers of
@@ -2108,8 +2275,11 @@ async function everySettingsPage(walk) {
     while (Date.now() - since < 30_000 && (await loading())) await delay(500);
     if (Date.now() - since > 500) detail(`${name}: was loading for ${Date.now() - since} ms after it was quiet`);
     const body = (await shown.allInnerTexts()).join("\n");
+    // The diagnostics page quotes what failed, as the trace file says it.
+    const quoted = name === "diagnostics" ? tracedFailures(sandbox) : [];
     for (const line of body.split("\n").map((line) => line.trim())) {
-      if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
+      const broken = BROKEN.test(line) && !quoted.some((cause) => cause.includes(line));
+      if (LOADING.test(line) || broken) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
     const spinning = await spinners.count();
     if (spinning > 0) {
@@ -2128,6 +2298,8 @@ async function everySettingsPage(walk) {
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
     await visit(name);
+    // The calls made so far are in the server's trace file, which the page reads.
+    if (name === "diagnostics") await page.getByText(/ws\.rpc\./).first().waitFor();
     await check(name);
     if (name === "tools") {
       await page.getByText("walk-server").first().waitFor();
@@ -2145,7 +2317,8 @@ async function everySettingsPage(walk) {
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
   await check("add-provider-sign-in");
-  await page.getByText("Signed in.").first().waitFor();
+  // An agent that can be installed from here names the account too.
+  await page.getByText(/^Signed in(\.| as)/).first().waitFor();
   await page.keyboard.press("Escape");
 
   const since = logged().slice(before);
@@ -2183,13 +2356,20 @@ const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", 
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
-    const agentCapabilities = { sessionCapabilities: { list: {}, delete: {} } };
+    const agentCapabilities = { loadSession: true, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
-    send({ id, result: { sessions: [kept] } });
+    const older = { sessionId: "older-session", cwd: params.cwd, title: "An older talk" };
+    send({ id, result: { sessions: [kept, older] } });
+  } else if (method === "session/load") {
+    for (const [sessionUpdate, text] of [["user_message_chunk", "What did we decide?"], ["agent_message_chunk", "We decided to keep it."]]) {
+      const update = { sessionUpdate, content: { type: "text", text } };
+      send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+    }
+    send({ id, result: {} });
   } else if (method === "session/prompt") {
     const content = { type: "text", text: "The registry agent answers." };
     const update = { sessionUpdate: "agent_message_chunk", content };
@@ -2200,6 +2380,88 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
 }
 `;
+
+/** An agent over ACP that is signed in to: its first try fails. */
+const WALK_SIGN_IN = String.raw`
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const [state] = process.argv.slice(2);
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) continue;
+  let answer = { error: { code: -32601, message: "Method not found" } };
+  if (method === "initialize") answer = { result: {
+    protocolVersion: 1,
+    agentInfo: { name: "walk-sign-in", version: "1.0.0" },
+    agentCapabilities: { auth: { logout: {} } },
+    authMethods: [{ id: "web", name: "Walk account" }],
+  } };
+  if (method === "authenticate") {
+    if (existsSync(state + ".tried")) {
+      writeFileSync(state, "");
+      answer = { result: {} };
+    } else {
+      writeFileSync(state + ".tried", "");
+      answer = { error: { code: -32603, message: "The walk's sign-in server said no." } };
+    }
+  }
+  if (method === "logout") {
+    rmSync(state, { force: true });
+    answer = { result: {} };
+  }
+  if (method === "session/new") answer = existsSync(state)
+    ? { result: { sessionId: "walk" } }
+    : { error: { code: -32000, message: "Authentication required" } };
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...answer }) + "\n");
+}
+`;
+
+/** A person signs in to an agent they added by a command, and out again. */
+async function acpSignIn(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const look = LOOKS[walk.look];
+  const agent = join(sandbox.dir, "walk-sign-in.mjs");
+  writeFileSync(agent, WALK_SIGN_IN);
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    "walk-sign-in": {
+      driver: "acpRegistry",
+      displayName: "Walk Sign-in",
+      enabled: true,
+      config: {
+        source: "local",
+        commandPath: process.execPath,
+        commandArgs: [agent, join(sandbox.dir, "walk-sign-in.state")],
+      },
+    },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await look.chooseProvider(page, "Walk Sign-in");
+  await page.getByText(/Sign in in provider settings using .Walk account./).first().waitFor({ timeout: 30_000 });
+  await look.startSignIn(page, "Sign in", null);
+  const refused = "The ACP agent could not complete sign-in. The walk's sign-in server said no.";
+  await page.getByText(refused).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-sign-in-failed");
+  await look.startSignIn(page, "Retry sign-in", null);
+  await look.signedIn(page);
+  const signOut = accountRow(page).getByRole("button", { name: "Sign out", exact: true });
+  await signOut.waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-signed-in");
+  await signOut.click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await accountRow(page).getByRole("button", { name: /^(Sign in|Retry sign-in)$/ }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-signed-out");
+  await page.goto(origin);
+}
 
 /**
  * The ACP Registry on this computer, and an `npm` that installs its first agent
@@ -2294,14 +2556,28 @@ async function registryAgents(walk) {
     await kept.waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-sessions");
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    const row = (title) => page
+      .locator("div")
+      .filter({ has: page.getByText(title, { exact: true }) })
+      .filter({ has: page.getByRole("button", { name: "Delete", exact: true }) })
+      .last();
+    await row("A talk the agent kept").getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
     await kept.waitFor({ state: "hidden", timeout: 30_000 });
+    await row("An older talk").getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Imported", exact: true }).waitFor({ timeout: 30_000 });
     const sessions = walk.calls.list
       .slice(listing)
       .filter(({ method }) => /AcpRegistrySession/.test(method));
     assert.ok(sessions.length >= 2, "the page lists and deletes");
     assert.deepEqual(sessions.filter(({ status }) => status !== "ok"), [], "every call is answered");
+    await page.goto(origin);
+    // The list is drawn anew while the app loads, and a click into that is lost.
+    await settle();
+    await page.getByText("An older talk").first().click();
+    await said(page, "We decided to keep it.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-imported");
   } finally {
     registry.close();
   }
@@ -2615,6 +2891,9 @@ async function publishProject(walk) {
   const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
   writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
   for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  // What a step before wrote and left would still be there to commit at the end.
+  git("reset", "-q", "--hard");
+  git("clean", "-qfd");
   const fake = await servePage(socket, publishing);
   try {
     // Upstream asks `gh` for its socket once, as it starts.
@@ -3226,8 +3505,16 @@ function sharedCheckout({ dir, env }) {
  * A thread goes to another machine from its menu: the app follows it there, and
  * over there a worktree holds the file that was not committed.
  */
-async function moveThread(walk) {
-  const { page, settle, shoot, origin } = walk;
+async function moveThread(main) {
+  // On two servers of its own: the thread's project stays behind, and with a second project the
+  // new-thread button of the steps after would ask which.
+  const mine = await main.another("first machine");
+  const page = await main.open(undefined, mine.origin);
+  const walk = { ...main, page, origin: mine.origin, token: mine.token, sandbox: mine.sandbox };
+  walk.shoot = (name) => main.shoot(name, page);
+  await signIn(walk);
+  await addProject({ ...walk, sandbox: { project: mine.sandbox.project } });
+  const { settle, shoot, origin } = walk;
   const other = await walk.another("second machine");
   // A project there, added as its own user would.
   const there = await walk.open(undefined, other.origin);
@@ -3311,6 +3598,7 @@ async function moveThread(walk) {
   await page.getByRole("button", { name: "List", exact: true }).click();
   await forgetLink(walk, "second machine");
   await closeSettings(walk);
+  await page.close();
 }
 
 /** Turns the Labs switch of workflows, which warns at the first visit. */
@@ -4235,6 +4523,7 @@ const STEPS = [
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
+  { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
@@ -4289,9 +4578,13 @@ const STEPS = [
   { name: "another login for Antigravity", run: antigravityLogin, needs: ["a thread on Antigravity"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
+  { name: "questions in Codex", run: codexQuestions, needs: ["add a project"] },
+  { name: "a shorter context in Codex", run: codexCompact, needs: ["add a project"] },
+  { name: "a subagent of Codex", run: codexSubagents, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
+  { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: these leave the app in a project of their own.
   { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
@@ -4300,6 +4593,7 @@ const STEPS = [
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.

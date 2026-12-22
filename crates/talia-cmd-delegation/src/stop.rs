@@ -46,7 +46,7 @@ impl Stop {
     fn options(&self) -> DispatchOptions {
         DispatchOptions {
             mode_limit: self.mode_limit,
-            also: None,
+            ..DispatchOptions::default()
         }
     }
 }

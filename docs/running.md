@@ -1,7 +1,9 @@
-talia runs Claude and Codex, with the logins you already have. Threads of other agents that
-came with an import can be read, and go on with Claude or Codex: click the model below the
-message field, choose one, and send; it is given what was said so far. T3 Code stays as it
-is, and going back to it is just using it. What does not work yet is [below](#what-does-not-work-yet).
+talia runs Claude, Codex, Antigravity, OpenCode, Kiro and agents from the ACP Registry, with
+the logins you already have (Antigravity wants its own, under Settings → Providers). Threads of
+other agents that came with an import can be read, and go on with one of these: click the model
+below the message field, choose one, and send; it is given what was said so far. T3 Code stays
+as it is, and going back to it is just using it. What does not work yet is
+[below](#what-does-not-work-yet).
 
 The commands below take `~/.local/share/talia-app`, the installed version (see
 [Updating](#updating)), as given. Do not build it again before the first try: that takes ten
@@ -192,7 +194,8 @@ real `claude` and a made-up setup of that kind (`docs/design/first-morning.md`).
 Settings > Providers changes a Claude account or signs it out, by `claude auth login` and
 `claude auth logout`: that is the login your terminal uses too. The same holds for Codex, whose
 own `codex app-server` signs in and out. Antigravity signs in and out there too, with the
-code that Google's page shows. The other agents sign in only in a terminal.
+code that Google's page shows, and so do agents from the ACP Registry, except in ways that need
+a terminal. OpenCode and Kiro sign in only in a terminal.
 
 They also get the environment of the shell that started talia, as with upstream's server.
 What is set there counts, above all these:
@@ -218,43 +221,56 @@ installs of the development tools.)
   Codex that it could run with yet. The form for a new account says so, and so does a thread
   that is set to one. Accounts that `codex` itself holds work, also several with homes of their
   own.
-- **Cursor, OpenCode, Pi and the other built-in agents** do not run: their threads can be read,
-  and go on with Claude or Codex.
-- **Claude's sessions from the terminal** are not taken over by "Find my projects", which adds
-  the projects and says that the history was not imported.
-- **MCP apps** show as the tool's text, not as a widget.
-- **From the app** you cannot sign in to GitHub or another host (run `gh auth login` in a
-  terminal), publish a repository, or update talia or an agent.
+- **Cursor, Pi, Grok and other built-in agents** not named at the top do not run. OpenCode 2 is
+  refused, OpenCode's subagents are not shown, and neither OpenCode nor Kiro can go back to an
+  earlier turn.
+- **MCP apps** show as a widget in Claude's threads only; in Codex's as the tool's text.
+- **GitHub sign-in in the app** is offered only when `T3CODE_FEATURE_FLAGS` names a
+  `github_app_client_id`; otherwise run `gh auth login` in a terminal. There is no button that
+  updates talia or an agent.
 - **Usage** counts Claude's, Codex's and Pi's transcripts, no other agent's. The limits beside
   threads show Claude only.
 - **Workflows** (Settings → Labs, Node 22.18 or newer) start only by a webhook or `t3_workflow`,
-  and one that waits, asks or runs an agent fails with "not built".
-- **Pull requests and the git menu** are GitHub's only; issues also come from GitLab, Jira and
-  Linear.
-- A **title, commit message or branch name** of a Codex or Antigravity thread is written by
-  Claude.
+  and one that waits, asks or runs an agent fails with "not built". `t3_workflow` is for MCP
+  clients from outside talia; agents in threads do not get it.
+- **Pull requests** are GitHub's. On GitLab the git menu opens a merge request and its pages can
+  only be read; Forgejo, Bitbucket and Azure DevOps have nothing. Issues also come from GitLab,
+  Jira and Linear.
+- A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
+  written by Claude.
+- **Feedback reports** about talia stay on this machine: nothing is sent.
 
-## New, some of it tried only against stand-ins
+## New since the first version
 
-- **Antigravity** (an `agy` on the `PATH`) signs in under Settings → Providers. Tried with a
-  scripted `agy` only: nobody has signed in with a real one.
-- **Agents from the ACP Registry** can be searched for and installed under "Add provider".
+- **Old sessions** of Claude, Codex and Pi from the last 30 days in a project's folder can be
+  brought in as threads ("Find my projects").
+- **Agents from the ACP Registry** are searched for and installed under "Add provider".
+- **Claude Code, Codex and Antigravity** can be installed from the settings, by their makers'
+  scripts.
+- **Publishing** a project makes a repository on GitHub or GitLab and pushes to it.
+- **Task folders:** in a project with several repositories, a worktree holds a checkout of each.
 - **The browser preview** is a tab beside the thread with a browser that runs on talia's machine
-  and is downloaded at first use; you and the agent share it.
-- **Claude in Chrome** is on in a thread with browser tools when a browser of yours on talia's
-  machine has the extension.
+  and is downloaded at first use; you and the agent share it. **Claude in Chrome** is on in a
+  thread with browser tools when a browser of yours on that machine has the extension.
 - **MCP servers that want a sign-in** can be signed in to from the settings or from a thread;
   turn on Settings → Labs → MCP gateway so that agents get them.
-- **Dictation** works with your own OpenAI, xAI, OpenRouter or ElevenLabs key; there are no
-  local models and no reading aloud. Tried against a fake provider only.
+- **Dictation and reading aloud** work with your own key (dictation: OpenAI, xAI, OpenRouter or
+  ElevenLabs; reading: the last three). OpenRouter can be signed in to instead. No local models.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
-  sender elsewhere has to be able to reach it. Tried with requests from this machine only.
-- **Devices:** phones and simulators can be listed, started and stopped, but the panel shows no
-  picture yet and agents have no tools for them. Tried on faked machines only.
-- **Pull requests by agents:** an agent can open, review and merge GitHub pull requests, and
-  read and re-run their checks (`ci_logs`, `ci_rerun`). Tried against an invented GitHub only.
-- **`t3_workflow`** lets an MCP client from outside talia list, start and cancel workflow runs;
-  agents in threads do not get it.
+  sender elsewhere has to be able to reach it.
+- **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to
+  open one and take screenshots.
+- **Agents** can open, review and merge GitHub pull requests, watch one (the thread is woken by
+  news), re-run its checks, work with issues, and publish a theme.
+- **Attached documents** (docx, xlsx, pptx, odt, ods, odp, rtf) are given to the agent as text.
+- **Triage an issue** collects what an agent needs to look into a bug of talia and gets talia's
+  source.
+
+**Tried only against stand-ins**, never the real thing: the sign-in of Antigravity, OpenCode,
+Kiro, the installs by their makers' scripts, publishing and GitHub sign-in, pull requests and
+issues for agents, watching, dictation and reading aloud, the OpenRouter sign-in, webhooks from
+outside this machine, devices, and Triage's download of the source. From the ACP Registry, no
+binary download from the real registry was tried.
 
 The rest is in `docs/design/as-built/`. The server names each call that nobody answers yet in
 its output (`methods: missing …`), and `talia methods --missing` lists them.

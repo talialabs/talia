@@ -15,7 +15,7 @@ use talia_model::ProjectId;
 
 use crate::title::prompt::{attachment_lines, limit_section};
 use crate::title::writer::{self, Writer};
-use crate::title::{TitleError, Writers, invalid};
+use crate::title::{Health, TitleError, Writers, invalid};
 
 /// `BRANCH_NAME_TIMEOUT`
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -129,6 +129,7 @@ pub struct Namer {
     pub options: Need<ServerOptions>,
     pub env: Need<Env>,
     pub drivers: Need<DriverList>,
+    pub(crate) health: Health,
     pub(crate) writers: OnceLock<Writers>,
 }
 
@@ -145,7 +146,8 @@ impl Namer {
         let project = request.project_id.as_str();
         let own = "sourceControlWriterModelSelection";
         let writers = self.writers.get_or_init(|| {
-            Writers::of_this_server(self.options.get(), self.env.get(), self.drivers.get())
+            let (options, env) = (self.options.get(), self.env.get());
+            Writers::of_this_server(options, env, self.drivers.get(), &self.health)
         });
         let writer = {
             let writes = |driver: &str| writers.writes(driver);

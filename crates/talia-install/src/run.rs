@@ -146,7 +146,7 @@ pub(crate) async fn identify(
         Instance::read("validate", &entry, &env, &home, profile).map_err(|_| failed(NO_START))?;
     let cwd = profile.to_owned();
     let command = tokio::task::spawn_blocking(move || instance.command(&cwd, &[], None));
-    let command = command
+    let (command, _lease) = command
         .await
         .map_err(|_| failed(NO_START))?
         .map_err(|detail| {

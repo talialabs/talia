@@ -19,8 +19,10 @@ regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tempfile.workspace = true
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
+talia-claude-cli = { path = "../talia-claude-cli" }
 talia-claude-events = { path = "../talia-claude-events" }
 talia-codex-client = { path = "../talia-codex-client" }
 talia-contracts = { path = "../talia-contracts" }
@@ -29,6 +31,8 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
+talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -41,5 +45,4 @@ workspace = true
 
 [dev-dependencies]
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-tempfile.workspace = true
 tracing-subscriber.workspace = true
