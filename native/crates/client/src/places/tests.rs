@@ -32,7 +32,10 @@ fn the_caret_finds_the_same_triggers() {
         });
         let found = found.unwrap_or(Value::Null);
         if found != case["found"] {
-            wrong.push(format!("{text:?} at {cursor}: {found} != {}", case["found"]));
+            wrong.push(format!(
+                "{text:?} at {cursor}: {found} != {}",
+                case["found"]
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -180,7 +183,10 @@ fn choosing_a_row_writes_what_is_sent() {
         apply(text, &trigger, &rows[1].pick),
         ("read [main.rs](src/main.rs) please".to_owned(), 28)
     );
-    assert_eq!(apply(text, &trigger, &rows[0].pick).0, "read [src](./src) please");
+    assert_eq!(
+        apply(text, &trigger, &rows[0].pick).0,
+        "read [src](./src) please"
+    );
     let typed = "/co";
     let trigger = detect(typed, 3).expect("a command");
     assert_eq!(

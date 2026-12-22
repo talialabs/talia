@@ -9,8 +9,9 @@ use talia_native_client::places::{
 };
 use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
+use talia_native_client::{Call, Refusal};
 
-use super::{Call, Main};
+use super::Main;
 use crate::composer::FIELD;
 use crate::field::Menu;
 
@@ -24,8 +25,9 @@ pub struct State {
 
 #[derive(Default)]
 pub(crate) struct Mentions {
-    /// The trigger whose list is open.
+    /// The trigger whose list is open, and the thread it was typed in.
     open: Option<Trigger>,
+    thread: Option<String>,
     /// Escape closed the list of this one.
     dismissed: Option<(Kind, usize)>,
     /// The field's text when it was last looked at: the caret moving alone opens nothing.
@@ -88,6 +90,7 @@ impl Main {
             mentions.rows.clear();
         }
         mentions.open = next;
+        self.places.mentions.thread = self.thread_id().map(str::to_owned);
         self.fetch(now);
         self.list();
     }
@@ -101,9 +104,11 @@ impl Main {
         let Some(open) = &self.places.mentions.open else {
             return;
         };
-        let Some((cwd, instance)) = self.thread_row().zip(self.selection()).map(|(row, model)| {
-            (row.cwd.clone(), model.instance_id.clone())
-        }) else {
+        let Some((cwd, instance)) = self
+            .thread_row()
+            .zip(self.selection())
+            .map(|(row, model)| (row.cwd.clone(), model.instance_id.clone()))
+        else {
             return;
         };
         if cwd.is_empty() {
@@ -119,7 +124,7 @@ impl Main {
             }
             mentions.searching = true;
             let (method, payload) = places::search(&cwd, &query);
-            self.call(Call::new(method, payload), move |main, answer| {
+            self.call(Call::read(method, payload), move |main, answer| {
                 main.searched(cwd, query, answer);
             });
             return;
@@ -140,22 +145,24 @@ impl Main {
             },
         );
         let (method, payload) = places::scan(&instance, &cwd);
-        self.call(Call::new(method, payload), move |main, answer| {
+        self.call(Call::read(method, payload), move |main, answer| {
             main.scanned(key, answer);
         });
     }
 
-    fn searched(&mut self, cwd: String, query: String, answer: Result<Value, String>) {
+    fn searched(&mut self, cwd: String, query: String, answer: Result<Value, Refusal>) {
         let mentions = &mut self.places.mentions;
         mentions.searching = false;
         // A search that failed found nothing; it is asked again after the next letter.
-        let found = answer.map(|answer| places::found(&answer)).unwrap_or_default();
+        let found = answer
+            .map(|answer| places::found(&answer))
+            .unwrap_or_default();
         mentions.found = (cwd, query, found);
         self.fetch(0);
         self.list();
     }
 
-    fn scanned(&mut self, key: (String, String), answer: Result<Value, String>) {
+    fn scanned(&mut self, key: (String, String), answer: Result<Value, Refusal>) {
         if let Some(scan) = self.places.mentions.scans.get_mut(&key) {
             scan.under_way = false;
             if let Ok(answer) = answer
@@ -224,7 +231,8 @@ impl Main {
         let mentions = &self.places.mentions;
         let open = mentions.open.as_ref()?;
         let now = detect(&self.draft.text, self.draft.focus)?;
-        if !self.draft.focused || (now.kind, now.start) != (open.kind, open.start) {
+        let elsewhere = mentions.thread.as_deref() != self.thread_id();
+        if elsewhere || !self.draft.focused || (now.kind, now.start) != (open.kind, open.start) {
             return None;
         }
         let cwd = self.thread_row().map_or("", |row| row.cwd.as_str());
@@ -269,19 +277,20 @@ impl Main {
                 self.dismiss_suggestions();
                 true
             }
-            Key::ArrowDown | Key::ArrowUp if count > 0 => {
-                let step = if event.key == Key::ArrowDown {
-                    1
-                } else {
-                    count - 1
-                };
+            Key::Down | Key::Up if count > 0 => {
+                let step = if event.key == Key::Down { 1 } else { count - 1 };
                 let next = (active + step) % count;
                 let mentions = &mut self.places.mentions;
                 mentions.highlighted = mentions.rows.get(next).map(|row| row.id.clone());
                 true
             }
             Key::Enter | Key::Tab if count > 0 => {
-                let id = self.places.mentions.rows.get(active).map(|row| row.id.clone());
+                let id = self
+                    .places
+                    .mentions
+                    .rows
+                    .get(active)
+                    .map(|row| row.id.clone());
                 if let Some(id) = id {
                     self.choose_suggestion(&id, tx);
                 }

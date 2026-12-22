@@ -44,9 +44,7 @@ fn has_scheme(path: &str) -> bool {
 
 fn is_rooted(path: &str) -> bool {
     let drive = match path.as_bytes() {
-        [letter, b':', slash, ..] => {
-            letter.is_ascii_alphabetic() && matches!(slash, b'\\' | b'/')
-        }
+        [letter, b':', slash, ..] => letter.is_ascii_alphabetic() && matches!(slash, b'\\' | b'/'),
         _ => false,
     };
     drive || path.starts_with(['\\', '/'])
@@ -66,9 +64,8 @@ fn reads_as_file(path: &str) -> bool {
 
 fn looks_like_file(path: &str) -> bool {
     // A shortened path, `a/.../b`, names no file.
-    let elided = |segment: &str| {
-        segment == "…" || segment.len() >= 3 && segment.chars().all(|c| c == '.')
-    };
+    let elided =
+        |segment: &str| segment == "…" || segment.len() >= 3 && segment.chars().all(|c| c == '.');
     if path.split(['/', '\\']).any(elided) {
         return false;
     }
@@ -92,7 +89,9 @@ fn looks_like_file(path: &str) -> bool {
                     !stem.is_empty()
                         && !stem.ends_with(' ')
                         && !extension.is_empty()
-                        && extension.chars().all(|c| is_letter(c) || matches!(c, '_' | '-'))
+                        && extension
+                            .chars()
+                            .all(|c| is_letter(c) || matches!(c, '_' | '-'))
                 })
         }
     }
@@ -156,7 +155,11 @@ fn without_position(name: &str) -> &str {
         return name;
     };
     if let Some((from, to)) = last.split_once('-') {
-        return if digits(from) && digits(to) { rest } else { name };
+        return if digits(from) && digits(to) {
+            rest
+        } else {
+            name
+        };
     }
     if !digits(last) {
         return name;

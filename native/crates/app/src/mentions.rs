@@ -4,9 +4,10 @@
 use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::places::{Kind, Sign};
 
-use crate::app::{App, Suggestions};
+use crate::app::App;
+use crate::app::places::Suggestions;
 use crate::icons;
-use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The field's card, which the list stands over.
 pub const ANCHOR: &str = "composer";
@@ -53,17 +54,23 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
             );
         }
         let active = index == shown.active;
-        let id = one.id.clone();
         let pressed = one.id.clone();
         let label = format!("{}{}", one.prefix, one.label);
+        // The names of commands are set in the code font; those of skills are not.
+        let font = if shown.kind == Kind::Slash && one.sign != Sign::Skill {
+            SMALL.mono()
+        } else {
+            SMALL_MEDIUM
+        };
         let words = col().grow(1.0).min_w(0.0).gap(2.0).child(
             row()
-                .children((!one.prefix.is_empty()).then(|| {
-                    text(one.prefix).font(SMALL_MEDIUM).color(look.muted)
-                }))
+                .children(
+                    (!one.prefix.is_empty())
+                        .then(|| text(one.prefix).font(SMALL_MEDIUM).color(look.muted)),
+                )
                 .child(
                     text(one.label.clone())
-                        .font(SMALL_MEDIUM)
+                        .font(font)
                         .color(look.text)
                         .truncate(),
                 ),
@@ -85,22 +92,17 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(
-                icon(sign(one.sign), 15.0).color(if active { look.text } else { look.muted }),
-            )
+            .child(icon(sign(one.sign), 15.0).color(if active { look.text } else { look.muted }))
             .child(words)
+            .children(active.then(|| kbd(look, "↵")))
             // A press keeps the keyboard in the field.
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.choose_suggestion(&pressed, tx);
                 }
             });
-        let line = if active {
-            line.fill(look.hover)
-        } else {
-            line
-        };
-        rows.push(line.key(format!("suggestion:{id}")));
+        let line = if active { line.fill(look.hover) } else { line };
+        rows.push(line);
     }
     let empty = shown.rows.is_empty();
     let body = if empty {
@@ -152,20 +154,22 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
         .child(footer(look, empty))
 }
 
+fn kbd(look: &Look, keys: &'static str) -> El {
+    row()
+        .px(4.0)
+        .h(16.0)
+        .items_center()
+        .radius(4.0)
+        .fill(look.code)
+        .child(text(keys).font(TINY).color(look.muted))
+}
+
 fn footer(look: &Look, empty: bool) -> El {
     let hint = |keys: &'static str, words: &'static str| {
         row()
             .gap(5.0)
             .items_center()
-            .child(
-                row()
-                    .px(4.0)
-                    .h(16.0)
-                    .items_center()
-                    .radius(4.0)
-                    .fill(look.code)
-                    .child(text(keys).font(TINY).color(look.muted)),
-            )
+            .child(kbd(look, keys))
             .child(text(words).font(TINY).color(look.muted))
     };
     let all = !empty;
