@@ -1,0 +1,330 @@
+# The downloads of a version: the server for Linux (x64, arm64) and macOS (Apple silicon) and the
+# native app for the Mac, each with its licences and a README, each tried before it counts, and their
+# checksums. Started by hand. With `publish` they become a pre-release on GitHub; without it they are
+# left as artifacts of the run. Built here and not on a developer's machine, whose paths and user
+# would be inside. See docs/design/as-built/release.md.
+#
+#   gh workflow run release.yml --ref main -f version=0.1.0 -f commit=<sha> -f publish=false
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, such as 0.1.0
+        required: true
+        type: string
+      commit:
+        description: The commit to build
+        required: true
+        type: string
+      publish:
+        description: Create the GitHub release (false leaves artifacts of the run)
+        required: true
+        type: boolean
+        default: false
+      only:
+        description: all, or any of linux-x64 linux-arm64 macos-arm64 mac-app-arm64
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+      publish: ${{ steps.plan.outputs.publish }}
+      servers: ${{ steps.plan.outputs.servers }}
+      app: ${{ steps.plan.outputs.app }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          PUBLISH: ${{ inputs.publish }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
+            { echo "::error::not a version: $VERSION"; exit 1; }
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" -q .sha)
+          if [ "$PUBLISH" = true ]; then
+            # Both ask for what must not be there: any answer but "not found" stops the run.
+            for what in "releases/tags/v$VERSION" "git/ref/tags/v$VERSION"; do
+              if answer=$(gh api "repos/$GITHUB_REPOSITORY/$what" 2>&1); then
+                echo "::error::v$VERSION exists already: a published version is not published again"; exit 1
+              fi
+              grep -q 'HTTP 404' <<<"$answer" || { echo "$answer"; echo "::error::could not ask for v$VERSION"; exit 1; }
+            done
+          fi
+          servers=()
+          app=false
+          for name in ${ONLY//,/ }; do
+            case $name in
+              all) set -- linux-x64 linux-arm64 macos-arm64 mac-app-arm64 ;;
+              linux-x64 | linux-arm64 | macos-arm64 | mac-app-arm64) set -- "$name" ;;
+              *) echo "::error::no such download: $name"; exit 1 ;;
+            esac
+            for one in "$@"; do
+              case $one in
+                linux-x64) servers+=('{"platform":"linux-x64","runner":"ubuntu-22.04"}') ;;
+                linux-arm64) servers+=('{"platform":"linux-arm64","runner":"ubuntu-22.04-arm"}') ;;
+                macos-arm64) servers+=('{"platform":"macos-arm64","runner":"macos-15"}') ;;
+                mac-app-arm64) app=true ;;
+              esac
+            done
+          done
+          [ ${#servers[@]} -gt 0 ] || [ "$app" = true ] || { echo "::error::nothing to build"; exit 1; }
+          {
+            echo "version=$VERSION"
+            echo "sha=$sha"
+            echo "publish=$PUBLISH"
+            echo "servers=[$(IFS=,; echo "${servers[*]}")]"
+            echo "app=$app"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # Upstream's web app, unmodified, once for all the servers: the same files are in each.
+  web:
+    needs: plan
+    if: needs.plan.outputs.servers != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      - run: tar -czf "$RUNNER_TEMP/web.tar.gz" -C "$(dirname "$TALIA_WEB_DIR")" "$(basename "$TALIA_WEB_DIR")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: ${{ runner.temp }}/web.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  server:
+    needs: [plan, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.servers) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      # What is released, and this workflow's own scripts, which need not be in that commit.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: src
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          sparse-checkout: |
+            scripts
+            parity
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup show
+        working-directory: src
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: ${{ runner.temp }}
+      # scripts/package.sh asks upstream's checkout and Node to be there. The web app is built
+      # already, so it runs neither: empty stand-ins are enough, and upstream's licence comes by itself.
+      - name: The web app and upstream's licence
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/talia/web"
+          tar -xzf "$RUNNER_TEMP/web.tar.gz" -C "$HOME/.cache/talia/web"
+          . src/scripts/upstream-pin.sh
+          mkdir -p "$TALIA_UPSTREAM/node_modules" "$TALIA_NODE_DIR/bin"
+          ln -s "$(command -v node)" "$TALIA_NODE_DIR/bin/node"
+          test "$(cat "$HOME/.cache/talia/web/${UPSTREAM_COMMIT:0:7}/.talia-upstream-commit")" = "$UPSTREAM_COMMIT"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      # package.sh is written for GNU's `strip` and `realpath -m`. A Mac's program must be signed to
+      # start at all on Apple silicon, so the stripped one is signed again, for this purpose only.
+      - name: GNU's two commands, on the Mac
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shim"
+          cat > "$RUNNER_TEMP/shim/strip" <<'SHIM'
+          #!/bin/sh
+          [ "$1 $2" = "--strip-debug -o" ] || exec /usr/bin/strip "$@"
+          /usr/bin/strip -S -o "$3" "$4" && codesign --force --sign - "$3"
+          SHIM
+          cat > "$RUNNER_TEMP/shim/realpath" <<'SHIM'
+          #!/bin/sh
+          [ "$1" != -m ] || shift
+          exec python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
+          SHIM
+          chmod +x "$RUNNER_TEMP"/shim/*
+          echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
+      - run: scripts/package.sh "$PWD/target/package"
+        working-directory: src
+      - run: >-
+          tools/scripts/release/assemble server "${{ matrix.platform }}" "${{ needs.plan.outputs.version }}"
+          src src/target/package "$RUNNER_TEMP/LICENSE-upstream" out
+      - run: tools/scripts/release/check-private out/staging
+      - name: The oldest glibc it runs with
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          need=$(readelf -V out/staging/*/talia | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
+          echo "needs $need"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35 ] ||
+            { echo "::error::needs $need, newer than the 2.35 the README promises"; exit 1; }
+      - name: Unpack it, start it, give it a message
+        run: node tools/scripts/release/smoke.mjs "out/talia-${{ matrix.platform }}.tar.gz"
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talia-${{ matrix.platform }}
+          path: out/talia-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # As native.yml builds it.
+  mac-app:
+    needs: plan
+    if: needs.plan.outputs.app == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: src
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          sparse-checkout: scripts
+      - run: rustup show
+        working-directory: src
+      # main's native app has the dependencies built already.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+          workspaces: src/native
+      - run: cargo build --release --locked -p talia-native
+        working-directory: src/native
+      - name: talia.app
+        run: native/scripts/mac-app native/target/release/talia-native out
+        working-directory: src
+      - name: Upstream's licence
+        run: |
+          set -euo pipefail
+          . src/scripts/upstream-pin.sh
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      - run: >-
+          tools/scripts/release/assemble mac-app mac-app-arm64 "${{ needs.plan.outputs.version }}"
+          src src/out/talia.app "$RUNNER_TEMP/LICENSE-upstream" out
+      - run: tools/scripts/release/check-private out/staging
+      - name: Unpack it, draw it, start it
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/home"
+          ditto -x -k out/talia-mac-app-arm64.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/talia-mac-app-arm64/talia.app"
+          codesign --verify --strict "$app"
+          program="$app/Contents/MacOS/talia-native"
+          export HOME="$RUNNER_TEMP/home"
+          "$program" --list-scenes >/dev/null
+          "$program" --scene tools --settle --snap "$RUNNER_TEMP/picture.png"
+          test -s "$RUNNER_TEMP/picture.png"
+          # And as a person opens it: with no server yet it asks for the link, and stays.
+          "$program" & pid=$!
+          sleep 15
+          kill -0 "$pid" || { wait "$pid" || true; echo "::error::the app did not stay open"; exit 1; }
+          kill "$pid"
+          wait "$pid" || true
+          echo "PASS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talia-mac-app-arm64
+          path: out/talia-mac-app-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  checksums:
+    needs: [plan, web, server, mac-app]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: talia-*
+          path: dist
+          merge-multiple: true
+      - run: sha256sum talia-* | tee SHA256SUMS
+        working-directory: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: dist/SHA256SUMS
+          retention-days: 14
+
+  # The only job that may write to the repository.
+  publish:
+    needs: [plan, web, server, mac-app, checksums]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/release
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: talia-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: dist
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS)
+          sed "s/@VERSION@/$VERSION/g" scripts/release/notes.md > notes.md
+          # It refuses a version that has a release; a tag without one would be taken over.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "::error::v$VERSION exists already"; exit 1
+          fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SHA" --prerelease \
+            --title "talia $VERSION" --notes-file notes.md dist/talia-* dist/SHA256SUMS

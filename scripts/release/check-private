@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Refuse a package that holds a path of somebody's machine or something like a secret.
+
+  check-private <folder> [more expressions]
+
+A path below /home or /Users is allowed only for the build runner and for Homebrew's own on Linux.
+Words that must not be written into this repository are given as further arguments, by whoever checks
+a finished package on their own machine.
+"""
+import os, re, sys
+
+# `linuxbrew` is where Homebrew lives on Linux, which talia looks for.
+ALLOWED = {b"runner", b"linuxbrew"}
+HOME = re.compile(rb"/(?:home|Users)/([A-Za-z0-9_.-]+)/")
+SECRETS = [
+    rb"sk-ant-[A-Za-z0-9_-]{20}", rb"gh[pousr]_[A-Za-z0-9]{30}", rb"github_pat_[A-Za-z0-9_]{30}",
+    rb"xox[abp]-[0-9]{8,}-[0-9A-Za-z-]{10}", rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/]{40}",
+]
+
+
+def main():
+    if len(sys.argv) < 2 or not os.path.isdir(sys.argv[1]):
+        sys.exit(__doc__)
+    extra = [re.compile(word.encode(), re.I) for word in sys.argv[2:]]
+    found, files = {}, 0
+    for at, _, names in os.walk(sys.argv[1]):
+        for name in names:
+            path = os.path.join(at, name)
+            if os.path.islink(path):
+                continue
+            files += 1
+            with open(path, "rb") as file:
+                data = name.encode() + b"\n" + file.read()
+            hits = [m.group(0) for m in HOME.finditer(data) if m.group(1) not in ALLOWED]
+            hits += [m.group(0)[:12] for e in SECRETS for m in re.finditer(e, data)]
+            hits += [m.group(0) for e in extra for m in e.finditer(data)]
+            for hit in hits:
+                key = (os.path.relpath(path, sys.argv[1]), hit.decode(errors="replace"))
+                found[key] = found.get(key, 0) + 1
+    for (path, hit), count in sorted(found.items())[:40]:
+        print(f"{path}: {hit} ({count})")
+    if found:
+        sys.exit(f"check-private: REFUSED, {len(found)} findings")
+    if not files:
+        sys.exit("check-private: no files there")
+    print(f"check-private: {files} files, nothing of a private machine or person")
+
+
+if __name__ == "__main__":
+    main()
