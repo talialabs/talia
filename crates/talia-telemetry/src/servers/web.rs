@@ -6,19 +6,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use http_body_util::Empty;
-use hyper::body::Bytes;
+use http_body_util::Full;
 use hyper::header::{ACCEPT, CONTENT_TYPE, LOCATION};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts_rpc::DiscoveredLocalServer;
 use talia_prims::{Clock, timeout};
 use url::Url;
 
 use super::listeners::is_owned;
+use crate::http::{Pool, client};
 
 const MAX_URLS: usize = 32;
 const MAX_URL_LENGTH: usize = 2_048;
@@ -142,8 +138,6 @@ pub fn project(snapshot: &Snapshot, urls: &[String]) -> Vec<DiscoveredLocalServe
     servers
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
-
 /// Asks configured addresses whether they serve a page.
 #[derive(Debug, Default)]
 pub struct Prober {
@@ -152,27 +146,11 @@ pub struct Prober {
     cache: HashMap<String, (Option<u64>, bool, i64)>,
 }
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
-fn client() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the preview probes"))
-        .ok()?
-        .https_or_http()
-        .enable_http1()
-        .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
-}
-
 /// A redirect to somewhere, or a success that is a page.
 async fn is_page(client: Pool, url: String) -> bool {
     let request = hyper::Request::get(&url)
         .header(ACCEPT, "*/*")
-        .body(Empty::new());
+        .body(Full::default());
     let Ok(request) = request else {
         return false;
     };

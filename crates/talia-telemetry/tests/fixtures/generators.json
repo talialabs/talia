@@ -1,0 +1,1142 @@
+{
+ "textGenerators": {
+  "open": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/open/v1/",
+   "apiKey": "sk-saved",
+   "enabled": true,
+   "label": "Mine"
+  },
+  "claude": {
+   "kind": "anthropic",
+   "baseUrl": "http://127.0.0.1:{port}/claude/v1/",
+   "apiKey": "sk-ant",
+   "enabled": true
+  },
+  "named": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/denied/v1/",
+   "apiKey": "",
+   "enabled": true,
+   "label": "Their API"
+  },
+  "secret": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/open/v1/",
+   "apiKey": {
+    "type": "secret",
+    "provider": "vault",
+    "reference": "key"
+   },
+   "enabled": true
+  }
+ },
+ "replies": {
+  "/open/v1/models": [
+   200,
+   {
+    "data": [
+     {
+      "id": "zeta"
+     },
+     {
+      "id": "Beta"
+     },
+     {
+      "id": "alpha-2"
+     },
+     {
+      "id": "alpha-10"
+     },
+     {
+      "id": " gpt_mini ",
+      "name": "  "
+     },
+     {
+      "id": "  "
+     },
+     {
+      "id": "gpt-4o",
+      "name": " Four O "
+     },
+     {
+      "id": "gpt-4o"
+     }
+    ]
+   }
+  ],
+  "/open/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": " OK "
+      }
+     }
+    ]
+   }
+  ],
+  "/long/v1/models": [
+   200,
+   {
+    "data": [
+     {
+      "id": "only"
+     }
+    ]
+   }
+  ],
+  "/long/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "length",
+      "message": {
+       "content": "OK"
+      }
+     }
+    ]
+   }
+  ],
+  "/mute/v1/models": [
+   200,
+   {
+    "data": [
+     {
+      "id": "only"
+     }
+    ]
+   }
+  ],
+  "/mute/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "  "
+      }
+     }
+    ]
+   }
+  ],
+  "/empty/v1/models": [
+   200,
+   {
+    "data": []
+   }
+  ],
+  "/denied/v1/models": [
+   401,
+   {
+    "error": {
+     "message": "  Invalid API key.  "
+    }
+   }
+  ],
+  "/gone/v1/models": [
+   404,
+   "nothing here"
+  ],
+  "/busy/v1/models": [
+   429,
+   {}
+  ],
+  "/broken/v1/models": [
+   500,
+   {
+    "error": {
+     "message": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail"
+    }
+   }
+  ],
+  "/garbled/v1/models": [
+   200,
+   "<html>"
+  ],
+  "/nameless/v1/models": [
+   200,
+   {
+    "data": [
+     {
+      "name": "no id"
+     }
+    ]
+   }
+  ],
+  "/moved/v1/models": [
+   302,
+   {}
+  ],
+  "/claude/v1/models?limit=1000": [
+   200,
+   {
+    "data": [
+     {
+      "id": "claude-z",
+      "display_name": "Z"
+     },
+     {
+      "id": "claude-a"
+     }
+    ],
+    "has_more": true,
+    "last_id": "claude-a"
+   }
+  ],
+  "/claude/v1/models?limit=1000&after_id=claude-a": [
+   200,
+   {
+    "data": [
+     {
+      "id": "claude-haiku-9",
+      "display_name": null
+     },
+     {
+      "id": "claude-z",
+      "display_name": "Z again"
+     }
+    ],
+    "has_more": true,
+    "last_id": "claude-a"
+   }
+  ],
+  "/claude/v1/messages": [
+   200,
+   {
+    "stop_reason": "end_turn",
+    "content": [
+     {
+      "type": "thinking"
+     },
+     {
+      "type": "text",
+      "text": "OK"
+     }
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "input": {
+    "id": "open"
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "alpha-10",
+       "name": "alpha-10"
+      },
+      {
+       "id": "alpha-2",
+       "name": "alpha-2"
+      },
+      {
+       "id": "Beta",
+       "name": "Beta"
+      },
+      {
+       "id": "gpt_mini",
+       "name": "gpt_mini"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "Four O"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "gpt-4o"
+      },
+      {
+       "id": "zeta",
+       "name": "zeta"
+      }
+     ]
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/open/v1/models",
+     "type": null,
+     "authorization": "Bearer sk-saved",
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "open"
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "alpha-10",
+       "name": "alpha-10"
+      },
+      {
+       "id": "alpha-2",
+       "name": "alpha-2"
+      },
+      {
+       "id": "Beta",
+       "name": "Beta"
+      },
+      {
+       "id": "gpt_mini",
+       "name": "gpt_mini"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "Four O"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "gpt-4o"
+      },
+      {
+       "id": "zeta",
+       "name": "zeta"
+      }
+     ]
+    }
+   },
+   "received": []
+  },
+  {
+   "input": {
+    "id": "open",
+    "refresh": true
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "alpha-10",
+       "name": "alpha-10"
+      },
+      {
+       "id": "alpha-2",
+       "name": "alpha-2"
+      },
+      {
+       "id": "Beta",
+       "name": "Beta"
+      },
+      {
+       "id": "gpt_mini",
+       "name": "gpt_mini"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "Four O"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "gpt-4o"
+      },
+      {
+       "id": "zeta",
+       "name": "zeta"
+      }
+     ]
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/open/v1/models",
+     "type": null,
+     "authorization": "Bearer sk-saved",
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "open",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/open/v1/",
+     "apiKey": "••••••",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "alpha-10",
+       "name": "alpha-10"
+      },
+      {
+       "id": "alpha-2",
+       "name": "alpha-2"
+      },
+      {
+       "id": "Beta",
+       "name": "Beta"
+      },
+      {
+       "id": "gpt_mini",
+       "name": "gpt_mini"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "Four O"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "gpt-4o"
+      },
+      {
+       "id": "zeta",
+       "name": "zeta"
+      }
+     ]
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/open/v1/models",
+     "type": null,
+     "authorization": "Bearer sk-saved",
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "open",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/claude/v1/",
+     "apiKey": "••••••",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "127.0.0.1:{port} returned HTTP 418."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/claude/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/open/v1/",
+     "apiKey": "sk-new",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "alpha-10",
+       "name": "alpha-10"
+      },
+      {
+       "id": "alpha-2",
+       "name": "alpha-2"
+      },
+      {
+       "id": "Beta",
+       "name": "Beta"
+      },
+      {
+       "id": "gpt_mini",
+       "name": "gpt_mini"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "Four O"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "gpt-4o"
+      },
+      {
+       "id": "zeta",
+       "name": "zeta"
+      }
+     ]
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/open/v1/models",
+     "type": null,
+     "authorization": "Bearer sk-new",
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "open",
+    "test": true
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "alpha-10",
+       "name": "alpha-10"
+      },
+      {
+       "id": "alpha-2",
+       "name": "alpha-2"
+      },
+      {
+       "id": "Beta",
+       "name": "Beta"
+      },
+      {
+       "id": "gpt_mini",
+       "name": "gpt_mini"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "Four O"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "gpt-4o"
+      },
+      {
+       "id": "zeta",
+       "name": "zeta"
+      }
+     ],
+     "testedModel": "gpt_mini"
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/open/v1/models",
+     "type": null,
+     "authorization": "Bearer sk-saved",
+     "key": null,
+     "version": null,
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/open/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-saved",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"gpt_mini\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}]}"
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "open",
+    "test": true,
+    "model": "zeta"
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "alpha-10",
+       "name": "alpha-10"
+      },
+      {
+       "id": "alpha-2",
+       "name": "alpha-2"
+      },
+      {
+       "id": "Beta",
+       "name": "Beta"
+      },
+      {
+       "id": "gpt_mini",
+       "name": "gpt_mini"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "Four O"
+      },
+      {
+       "id": "gpt-4o",
+       "name": "gpt-4o"
+      },
+      {
+       "id": "zeta",
+       "name": "zeta"
+      }
+     ],
+     "testedModel": "zeta"
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/open/v1/models",
+     "type": null,
+     "authorization": "Bearer sk-saved",
+     "key": null,
+     "version": null,
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/open/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-saved",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"zeta\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}]}"
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/long/v1/",
+     "apiKey": "",
+     "enabled": true
+    },
+    "test": true
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "127.0.0.1:{port} reached its output limit."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/long/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/long/v1/chat/completions",
+     "type": "application/json",
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"only\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}]}"
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/mute/v1/",
+     "apiKey": "",
+     "enabled": true
+    },
+    "test": true
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "127.0.0.1:{port} returned no text."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/mute/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/mute/v1/chat/completions",
+     "type": "application/json",
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"only\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}]}"
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/empty/v1/",
+     "apiKey": "",
+     "enabled": true
+    },
+    "test": true
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "127.0.0.1:{port} lists no models to test with."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/empty/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/empty/v1/",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "success": {
+     "models": []
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/empty/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "named"
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Their API rejected the API key: Invalid API key."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/denied/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/denied/v1/",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "127.0.0.1:{port} rejected the API key: Invalid API key."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/denied/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/gone/v1/",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "127.0.0.1:{port} couldn't find that model or endpoint."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/gone/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/busy/v1/",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "127.0.0.1:{port} is rate-limiting requests."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/busy/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/broken/v1/",
+     "apiKey": "",
+     "enabled": true,
+     "label": "Broken"
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Broken returned HTTP 500: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/broken/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/garbled/v1/",
+     "apiKey": "",
+     "enabled": true,
+     "label": "Garbled"
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Garbled returned a reply T3 Code couldn't read."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/garbled/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/nameless/v1/",
+     "apiKey": "",
+     "enabled": true,
+     "label": "Nameless"
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Nameless returned a reply T3 Code couldn't read."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/nameless/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{port}/moved/v1/",
+     "apiKey": "",
+     "enabled": true,
+     "label": "Moved"
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Couldn't reach Moved. Check the base URL and your connection."
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/moved/v1/models",
+     "type": null,
+     "authorization": null,
+     "key": null,
+     "version": null,
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:{closed}/v1",
+     "apiKey": "",
+     "enabled": true
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Couldn't reach 127.0.0.1:{closed}. Check the base URL and your connection."
+    }
+   },
+   "received": []
+  },
+  {
+   "input": {
+    "id": "new",
+    "config": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://u:p@127.0.0.1:{port}/open/v1",
+     "apiKey": "",
+     "enabled": true,
+     "label": "Named"
+    }
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Couldn't reach Named. Check the base URL and your connection."
+    }
+   },
+   "received": []
+  },
+  {
+   "input": {
+    "id": "claude"
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "claude-a",
+       "name": "claude-a"
+      },
+      {
+       "id": "claude-haiku-9",
+       "name": "claude-haiku-9"
+      },
+      {
+       "id": "claude-z",
+       "name": "Z again"
+      }
+     ]
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/claude/v1/models?limit=1000",
+     "type": null,
+     "authorization": null,
+     "key": "sk-ant",
+     "version": "2023-06-01",
+     "body": ""
+    },
+    {
+     "method": "GET",
+     "path": "/claude/v1/models?limit=1000&after_id=claude-a",
+     "type": null,
+     "authorization": null,
+     "key": "sk-ant",
+     "version": "2023-06-01",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "claude",
+    "test": true
+   },
+   "answer": {
+    "success": {
+     "models": [
+      {
+       "id": "claude-a",
+       "name": "claude-a"
+      },
+      {
+       "id": "claude-haiku-9",
+       "name": "claude-haiku-9"
+      },
+      {
+       "id": "claude-z",
+       "name": "Z again"
+      }
+     ],
+     "testedModel": "claude-haiku-9"
+    }
+   },
+   "received": [
+    {
+     "method": "GET",
+     "path": "/claude/v1/models?limit=1000",
+     "type": null,
+     "authorization": null,
+     "key": "sk-ant",
+     "version": "2023-06-01",
+     "body": ""
+    },
+    {
+     "method": "GET",
+     "path": "/claude/v1/models?limit=1000&after_id=claude-a",
+     "type": null,
+     "authorization": null,
+     "key": "sk-ant",
+     "version": "2023-06-01",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/claude/v1/messages",
+     "type": "application/json",
+     "authorization": null,
+     "key": "sk-ant",
+     "version": "2023-06-01",
+     "body": "{\"model\":\"claude-haiku-9\",\"max_tokens\":8192,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}]}"
+    }
+   ]
+  },
+  {
+   "input": {
+    "id": "secret"
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "Could not read the credential from the secret provider \"vault\". Unlock or fix it in Settings, then try again."
+    }
+   },
+   "received": []
+  },
+  {
+   "input": {
+    "id": "nothing"
+   },
+   "answer": {
+    "failure": {
+     "_tag": "TextGeneratorError",
+     "detail": "That text generator no longer exists."
+    }
+   },
+   "received": []
+  }
+ ]
+}
