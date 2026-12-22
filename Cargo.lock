@@ -2431,6 +2431,7 @@ dependencies = [
 name = "talia-files"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "base64",
  "fff-search",
  "notify",

@@ -32,9 +32,10 @@ use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
-    Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest, ServerOptions,
+    Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
+    ServerOptions, Want,
 };
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, ProjectFavicons, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
@@ -87,6 +88,7 @@ struct Web {
     immutable: OnceCell<HashSet<String>>,
     kept: Kept,
     last_sweep: Mutex<Option<i64>>,
+    favicons: Want<dyn ProjectFavicons>,
 }
 
 impl Web {
@@ -267,6 +269,7 @@ impl Feature for WebFeature {
             immutable: OnceCell::new(),
             kept: Kept::default(),
             last_sweep: Mutex::new(None),
+            favicons: app.wants::<dyn ProjectFavicons>(),
         });
 
         let handler = web.clone();
