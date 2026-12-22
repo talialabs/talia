@@ -23,6 +23,7 @@ use crate::paging::{self, Cursor, Page, Prefix, encoded_bytes, is_human_user_mes
 use crate::policy::{self, PagePolicy};
 use crate::projection::VisibleItem;
 use crate::read;
+use crate::records;
 use crate::response::{WireOptions, intern_top_ids};
 use crate::rows::{self, id_list};
 use crate::wire;
@@ -459,6 +460,7 @@ impl Selection<'_> {
         if has_user_turns {
             candidates.retain(|row| is_conversation(&row.item));
         }
+        records::hydrate(conn, &mut candidates)?;
         let (items, costs) = materialize(conn, thread_id, &candidates, policy)?;
         let before_start = items.first().map(|row| row.position).or(oldest);
         let before: &[VisibleItem] = match before_start {
