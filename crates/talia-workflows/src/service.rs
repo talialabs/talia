@@ -337,7 +337,7 @@ const SWEEP_EVERY: Duration = Duration::from_secs(15);
 
 /// Goes on with the runs: now, whenever the definitions change, and every so
 /// often.
-pub(crate) async fn keep_going(engine: Arc<Engine>, env: Arc<Env>) {
+async fn keep_going(engine: Arc<Engine>, env: Arc<Env>) {
     let mut registered = engine.definitions.registered();
     loop {
         if let Err(error) = engine.reloaded().await {

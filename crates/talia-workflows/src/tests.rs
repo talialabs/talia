@@ -18,7 +18,7 @@ use crate::definitions::Definitions;
 use crate::engine::{ASK_LIMIT, Engine, RunError};
 use crate::exec::{Exec, Folder};
 use crate::host::{Host, HostError};
-use crate::{runs, service, store};
+use crate::{runs, store};
 
 /// A step that holds the whole host until the file `gate` is there.
 const BLOCKS: &str = r#"Effect.sync(() => {
@@ -62,7 +62,6 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 struct World {
     home: TempDir,
     clock: ManualClock,
-    env: Arc<Env>,
     host: Arc<Host>,
     definitions: Arc<Definitions>,
     engine: Arc<Engine>,
@@ -105,7 +104,7 @@ export default workflow(
     let definitions = Arc::new(Definitions::new(folder, host.clone(), store.clone()));
     let engine = Engine::new(
         store,
-        env.clone(),
+        env,
         host.clone(),
         definitions.clone(),
         broadcast::channel(16).0,
@@ -115,7 +114,6 @@ export default workflow(
     Some(World {
         home,
         clock,
-        env,
         host,
         definitions,
         engine,
@@ -238,7 +236,6 @@ async fn after_the_host_dies_a_step_is_tried_once_more_and_not_twice() {
     let Some(world) = world(WAITS, "1").await else {
         return;
     };
-    let going = tokio::spawn(service::keep_going(world.engine.clone(), world.env.clone()));
     let first = world.start("one").await;
     let second = world.start("two").await;
     world.logged("xx").await;
@@ -251,6 +248,8 @@ async fn after_the_host_dies_a_step_is_tried_once_more_and_not_twice() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // What the new loads lead to, once the steps are under way again.
+    world.engine.reloaded().await.unwrap();
     // Long enough for a pass that was wrongly ended to be started again.
     tokio::time::sleep(Duration::from_secs(1)).await;
     world.open();
@@ -259,7 +258,6 @@ async fn after_the_host_dies_a_step_is_tried_once_more_and_not_twice() {
     assert_eq!(world.log(), "xxxx");
     // One load when it was turned on, and one for the new host.
     assert_eq!(world.engine.registered().latest("t").unwrap().load, 2);
-    going.abort();
 }
 
 #[tokio::test]
