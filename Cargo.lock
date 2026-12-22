@@ -2637,6 +2637,7 @@ dependencies = [
  "talia-git",
  "talia-kernel",
  "talia-prims",
+ "talia-store",
  "tempfile",
  "tokio",
  "tokio-util",
