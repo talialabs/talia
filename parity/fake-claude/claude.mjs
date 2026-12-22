@@ -373,7 +373,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT)/.exec(prompt)?.[1];
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
