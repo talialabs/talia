@@ -4,7 +4,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_app::{
+    ConfigParts, Feature, FixedConfig, Need, Registry, RpcError, RpcRequest, RpcSink, Streaming,
+    Want,
+};
 use talia_contracts::{
     OrchestrationThreadSearchMatch, OrchestrationThreadSearchSource,
     OrchestrationV2SearchThreadInput, OrchestrationV2SearchThreadsInput,
@@ -356,5 +359,14 @@ impl Feature for SearchFeature {
         app.unary("orchestration.searchThreads", move |request: RpcRequest| {
             services.clone().search_threads_rpc(request)
         });
+        // What makes the web app ask the server for its find.
+        let flags = [
+            "threadFind",
+            "threadFindProgressive",
+            "threadFindServerSkills",
+        ];
+        app.slot::<ConfigParts>()
+            .0
+            .push(Arc::new(FixedConfig::flags(&flags)));
     }
 }
