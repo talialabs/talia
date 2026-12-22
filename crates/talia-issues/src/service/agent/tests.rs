@@ -22,6 +22,7 @@ fn issue_urls_are_read_as_upstream_reads_them() {
         let url = Url::parse(case["url"].as_str().expect("a url")).expect("it parses");
         assert_eq!(git(on_known_host(&url)), case["known"], "{url}");
         assert_eq!(git(on_path(&url, "github")), case["vouched"], "{url}");
+        assert_eq!(git(on_path(&url, "forgejo")), case["forgejo"], "{url}");
         let standalone = on_standalone(&url).map_or(Value::Null, |link| {
             json!({
                 "host": link.host, "workspace": link.workspace,

@@ -224,10 +224,11 @@ pub(crate) async fn request(
             _ => ForgejoError::Failed(detail),
         });
     }
-    let link = answer.headers.get(LINK).and_then(|link| link.to_str().ok());
+    let header = |name: &str| answer.headers.get(name)?.to_str().ok();
     Ok(Reply {
+        next: header(LINK.as_str()).map(next_of),
+        total: header("x-total-count").and_then(|total| total.parse().ok()),
         body: text,
-        next: link.map(next_of),
     })
 }
 

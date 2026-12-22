@@ -128,6 +128,48 @@ impl FromRow for ReferenceRow {
     }
 }
 
+/// A wait that is not yet past.
+#[derive(Debug)]
+pub(crate) struct WaitRow {
+    pub(crate) token: String,
+    pub(crate) schema_json: String,
+    pub(crate) request_json: Option<String>,
+    pub(crate) deadline: Option<String>,
+    /// What it was woken with, once something did.
+    pub(crate) woke_json: Option<String>,
+}
+
+impl FromRow for WaitRow {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            token: row.get("token")?,
+            schema_json: row.get("schema_json")?,
+            request_json: row.get("request_json")?,
+            deadline: row.get("deadline")?,
+            woke_json: row.get("woke_json")?,
+        })
+    }
+}
+
+pub(crate) fn wait(conn: &Connection, run_id: &str, name: &str) -> Result<Option<WaitRow>> {
+    conn.first(
+        "SELECT token, schema_json, request_json, deadline, woke_json FROM workflow_waits \
+         WHERE run_id = ?1 AND name = ?2",
+        [run_id, name],
+    )
+}
+
+/// The open waits of unfinished runs whose time is up: each run and name.
+pub(crate) fn past_deadline(conn: &Connection, at: &str) -> Result<Vec<(String, String)>> {
+    let found: Vec<Pair> = conn.all(
+        "SELECT w.run_id, w.name FROM workflow_waits w \
+         JOIN workflow_runs r ON r.run_id = w.run_id AND r.ended_at IS NULL \
+         WHERE w.signalled_at IS NULL AND w.deadline IS NOT NULL AND w.deadline <= ?1",
+        [at],
+    )?;
+    Ok(found.into_iter().map(|pair| (pair.0, pair.1)).collect())
+}
+
 /// An open question: a wait with a request and no signal yet.
 #[derive(Debug)]
 pub(crate) struct QuestionRow {

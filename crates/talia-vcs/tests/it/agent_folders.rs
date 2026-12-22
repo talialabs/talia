@@ -18,23 +18,34 @@ use talia_model::{
 };
 
 use crate::fixture::Server;
+use crate::task_losses::{CHECK_OUT, lay_out_for, repository};
 
-/// One full-access thread of the project `p`, and an orchestrator that takes
-/// or refuses the command that moves it.
+/// Threads of the project `p` in full access, until `demoted`, and an
+/// orchestrator that takes or refuses the command that moves one.
 #[derive(Clone, Default)]
 pub(crate) struct Agent {
     refuses: Arc<AtomicBool>,
+    pub demoted: Arc<AtomicBool>,
+    /// The thread has no row.
+    pub missing: Arc<AtomicBool>,
 }
 
 #[async_trait]
 impl Reads for Agent {
     async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        if self.missing.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
         let now = "2026-01-01T00:00:00.000Z";
+        let mode = match self.demoted.load(Ordering::Relaxed) {
+            true => "approval-required",
+            false => "full-access",
+        };
         let thread = json!({
             "createdBy": "user", "creationSource": "web", "id": thread_id, "projectId": "p",
             "title": "Task", "providerInstanceId": "claudeAgent",
             "modelSelection": { "instanceId": "claudeAgent", "model": "claude-opus-5-5" },
-            "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+            "runtimeMode": mode, "interactionMode": "default", "branch": null,
             "worktreePath": null, "activeProviderThreadId": null, "pullRequests": [],
             "lineage": {
                 "parentThreadId": null, "relationshipToParent": null, "rootThreadId": thread_id,
@@ -204,5 +215,24 @@ async fn a_launch_checks_out_a_repository_the_project_ignores() -> Result<()> {
     let made = attempt.create().await.map_err(anyhow::Error::msg)?;
     let checkout = Path::new(&made.path).join("inventory-api/.git");
     assert!(checkout.is_file(), "{}", checkout.display());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_handoff_that_is_taken_back_gets_the_projects_remove_command() -> Result<()> {
+    let agent = Agent::default();
+    let server = Server::beside(json!({}), &[], &[&agent]).await?;
+    repository(&server, "shop")?;
+    repository(&server, "shop/api")?;
+    server.project("p", "shop", &json!([])).await?;
+    let folder = format!("{}/shop", server.root);
+    let commands = [("create", CHECK_OUT), ("remove", "true")];
+    lay_out_for(&server, "p", &folder, &commands).await?;
+
+    agent.refuses.store(true, Ordering::Relaxed);
+    let refused = server.handoffs.handoff(handoff()).await;
+    refused.err().context("the thread did not move")?;
+    let ran = std::fs::read_to_string(Path::new(&server.root).join("ran"))?;
+    assert_eq!(ran, "create\nremove\n");
     Ok(())
 }
