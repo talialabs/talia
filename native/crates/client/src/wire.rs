@@ -114,6 +114,9 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    pub pull_requests: Vec<crate::commits::pulls::Link>,
+    pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
 }
@@ -136,6 +139,9 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    pub relationship_to_parent: Option<String>,
+    pub side_chat: Option<bool>,
+    pub workflow_step: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
