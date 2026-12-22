@@ -523,6 +523,18 @@ pub trait ThreadTasks: Send + Sync {
         thread_ids: &[ThreadId],
         project_id: &ProjectId,
     ) -> Result<(), Cause>;
+
+    /// When the task fires again in this thread, in milliseconds since the
+    /// epoch, if it is enabled, continues there and has a next time
+    /// (`IdleCompactionService.nextScheduledRunMs`). Waits out a run of the
+    /// task that is in progress (`findSettled`).
+    async fn next_run_in(
+        &self,
+        _task_id: &str,
+        _thread_id: &ThreadId,
+    ) -> Result<Option<i64>, Cause> {
+        Ok(None)
+    }
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -1740,6 +1752,28 @@ pub trait ProviderStatus: Send + Sync {
     /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
+    }
+    /// [`Self::limits`] where no person asked for a new reading (`fresh` is
+    /// off): a driver may answer `None` and read in its own time.
+    async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {
+        self.limits(now).await
+    }
+    /// The periodic [`check`](Self::check) of a ready entry. A failure of it
+    /// is not shown until a check soon after has found it too, so it is not to
+    /// be recorded either (`DeferringFailedCheck`).
+    async fn check_deferring(&self, now: i64) -> serde_json::Value {
+        self.check(now).await
+    }
+    /// Whether the periodic check asks the agent again about an entry that
+    /// shows `shown` (`refreshOnInterval`).
+    fn checks_on_interval(&self, _shown: &serde_json::Value) -> bool {
+        true
+    }
+    /// Whether the periodic check reads the limits alone instead, of a ready,
+    /// signed-in entry that shows windows of them or whose last reading of them
+    /// failed (`refreshUsageOnInterval`, `recoverUsageOnInterval`).
+    fn rereads_limits(&self) -> bool {
+        false
     }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.

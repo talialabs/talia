@@ -95,7 +95,7 @@ prevent.
 
 T3 Code marks its Claude CLI with `T3CODE_CLAUDE_CLI` and kills what still has the marker when
 the CLI ends. `shell.rs` runs talia again without it, `T3CODE_*` and the variables of the
-agent's thread. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
+agent's thread, and, marker or not, without the `T3_ACP_MCP_*` of an ACP agent's. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
 whole scope: talia cannot leave that, so `docs/running.md` gives it a tmux server of its own.
 
 How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and

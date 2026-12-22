@@ -5,7 +5,7 @@ use std::io::Write;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_claude_events::{can_suggest_prompt, offerable_suggestion};
+use talia_claude_events::{can_suggest_prompt, offerable};
 use talia_prims::js;
 use talia_provider::{AdapterEvent, StartTurn};
 
@@ -119,7 +119,7 @@ impl Shared {
         };
         self.record_sample(&suggestion, &answer).await;
         let text = answer["text"].as_str().unwrap_or_default();
-        let Some(text) = offerable_suggestion(&source, text) else {
+        let Some(text) = offerable(&source, text) else {
             return;
         };
         let event = AdapterEvent::PromptSuggestion {

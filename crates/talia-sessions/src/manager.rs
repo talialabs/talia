@@ -37,6 +37,7 @@ use crate::holds::Holds;
 use crate::idle::{IdleThread, Timer};
 use crate::pump;
 use crate::released::Released;
+use crate::retired::Launch;
 use crate::subscribers::{Ending, Subscribers};
 use crate::suggestions::{Subscribe, Suggestions};
 
@@ -83,6 +84,8 @@ pub(crate) struct Live {
     pub requests: tokio::sync::Mutex<()>,
     /// `close` returned.
     pub closed: CancellationToken,
+    /// What it was started with.
+    pub launch: Launch,
 }
 
 pub(crate) struct Entry {
@@ -229,6 +232,16 @@ fn failed(action: &'static str, id: &ProviderSessionId, why: Cause) -> SessionEr
 }
 
 impl Inner {
+    /// Every process there is.
+    pub(crate) fn all(&self) -> Vec<Arc<Live>> {
+        let state = self.state();
+        state
+            .sessions
+            .values()
+            .map(|entry| Arc::clone(&entry.live))
+            .collect()
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -237,7 +250,7 @@ impl Inner {
         self.deps.env.get()
     }
 
-    fn find(&self, id: &ProviderSessionId) -> Option<(Arc<Live>, Arc<Exposed>)> {
+    pub(crate) fn find(&self, id: &ProviderSessionId) -> Option<(Arc<Live>, Arc<Exposed>)> {
         let state = self.state();
         let entry = state.sessions.get(id)?;
         Some((Arc::clone(&entry.live), Arc::clone(&entry.exposed)))
@@ -455,6 +468,8 @@ impl Inner {
                 "This thread's workspace folder no longer exists or is not a directory: {cwd}"
             )));
         }
+        // Not one that was started with other settings.
+        self.retire_before_use(&id).await;
         let existing = self.state().sessions.get(&id).map(|entry| {
             let attached = entry.attached.contains(&input.thread_id);
             (
@@ -480,6 +495,9 @@ impl Inner {
         }
 
         let instance = input.model_selection.instance_id.clone();
+        // Read before the adapter: a change in between only ends the new
+        // process once more than needed.
+        let launched = self.instance_settings(&instance).await;
         let Some(adapter) = self.deps.catalog.get().get(&instance).await else {
             return Err(fail(format!(
                 "No orchestration provider adapter is registered for {instance}."
@@ -495,6 +513,16 @@ impl Inner {
             Some(sign_ins) => sign_ins.admit(&instance).map_err(refused)?,
             None => SignInPass::default(),
         };
+        // The Labs switch, read here as upstream's session manager reads it, so
+        // that every way of opening a session has it. Only Codex acts on it: it
+        // compacts beside its turn by itself. The others would need a copy of
+        // the session prepared for them, which is not built.
+        let mut input = input;
+        if adapter.driver().as_str() == "codex" {
+            let settings = self.deps.settings.get();
+            input.background_compaction =
+                settings.is_some_and(|settings| settings.current().background_compaction_enabled);
+        }
         let thread_id = input.thread_id.clone();
         // The adapter may read the credential as soon as it opens.
         let opening = async {
@@ -518,6 +546,7 @@ impl Inner {
             subscribers: Subscribers::new(Arc::clone(&self.env().clock)),
             requests: tokio::sync::Mutex::default(),
             closed: CancellationToken::new(),
+            launch: Launch::new(launched),
             runtime,
         });
         let exposed = Arc::new(Exposed::new(Arc::clone(&self), Arc::clone(&live)));
@@ -567,6 +596,7 @@ impl Inner {
         let Err(error) = stored else {
             pump::start(Arc::clone(&self), Arc::clone(&live), events);
             self.touch(&live);
+            self.retire_opened(&live).await;
             return Ok(exposed);
         };
         // Nothing else would end this process.

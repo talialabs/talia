@@ -218,7 +218,7 @@ impl State {
     }
 
     /// `emitToolItem`.
-    pub(super) fn tool_item(&self, turn: &mut Turn, event: &Value, phase: Phase) {
+    pub(super) fn tool_item(&mut self, turn: &mut Turn, event: &Value, phase: Phase) {
         let Some(call) = event["toolCallId"].as_str() else {
             return;
         };
@@ -227,6 +227,14 @@ impl State {
         let parent = event["parentToolCallId"].as_str();
         if phase != Phase::Stream {
             turn.streamed_tools.shift_remove(call);
+        }
+        // A call that runs keeps its turn, also past the turn's end.
+        if phase == Phase::End {
+            self.open_tools.remove(call);
+        } else if phase != Phase::Stream {
+            self.open_tools
+                .entry(call.to_owned())
+                .or_insert_with(|| turn.id.clone());
         }
         if phase == Phase::Update && (name == "bash" || name == "powershell") {
             self.command_output(turn, call, &event["partialResult"]);
@@ -277,6 +285,15 @@ impl State {
         self.item(Value::Object(item));
         if name == "subagent" {
             turn.used_subagents = true;
+            self.subagent_tasks(turn, call, result, ended);
+            if ended {
+                let error = if failed {
+                    content_text(&result["content"])
+                } else {
+                    String::new()
+                };
+                self.close_subagent_tasks(turn, call, status, &error);
+            }
         }
     }
 

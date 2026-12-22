@@ -82,6 +82,16 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// The context window of a selection, when the adapter knows it before the
+    /// agent has answered with it (`getModelContextWindow`).
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        None
+    }
+    /// Whether the window reported under `previous` holds under `next`
+    /// (`canReuseContextUsage`).
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        false
+    }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         None
@@ -260,6 +270,12 @@ pub trait AdapterCatalog: Send + Sync {
     /// `None` when no such instance is configured.
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
     async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// The instance's settings entry, secrets filled in, for telling later
+    /// whether a process was started with others. `None` when no such
+    /// instance is configured, or the registry has no settings.
+    async fn instance_settings(&self, _instance: &ProviderInstanceId) -> Option<serde_json::Value> {
+        None
+    }
     /// What a provider switch asks about an instance (`getMetadata`). `None`
     /// when no such instance is configured. The default is upstream's for a
     /// registry without instance settings.

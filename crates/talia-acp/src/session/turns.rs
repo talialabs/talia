@@ -33,6 +33,8 @@ use crate::update::Update;
 const STOP: Duration = Duration::from_secs(10);
 /// An agent that shuts down can answer `cancelled` just before it is gone.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
+/// Upstream's words under the names of the servers.
+const SKIPPED_SERVERS: &str = "This agent does not accept MCP servers that connect over HTTP, so T3 Code left them out of this session. Local command servers and signed-in servers routed through the Labs MCP gateway still work.";
 /// An agent whose own work still runs refuses a prompt; it is sent again.
 const BUSY_RETRY: Duration = Duration::from_secs(1);
 
@@ -90,6 +92,23 @@ enum Started<A> {
     },
 }
 
+/// `/compact`, alone (`isCompactionMessage`).
+fn is_compaction(message: &TurnMessage) -> bool {
+    talia_prims::js::trim(&message.text) == "/compact" && message.attachments.is_empty()
+}
+
+/// `/compact`, maybe with words on what to keep (`isCompactCommand`).
+fn is_compact_command(message: &TurnMessage) -> bool {
+    let text = talia_prims::js::trim(&message.text);
+    let after = text.strip_prefix("/compact");
+    let alone = |rest: &str| {
+        rest.chars()
+            .next()
+            .is_none_or(talia_prims::js::is_js_whitespace)
+    };
+    after.is_some_and(alone) && message.attachments.is_empty()
+}
+
 impl State {
     /// `finalizeTurn`
     pub(super) fn finish(
@@ -127,8 +146,17 @@ impl State {
         }
         turn.settle_steers(&mut emit, ending == Ending::Completed);
         turn.close_texts(&mut emit);
+        // Of an agent that told nothing of it itself.
+        let compacted = ending == Ending::Completed
+            && shared.adapter.flavor.compacts()
+            && is_compaction(&turn.input.message)
+            && turn.compacted(&mut emit);
         if ending == Ending::Completed {
             turn.mark_closing_replies(&mut emit);
+            // A summary does not hold the instructions.
+            if shared.adapter.flavor.compacts() && is_compact_command(&turn.input.message) {
+                self.told.remove(&turn.session);
+            }
         }
         if let Some(change) = self.selection_changes(&turn.input.thread_id) {
             emit.out.push(change);
@@ -140,7 +168,13 @@ impl State {
         );
         let thread = &turn.input.provider_thread;
         let run = turn.input.run_ordinal;
+        if compacted {
+            self.usage.remove(&turn.session);
+        }
         let mut changes = self.thread_state(&turn.session, thread);
+        if compacted {
+            changes["contextUsage"] = Value::Null;
+        }
         changes["status"] = json!("active");
         changes["lastRunOrdinal"] = json!(run);
         if thread.first_run_ordinal.is_none() {
@@ -358,8 +392,8 @@ impl Shared {
         let plan = turn.is_some_and(|turn| {
             turn.runtime_policy.interaction_mode == ProviderInteractionMode::Plan
         });
-        let instructions =
-            Instructions::of(plan, session.as_deref(), flavor.tool_exposure().is_some());
+        let proxy = flavor.tool_exposure() == Some("deferred-proxy");
+        let instructions = Instructions::of(plan, session.as_deref(), proxy);
         let mut wrapped = text.clone();
         if turn.is_some() && !command && told.wrap.as_ref() != Some(&instructions) {
             wrapped = instructions.wrap(&text);
@@ -522,6 +556,19 @@ impl Shared {
             })?;
         }
         let message = &input.message;
+        // Asked after the session is open: a reopened one lists its own.
+        if self.adapter.flavor.compacts_by_command() && is_compaction(message) {
+            let offered = match self.runtime() {
+                Some(runtime) => runtime.offers_command("compact").await,
+                None => false,
+            };
+            if !offered {
+                return Err(AdapterError::CompactionUnsupported {
+                    driver: self.adapter.driver.clone(),
+                    thread: input.provider_thread.id.clone(),
+                });
+            }
+        }
         let by_agent = message.created_by == "agent";
         let works = self.adapter.flavor.works_after_prompt();
         // The agent went on by itself: its turn takes what it said and sends
@@ -582,6 +629,16 @@ impl Shared {
             }
             state.threads.insert(native.clone(), thread.clone());
             emit.thread(thread, false);
+            // Said once, and again when other servers are left out.
+            let skipped = runtime.skipped_mcp_servers().join(", ");
+            let said = state.skipped_servers.get(&native);
+            if said.map_or("", String::as_str) != skipped {
+                if !skipped.is_empty() {
+                    let title = format!("MCP servers skipped: {skipped}");
+                    turn.notice(&mut emit, "warning", &title, Some(SKIPPED_SERVERS));
+                }
+                state.skipped_servers.insert(native.clone(), skipped);
+            }
             state.turn = Some(turn);
             let started = match &prompt {
                 Some(prompt) => {
@@ -1312,6 +1369,7 @@ impl Shared {
             state.history.clear();
             state.names.scoped = true;
         }
+        self.adapter.flavor.opened(&runtime);
         let thread = self.thread(&forked, &input.target_thread)?;
         let changes = json!({
             "ownerNodeId": input.owner_node,
@@ -1407,7 +1465,11 @@ impl SessionRuntime for AcpSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: self.shared.adapter.flavor.compacts(),
-            background_tasks_end_with_process: true,
+            background_tasks_end_with_process: self
+                .shared
+                .adapter
+                .flavor
+                .background_tasks_end_with_process(),
             can_resume_after_restart: self
                 .shared
                 .runtime()

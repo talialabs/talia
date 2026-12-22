@@ -6,15 +6,13 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_codex_client::codes;
-use talia_contracts::OrchestrationV2DelegatedCompletionCohortDisposition as Disposition;
-use talia_contracts::OrchestrationV2DelegatedCompletionTaskDeliveryState as Delivery;
 use talia_contracts::OrchestrationV2ProviderGoal as Goal;
 use talia_contracts::OrchestrationV2ProviderGoalStatus as GoalStatus;
 use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_prims::clock::timeout;
 use talia_provider::{StartTurn, TurnMessage};
-use talia_rules::GoalCommand;
+use talia_rules::{GoalCommand, delegated_task_will_wake};
 
 use super::{Failed, LONGEST_OBJECTIVE, Shared, TEN_SECONDS, required_native_id};
 use crate::events::{GoalTurn, Step, describe_goal, read_goal};
@@ -36,36 +34,6 @@ pub(super) fn with_goal(message: &TurnMessage, objective: &str) -> TurnMessage {
         text => format!("{text}\n\n{context}"),
     };
     message
-}
-
-/// `delegatedTaskWillWake`
-fn a_task_will_wake(records: &ThreadRecords) -> bool {
-    let thread = &records.thread;
-    if thread.archived_at.is_some() || thread.deleted_at.is_some() {
-        return false;
-    }
-    records.subagents.iter().any(|task| {
-        use talia_contracts::OrchestrationV2SubagentOrigin as Origin;
-        use talia_contracts::OrchestrationV2SubagentStatus as Status;
-        let works = matches!(
-            task.status,
-            Status::Pending | Status::Running | Status::Waiting
-        );
-        let delivery = task.completion_delivery.as_ref().and_then(Option::as_ref);
-        let is_told = delivery.is_some_and(|delivery| {
-            matches!(
-                delivery.state,
-                Delivery::Acknowledged | Delivery::Delivered | Delivery::Disposed
-            )
-        });
-        let run = records.runs.iter();
-        let run = run.filter(|run| Some(&run.id) == task.run_id.as_ref());
-        let is_open = run.take(1).any(|run| {
-            let cohort = run.delegated_completion.as_ref().and_then(Option::as_ref);
-            cohort.is_none_or(|cohort| cohort.disposition == Disposition::Open)
-        });
-        task.origin == Origin::AppOwned && works && !is_told && is_open
-    })
 }
 
 impl Failed {
@@ -278,7 +246,8 @@ impl Shared {
                 let fields = [RecordField::Runs, RecordField::Subagents];
                 let filter = RecordFilter::default();
                 let records = reads.thread_records(&thread, &fields, filter).await;
-                records.is_ok_and(|records| a_task_will_wake(&records))
+                records
+                    .is_ok_and(|it| delegated_task_will_wake(&it.thread, &it.runs, &it.subagents))
             }
             _ => false,
         };
