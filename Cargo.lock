@@ -1605,9 +1605,12 @@ name = "talia-cmd-delegation"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "axum",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
+ "talia-auth",
  "talia-cmd-control",
  "talia-cmd-message",
  "talia-cmd-queue",
@@ -1622,9 +1625,12 @@ dependencies = [
  "talia-provider",
  "talia-reads",
  "talia-rules",
+ "talia-shell",
  "talia-store",
  "tempfile",
+ "thiserror",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
