@@ -1025,10 +1025,110 @@ async function smallWindow(walk) {
   await shoot("small-settings");
 }
 
+const SETTINGS = [
+  "general", "appearance", "keybindings", "chat", "threads", "diffs", "projects", "providers",
+  "tools", "secrets", "source-control", "worktrees", "storage", "scheduled-tasks", "browser",
+  "integrations", "devices", "snap-shot", "voice", "labs", "beta", "archived", "connections",
+  "access", "diagnostics", "maintenance", "about", "open-source-licenses",
+];
+
+/**
+ * The calls a settings page makes that no feature answers, and why that does no
+ * harm. Any other one fails the step.
+ */
+const UNANSWERED = {
+  "issueTrackers.list": "no issue trackers, and the page lists none",
+  "mcpGateway.servers": "the gateway is off, which is what the answer says",
+  "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
+  "provider.install.subscribe": "nothing is installed from here: idle",
+  "server.getProcessResourceHistory": "its error field says that no history is recorded",
+  "server.getProviderRuntimeModeLimits": "no limits, so every permission level is offered",
+  "server.getResourceTelemetryHistory": "empty, below the monitor's \"Unavailable\"",
+  "server.getTraceDiagnostics": "its error field says that no trace files are written",
+  "server.reportClientActivity": "nothing reads it yet",
+  "server.searchAcpRegistry": "its error says that the registry is not built",
+  subscribeDeviceState: "device tools are not built; the page calls their version unknown",
+  subscribeDiscoveredLocalServers: "no local servers are looked for",
+  subscribeProjectClones: "nothing is ever cloning",
+  subscribeResourceTelemetry: "the monitor is \"Unavailable\", and the page says why",
+};
+
+/** A text of loading, and one of an error nobody can do anything with. */
+const LOADING =
+  /\b(Loading|Checking|Discovering|Collecting|Fetching|Scanning|Connecting|Detecting)\b[^|]{0,60}(…|\.\.\.)|\bWaiting for\b|^(\.\.\.|…)$/;
+const BROKEN =
+  /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
+/** Upstream's own words, which are right here: its tree without a monitor. */
+const EXPECTED = ["Waiting for the native process monitor."];
+
+/**
+ * Every page of the settings, with a second Claude account and MCP servers of
+ * both: none is left loading, none shows a raw error, and the server is asked
+ * for nothing that is missing without a reason.
+ */
+async function everySettingsPage(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const server = (name) => JSON.stringify({ mcpServers: { [name]: { command: name } } });
+  writeFileSync(join(sandbox.home, ".claude.json"), server("walk-server"));
+  mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
+  writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
+  const logged = () => readFileSync(sandbox.serverLog, "utf8");
+  // From before the restart, after which the server names every missing call anew.
+  const before = logged().length;
+  await addAccount(walk);
+
+  const wrong = [];
+  const check = async (name) => {
+    const body = await page.locator("body").innerText();
+    for (const line of body.split("\n").map((line) => line.trim())) {
+      if ((LOADING.test(line) || BROKEN.test(line)) && !EXPECTED.includes(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
+    }
+    const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
+    if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
+    await shoot(`settings-${name}`);
+  };
+  const visit = async (name) => {
+    await page.goto(`${origin}/settings/${name}`);
+    await settle();
+  };
+  // The redesigned app has one page more.
+  for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
+    await visit(name);
+    await check(name);
+    if (name === "tools") {
+      await page.getByText("walk-server").first().waitFor();
+      await page.getByText("other-server").first().waitFor();
+    }
+  }
+  // The sign-in of a provider that was only just added.
+  await visit("providers");
+  await page.getByRole("button", { name: "Add provider" }).first().click();
+  await settle();
+  await page.getByRole("button", { name: "Show more" }).click();
+  await settle();
+  await page.getByText("The ACP Registry is not built into this server yet.").first().waitFor();
+  await check("add-provider");
+  await page.getByRole("button", { name: "Sign in to Codex" }).click();
+  await settle();
+  await check("add-provider-sign-in");
+  await page.getByText("No in-app sign-in advertised.").waitFor();
+  await page.keyboard.press("Escape");
+
+  const since = logged().slice(before);
+  const missed = [...new Set(Array.from(since.matchAll(/missing {2}(\S+) \(/g), (found) => found[1]))];
+  assert.deepEqual(missed.filter((method) => !(method in UNANSWERED)), [], "calls nobody answers that are not on the list");
+  // A listed call may refuse, in its own error; nothing else may fail.
+  const failed = Array.from(since.matchAll(/^.*(failed|defect) {3}(\S+):.*$/gm));
+  assert.deepEqual(failed.filter(([, kind, method]) => kind === "defect" || !(method in UNANSWERED)).map(([line]) => line), [], "calls that failed");
+  assert.deepEqual(wrong, [], "pages left loading or showing an error");
+  await page.goto(origin);
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
  * narrow as a phone's, where the list of threads is not beside the conversation.
+ * `ours`: about talia's gaps, so not for upstream's server.
  */
 /**
  * A connection to the server that can be cut off as a laptop's is when its lid
@@ -1521,12 +1621,15 @@ const STEPS = [
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
+  // Last: it adds accounts and MCP servers that the other steps do not expect.
+  { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
-export function stepsFor({ real, small, only, imported }) {
+export function stepsFor({ real, small, only, imported, upstream }) {
   const all = imported ? IMPORTED : STEPS;
   const possible = all
+    .filter((step) => !(upstream && step.ours))
     .filter((step) => imported || (real ? step.real : step.real !== "only"))
     .filter((step) => imported || (small ? step.small : step.small !== "only"));
   if (!only) return possible;

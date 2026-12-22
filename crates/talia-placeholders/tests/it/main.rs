@@ -164,6 +164,13 @@ async fn what_cannot_be_done_is_refused_in_a_sentence() {
     let message = serde_json::to_value(decoded).expect("JSON");
     assert!(message["message"].as_str().is_some_and(|text| text.contains("with git")));
 
+    let request = RpcRequest::local("server.searchAcpRegistry", json!({"query": ""}));
+    let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {
+        panic!("a typed error");
+    };
+    serde_json::from_value::<talia_contracts_rpc::AcpRegistryOperationError>(error)
+        .expect("upstream's error");
+
     let request = RpcRequest::local("agentSessions.import", json!({}));
     let Err(RpcError::Die(sentence)) = app.rpc.call(request).await else {
         panic!("a defect");
