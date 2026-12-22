@@ -1247,3 +1247,28 @@ pub trait ServerLaunches: Send + Sync {
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
 }
+
+/// The scheduled tasks as the agent tools use them: `list`, `upsert`, `delete`
+/// and `runNow` of `ScheduledTaskService`. A task and an input are the JSON of
+/// upstream's `ScheduledTask` and `ScheduledTaskUpsertInput`. What the caller
+/// may see and change is for the tool to check. An error is the message of
+/// upstream's `ScheduledTaskError`.
+#[async_trait]
+pub trait ScheduledTaskTools: Send + Sync {
+    /// Every task, newest first.
+    async fn list_tasks(&self) -> Result<Vec<serde_json::Value>, String>;
+    async fn save_task(&self, input: serde_json::Value) -> Result<serde_json::Value, String>;
+    async fn delete_task(&self, task_id: &str) -> Result<(), String>;
+    /// Runs on when the caller leaves.
+    async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
+}
+
+/// What a run asked for by hand left.
+#[derive(Debug, Clone)]
+pub struct ScheduledTaskRan {
+    /// The task afterwards.
+    pub task: serde_json::Value,
+    /// The thread that took the prompt.
+    pub thread_id: Option<ThreadId>,
+    pub dispatch_failed: bool,
+}
