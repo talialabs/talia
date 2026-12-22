@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 use serde_json::{Value, json};
-use talia_prims::js::trim;
+use talia_prims::js::{decode_uri_component, trim};
 use url::Url;
 
 use super::{IssueService, Served};
@@ -25,6 +25,8 @@ pub(crate) struct Link {
     pub key: String,
     /// The workspace or site of a tracker whose team keys repeat across them.
     pub workspace: Option<String>,
+    /// Another spelling of the scope, which a binding may keep instead.
+    pub alias: Option<String>,
 }
 
 /// `parseIssuePath`: a git host's issue, whose groups are the repository and
@@ -38,6 +40,11 @@ fn on_path(url: &Url, tracker: &'static str) -> Option<Link> {
     });
     static FORGEJO: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"^/([^/]+(?:/[^/]+)+)/issues/([0-9]+)(?:/|$)").ok());
+    // Work items belong to the project; a legacy host is the organization.
+    static AZURE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"^/([^/]+/[^/]+)/_workitems/edit/([0-9]+)(?:/|$)").ok());
+    static AZURE_LEGACY: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"^/([^/]+)/_workitems/edit/([0-9]+)(?:/|$)").ok());
     if !matches!(url.scheme(), "https" | "http") {
         return None;
     }
@@ -45,6 +52,14 @@ fn on_path(url: &Url, tracker: &'static str) -> Option<Link> {
         "github" => GITHUB.as_ref()?,
         "gitlab" if !url.path().starts_with("/groups/") => GITLAB.as_ref()?,
         "forgejo" => FORGEJO.as_ref()?,
+        "azure-devops" => {
+            let host = url.host_str().unwrap_or_default().to_lowercase();
+            let cloud = AZURE.as_ref()?;
+            match host.ends_with(".visualstudio.com") && !cloud.is_match(url.path()) {
+                true => AZURE_LEGACY.as_ref()?,
+                false => cloud,
+            }
+        }
         _ => return None,
     };
     let found = route.captures(url.path())?;
@@ -59,7 +74,31 @@ fn on_path(url: &Url, tracker: &'static str) -> Option<Link> {
         scope: found.get(1)?.as_str().to_lowercase(),
         key: number.to_string(),
         workspace: None,
+        alias: None,
     })
+}
+
+/// An Azure DevOps work item, on any host: a Server runs on its own. A project
+/// named with spaces arrives percent-encoded, as the binding's is not.
+fn on_azure(url: &Url) -> Option<Link> {
+    let mut link = on_path(url, "azure-devops")?;
+    let scope: Vec<String> = link
+        .scope
+        .split('/')
+        .map(|part| decode_uri_component(part).unwrap_or_else(|_| part.to_owned()))
+        .collect();
+    link.scope = scope.join("/").to_lowercase();
+    // On legacy hosts the default collection is optional in a work item URL.
+    if link.host.ends_with(".visualstudio.com") {
+        link.alias = match link.scope.split_once('/') {
+            Some(("defaultcollection", project)) if !project.contains('/') => {
+                Some(project.to_owned())
+            }
+            Some(_) => None,
+            None => Some(format!("defaultcollection/{}", link.scope)),
+        };
+    }
+    Some(link)
 }
 
 /// A git host's issue whose host says which forge it is.
@@ -69,6 +108,7 @@ fn on_known_host(url: &Url) -> Option<Link> {
         || host.ends_with(".ghe.com")
         || host.split('.').any(|label| label == "github");
     let link = github.then(|| on_path(url, "github")).flatten();
+    let link = link.or_else(|| on_azure(url));
     // GitLab's path is its own, on any host.
     let link = link.or_else(|| on_path(url, "gitlab"));
     // `/issues/` is too generic to believe from a host not named for Forgejo.
@@ -113,6 +153,7 @@ fn on_standalone(url: &Url) -> Option<Link> {
         scope: team(key)?.to_owned(),
         key: key.to_owned(),
         workspace: Some(workspace),
+        alias: None,
     })
 }
 
@@ -286,7 +327,15 @@ impl IssueService {
                 .copied()
                 .filter(|served| served.scope.to_lowercase() == scope)
                 .collect();
-            if let Some(own) = first(&own) {
+            let alias = || {
+                let other: Vec<&Served> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|served| Some(served.scope.to_lowercase()) == link.alias)
+                    .collect();
+                first(&other)
+            };
+            if let Some(own) = first(&own).or_else(alias) {
                 return Some((own, true));
             }
             let mut lender = first(&candidates)?;

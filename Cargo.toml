@@ -66,6 +66,8 @@ portable-pty = "0.9.0"
 process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "process-session"] }
 psl = "2.1.276"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+# The same author's library as upstream's `qrCode.ts`, so the codes are equal.
+qrcodegen = "1.8.0"
 regex = "1.13.2"
 # JavaScript regular expressions: the patterns of upstream's schemas use
 # lookaheads and Unicode property classes.

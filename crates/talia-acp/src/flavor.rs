@@ -284,6 +284,11 @@ pub trait Flavor: Send + Sync {
     fn compacts_by_command(&self) -> bool {
         false
     }
+    /// Whether commands in the background end with the agent's process. Then
+    /// a release of its session ends them, and they keep it from idling out.
+    fn background_tasks_end_with_process(&self) -> bool {
+        false
+    }
     /// Whether Stop starts the agent anew before the next turn.
     fn restarts_after_interrupt(&self) -> bool {
         false
@@ -391,6 +396,21 @@ pub trait Flavor: Send + Sync {
     /// (`t3-tool-exposure`).
     fn tool_exposure(&self) -> Option<&'static str> {
         None
+    }
+    /// A notification of the agent's own that says it is making a request
+    /// again (`reportProviderRetry`): the native session and what went wrong.
+    fn retry_notice(&self, _method: &str, _params: &Value) -> Option<(String, ProviderFailure)> {
+        None
+    }
+    /// The row of a turn whose prompt the agent refused, when it says more
+    /// than that the turn failed (`promptFailure`).
+    fn prompt_failure(&self, _error: &AcpError) -> Option<ProviderFailure> {
+        None
+    }
+    /// Whether a prompt failed so that only a new process can take the next
+    /// one (`restartRuntimeAfterPromptError`).
+    fn restarts_after(&self, _error: &AcpError) -> bool {
+        false
     }
     /// Names of the MCP servers the agent loads from its own configuration,
     /// which a session is therefore not given.

@@ -77,6 +77,11 @@ impl VcsStatusRefresh for Shared {
         let refreshed = self.get().broadcaster.refresh_local_status(cwd).await;
         refreshed.map_err(talia_kernel::cause)
     }
+
+    async fn checked_out_branch(&self, cwd: &str) -> Option<String> {
+        let branch = self.get().workflow.current_branch(cwd).await;
+        branch.ok().flatten()
+    }
 }
 
 struct Needs {

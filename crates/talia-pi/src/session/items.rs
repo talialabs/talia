@@ -285,6 +285,15 @@ impl State {
         self.item(Value::Object(item));
         if name == "subagent" {
             turn.used_subagents = true;
+            self.subagent_tasks(turn, call, result, ended);
+            if ended {
+                let error = if failed {
+                    content_text(&result["content"])
+                } else {
+                    String::new()
+                };
+                self.close_subagent_tasks(turn, call, status, &error);
+            }
         }
     }
 
