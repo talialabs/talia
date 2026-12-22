@@ -1,0 +1,1 @@
+mutation T3IssueUpdate($id:String!$input:IssueUpdateInput!){issueUpdate(id:$id input:$input){success}}

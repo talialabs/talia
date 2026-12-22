@@ -1,5 +1,6 @@
 //! Which tracker serves a project, and what a call does with it
-//! (`IssueService.ts`).
+//! (`IssueService.ts`). A project's git host has one; a tracker bound to it in
+//! Settings is read beside that one, and leads.
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -18,14 +19,17 @@ use talia_prims::collate::locale_compare;
 use talia_prims::js::trim;
 use talia_prims::{Clock, DateTimeUtc};
 use talia_shell::ProjectShells;
+use talia_store::Store;
 use tokio::sync::OnceCell;
 
 use crate::bindings::git_host_bindings;
 use crate::error::IssueError;
+use crate::standalone::StandaloneTracker;
 use crate::tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Reason, Scope,
     TrackerError,
 };
+use crate::tracker_store;
 
 const LIST_LIMIT: u64 = 50;
 const CONCURRENCY: usize = 4;
@@ -39,6 +43,9 @@ struct Served {
     title: String,
     host: String,
     scope: String,
+    /// The tracker account the scope is read with; `None` for a git host and a
+    /// tracker's first account.
+    account: Option<String>,
     api: Arc<dyn IssueTracker>,
 }
 
@@ -59,9 +66,21 @@ impl Served {
     }
 
     /// Lower case, so a scope keeps its cursor whichever project's spelling
-    /// is read.
+    /// is read. Clients group by the leading host.
     fn cursor_key(&self) -> String {
-        format!("{} {}", self.host, self.scope.to_lowercase())
+        let scope = self.scope.to_lowercase();
+        match &self.account {
+            None => format!("{} {scope}", self.host),
+            Some(account) => format!("{} {account}/{scope}", self.host),
+        }
+    }
+
+    /// Who the signed-in account is asked for: once per host and account.
+    fn viewer_key(&self) -> String {
+        match &self.account {
+            None => self.host.clone(),
+            Some(account) => format!("{} {account}", self.host),
+        }
     }
 
     fn error(&self, operation: &'static str, error: &TrackerError) -> IssueError {
@@ -97,9 +116,17 @@ struct Cached {
     ended: Arc<OnceLock<i64>>,
 }
 
+/// The trackers Settings binds to projects, and where the bindings are.
+struct Bindable {
+    trackers: Vec<Arc<dyn StandaloneTracker>>,
+    store: Store,
+}
+
 pub struct IssueService {
     shells: Arc<dyn ProjectShells>,
+    /// The git hosts' own.
     trackers: Vec<Arc<dyn IssueTracker>>,
+    bindable: Option<Bindable>,
     clock: Arc<dyn Clock>,
     details: Mutex<IndexMap<String, Cached>>,
 }
@@ -126,14 +153,31 @@ impl IssueService {
         Self {
             shells,
             trackers,
+            bindable: None,
             clock,
             details: Mutex::default(),
         }
     }
 
-    fn tracker(&self, kind: &str) -> Option<Arc<dyn IssueTracker>> {
+    /// Adds the trackers a project is bound to in Settings.
+    #[must_use]
+    pub fn with_bindable(
+        mut self,
+        trackers: Vec<Arc<dyn StandaloneTracker>>,
+        store: Store,
+    ) -> Self {
+        self.bindable = Some(Bindable { trackers, store });
+        self
+    }
+
+    fn git_tracker(&self, kind: &str) -> Option<Arc<dyn IssueTracker>> {
         let mut known = self.trackers.iter();
         known.find(|tracker| tracker.kind() == kind).cloned()
+    }
+
+    fn standalone(&self, kind: &str) -> Option<&Arc<dyn StandaloneTracker>> {
+        let mut known = self.bindable.iter().flat_map(|bindable| &bindable.trackers);
+        known.find(|tracker| tracker.descriptor().tracker == kind)
     }
 
     /// Where the issues of the projects live (`listProjects`).
@@ -150,31 +194,66 @@ impl IssueService {
             only.is_none_or(|only| shell.id.as_str() == only)
                 && !excluded.contains(&shell.id.as_str())
         });
+        let shells: Vec<_> = shells.collect();
+        // One read per listing, not per project, and never kept, so that a
+        // change in Settings applies. A failed read is not an unbound project.
+        let chosen = match &self.bindable {
+            Some(bindable) if !shells.is_empty() => tracker_store::bindings(&bindable.store, only)
+                .await
+                .map_err(|_| {
+                    IssueError::operation(
+                        "listProjects",
+                        "The project's issue tracker binding could not be read.",
+                    )
+                })?,
+            _ => IndexMap::new(),
+        };
         let bound: Vec<_> = stream::iter(shells)
             .map(|shell| self.identified(shell))
             .buffered(CONCURRENCY)
             .collect()
             .await;
         let host = host.map(|host| trim(host).to_lowercase());
+        let wanted = |found: &str| host.as_ref().is_none_or(|host| host == found);
         let mut found = Bound::default();
         for (shell, bindings) in bound {
+            let project_id = shell.id.as_str();
+            let serve = |host: &str, scope: &str, account: Option<&str>, api| Served {
+                project_id: project_id.to_owned(),
+                title: shell.title.as_str().to_owned(),
+                host: host.to_owned(),
+                scope: scope.to_owned(),
+                account: account.map(ToOwned::to_owned),
+                api,
+            };
+            // The tracker bound in Settings leads, as the one the user chose.
+            let binding = chosen.get(project_id);
+            let standalone = binding.and_then(|b| Some((b, self.standalone(&b.tracker)?)));
+            if let Some((binding, tracker)) = standalone {
+                let host = tracker.descriptor().host;
+                if wanted(host) {
+                    let account = binding.account_id.as_deref();
+                    let api = tracker.for_account(account);
+                    for scope in binding.scopes() {
+                        let served = serve(host, scope, account, Arc::clone(&api));
+                        found.supported.push(served);
+                    }
+                }
+            }
             for binding in bindings {
-                if host.as_ref().is_some_and(|host| *host != binding.host) {
+                if !wanted(&binding.host) {
                     continue;
                 }
-                let project_id = shell.id.as_str().to_owned();
-                match self.tracker(&binding.tracker) {
-                    Some(api) => found.supported.push(Served {
-                        project_id,
-                        title: shell.title.as_str().to_owned(),
-                        host: binding.host,
-                        scope: binding.scope,
-                        api,
-                    }),
+                match self.git_tracker(&binding.tracker) {
+                    Some(api) => {
+                        found
+                            .supported
+                            .push(serve(&binding.host, &binding.scope, None, api))
+                    }
                     None => {
                         let counted = found.unimplemented.entry(binding.host);
                         let counted = counted.or_insert_with(|| (binding.tracker, IndexSet::new()));
-                        counted.1.insert(project_id);
+                        counted.1.insert(project_id.to_owned());
                     }
                 }
             }
@@ -194,6 +273,37 @@ impl IssueService {
         (shell, bindings)
     }
 
+    /// A project with no binding for a tracker of Settings, the "No project"
+    /// one included, serves its references with the first account.
+    async fn require_unbound(
+        &self,
+        project_id: &str,
+        tracker: &Arc<dyn StandaloneTracker>,
+        host: Option<&str>,
+        scope: &str,
+    ) -> Result<(Served, bool), IssueError> {
+        let own = tracker.descriptor().host;
+        if host.is_some_and(|host| trim(host).to_lowercase() != own) {
+            return Err(IssueError::unsupported_tracker());
+        }
+        let shells = self.shells.list().await.map_err(|_| {
+            IssueError::operation("listProjects", "The project list could not be read.")
+        })?;
+        let mut shells = shells.iter();
+        let shell = shells
+            .find(|shell| shell.id.as_str() == project_id)
+            .ok_or_else(IssueError::unsupported_tracker)?;
+        let served = Served {
+            project_id: project_id.to_owned(),
+            title: shell.title.as_str().to_owned(),
+            host: own.to_owned(),
+            scope: trim(scope).to_owned(),
+            account: None,
+            api: tracker.for_account(None),
+        };
+        Ok((served, true))
+    }
+
     /// The project whose checkout and credentials serve a reference, and
     /// whether the reference is one of its own scopes.
     async fn require(
@@ -204,6 +314,14 @@ impl IssueService {
         scope: &str,
     ) -> Result<(Served, bool), IssueError> {
         let bound = self.projects(Some(project_id), &[], None).await?;
+        let mut on_tracker = bound.supported.iter();
+        if !on_tracker.any(|served| served.api.kind() == tracker)
+            && let Some(standalone) = self.standalone(tracker)
+        {
+            return self
+                .require_unbound(project_id, standalone, host, scope)
+                .await;
+        }
         let host = host.map(|host| trim(host).to_lowercase());
         let mut on_host = bound.supported.into_iter().filter(|served| {
             served.api.kind() == tracker && host.as_ref().is_none_or(|h| *h == served.host)
@@ -268,10 +386,11 @@ impl IssueService {
         let assignee = input.assignee.flatten();
         let state = input.state;
 
-        // The signed-in account per host, asked once and only to compare with.
-        let viewers: IndexMap<&str, OnceCell<Result<String, TrackerError>>> = scopes
+        // The signed-in account per host and tracker account, asked once and
+        // only to compare with.
+        let viewers: IndexMap<String, OnceCell<Result<String, TrackerError>>> = scopes
             .values()
-            .map(|served| (served.host.as_str(), OnceCell::new()))
+            .map(|served| (served.viewer_key(), OnceCell::new()))
             .collect();
 
         let mut trackers: IndexMap<String, TrackerSummary> = IndexMap::new();
@@ -304,7 +423,7 @@ impl IssueService {
                 },
                 None => None,
             };
-            let cell = viewers.get(served.host.as_str());
+            let cell = viewers.get(&served.viewer_key());
             let (labels, query, assignee) = (&labels, &query, &assignee);
             reads.push(async move {
                 let viewer = match cell.filter(|_| involvement != IssueInvolvement::All) {
@@ -341,7 +460,9 @@ impl IssueService {
         let mut entries = Vec::new();
         let mut errors = Vec::new();
         let mut next_cursors = Map::new();
-        let mut unusable: IndexMap<&str, String> = IndexMap::new();
+        // Accounts of one tracker share its host: the host is unusable only when
+        // every account read failed for want of a tool or credential.
+        let mut unusable: IndexMap<String, String> = IndexMap::new();
         let mut usable = IndexSet::new();
         for (key, served, cursor, page) in pages {
             match page {
@@ -352,7 +473,7 @@ impl IssueService {
                     let host = served.host.as_str();
                     match error.reason {
                         Reason::MissingTool | Reason::Unauthenticated => {
-                            unusable.insert(host, error.shown());
+                            unusable.insert(served.viewer_key(), error.shown());
                         }
                         _ => {
                             usable.insert(host);
@@ -391,10 +512,17 @@ impl IssueService {
                 }
             }
         }
-        for (host, detail) in &unusable {
-            if let Some(summary) = trackers.get_mut(*host).filter(|_| !usable.contains(host)) {
+        for (host, summary) in &mut trackers {
+            if usable.contains(host.as_str()) {
+                continue;
+            }
+            let accounts = scopes.values().filter(|served| served.host == *host);
+            let details: Option<Vec<&String>> = accounts
+                .map(|served| unusable.get(&served.viewer_key()))
+                .collect();
+            if let Some(detail) = details.as_ref().and_then(|details| details.first()) {
                 summary.configured = false;
-                summary.detail = Some(detail.clone());
+                summary.detail = Some((*detail).clone());
             }
         }
         for (host, (tracker, projects)) in bound.unimplemented {
@@ -423,9 +551,9 @@ impl IssueService {
         });
         let viewers: Map<String, Value> = viewers
             .iter()
-            .filter_map(|(host, cell)| {
+            .filter_map(|(key, cell)| {
                 let viewer = cell.get()?.as_ref().ok()?;
-                Some(((*host).to_owned(), json!(viewer)))
+                Some((key.clone(), json!(viewer)))
             })
             .collect();
         let read: Vec<Value> = scopes
@@ -457,9 +585,16 @@ impl IssueService {
     }
 
     fn detail_key(served: &Served, issue: &str) -> String {
-        [served.api.kind(), &served.host, "", &served.scope, issue]
-            .map(str::to_lowercase)
-            .join(" ")
+        let account = served.account.as_deref().unwrap_or_default();
+        [
+            served.api.kind(),
+            &served.host,
+            account,
+            &served.scope,
+            issue,
+        ]
+        .map(str::to_lowercase)
+        .join(" ")
     }
 
     /// One read of an issue for those who ask together, kept for a while.
@@ -665,7 +800,9 @@ impl IssueService {
             return Err(IssueError::unsupported("comment", "comments"));
         }
         let key = input.key.as_str();
-        let done = served.api.comment(served.at(key), &input.body).await;
+        let audience = input.audience.flatten();
+        let done = served.api.comment(served.at(key), &input.body, audience);
+        let done = done.await;
         self.forget(&Self::detail_key(&served, key));
         done.map_err(|error| served.error("comment", &error))?;
         Ok(Value::Null)
