@@ -80,10 +80,15 @@ async fn a_worktree_that_another_server_uses_is_not_removed() -> Result<()> {
         server.call("vcs.removeWorktree", payload).await
     };
     let refused = remove("shared").await;
+    // The app shows the message, and only the start of a long one.
     assert_eq!(
-        refused["cause"][0]["error"]["detail"],
-        "The worktree is also used by the server that this data was imported from. Remove it \
-         there."
+        refused["cause"][0]["error"],
+        json!({
+            "_tag": "EnvironmentAuthorizationError",
+            "message": "The worktree is also used by the server that this data was imported \
+                        from. Remove it there.",
+            "requiredScope": "source-control:write",
+        })
     );
     let there = |name: &str| std::path::Path::new(&server.root).join(name).exists();
     assert!(there("shared"));
@@ -112,8 +117,9 @@ async fn removed(server: &Server, path: &str) -> Option<String> {
         "force": true,
     });
     let exit = server.call("vcs.removeWorktree", payload).await;
-    let detail = &exit["cause"][0]["error"]["detail"];
-    (exit["_tag"] != "Success").then(|| detail.as_str().unwrap_or("no detail").to_owned())
+    let error = &exit["cause"][0]["error"];
+    let said = error["message"].as_str().or(error["detail"].as_str());
+    (exit["_tag"] != "Success").then(|| said.unwrap_or("no reason").to_owned())
 }
 
 fn there(server: &Server, name: &str) -> bool {
@@ -200,7 +206,10 @@ async fn a_worktree_in_which_a_program_runs_is_not_removed() -> Result<()> {
     program.kill()?;
     program.wait()?;
     let refused = refused.unwrap_or_default();
-    let expected = format!("`sleep` (process {}) still runs in it", program.id());
+    let expected = format!(
+        "`sleep` (process {}) still runs in the worktree",
+        program.id()
+    );
     assert!(refused.contains(&expected), "{refused}");
     assert!(there(&server, "wt/a"));
     assert_eq!(removed(&server, "wt").await, None);

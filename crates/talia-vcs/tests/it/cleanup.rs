@@ -157,13 +157,13 @@ async fn what_another_server_uses_stays() -> Result<()> {
 async fn work_in_a_worktree_keeps_it() -> Result<()> {
     let changed = "repository or branch changed";
     let states = [
-        ("echo b > a", "has uncommitted changes"),
-        ("echo b > b", "has uncommitted changes"),
-        ("echo b > b; git add b", "has uncommitted changes"),
+        ("echo b > a", "has uncommitted changes (1 file)"),
+        ("echo b > b", "has uncommitted changes (1 file)"),
+        ("echo b > b; git add b", "has uncommitted changes (1 file)"),
         (
             // A setting of the repository does not hide them.
             "git config status.showUntrackedFiles no; echo b > b",
-            "has uncommitted changes",
+            "has uncommitted changes (1 file)",
         ),
         (
             "git update-index --assume-unchanged a; echo b > a",
@@ -263,7 +263,11 @@ async fn only_worktrees_of_the_projects_repository_go() -> Result<()> {
     }
     let path = own(&server, "other");
     let outcome = server.cleanup.remove(due(&server, &path)).await;
-    assert!(matches!(outcome, WorktreeRemoval::Failed(_)), "{outcome:?}");
+    let WorktreeRemoval::Failed(reason) = outcome else {
+        panic!("{outcome:?}");
+    };
+    // git's own sentence, without the operation and the folder in front.
+    assert_eq!(reason, format!("fatal: '{path}' is not a working tree"));
     assert!(is_there(&path));
     Ok(())
 }
@@ -357,7 +361,7 @@ async fn what_happened_in_the_meantime_keeps_it() -> Result<()> {
         })
     });
     let outcome = server.cleanup.remove(request.clone()).await;
-    assert_eq!(kept(outcome), "has uncommitted changes");
+    assert_eq!(kept(outcome), "has uncommitted changes (1 file)");
     assert!(is_there(&path));
     server.sh(&format!("rm {path}/late"))?;
     let late = path.clone();

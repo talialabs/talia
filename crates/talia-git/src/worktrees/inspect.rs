@@ -96,8 +96,14 @@ impl GitDriver {
         let head = strip_newline(&head.stdout).to_owned();
 
         let unsaved = self.unsaved_work(worktree).await?;
-        if unsaved.uncommitted {
-            return keep("has uncommitted changes");
+        if unsaved.uncommitted > 0 {
+            let files = match unsaved.uncommitted {
+                1 => "1 file".to_owned(),
+                count => format!("{count} files"),
+            };
+            return Ok(WorktreeState::Keep(format!(
+                "has uncommitted changes ({files})"
+            )));
         }
         if unsaved.unreachable > 0 {
             return keep("has commits that are on no branch");

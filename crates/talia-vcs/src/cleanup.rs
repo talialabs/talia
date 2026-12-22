@@ -43,6 +43,14 @@ fn failed(error: impl std::fmt::Display) -> Stop {
     Stop::Failed(error.lines().next().unwrap_or_default().to_owned())
 }
 
+/// The reason comes first: the app shows the operation and the folder beside it.
+fn git_failed(error: talia_git::Error) -> Stop {
+    match error {
+        talia_git::Error::Git(error) => failed(error.detail),
+        error => failed(error),
+    }
+}
+
 impl Services {
     /// The folders for worktrees that are really inside the server's home.
     pub(crate) async fn own_worktree_roots(&self) -> Vec<PathBuf> {
@@ -129,7 +137,7 @@ impl Services {
         let state = git
             .inspect_worktree(real, &request.branch, request.keep_ignored_files)
             .await
-            .map_err(failed)?;
+            .map_err(git_failed)?;
         match state {
             WorktreeState::Keep(reason) => Err(Stop::Kept(reason)),
             WorktreeState::Clean { head } => Ok(head),
@@ -146,14 +154,14 @@ impl Services {
     ) -> Result<String, Stop> {
         let git = &self.workflow.git;
         let base = git.shipped_ref(Path::new(&request.project_root)).await;
-        let base = base.map_err(failed)?;
+        let base = base.map_err(git_failed)?;
         let Some(base) = base else {
             let reason = "default branch is unavailable".to_owned();
             return Err(Stop::NotShipped(Some(reason)));
         };
         // Only what was fetched counts: with less of it known, more is kept.
         let integrated = git.is_contained(real, head, &base.name).await;
-        let integrated = integrated.map_err(failed)?;
+        let integrated = integrated.map_err(git_failed)?;
         if rule.unchanged && integrated {
             let of = if base.is_remote { "default" } else { "project" };
             return Ok(format!("no commits beyond the {of} branch"));
@@ -168,7 +176,7 @@ impl Services {
                 ..RemoteStatusOptions::default()
             };
             let details = git.status_details_remote(real, options).await;
-            let details = details.map_err(failed)?;
+            let details = details.map_err(git_failed)?;
             let same = details.branch.as_deref() == Some(request.branch.as_str());
             let cwd = real.to_string_lossy();
             let found = self.workflow.merged_pull_request(&cwd, &details).await;
@@ -228,7 +236,7 @@ impl Services {
             allow_untracked: false,
         };
         let removed = self.workflow.git.remove_worktree(&removal).await;
-        removed.map_err(failed)?;
+        removed.map_err(git_failed)?;
         tracing::info!(worktree = request.path, "removed a worktree nobody needs");
         Ok(WorktreeRemoval::Removed {
             bytes: Some(measured.bytes),

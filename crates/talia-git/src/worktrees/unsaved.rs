@@ -18,8 +18,9 @@ const STATUS_MAX_BYTES: usize = 64 * 1024;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnsavedWork {
     /// Changed, staged or new files, those in submodules too. Ignored files do
-    /// not count.
-    pub uncommitted: bool,
+    /// not count. A new folder counts once, and more than fit in 64 KiB of
+    /// names are not counted.
+    pub uncommitted: usize,
     /// Commits of a detached `HEAD` that no branch, remote branch or tag has.
     /// Those of a branch are not lost: it stays when its worktree goes.
     pub unreachable: u64,
@@ -64,7 +65,7 @@ impl GitDriver {
             .timeout(TIMEOUT);
         let commits = self.stdout(commits).await?;
         Ok(UnsavedWork {
-            uncommitted: !status.stdout.is_empty() || status.stdout_truncated,
+            uncommitted: status.stdout.lines().count(),
             // Whatever this is, it is not "none".
             unreachable: js_trim(&commits).parse().unwrap_or(u64::MAX),
         })

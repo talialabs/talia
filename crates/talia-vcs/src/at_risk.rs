@@ -75,7 +75,7 @@ pub(crate) async fn reason_to_keep(
     while let Some(Program { name, pid }) = look(&worktree).await {
         if looks == LOOKS {
             return Some(format!(
-                "The worktree was kept: `{name}` (process {pid}) still runs in it."
+                "`{name}` (process {pid}) still runs in the worktree."
             ));
         }
         looks += 1;
@@ -91,11 +91,11 @@ pub(crate) async fn reason_to_keep(
         Ok(unsaved) => unsaved,
         Err(error) => {
             return Some(format!(
-                "The worktree was kept: could not check what would be lost with it. {error}"
+                "Could not check what would be lost with the worktree. {error}"
             ));
         }
     };
-    let lost = match (unsaved.uncommitted, unsaved.unreachable) {
+    let lost = match (unsaved.uncommitted > 0, unsaved.unreachable) {
         (false, 0) => return None,
         (true, _) if !force => return None,
         (true, 0) => "changes that are not committed".to_owned(),
@@ -103,7 +103,7 @@ pub(crate) async fn reason_to_keep(
         (true, count) => format!("changes that are not committed, and {}", commits(count)),
     };
     Some(format!(
-        "The worktree was kept: it has {lost}. If you do not need them, remove it with \
+        "The worktree has {lost}. If you do not need them, remove it with \
          `git worktree remove --force`."
     ))
 }

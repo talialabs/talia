@@ -62,9 +62,10 @@ impl Services {
             folders.any(|folder| imported.has_folder(Path::new(folder)))
         };
         if self.imported.as_ref().is_some_and(shared) {
-            return Err(refused(
+            return Err(VcsError::Kept(
                 "The worktree is also used by the server that this data was imported from. \
-                 Remove it there.",
+                 Remove it there."
+                    .to_owned(),
             ));
         }
         let projects = records::projects(&self.store).await.map_err(|error| {
@@ -90,7 +91,7 @@ impl Services {
         let git = &self.workflow.git;
         let real = real_folder(&target).await.into();
         match reason_to_keep(git, self.env.clock.as_ref(), real, force).await {
-            Some(reason) => Err(refused(&reason)),
+            Some(reason) => Err(VcsError::Kept(reason)),
             None => Ok(()),
         }
     }
