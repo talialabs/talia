@@ -3,7 +3,7 @@
 use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
-use talia_native::app::conversation::Loaded;
+use talia_native::app::conversation::{Loaded, Opened};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::window::{actions, main_of};
@@ -83,4 +83,20 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
     let pictures = main_of(&runtime).sent_pictures();
     assert!(!pictures.contains_key("chart"));
     assert!(matches!(pictures.get("north"), Some(Loaded::Gone)));
+}
+
+#[test]
+fn a_link_to_a_file_opens_it_in_the_panel_and_a_page_does_not() {
+    let mut runtime = scene("file-open");
+    assert!(runtime.find("file").is_some());
+    let main = main_of(&runtime);
+    assert!(matches!(
+        main.opened_file("src/signal.rs"),
+        Some(Opened::Ready { .. })
+    ));
+    assert_eq!(main.opened_line("src/signal.rs"), Some(3));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(!main.open_link("https://example.com/a.rs"));
+    main.close_surface("file:src/signal.rs");
+    assert!(main.opened_file("src/signal.rs").is_none());
 }

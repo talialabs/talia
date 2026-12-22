@@ -480,6 +480,9 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        if let Some(line) = self.take_jump() {
+            tx.scroll_center(crate::file_view::line_key(line));
+        }
         changed
     }
 
@@ -512,6 +515,7 @@ impl Main {
         self.launch_again();
         self.settle_requests();
         self.load_pictures();
+        self.load_shown_file();
         self.refold();
         self.follow_diff();
     }
