@@ -229,10 +229,8 @@ async fn a_vault_that_locks_ends_no_turn_and_a_rotated_secret_does() {
         .expect("checked while locked");
     // A save of the settings looks at every agent's process.
     let patch = json!({"patch": {"enableProviderUpdateChecks": false}});
-    path.client
-        .call::<ServerUpdateSettingsRpc>(patch)
-        .await
-        .expect("saved");
+    let saved = path.client.call::<ServerUpdateSettingsRpc>(patch).await;
+    assert!(saved.is_some(), "{}", path.client.report);
     std::fs::remove_file(store.join("locked")).expect("the lock");
     path.client
         .call::<ServerRefreshProvidersRpc>(reload.clone())

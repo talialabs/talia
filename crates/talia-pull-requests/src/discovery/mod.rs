@@ -2,8 +2,11 @@
 //! providers of this machine, and whether they are signed in. Upstream
 //! `SourceControlDiscovery.ts` and each provider's discovery.
 
+mod claim;
 mod parse;
 mod probe;
+
+pub use claim::Claims;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

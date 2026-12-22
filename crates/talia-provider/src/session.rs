@@ -82,6 +82,13 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// Whether the account's login is still the one the session was opened
+    /// with (`isUsageLoginCurrent`); `None` when the session cannot tell.
+    /// `retry` is the login the account is known to have now, by email and
+    /// workspace, for a retry that is still running.
+    fn is_usage_login_current(&self, _retry: Option<(&str, &str)>) -> Option<bool> {
+        None
+    }
     /// The context window of a selection, when the adapter knows it before the
     /// agent has answered with it (`getModelContextWindow`).
     fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {

@@ -4,10 +4,11 @@
 //! pages, so it is not read: the copy is noted as it happens, in a world the
 //! page cannot reach.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::task::JoinHandle;
 
 use super::tab::Tab;
 use crate::cdp::CdpError;
@@ -20,8 +21,8 @@ pub(crate) struct Copying {
     /// Where the window of the last copy key ended. The windows do not
     /// overlap, so that what a frame noted belongs to one key.
     keyed_until: Mutex<i64>,
-    /// One read at a time, in the order of the keys.
-    pub(crate) reading: tokio::sync::Mutex<()>,
+    /// The read of the last key, which the next one waits for.
+    last_read: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Tab {
@@ -62,8 +63,36 @@ impl Tab {
         now
     }
 
+    /// Reads what the key of that window copied and hands it to `deliver`, in
+    /// a task: a busy frame answers late, which must not hold later input.
+    /// The reads go one by one in the order of the keys, as a later read
+    /// discards what an earlier window noted.
+    pub(crate) fn read_copy(
+        self: &Arc<Self>,
+        since: i64,
+        until: i64,
+        deliver: impl FnOnce(String) + Send + 'static,
+    ) {
+        let tab = Arc::clone(self);
+        let mut last = self
+            .copying
+            .last_read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let before = last.take();
+        *last = Some(tokio::spawn(async move {
+            if let Some(before) = before {
+                // One that panicked has had its turn too.
+                let _ = before.await;
+            }
+            if let Some(text) = tab.copied(since, until).await {
+                deliver(text);
+            }
+        }));
+    }
+
     /// What the key of that window copied, in the first frame that did.
-    pub(crate) async fn copied(&self, since: i64, until: i64) -> Option<String> {
+    async fn copied(&self, since: i64, until: i64) -> Option<String> {
         let tree = self.call("Page.getFrameTree", json!({})).await.ok()?;
         let mut frames = vec![&tree["frameTree"]];
         let mut copied = None;
