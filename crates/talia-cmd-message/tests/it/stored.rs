@@ -60,7 +60,7 @@ const LISTS: [(RecordField, &str); 15] = [
     (RecordField::ContextTransfers, "contextTransfers"),
 ];
 
-fn parse<T: DeserializeOwned>(value: &Value) -> T {
+pub fn parse<T: DeserializeOwned>(value: &Value) -> T {
     serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{error}: {value:#}"))
 }
 
@@ -68,10 +68,10 @@ fn parse<T: DeserializeOwned>(value: &Value) -> T {
 fn filter_json(filter: &RecordFilter) -> Value {
     let mut out = json!({});
     let mut used = RecordFilter::default();
-    macro_rules! list {
+    macro_rules! present {
         ($($field:ident => $name:literal),* $(,)?) => {$(
-            if let Some(list) = &filter.$field {
-                out[$name] = json!(list);
+            if let Some(value) = &filter.$field {
+                out[$name] = json!(value);
                 used.$field = filter.$field.clone();
             }
         )*};
@@ -84,15 +84,23 @@ fn filter_json(filter: &RecordFilter) -> Value {
             }
         )*};
     }
-    list!(
+    present!(
         turn_item_types => "turnItemTypes", turn_item_statuses => "turnItemStatuses",
         turn_item_run_id => "turnItemRunId", turn_item_run_ids => "turnItemRunIds",
+        turn_item_request_ids => "turnItemRequestIds",
         message_roles => "messageRoles", message_ids => "messageIds",
+        message_run_ids => "messageRunIds", node_ids => "nodeIds", node_run_id => "nodeRunId",
+        stop_run_ids => "stopRunIds", run_statuses => "runStatuses",
+        runtime_request_statuses => "runtimeRequestStatuses",
+        provider_thread_ids => "providerThreadIds", provider_turn_ids => "providerTurnIds",
+        provider_turn_attempt_ids => "providerTurnAttemptIds",
+        provider_turn_thread_ids => "providerTurnThreadIds", attempt_ids => "attemptIds",
         subagent_ids => "subagentIds", context_transfer_statuses => "contextTransferStatuses",
     );
     flag!(
         omit_settled_leaf_nodes => "omitSettledLeafNodes",
         omit_settled_subagent_records => "omitSettledSubagentRecords",
+        latest_provider_turn_only => "latestProviderTurnOnly",
     );
     if filter.omit_settled_subagents == SettledSubagents::Omit {
         out["omitSettledSubagents"] = json!(true);
@@ -117,16 +125,30 @@ fn keeps(filter: &Value, list: &str, row: &Value) -> bool {
         Some(allowed) => allowed.as_array().unwrap().contains(&row[column]),
         None => true,
     };
+    let is = |name: &str, column: &str| filter.get(name).is_none_or(|id| *id == row[column]);
     match list {
         "turnItems" => {
             one_of("turnItemTypes", "type")
                 && one_of("turnItemStatuses", "status")
                 && one_of("turnItemRunIds", "runId")
-                && filter
-                    .get("turnItemRunId")
-                    .is_none_or(|id| *id == row["runId"])
+                && one_of("turnItemRequestIds", "requestId")
+                && is("turnItemRunId", "runId")
         }
-        "messages" => one_of("messageRoles", "role") && one_of("messageIds", "id"),
+        "messages" => {
+            one_of("messageRoles", "role")
+                && one_of("messageIds", "id")
+                && one_of("messageRunIds", "runId")
+        }
+        "nodes" => one_of("nodeIds", "id") && is("nodeRunId", "runId"),
+        "runs" => one_of("runStatuses", "status"),
+        "attempts" => one_of("attemptIds", "id"),
+        "runtimeRequests" => one_of("runtimeRequestStatuses", "status"),
+        "providerThreads" => one_of("providerThreadIds", "id"),
+        "providerTurns" => {
+            one_of("providerTurnIds", "id")
+                && one_of("providerTurnAttemptIds", "runAttemptId")
+                && one_of("providerTurnThreadIds", "providerThreadId")
+        }
         "subagents" => one_of("subagentIds", "id"),
         "contextTransfers" => one_of("contextTransferStatuses", "status"),
         _ => true,
