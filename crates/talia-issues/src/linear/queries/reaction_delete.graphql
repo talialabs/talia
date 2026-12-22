@@ -1,0 +1,1 @@
+mutation T3ReactionDelete($id:String!){reactionDelete(id:$id){success}}

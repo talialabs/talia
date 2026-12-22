@@ -5,7 +5,9 @@
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use talia_contracts_rpc::{IssueInvolvement, IssueListSort, IssueListState, IssueReactionContent};
+use talia_contracts_rpc::{
+    IssueCommentAudience, IssueInvolvement, IssueListSort, IssueListState, IssueReactionContent,
+};
 
 /// What a tracker can do, in upstream's order.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -66,6 +68,8 @@ impl TrackerError {
 /// A container of issues on a host: a repository, a team, a project.
 #[derive(Clone, Copy, Debug)]
 pub struct Scope<'a> {
+    /// The checkout of the project that reads it; a git host's tool is run there.
+    pub cwd: &'a str,
     pub host: &'a str,
     pub scope: &'a str,
 }
@@ -73,6 +77,7 @@ pub struct Scope<'a> {
 /// One issue of a scope.
 #[derive(Clone, Copy, Debug)]
 pub struct At<'a> {
+    pub cwd: &'a str,
     pub host: &'a str,
     pub scope: &'a str,
     pub key: &'a str,
@@ -132,16 +137,34 @@ pub trait IssueTracker: Send + Sync + 'static {
     fn kind(&self) -> &'static str;
     fn capabilities(&self) -> Capabilities;
 
-    async fn viewer(&self, host: &str) -> Result<String, TrackerError>;
+    async fn viewer(&self, cwd: &str, host: &str) -> Result<String, TrackerError>;
     async fn list(&self, query: ListQuery<'_>) -> Result<Page, TrackerError>;
     async fn issue(&self, at: At<'_>) -> Result<IssueDetail, TrackerError>;
+    /// Whether [`IssueTracker::summaries`] reads several issues at once.
+    fn reads_summaries(&self) -> bool {
+        false
+    }
+    /// The summaries of these issues, without `tracker`, `host` and `scope`.
+    async fn summaries(
+        &self,
+        _at: Scope<'_>,
+        _keys: &[&str],
+    ) -> Result<Vec<Map<String, Value>>, TrackerError> {
+        Err(TrackerError::failed("Issues are read one at a time here."))
+    }
     /// Older comments, before `cursor`.
     async fn comments(&self, at: At<'_>, cursor: &str) -> Result<Value, TrackerError>;
     async fn templates(&self, at: Scope<'_>) -> Result<Value, TrackerError>;
     async fn candidates(&self, at: Scope<'_>, query: Option<&str>) -> Result<Value, TrackerError>;
 
     async fn create(&self, issue: NewIssue<'_>) -> Result<Value, TrackerError>;
-    async fn comment(&self, at: At<'_>, body: &str) -> Result<(), TrackerError>;
+    /// Only a tracker with internal notes is given an audience that matters.
+    async fn comment(
+        &self,
+        at: At<'_>,
+        body: &str,
+        audience: Option<IssueCommentAudience>,
+    ) -> Result<(), TrackerError>;
     async fn update(&self, at: At<'_>, changes: Changes<'_>) -> Result<(), TrackerError>;
     async fn set_state(&self, at: At<'_>, state: &str) -> Result<(), TrackerError>;
     /// Without a `subject` the reaction is on the issue itself.

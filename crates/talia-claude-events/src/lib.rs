@@ -28,12 +28,14 @@ mod present;
 mod session;
 mod steers;
 mod subagents;
+mod suggestion;
 mod text;
 mod timer;
 mod tools;
 mod turn;
 mod usage;
 mod wakes;
+mod workflow;
 
 pub use api::{
     Action, Config, ListedTask, Lookup, Models, NoLookup, NoModels, OpenedProcess, PermissionMode,
@@ -41,6 +43,7 @@ pub use api::{
 };
 pub use background::Unmatched;
 pub use session::ClaudeEvents;
+pub use suggestion::can_suggest_prompt;
 
 /// What every agent's events are written with: names of tools, paths in a patch
 /// and the words of a message about finished background work.

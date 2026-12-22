@@ -32,8 +32,8 @@ pub fn socket_url(origin: &str) -> String {
 pub enum Message {
     /// Items of a stream.
     Chunk(RequestId, Vec<Box<RawValue>>),
-    /// The answer to a call, or the end of a stream.
-    Exit(RequestId, Result<(), Refusal>),
+    /// The answer to a call with what it returns, or the end of a stream.
+    Exit(RequestId, Result<Option<Box<RawValue>>, Refusal>),
     /// The server gave up on the whole socket.
     Defect(String),
 }
@@ -73,6 +73,8 @@ struct Exit {
     tag: String,
     #[serde(default)]
     cause: Vec<Value>,
+    #[serde(default)]
+    value: Option<Box<RawValue>>,
 }
 
 pub struct Conversation {
@@ -159,7 +161,7 @@ impl Conversation {
             ("Exit", Some(id)) => {
                 if self.streams.remove(&id).is_some() {
                     let exit = envelope.exit.ok_or("an Exit without an exit")?;
-                    received.message = Some(Message::Exit(id, answer(&exit)));
+                    received.message = Some(Message::Exit(id, answer(exit)));
                 }
             }
             ("Defect", _) => {
@@ -176,9 +178,9 @@ fn said(value: &Value) -> String {
     text.map_or_else(|| talia_json::stringify(value), str::to_owned)
 }
 
-fn answer(exit: &Exit) -> Result<(), Refusal> {
+fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
     if exit.tag == "Success" {
-        return Ok(());
+        return Ok(exit.value);
     }
     let error = exit.cause.iter().find_map(|cause| cause.get("error"));
     let defect = exit.cause.iter().find_map(|cause| cause.get("defect"));

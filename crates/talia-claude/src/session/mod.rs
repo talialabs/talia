@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
-use talia_claude_cli::{Message, Messages, Query, Transcripts};
+use talia_claude_cli::{Body, Message, Messages, Query, Transcripts};
 use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, Step};
 use talia_contracts::McpStartupFailureSignIn;
 use talia_model::*;
@@ -101,7 +101,6 @@ struct Shared {
     adapter: Arc<Adapter>,
     session: ProviderSession,
     session_id: ProviderSessionId,
-    prompt_suggestions: bool,
     files: Arc<Files>,
     transcripts: Transcripts,
     state: Mutex<State>,
@@ -162,7 +161,6 @@ pub(crate) fn open(
         transcripts: Transcripts::new(adapter.instance.env.clone()),
         session,
         session_id: input.provider_session_id.clone(),
-        prompt_suggestions: input.allow_prompt_suggestions,
         files,
         state: Mutex::new(State {
             events,
@@ -534,11 +532,25 @@ impl Shared {
     }
 
     fn receive(self: &Arc<Self>, process: ProcessId, message: &Message) {
+        let suggested = match &message.body {
+            Body::PromptSuggestion(suggested) => Some(suggested),
+            _ => None,
+        };
+        let wanted = suggested.is_some() && self.adapter.host.suggests_prompts();
         self.update(|state, now| {
-            if let Some(live) = state.live.as_mut().filter(|live| live.process == process) {
+            let live = state.live.as_mut().filter(|live| live.process == process);
+            let asked = live.is_some_and(|live| {
                 live.observe(message);
+                live.prompt_suggestions
+            });
+            match suggested {
+                Some(suggested) if asked && wanted => {
+                    state
+                        .events
+                        .prompt_suggestion(process, &suggested.suggestion, now)
+                }
+                _ => state.events.message(process, message, now),
             }
-            state.events.message(process, message, now)
         });
     }
 }

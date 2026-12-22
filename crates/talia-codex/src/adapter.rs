@@ -166,37 +166,81 @@ mod tests {
 
     use super::*;
 
-    #[tokio::test]
-    async fn an_account_with_a_folder_of_its_own_is_not_run_with_another_login() {
-        let factory = CodexFactory::new(Host {
+    fn factory(home: &std::path::Path, spawn: crate::host::Spawn) -> CodexFactory {
+        CodexFactory::new(Host {
             env: talia_kernel::Env {
                 clock: Arc::new(ManualClock::at(0)),
                 uuids: Arc::new(CountingUuids::default()),
             },
             process_env: Default::default(),
-            home: "/home/u".into(),
-            attachments_dir: "/home/u/attachments".into(),
+            home: home.into(),
+            attachments_dir: home.join("attachments"),
             mcp: Default::default(),
             continuations: Default::default(),
             rate_limits: None,
-            spawn: Arc::new(|_| panic!("nothing is started")),
-        });
+            spawn,
+        })
+    }
+
+    #[tokio::test]
+    async fn an_account_signed_in_elsewhere_is_not_run_with_the_login_of_codex() {
+        let factory = factory("/nowhere".as_ref(), Arc::new(|_| panic!("nothing starts")));
         let id: ProviderInstanceId = serde_json::from_value(json!("codex_work")).unwrap();
-        let config = |shadow: &str| json!({"enabled": true, "config": {"shadowHomePath": shadow}});
-        assert!(factory.adapter(&id, &config(" ")).is_ok());
-        let error = factory
-            .adapter(&id, &config("~/.codex-work"))
-            .err()
-            .unwrap();
-        assert!(error.to_string().contains("shadow home"), "{error}");
-        let status = factory.status(&id, &config("~/.codex-work")).unwrap();
+        let config = |mode: &str| json!({"enabled": true, "config": {"setupMode": mode}});
+        assert!(factory.adapter(&id, &config("existing")).is_ok());
+        let error = factory.adapter(&id, &config("managed")).err().unwrap();
+        assert!(error.to_string().contains("signed in"), "{error}");
+        let status = factory.status(&id, &config("managed")).unwrap();
         let snapshot = status.unwrap().check(0).await;
         assert_eq!(snapshot["status"], "error");
-        assert!(
-            snapshot["message"]
-                .as_str()
-                .unwrap()
-                .contains("shadow home")
+    }
+
+    /// The app-server a check starts gets the account's home; what is in the
+    /// way of a link is told, and nothing starts.
+    #[tokio::test]
+    async fn an_account_with_a_home_of_its_own_runs_in_it() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let started = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&started);
+        let factory = factory(
+            home,
+            Arc::new(move |command| {
+                seen.lock().unwrap().push(command.clone());
+                Err(talia_codex_client::Error::Spawn {
+                    command: String::new(),
+                    cause: Arc::new(std::io::Error::other("not in a test")),
+                })
+            }),
         );
+        let id: ProviderInstanceId = serde_json::from_value(json!("codex_work")).unwrap();
+        let config = json!({"enabled": true, "config": {"shadowHomePath": "~/.codex-work"}});
+        let status = factory.status(&id, &config).unwrap().unwrap();
+        std::fs::create_dir_all(home.join(".codex-work/sessions")).unwrap();
+        let snapshot = status.check(0).await;
+        let message = snapshot["message"].as_str().unwrap();
+        assert!(
+            message.contains("already exists and is not a symlink"),
+            "{message}"
+        );
+        assert!(started.lock().unwrap().is_empty());
+
+        std::fs::remove_dir(home.join(".codex-work/sessions")).unwrap();
+        status.check(0).await;
+        let command = started.lock().unwrap().pop().unwrap();
+        let var = |name: &str| command.env[std::ffi::OsStr::new(name)].clone();
+        assert_eq!(var("CODEX_HOME"), home.join(".codex-work"));
+        assert_eq!(var("CODEX_SQLITE_HOME"), home.join(".codex"));
+        assert!(
+            command
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("marketplaces."))
+        );
+        let link = std::fs::read_link(home.join(".codex-work/sessions")).unwrap();
+        assert_eq!(link, home.join(".codex/sessions"));
+        let adapter = factory.adapter(&id, &config).unwrap();
+        let shared = home.join(".codex").display().to_string();
+        assert_eq!(adapter.continuation_key(), format!("codex:home:{shared}"));
     }
 }

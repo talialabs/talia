@@ -12,7 +12,9 @@ use async_trait::async_trait;
 use regex::Regex;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use talia_contracts_rpc::{IssueInvolvement, IssueListState, IssueReactionContent};
+use talia_contracts_rpc::{
+    IssueCommentAudience, IssueInvolvement, IssueListState, IssueReactionContent,
+};
 use talia_prims::js::trim;
 use talia_pull_requests::GitHubClient;
 use talia_pull_requests::github::{
@@ -428,7 +430,7 @@ impl IssueTracker for GitHubIssues {
         }
     }
 
-    async fn viewer(&self, host: &str) -> Result<String, TrackerError> {
+    async fn viewer(&self, _cwd: &str, host: &str) -> Result<String, TrackerError> {
         let context = Context::new(host, "getViewer");
         let asked = query!("IssueViewer", "issue_viewer");
         let data: Viewed = self.ask(&context, asked, json!({})).await?;
@@ -614,7 +616,12 @@ impl IssueTracker for GitHubIssues {
         }))
     }
 
-    async fn comment(&self, at: At<'_>, body: &str) -> Result<(), TrackerError> {
+    async fn comment(
+        &self,
+        at: At<'_>,
+        body: &str,
+        _audience: Option<IssueCommentAudience>,
+    ) -> Result<(), TrackerError> {
         let context = Context::new(at.host, "comment").interactive(true);
         let (target, _) = self.verified(&context, at).await?;
         let path = format!("{}/comments", target.path());

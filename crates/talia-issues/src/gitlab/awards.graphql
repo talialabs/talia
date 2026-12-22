@@ -1,0 +1,11 @@
+query($fullPath: ID!, $iid: String!, $cursor: String) {
+  currentUser { username }
+  project(fullPath: $fullPath) {
+    mergeRequest: issue(iid: $iid) {
+      notes(filter: ONLY_COMMENTS, last: 100, before: $cursor) {
+        pageInfo { hasNextPage: hasPreviousPage endCursor: startCursor }
+        nodes { id awardEmoji { nodes { name user { username } } } }
+      }
+    }
+  }
+}

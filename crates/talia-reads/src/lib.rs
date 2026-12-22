@@ -8,6 +8,7 @@ mod attachments;
 mod command_runs;
 mod control;
 mod error;
+mod native_children;
 mod order;
 mod query;
 mod records;
@@ -43,7 +44,11 @@ impl Feature for ReadsFeature {
 
     fn register(&self, app: &mut Registry) {
         let store = app.needs::<Store>();
-        app.provides::<dyn Reads>(Arc::new(SqlReads { store }));
+        let reads = Arc::new(SqlReads { store });
+        app.provides::<dyn Reads>(reads.clone());
+        app.unary("orchestration.getNativeChildWork", move |request| {
+            native_children::work(reads.clone(), request)
+        });
     }
 }
 

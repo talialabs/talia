@@ -1,0 +1,1 @@
+mutation T3CommentCreate($input:CommentCreateInput!){commentCreate(input:$input){success}}

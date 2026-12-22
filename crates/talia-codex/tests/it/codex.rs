@@ -1,0 +1,191 @@
+//! `codex` played by the test, over pipes.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_codex::{CodexFactory, Host};
+use talia_codex_client::{Connection, Control, ExitStatus};
+use talia_kernel::testing::CountingUuids;
+use talia_kernel::{DriverFactory, Env};
+use talia_model::{ModelSelection, ProviderInteractionMode, ProviderThread, RuntimeMode};
+use talia_prims::ManualClock;
+use talia_provider::{EnsureThread, OpenSession, ResumeThread, RuntimePolicy, SessionRuntime};
+use tokio::io::{
+    AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf, duplex,
+    split,
+};
+
+struct Process;
+
+#[async_trait]
+impl Control for Process {
+    fn pid(&self) -> Option<u32> {
+        None
+    }
+    async fn wait(&self) -> ExitStatus {
+        std::future::pending().await
+    }
+    async fn stderr_tail(&self) -> String {
+        String::new()
+    }
+    async fn close(&self) {}
+    fn kill(&self) {}
+}
+
+/// The app-server's side of the pipes.
+pub struct Codex {
+    out: WriteHalf<DuplexStream>,
+    lines: Lines<BufReader<ReadHalf<DuplexStream>>>,
+}
+
+impl Codex {
+    pub async fn say(&mut self, message: Value) {
+        let line = format!("{message}\n");
+        self.out.write_all(line.as_bytes()).await.unwrap();
+    }
+
+    /// The next request.
+    pub async fn request(&mut self) -> Value {
+        loop {
+            let line = self.lines.next_line().await.unwrap().unwrap();
+            let message: Value = serde_json::from_str(&line).unwrap();
+            if !message["id"].is_null() {
+                return message;
+            }
+        }
+    }
+
+    /// The next request, which has to be this one. Returns its id.
+    pub async fn asked(&mut self, method: &str) -> Value {
+        loop {
+            let message = self.request().await;
+            if message["method"] == "config/read" && method != "config/read" {
+                self.say(json!({ "id": message["id"], "result": { "config": {} } }))
+                    .await;
+                continue;
+            }
+            assert_eq!(message["method"], method);
+            return message["id"].clone();
+        }
+    }
+
+    pub async fn answers(&mut self, method: &str, result: Value) {
+        let id = self.asked(method).await;
+        self.say(json!({ "id": id, "result": result })).await;
+    }
+
+    pub async fn closed(&mut self) {
+        self.say(json!({ "method": "thread/closed", "params": { "threadId": "native" } }))
+            .await;
+    }
+}
+
+pub fn from<T: serde::de::DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value).unwrap()
+}
+
+pub fn selection() -> ModelSelection {
+    from(json!({ "instanceId": "codex", "model": "gpt" }))
+}
+
+pub fn policy() -> RuntimePolicy {
+    RuntimePolicy {
+        runtime_mode: RuntimeMode::FullAccess,
+        interaction_mode: ProviderInteractionMode::Default,
+        cwd: Some("/".to_owned()),
+        approval_policy: None,
+        sandbox_policy: None,
+        max_runtime_mode: None,
+        workspace: None,
+        environment: BTreeMap::new(),
+    }
+}
+
+/// A server with this home, and the `codex` each of its starts gets.
+pub fn factory(home: &Path, starts: usize) -> (CodexFactory, Vec<Codex>) {
+    let mut waiting = Vec::new();
+    let mut codexes = Vec::new();
+    for _ in 0..starts {
+        let (stdout, out) = duplex(1 << 20);
+        let (stdin, theirs) = duplex(1 << 20);
+        waiting.push(Connection {
+            stdin: Box::new(stdin),
+            stdout: Box::new(stdout),
+            control: Arc::new(Process),
+        });
+        codexes.push(Codex {
+            out: split(out).1,
+            lines: BufReader::new(split(theirs).0).lines(),
+        });
+    }
+    let waiting = Mutex::new(waiting.into_iter());
+    let factory = CodexFactory::new(Host {
+        env: Env {
+            clock: Arc::new(ManualClock::at(0)),
+            uuids: Arc::new(CountingUuids::default()),
+        },
+        process_env: Default::default(),
+        home: home.into(),
+        attachments_dir: home.join("attachments"),
+        mcp: Default::default(),
+        continuations: Default::default(),
+        rate_limits: None,
+        spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
+    });
+    (factory, codexes)
+}
+
+pub async fn session(
+    factory: &CodexFactory,
+    instance: &str,
+    config: &Value,
+    codex: &mut Codex,
+) -> Arc<dyn SessionRuntime> {
+    let adapter = factory.adapter(&from(json!(instance)), config).unwrap();
+    let input = OpenSession {
+        thread_id: from(json!("thread")),
+        provider_session_id: from(json!(format!("session of {instance}"))),
+        model_selection: selection(),
+        runtime_policy: policy(),
+        allow_prompt_suggestions: false,
+        background_compaction: false,
+        resume_from: None,
+        initial_native_thread_id: None,
+        item_identity_v2: false,
+    };
+    let (opened, ()) = tokio::join!(
+        adapter.open_session(input),
+        codex.answers("initialize", json!({ "userAgent": "Codex/0.177.0 (x)" })),
+    );
+    opened.unwrap().runtime
+}
+
+pub fn native() -> Value {
+    json!({ "thread": { "id": "native", "createdAt": 1, "updatedAt": 1 } })
+}
+
+pub fn ensure() -> EnsureThread {
+    EnsureThread {
+        thread_id: from(json!("thread")),
+        title: None,
+        model_selection: selection(),
+        runtime_policy: policy(),
+        provider_session_id: None,
+        existing: None,
+        force_new: false,
+    }
+}
+
+pub fn resume(thread: &ProviderThread) -> ResumeThread {
+    ResumeThread {
+        provider_thread: thread.clone(),
+        thread_id: Some(from(json!("thread"))),
+        model_selection: Some(selection()),
+        runtime_policy: Some(policy()),
+        imported_native_session: false,
+        restart_continuation_run: None,
+    }
+}
