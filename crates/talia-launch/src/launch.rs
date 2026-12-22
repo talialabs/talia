@@ -119,6 +119,11 @@ impl Launcher {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// False when the preparation is under way.
+    pub(crate) fn reserve_preparation(&self, command_id: &CommandId) -> bool {
+        self.scheduled().insert(command_id.clone())
+    }
+
     pub(crate) fn release_preparation(&self, command_id: &CommandId) {
         self.scheduled().remove(command_id);
     }
@@ -403,7 +408,7 @@ impl Launcher {
             && matches!(strategy, WorkspaceStrategy::Worktree(_))
             && committed.worktree_path.is_none();
         if (run_id.is_some() || receipt.is_none() || resumes_empty)
-            && self.scheduled().insert(command_id.clone())
+            && self.reserve_preparation(&command_id)
         {
             let preparation = Preparation {
                 command_id: command_id.clone(),
@@ -446,7 +451,7 @@ impl Launcher {
     /// Schedules the preparation, unless an earlier attempt already did what
     /// there is to do. The caller holds the launch's reservation, which this
     /// takes over when it succeeds.
-    async fn resume(
+    pub(crate) async fn resume(
         &self,
         mut preparation: Preparation,
         is_retry: bool,
