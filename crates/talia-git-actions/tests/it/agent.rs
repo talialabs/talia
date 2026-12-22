@@ -8,6 +8,7 @@ use anyhow::{Context as _, Result, ensure};
 use talia_app::{Feature, Registry, Want};
 use talia_kernel::{AgentPullRequest, AgentPullRequests, OpenedForAgent, PushHooks};
 
+use crate::actions::{Heard, Host};
 use crate::fixture::Server;
 
 #[derive(Default)]
@@ -47,8 +48,13 @@ struct Stack {
 
 impl Stack {
     async fn new() -> Result<Self> {
+        Self::beside(&[]).await
+    }
+
+    async fn beside(others: &[&dyn Feature]) -> Result<Self> {
         let wanted = Wanted::default();
-        let server = Server::with_github(&[&wanted]).await?;
+        let others: Vec<_> = others.iter().copied().chain([&wanted as _]).collect();
+        let server = Server::with_github(&others).await?;
         server.sh(REPOSITORY)?;
         let want = wanted.0.lock().unwrap_or_else(PoisonError::into_inner);
         let want = want.as_ref().context("nothing was wanted")?;
@@ -121,6 +127,27 @@ async fn a_branch_of_another_worktree_is_pushed_and_opened_with_what_the_agent_w
     let again = again.map_err(anyhow::Error::msg)?;
     ensure!(!again.created && again.url == opened.url, "{again:?}");
     ensure!(stack.requests().matches("POST /repos").count() == 1);
+    Ok(())
+}
+
+/// The status is read when the request is open, and that can pull.
+#[tokio::test]
+async fn the_checkout_is_free_again_when_the_status_is_read() -> Result<()> {
+    let heard = Arc::new(Heard::that_pulls());
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let stack = Stack::beside(&[&host]).await?;
+    stack.server.sh("mkdir tree/inner")?;
+    let mut asked = stack.asked(None);
+    asked.cwd = format!("{}/tree/inner", stack.server.root);
+    let opened = tokio::time::timeout(std::time::Duration::from_secs(20), stack.open(asked));
+    let opened = opened.await.context("it waits for itself")?;
+    ensure!(opened.map_err(anyhow::Error::msg)?.created);
+    // By the name that a switch or a pull has for it.
+    let held = heard.held.lock().unwrap_or_else(PoisonError::into_inner);
+    ensure!(*held == [format!("{}/tree", stack.server.root)], "{held:?}");
     Ok(())
 }
 
