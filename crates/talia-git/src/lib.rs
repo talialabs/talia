@@ -47,7 +47,9 @@ pub use naming::{
     temporary_worktree_branch_name,
 };
 pub use process::{ChunkSink, Env, OutputMode, OutputStream};
-pub use project_file::{SubmoduleMode, project_icon_path};
+pub use project_file::{
+    ProjectRepositories, SubmoduleMode, project_icon_path, project_repositories,
+};
 pub use refs::refs_digest;
 pub use status::{
     LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, StatusPoll,

@@ -13,6 +13,7 @@ use talia_contracts_rpc::{
 };
 use talia_git::{NewWorktree, RemoveWorktree, SubmoduleMode, WorktreeSettings, resolve_path};
 
+use crate::tasks;
 use crate::broadcaster::real_folder;
 use crate::error::{self, Result, VcsError};
 use crate::feature::Services;
@@ -120,6 +121,16 @@ impl Services {
         input: VcsCreateWorktreePayload,
     ) -> Result<Value, RpcError> {
         let cwd = input.cwd.as_str();
+        // A project that tracks repositories gets a task folder, as its new
+        // worktree threads do.
+        let folder = self.create_for_project_folder(&input).await;
+        let folder = folder.map_err(|error| {
+            VcsError::command("TaskFolders.create", "git worktree add", cwd, &error.detail)
+        })?;
+        if let Some((path, branch)) = folder {
+            self.refresh_in_background(cwd);
+            return Ok(json!({ "worktree": { "path": path, "refName": branch } }));
+        }
         self.workflow
             .repository("GitWorkflowService.createWorktree", cwd)
             .await?;
@@ -148,19 +159,44 @@ impl Services {
     ) -> Result<Value, RpcError> {
         let force = input.force.flatten() == Some(true);
         let target = resolve_path(Path::new(input.cwd.as_str()), &input.path);
-        let _one = self.restores.hold(&target).await;
-        self.refuse_used_worktree(&input.cwd, &input.path, force)
-            .await?;
-        // The app always asks for `force`, after a question that does not say
-        // what is lost. So git checks once more, right before it removes.
-        let request = RemoveWorktree {
-            cwd: input.cwd.as_str().into(),
-            path: input.path.as_str().into(),
-            force: false,
-            allow_untracked: false,
-        };
-        let removed = self.workflow.git.remove_worktree(&request).await;
-        removed.map_err(VcsError::from)?;
+        let named = target.to_string_lossy().into_owned();
+        let found = tasks::store::find_containing(&self.store, &named);
+        let found = found.await.map_err(|error| {
+            VcsError::command("TaskFolders.remove", "git worktree remove", &input.cwd, &error.detail)
+        })?;
+        // The folder itself or the project folder in it: the whole task folder
+        // goes. One repository's checkout goes by itself.
+        let whole = found
+            .as_ref()
+            .is_some_and(|it| named == it.root || named == it.project_path);
+        let hold = found.as_ref().map_or(target.clone(), |it| it.project_path.clone().into());
+        let _one = self.restores.hold(&hold).await;
+        match found {
+            Some(folder) if whole => {
+                let commands = tasks::Commands::Permitted;
+                self.remove_task_folder(&input.cwd, folder, commands).await?;
+            }
+            found => {
+                self.refuse_used_worktree(&input.cwd, &input.path, force)
+                    .await?;
+                // A thread at the root of a task folder can use any checkout
+                // in it.
+                if let Some(folder) = found {
+                    self.refuse_task_folder_in_use(&input.cwd, &folder).await?;
+                }
+                // The app always asks for `force`, after a question that does
+                // not say what is lost. So git checks once more, right before
+                // it removes.
+                let request = RemoveWorktree {
+                    cwd: input.cwd.as_str().into(),
+                    path: input.path.as_str().into(),
+                    force: false,
+                    allow_untracked: false,
+                };
+                let removed = self.workflow.git.remove_worktree(&request).await;
+                removed.map_err(VcsError::from)?;
+            }
+        }
         // The client asks for the project's own status right after. Those who
         // follow the removed folder learn that it is no repository any more.
         let broadcaster = self.broadcaster.clone();

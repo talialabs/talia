@@ -646,8 +646,12 @@ pub struct WantedWorktree {
     /// `None` for a temporary name.
     pub branch: Option<String>,
     pub start_from_origin: bool,
-    /// Further repositories to check out beside the project's.
-    pub repositories: Vec<String>,
+    /// The repositories to check out beside the project's; `None` takes the
+    /// default ones.
+    pub repositories: Option<Vec<String>>,
+    /// The chosen ones were picked for an agent that could not name them, so a
+    /// found one that fails is left out.
+    pub discovered_optional: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own

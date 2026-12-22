@@ -53,7 +53,7 @@ pub(crate) fn branch(strategy: &WorkspaceStrategy) -> Option<&str> {
 }
 
 pub(crate) fn wanted(worktree: &Worktree) -> WantedWorktree {
-    let repositories = worktree.repositories.iter().flatten().flatten();
+    let repositories = worktree.repositories.as_ref().and_then(Option::as_ref);
     WantedWorktree {
         base_ref: worktree.base_ref.to_string(),
         branch: worktree.branch.as_ref().and_then(|name| {
@@ -61,7 +61,8 @@ pub(crate) fn wanted(worktree: &Worktree) -> WantedWorktree {
             Some(name.to_string())
         }),
         start_from_origin: worktree.start_from_origin == Some(Some(true)),
-        repositories: repositories.map(|it| it.path.to_string()).collect(),
+        repositories: repositories.map(|all| all.iter().map(|it| it.path.to_string()).collect()),
+        discovered_optional: worktree.discovered_optional == Some(Some(true)),
         project_check_started_at: None,
         asked_by: None,
     }

@@ -1,0 +1,176 @@
+//! The commands a project lays its task folders out with (`worktreeLayout` in
+//! its `t3.json`). Only the exact text a person approved is run.
+
+use std::path::Path;
+use std::time::Duration;
+
+use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
+use tokio::io::AsyncReadExt as _;
+
+use super::repositories::project_file;
+use super::{Folder, Operation, TaskError, approvals};
+use crate::feature::Services;
+
+/// `LAYOUT_COMMAND_TIMEOUT_MS`.
+const TIMEOUT: Duration = Duration::from_secs(600);
+/// What a failure tells of the command's last words.
+const TAIL: usize = 2_000;
+/// Would point the command's git at another repository.
+const REPOSITORY_SELECTORS: [&str; 6] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+];
+
+/// Whether the project's own commands may run for whoever asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Commands {
+    Permitted,
+    RequestNotPermitted,
+    AgentBelowFullAccess,
+}
+
+/// The project's command: cleared to run, or why it stays unrun, worded to
+/// end a sentence about the command.
+pub(crate) enum Cleared {
+    Run(String),
+    Refused(&'static str),
+}
+
+pub(crate) fn refused_detail(refusal: &str) -> String {
+    format!(
+        "This project lays out its worktrees with its own command (worktreeLayout in t3.json), {refusal}"
+    )
+}
+
+fn text(project_root: &str, kind: Kind) -> Option<String> {
+    let file = project_file(Path::new(project_root))?;
+    match kind {
+        Kind::Create => file.create,
+        Kind::Remove => file.remove,
+    }
+}
+
+impl Services {
+    /// `None` when the project declares none.
+    pub(super) async fn layout_command(
+        &self,
+        folder: &Folder,
+        kind: Kind,
+        commands: Commands,
+    ) -> Option<Cleared> {
+        let command = text(&folder.project_root, kind)?;
+        Some(match commands {
+            Commands::RequestNotPermitted => {
+                Cleared::Refused("which this request is not permitted to run.")
+            }
+            Commands::AgentBelowFullAccess => Cleared::Refused(
+                "which an agent can only have run from a thread in Full access. Switch the calling thread to Full access, or start the worktree thread yourself.",
+            ),
+            Commands::Permitted => {
+                let approved = approvals::is_approved(
+                    &self.store,
+                    &folder.project_id,
+                    kind.as_str(),
+                    &command,
+                );
+                // An approval that cannot be read is not one.
+                let approved = approved.await.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "could not read an approval");
+                    false
+                });
+                if approved {
+                    Cleared::Run(command)
+                } else {
+                    Cleared::Refused(
+                        "which nobody has approved as it is written now. Review and approve it in the web or desktop app, under Worktree layout in the project's settings or when starting a worktree thread there.",
+                    )
+                }
+            }
+        })
+    }
+
+    /// Runs the approved text in the project folder. One at a time per
+    /// project: the commands share it.
+    pub(super) async fn run_layout(
+        &self,
+        operation: Operation,
+        command: &str,
+        folder: &Folder,
+        branch: &str,
+        base_branch: Option<&str>,
+        repositories: &[String],
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<(), TaskError> {
+        let failed = |detail: String| {
+            TaskError::new(
+                operation,
+                format!("The project's worktree layout command failed: {detail}"),
+            )
+        };
+        let _turn = self.layouts.lock(&folder.project_root).await;
+        let mut shell = tokio::process::Command::new("sh");
+        shell
+            .arg("-c")
+            .arg(command)
+            .current_dir(&folder.project_root)
+            .env_clear()
+            .envs(
+                self.environment
+                    .iter()
+                    .filter(|(name, _)| !REPOSITORY_SELECTORS.iter().any(|it| name == it))
+                    .map(|(name, value)| (name, value)),
+            )
+            .env("T3_PROJECT_ROOT", &folder.project_root)
+            .env("T3_WORKTREE_ROOT", &folder.root)
+            .env("T3_WORKTREE_PROJECT_PATH", &folder.project_path)
+            .env("T3_WORKTREE_BRANCH", branch)
+            .env("T3_WORKTREE_BASE", base_branch.unwrap_or(""))
+            .env("T3_WORKTREE_REPOSITORIES", repositories.join("\n"))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .process_group(0)
+            .kill_on_drop(true);
+        let mut child = shell.spawn().map_err(|error| failed(error.to_string()))?;
+        let group = child.id();
+        let stderr = child.stderr.take();
+        let run = async {
+            let mut tail = Vec::new();
+            if let Some(mut stderr) = stderr {
+                let mut chunk = [0; 4096];
+                while let Ok(read @ 1..) = stderr.read(&mut chunk).await {
+                    tail.extend_from_slice(&chunk[..read]);
+                    let over = tail.len().saturating_sub(TAIL);
+                    tail.drain(..over);
+                }
+            }
+            (child.wait().await, tail)
+        };
+        let ended = tokio::select! {
+            ended = run => Some(ended),
+            () = self.env.clock.sleep(TIMEOUT) => None,
+            () = cancel.cancelled() => None,
+        };
+        let Some((status, tail)) = ended else {
+            // Also what the command started.
+            if let Some(group) = group.and_then(|id| i32::try_from(id).ok()) {
+                let group = rustix::process::Pid::from_raw(group);
+                if let Some(group) = group {
+                    let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+                }
+            }
+            return Err(failed("it did not end in time".to_owned()));
+        };
+        let status = status.map_err(|error| failed(error.to_string()))?;
+        if status.success() {
+            return Ok(());
+        }
+        let said = String::from_utf8_lossy(&tail).trim().to_owned();
+        let code = status.code().map_or("none".to_owned(), |code| code.to_string());
+        Err(failed(format!("exit code {code}. {said}").trim().to_owned()))
+    }
+}

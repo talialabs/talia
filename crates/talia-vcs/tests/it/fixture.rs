@@ -251,6 +251,11 @@ impl Server {
 
     /// Something done in a terminal.
     pub fn sh(&self, line: &str) -> Result<()> {
+        self.output(line).map(drop)
+    }
+
+    /// What it printed.
+    pub fn output(&self, line: &str) -> Result<String> {
         let output = Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)
@@ -259,7 +264,7 @@ impl Server {
             .output()?;
         let said = String::from_utf8_lossy(&output.stderr);
         ensure!(output.status.success(), "{line}: {said}");
-        Ok(())
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
     /// The exit of a call as it goes over the wire.

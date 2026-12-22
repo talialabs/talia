@@ -24,6 +24,7 @@ mod scan;
 mod scripts;
 mod settings;
 mod settle;
+mod tasks;
 mod setup;
 mod text;
 mod tools;
