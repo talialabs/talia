@@ -2988,6 +2988,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "regress",
  "serde_json",
  "talia-app",
  "talia-contracts",
@@ -2998,6 +2999,7 @@ dependencies = [
  "talia-kernel",
  "talia-log",
  "talia-model",
+ "talia-prims",
  "talia-reads",
  "talia-rules",
  "talia-store",

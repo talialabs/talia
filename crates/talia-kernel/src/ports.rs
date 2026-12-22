@@ -2660,3 +2660,42 @@ pub enum ForceStopRefusal {
     #[error("{0}")]
     Failed(String),
 }
+
+/// Reports about the app that an agent writes (`FeedbackService.submit`), for
+/// `t3_feedback`. Implemented by `talia-feedback`.
+#[async_trait]
+pub trait AgentFeedback: Send + Sync {
+    /// Upstream's answer: a stored report, or that a card waits for the user.
+    async fn submit(&self, draft: FeedbackDraft) -> Result<serde_json::Value, FeedbackRefusal>;
+}
+
+/// One call of [`AgentFeedback::submit`].
+#[derive(Debug, Clone)]
+pub struct FeedbackDraft {
+    /// The tool's arguments.
+    pub input: serde_json::Value,
+    /// The thread of the calling agent.
+    pub thread: Option<FeedbackThread>,
+    /// `t3 feedback` asks.
+    pub from_cli: bool,
+    /// Every tool this server has, which a report may name.
+    pub tool_names: Vec<String>,
+}
+
+/// What a report needs to know of its thread.
+#[derive(Debug, Clone)]
+pub struct FeedbackThread {
+    pub id: ThreadId,
+    pub active_run_id: Option<RunId>,
+    /// Words that no report may hold: the project's and thread's names and places.
+    pub private: Vec<String>,
+}
+
+/// Why no report was made, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum FeedbackRefusal {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    Failed(String),
+}
