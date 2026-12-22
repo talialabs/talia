@@ -1,10 +1,10 @@
 //! The statements that move a task through a run, as upstream writes them.
 
-use talia_store::Query as _;
 use talia_store::rusqlite::{Connection, named_params, params};
+use talia_store::{FromRow, Query as _};
 
 use crate::error::{Failure, TaskError};
-use crate::rows::{TaskRow, Written};
+use crate::rows::{TaskRow, Text, Written};
 
 /// The rows that are due, for the scheduler to decode one by one.
 pub(crate) fn due(conn: &Connection, now: &str) -> talia_store::Result<Vec<TaskRow>> {
@@ -303,4 +303,106 @@ impl Followed<'_> {
         )?;
         Ok(changed > 0)
     }
+}
+
+const INTERRUPTED: &str = "Run was interrupted by a server restart.";
+
+/// Which of the commands of a run were accepted.
+pub(crate) fn accepted(
+    conn: &Connection,
+    command_ids: &[String; 2],
+) -> talia_store::Result<Vec<String>> {
+    let ids: Vec<Text> = conn.all(
+        "SELECT command_id FROM orchestration_command_receipts
+         WHERE status = 'accepted' AND command_id IN (?, ?)",
+        params![command_ids[0], command_ids[1]],
+    )?;
+    Ok(ids.into_iter().map(|id| id.0).collect())
+}
+
+/// Ends the run a restart interrupted. A run that is made again does not count.
+pub(crate) fn end_interrupted(
+    conn: &Connection,
+    id: &str,
+    command_ids: &[String; 2],
+    next_run_at: Option<&str>,
+    now: &str,
+    counts: bool,
+) -> talia_store::Result<()> {
+    conn.run(
+        concat!(
+            "UPDATE scheduled_tasks
+             SET last_run_status = 'failed',
+                 last_run_error = :message,
+                 thread_id = ",
+            recovered_thread!(),
+            ",
+                 next_run_at = :next_run_at,
+                 updated_at = :now,
+                 run_count = run_count + CASE WHEN :counts = 0 THEN 0 WHEN EXISTS (
+                   SELECT 1 FROM scheduled_task_webhook_pending
+                   WHERE task_id IS :id AND state = 'running'
+                     AND delivery_id = scheduled_tasks.last_run_webhook_delivery_id
+                 ) THEN 0 ELSE 1 END
+             WHERE task_id IS :id AND last_run_status = 'running'"
+        ),
+        named_params! {
+            ":id": id,
+            ":message": INTERRUPTED,
+            ":scheduled_command": command_ids[0],
+            ":manual_command": command_ids[1],
+            ":next_run_at": next_run_at,
+            ":now": now,
+            ":counts": counts,
+        },
+    )?;
+    Ok(())
+}
+
+/// The same for a row that does not decode: it is not rescheduled.
+pub(crate) fn fail_interrupted(conn: &Connection, id: &str, now: &str) -> talia_store::Result<()> {
+    conn.run(
+        "UPDATE scheduled_tasks
+         SET last_run_status = 'failed',
+             last_run_error = :message,
+             updated_at = :now,
+             run_count = run_count + CASE WHEN EXISTS (
+               SELECT 1 FROM scheduled_task_webhook_pending
+               WHERE task_id IS :id AND state = 'running'
+                 AND delivery_id = scheduled_tasks.last_run_webhook_delivery_id
+             ) THEN 0 ELSE 1 END
+         WHERE task_id IS :id AND last_run_status = 'running'",
+        named_params! { ":id": id, ":message": INTERRUPTED, ":now": now },
+    )?;
+    Ok(())
+}
+
+/// A row whose turn was still followed when the server stopped.
+pub(crate) struct Pending {
+    pub task_id: String,
+    pub started: String,
+    pub thread_id: String,
+    pub message_id: String,
+}
+
+impl FromRow for Pending {
+    fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self {
+            task_id: row.get(0)?,
+            started: row.get(1)?,
+            thread_id: row.get(2)?,
+            message_id: row.get(3)?,
+        })
+    }
+}
+
+/// The runs whose turns are still to be followed.
+pub(crate) fn unfinished(conn: &Connection) -> talia_store::Result<Vec<Pending>> {
+    conn.all(
+        "SELECT task_id, last_run_at, pending_outcome_thread_id, pending_outcome_message_id
+         FROM scheduled_tasks
+         WHERE pending_outcome_message_id IS NOT NULL AND last_run_at IS NOT NULL
+           AND pending_outcome_thread_id IS NOT NULL",
+        [],
+    )
 }

@@ -219,16 +219,27 @@ fn watched(
     control: Arc<dyn ProcessControl>,
 ) -> Box<dyn AsyncRead + Send + Unpin> {
     let (mut sender, receiver) = tokio::io::duplex(1 << 20);
+    let raw = std::env::var_os("TALIA_LIVE_RAW").is_some();
     tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).split(b'\n');
         while let Ok(Some(mut line)) = lines.next_segment().await {
-            if let Ok(message) = serde_json::from_slice::<Value>(&line)
-                && message["subtype"] == "init"
-                && let Err(why) = refuse_init(&message)
-            {
+            let message = serde_json::from_slice::<Value>(&line).unwrap_or_default();
+            let init = message["subtype"] == "init";
+            if init && let Err(why) = refuse_init(&message) {
                 eprintln!("stopped: {why}");
                 control.kill();
                 return;
+            }
+            // An init, limits and answers to requests tell about the login.
+            let kind = message["type"].as_str().unwrap_or_default();
+            if raw
+                && !init
+                && !matches!(
+                    kind,
+                    "stream_event" | "control_response" | "rate_limit_event"
+                )
+            {
+                println!("raw: {message}");
             }
             line.push(b'\n');
             if sender.write_all(&line).await.is_err() {

@@ -6,7 +6,7 @@ use super::*;
 
 /// The last stored form of the records of one kind of event, in order of their
 /// first.
-fn records(stored: &Stored, kinds: &[&str]) -> Vec<Value> {
+pub(super) fn records(stored: &Stored, kinds: &[&str]) -> Vec<Value> {
     let mut found: Vec<Value> = Vec::new();
     for (kind, payload) in &stored.events {
         if !kinds.contains(&kind.as_str()) {
@@ -20,7 +20,7 @@ fn records(stored: &Stored, kinds: &[&str]) -> Vec<Value> {
     found
 }
 
-fn runs_of(stored: &Stored, thread: &str) -> Vec<Value> {
+pub(super) fn runs_of(stored: &Stored, thread: &str) -> Vec<Value> {
     let mut runs = records(stored, &["run.created", "run.updated"]);
     runs.retain(|run| run["threadId"] == thread);
     runs
@@ -41,7 +41,7 @@ async fn quiet(path: &mut Steps<'_>, watch: &mut Watch<'_>) {
 }
 
 /// The last text of each message of the agent, in order.
-fn said(items: &[Value]) -> Vec<String> {
+pub(super) fn said(items: &[Value]) -> Vec<String> {
     let mut texts: Vec<(&Value, &str)> = Vec::new();
     for item in items {
         let payload = &item["event"]["payload"];

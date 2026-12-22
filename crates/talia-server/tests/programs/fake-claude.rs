@@ -9,6 +9,8 @@
 //! - A prompt with `wait` starts a command that ends only when interrupted; the
 //!   process then ends the turn and exits, as the real one does. A message that
 //!   comes meanwhile ends the command too, and is answered in the same turn.
+//! - A prompt with `background` starts a command that goes on after the turn. It
+//!   ends at once, and the process goes on by itself with a turn of its own.
 //! - A prompt `delegate TASK` calls `delegate_task` of the server's own MCP
 //!   server and answers when it has the result; `ask TASK` has the call wait for
 //!   the task, `branch off TASK` gives it a worktree of its own.
@@ -138,16 +140,62 @@ impl Cli {
     }
 
     fn command(&mut self, command: &str) -> String {
+        self.bash(json!({"command": command, "description": "A command"}))
+    }
+
+    fn bash(&mut self, input: Value) -> String {
         let id = format!("toolu_{}_{}", std::process::id(), self.lines);
-        self.assistant(json!({"type": "tool_use", "id": id, "name": "Bash",
-            "input": {"command": command, "description": "A command"}}));
+        self.assistant(json!({"type": "tool_use", "id": id, "name": "Bash", "input": input}));
         id
     }
 
+    fn init(&mut self) {
+        self.send(json!({"type": "system", "subtype": "init",
+            "cwd": std::env::current_dir().unwrap_or_default(),
+            "model": "claude-sonnet-4-6", "tools": ["Bash"], "mcp_servers": [],
+            "permissionMode": "bypassPermissions", "slash_commands": [],
+            "claude_code_version": "2.1.353"}));
+    }
+
+    /// A command that outlives its turn, and the turn that its end starts.
+    fn background(&mut self) {
+        let id = self.bash(json!({"command": "make", "description": "Build",
+            "run_in_background": true}));
+        self.send(
+            json!({"type": "system", "subtype": "task_started", "task_id": "bk1",
+            "tool_use_id": id, "description": "Build", "task_type": "local_bash"}),
+        );
+        self.send(
+            json!({"type": "system", "subtype": "background_tasks_changed", "tasks": [
+            {"task_id": "bk1", "task_type": "local_bash", "description": "Build"}]}),
+        );
+        self.send(
+            json!({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": id, "is_error": false,
+                "content": "Command running in background with ID: bk1"},
+        ]}, "tool_use_result": {"stdout": "", "stderr": "", "interrupted": false,
+            "backgroundTaskId": "bk1"}}),
+        );
+        self.answer("It builds.");
+
+        self.send(json!({"type": "system", "subtype": "background_tasks_changed", "tasks": []}));
+        self.send(
+            json!({"type": "system", "subtype": "task_notification", "task_id": "bk1",
+            "status": "completed", "output_file": "", "summary": "Build completed"}),
+        );
+        self.init();
+        self.answer_to("It is built.", json!({"kind": "task-notification"}));
+    }
+
     fn answer(&mut self, text: &str) {
+        self.answer_to(text, Value::Null);
+    }
+
+    /// `origin` is what started the turn when it was not a message.
+    fn answer_to(&mut self, text: &str, origin: Value) {
         self.assistant(json!({"type": "text", "text": text}));
         self.send(
-            json!({"type": "result", "subtype": "success", "is_error": false,
+            json!({"origin": origin, "type": "result", "subtype": "success", "is_error": false,
             "duration_ms": 10, "duration_api_ms": 8, "num_turns": 1, "result": text,
             "stop_reason": "end_turn", "total_cost_usd": 0.01,
             "usage": {"input_tokens": 10, "output_tokens": 5},
@@ -215,12 +263,13 @@ impl Cli {
         }
         self.record(&stored);
         let prompt = prompt.rsplit("User message:\n").next().unwrap_or_default();
-        self.send(json!({"type": "system", "subtype": "init",
-            "cwd": std::env::current_dir().unwrap_or_default(),
-            "model": "claude-sonnet-4-6", "tools": ["Bash"], "mcp_servers": [],
-            "permissionMode": "bypassPermissions", "slash_commands": [],
-            "claude_code_version": "2.1.353"}));
-        if let Some(task) = prompt.strip_prefix("delegate ") {
+        self.init();
+        if let Some((tool, arguments)) =
+            { prompt.strip_prefix("call ") }.and_then(|rest| rest.split_once(' '))
+        {
+            let arguments = talia_json::parse(arguments).expect("the arguments of a call");
+            self.call_server(tool, arguments);
+        } else if let Some(task) = prompt.strip_prefix("delegate ") {
             self.call_server("delegate_task", json!({"task": task}));
         } else if let Some(task) = prompt.strip_prefix("branch off ") {
             let input = json!({"task": task, "isolation": "worktree"});
@@ -233,6 +282,8 @@ impl Cli {
                 "utilization": 0.93, "resetsAt": 4_102_444_800_u64,
             }}));
             self.answer("A little is left.");
+        } else if prompt.contains("background") {
+            self.background();
         } else if prompt.contains("wait") {
             self.waiting = Some(self.command("sleep 600"));
         } else if prompt.contains("tool") {
