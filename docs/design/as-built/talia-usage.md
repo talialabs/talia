@@ -4,7 +4,8 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
 (`usage/UsageService.ts`, `usageAggregation.ts`, `usagePricing.ts`,
 `provider/Drivers/claudeUsage.ts`, `codexUsage.ts`,
 `provider-pi/src/server/usage.ts`, `provider-opencode/src/server/usage.ts`,
-`usage/grokTranscriptUsage.ts`). `UsageFeature::default()` is the real one;
+`usage/grokTranscriptUsage.ts`, `provider-muse/src/server/usage.ts`,
+`provider/Drivers/antigravityUsageReader.ts`). `UsageFeature::default()` is the real one;
 `UsageFeature::new(machine, source)` takes a made-up machine and price list.
 
 - `records.rs` reads a line of Claude's transcripts, `codex.rs` of Codex's
@@ -15,6 +16,14 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
 - `opencode.rs` reads OpenCode's databases (SQLite, read only, only the fields
   that count) and the message files of its older versions. A database is read
   again when it or its WAL changed; a forked session's copies count once.
+- `muse.rs` reads Muse's `session.jsonl`. Where they are only Muse says: an
+  instance that is on has its `muse serve` started read only and asked for
+  `museHome`, once; a Muse that does not answer is asked again after 30 s.
+- `antigravity.rs` reads the protocol buffers in Antigravity's conversation
+  databases (the programs' folders, `ANTIGRAVITY_DATA_DIR`, and the profiles
+  talia keeps in `userdata/providers/antigravity`). Requests that share an id
+  are one across all databases, and a model known by number in one is named by
+  another. A deleted database still counts.
 - Grok is off in upstream and talia; its configured instances that were turned
   on and allowed are still read, and ask for nothing.
 - A Codex account is read from `sessions`, `archived_sessions` and its samples
@@ -36,8 +45,9 @@ made-up home, price list and settings in ten windows and filters;
 
 ## Missing
 
-- Muse and Antigravity are neither read nor asked about. Cursor's usage (an
-  account call, not files) is not either.
+- Cursor's usage (an account call, not files) is neither read nor asked about.
+- Upstream does not wait for Muse's answer: it says `refreshing` and finds out
+  in the background, and it keeps the answer over a restart.
 - A changed OpenCode database is read whole again; upstream keeps each row it
   already parsed.
 - A Codex request written before its thread's speed was known keeps the normal

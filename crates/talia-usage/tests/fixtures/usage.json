@@ -22,7 +22,13 @@
   "home/.local/share/opencode/storage/message/s/m-a.json": "{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"time\":{\"created\":1797008400000},\"tokens\":{\"input\":999999,\"output\":10}}",
   "home/.local/share/opencode/storage/message/s/user.json": "{\"role\":\"user\",\"time\":{\"created\":1797008400000},\"modelID\":\"gpt-test\",\"tokens\":{\"input\":5}}",
   "home/.local/share/opencode/storage/message/s/broken.json": "{",
-  "home/opencode-bad/opencode.db": "this is not a database"
+  "home/opencode-bad/opencode.db": "this is not a database",
+  "home/muse-home/sessions/ms-1/session.jsonl": "{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"note\":\"model_completed\"}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e1\",\"recorded_at\":1797012000000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":100,\"cache_read_tokens\":600,\"cache_write_tokens\":100,\"reasoning_tokens\":40}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e2\",\"recorded_at\":1797012001000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":{\"model_id\":\"gpt-test\"},\"usage\":{\"input_tokens\":100,\"output_tokens\":10,\"cached_input_tokens\":500,\"cache_write_tokens\":5,\"reasoning_tokens\":99}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e3\",\"recorded_at\":1797012002000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":100,\"output_tokens\":10,\"cached_tokens\":30}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":3,\"id\":\"e4\",\"recorded_at\":1797012003000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"automated_review_completed\",\"model\":\"muse-spark\",\"usage\":{\"input_tokens\":100,\"output_tokens\":10}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":2,\"id\":\"e5\",\"recorded_at\":1797012004000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":5000,\"output_tokens\":5000}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e6\",\"recorded_at\":1797012005000999,\"stream\":{\"kind\":\"turn\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":5000,\"output_tokens\":5000}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e7\",\"recorded_at\":1797012006000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"source_run_record_id\":7,\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":5000,\"output_tokens\":5000}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e8\",\"recorded_at\":1797012007000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e9\",\"recorded_at\":1.5,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":5000,\"output_tokens\":5000}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"\",\"recorded_at\":1797012009000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":5000,\"output_tokens\":5000}}}}\n{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e11\",\"recorded_at\":1797012010000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"source_run_record_id\":\"run-1\",\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":200,\"output_tokens\":20}}}}\n{\"schema_version\":1,\"payload\":{\"event\":{\"kind\":\"model_completed\"\n",
+  "home/muse-home/sessions/ms-2/session.jsonl": "{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e12\",\"recorded_at\":1797012060000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-2\"},\"payload\":{\"source_run_record_id\":\"run-1\",\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":999,\"output_tokens\":99}}}}\n",
+  "home/muse-home/sessions/ms-2/other.jsonl": "{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e13\",\"recorded_at\":1797012060000999,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":999,\"output_tokens\":99}}}}\n"
+ },
+ "programs": {
+  "home/bin/muse": "#!/bin/sh\n[ \"$1\" = serve ] || { echo \"muse 1.0.0\"; exit 0; }\nread -r line\nid=${line#*\\\"id\\\":}\nid=${id%%,*}\nprintf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"museHome\":\"{root}/home/muse-home\",\"schema\":{\"version\":1,\"fingerprint\":\"made-up\"},\"serverInfo\":{\"name\":\"muse\",\"version\":\"1.0.0\"},\"capabilities\":{}}}\\n' \"$id\"\nwhile read -r line; do :; done\n"
  },
  "compressed": {
   "home/.claude/projects/b/packed.jsonl.zst": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-12T02:00:00.000Z\",\"sessionId\":\"s4\",\"requestId\":\"req_msg_27\",\"message\":{\"id\":\"msg_27\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":9,\"output_tokens\":9,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n"
@@ -70,6 +76,66 @@
   ],
   "home/opencode-empty/opencode.db": [
    "CREATE TABLE unrelated (id TEXT)"
+  ],
+  "home/.gemini/antigravity/conversations/s1.db": [
+   "CREATE TABLE gen_metadata (idx INTEGER, data BLOB)",
+   "CREATE TABLE steps (idx INTEGER, metadata BLOB)",
+   "CREATE TABLE trajectory_metadata_blob (data BLOB)",
+   "INSERT INTO trajectory_metadata_blob VALUES (X'120c08b090f1d8061080cab5ee01')",
+   "INSERT INTO gen_metadata VALUES (0, X'0a4818ac09221908ac0910e8071864201428f403481e50325a06726573702d314a0e220c08b190f1d8061080cab5ee019a011747656d696e6920332e3620466c61736820284869676829')",
+   "INSERT INTO gen_metadata VALUES (1, X'0a4e18ac09220f08ac09100a18015a06726573702d324a0e220c08b290f1d8061080cab5ee01aa011067656d696e692d332e362d666c6173688a0114121208fa0a10144805500762076f746865722d32')",
+   "INSERT INTO gen_metadata VALUES (2, X'0a1818ac09220308ac094a0e220c08b390f1d8061080cab5ee01')",
+   "INSERT INTO gen_metadata VALUES (3, X'0a2018e707220708e707102818049a01116d6f64656c5f706c616365686f6c646572')",
+   "INSERT INTO gen_metadata VALUES (4, X'0a33220d103218053a0774686972642d314a0e220c08b590f1d8061080cab5ee019a0111436c6175646520342e3520536f6e6e6574')",
+   "INSERT INTO gen_metadata VALUES (5, X'0a1c18f806220708f806103c18064a0e220c08b690f1d8061080cab5ee01')",
+   "INSERT INTO gen_metadata VALUES (6, X'0a162204104618074a0e220c08b790f1d8061080cab5ee01')",
+   "INSERT INTO gen_metadata VALUES (7, X'0a352204105018084a0e220c08b890f1d8061080cab5ee019a011467656d696e692d332d666c6173682d6167656e74aa01054167656e74')",
+   "INSERT INTO gen_metadata VALUES (8, X'0a2b2204105a18094a0e220c08b990f1d8061080cab5ee019a011267656d696e692d332e352d666c6173682d62')",
+   "INSERT INTO gen_metadata VALUES (9, X'0a3d18850d220708850d105b18094a0e220c08ba90f1d8061080cab5ee019a011e47656d696e69203420487964726f67656e204f7263686573747261746f72')",
+   "INSERT INTO steps VALUES (0, X'0a0c08b090f1d8061080cab5ee014a1408ac0910840718960128f4035a06726573702d31c2011c08ac09621747656d696e6920332e3620466c61736820284869676829')",
+   "INSERT INTO steps VALUES (1, NULL)",
+   "INSERT INTO steps VALUES (4, X'420c08b590f1d8061080cab5ee014a0d103718053a0774686972642d31c20100')"
+  ],
+  "home/.gemini/antigravity-cli/conversations/s2.db": [
+   "CREATE TABLE gen_metadata (idx INTEGER, data BLOB)",
+   "CREATE TABLE steps (idx INTEGER, metadata BLOB)",
+   "CREATE TABLE trajectory_metadata_blob (data BLOB)",
+   "INSERT INTO gen_metadata VALUES (0, X'0a3318e707220f08e7071064180a5a06726573702d394a0e220c08ec90f1d8061080cab5ee019a010c47656d696e6920392050726f')",
+   "INSERT INTO gen_metadata VALUES (1, X'0a3118f806220708f8061064180a4a0e220c08ed90f1d8061080cab5ee019a011247656d696e6920332050726f20284c6f7729')",
+   "INSERT INTO gen_metadata VALUES (2, X'0a2b18f806220708f8061064180a4a0e220c08ee90f1d8061080cab5ee019a010c47656d696e6920342050726f')",
+   "INSERT INTO gen_metadata VALUES (3, X'0a3318ac09221e08ac0910d00f185a5a06726573702d31620c726573702d312d6f746865724a0e220c08ef90f1d8061080cab5ee01')",
+   "INSERT INTO gen_metadata VALUES (4, X'0a24221210031801620c726573702d312d6f746865724a0e220c08f090f1d8061080cab5ee01')"
+  ],
+  "home/.gemini/antigravity-cli/conversation_summaries.db": [
+   "CREATE TABLE summaries (id TEXT)"
+  ],
+  "home/.gemini/antigravity-ide/conversations/broken.db": [
+   "CREATE TABLE gen_metadata (idx INTEGER, data BLOB)",
+   "INSERT INTO gen_metadata VALUES (0, X'ffff')"
+  ],
+  "home/agy-data/deeper/s3.db": [
+   "CREATE TABLE gen_metadata (idx INTEGER, data BLOB)",
+   "CREATE TABLE steps (idx INTEGER, metadata BLOB)",
+   "CREATE TABLE trajectory_metadata_blob (data BLOB)",
+   "INSERT INTO gen_metadata VALUES (0, X'0a2c2208100b18025a0272334a0e220c08a891f1d8061080cab5ee019a010f636c617564652d6f7075732d342d36')"
+  ],
+  "base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations/p1.db": [
+   "CREATE TABLE gen_metadata (idx INTEGER, data BLOB)",
+   "CREATE TABLE steps (idx INTEGER, metadata BLOB)",
+   "CREATE TABLE trajectory_metadata_blob (data BLOB)",
+   "INSERT INTO gen_metadata VALUES (0, X'0a2b2208100c18035a0270314a0e220c08e491f1d8061080cab5ee019a010e67656d696e692d332e312d70726f')"
+  ],
+  "base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations/p2.db": [
+   "CREATE TABLE gen_metadata (idx INTEGER, data BLOB)",
+   "CREATE TABLE steps (idx INTEGER, metadata BLOB)",
+   "CREATE TABLE trajectory_metadata_blob (data BLOB)",
+   "INSERT INTO gen_metadata VALUES (0, X'0a2b2208100d18045a0270324a0e220c08e591f1d8061080cab5ee019a010e67656d696e692d332e312d70726f')"
+  ],
+  "base/userdata/providers/antigravity/3763c8502a05a62b5c62f35bd5500772f04140f004ccc072f2c5e4d1409a7478/antigravity-acp/conversations/p3.db": [
+   "CREATE TABLE gen_metadata (idx INTEGER, data BLOB)",
+   "CREATE TABLE steps (idx INTEGER, metadata BLOB)",
+   "CREATE TABLE trajectory_metadata_blob (data BLOB)",
+   "INSERT INTO gen_metadata VALUES (0, X'0a2d220a10a84618a8465a0270334a0e220c08e691f1d8061080cab5ee019a010e67656d696e692d332e312d70726f')"
   ]
  },
  "prices": {
@@ -175,6 +241,43 @@
   "zai/glm": {
    "input_cost_per_token": 0.000001,
    "output_cost_per_token": 0.000003
+  },
+  "muse-spark": {
+   "input_cost_per_token": 0.000001,
+   "output_cost_per_token": 0.000004
+  },
+  "gemini-3.6-flash": {
+   "input_cost_per_token": 5e-7,
+   "output_cost_per_token": 0.000003,
+   "cache_read_input_token_cost": 5e-8
+  },
+  "gemini-3.5-flash": {
+   "input_cost_per_token": 3e-7,
+   "output_cost_per_token": 0.000002
+  },
+  "gemini-3.1-pro": {
+   "input_cost_per_token": 0.000002,
+   "output_cost_per_token": 0.000012
+  },
+  "gemini-9-pro": {
+   "input_cost_per_token": 0.000004,
+   "output_cost_per_token": 0.00002
+  },
+  "claude-opus-5-5": {
+   "input_cost_per_token": 0.000005,
+   "output_cost_per_token": 0.000025
+  },
+  "claude-sonnet-4-5": {
+   "input_cost_per_token": 0.000003,
+   "output_cost_per_token": 0.000015
+  },
+  "claude-opus-4-6": {
+   "input_cost_per_token": 0.000005,
+   "output_cost_per_token": 0.000025
+  },
+  "gemini-4-hydrogen-orchestrator": {
+   "input_cost_per_token": 0.000007,
+   "output_cost_per_token": 0.000007
   },
   "gpt-test": {
    "input_cost_per_token": 0.000002,
@@ -307,6 +410,55 @@
     }
    ]
   },
+  "muse": {
+   "driver": "muse",
+   "enabled": true,
+   "usageAccess": "allowed",
+   "config": {
+    "binaryPath": "{root}/home/bin/muse"
+   }
+  },
+  "muse-unasked": {
+   "driver": "muse",
+   "enabled": true,
+   "config": {
+    "binaryPath": "{root}/home/bin/muse"
+   }
+  },
+  "muse-missing": {
+   "driver": "muse",
+   "enabled": true,
+   "usageAccess": "allowed",
+   "config": {
+    "binaryPath": "{root}/home/bin/no-muse"
+   }
+  },
+  "antigravity": {
+   "driver": "antigravity",
+   "enabled": true,
+   "usageAccess": "allowed"
+  },
+  "antigravity-data": {
+   "driver": "antigravity",
+   "enabled": true,
+   "usageAccess": "allowed",
+   "environment": [
+    {
+     "name": "ANTIGRAVITY_DATA_DIR",
+     "value": "~/agy-data",
+     "sensitive": false
+    }
+   ]
+  },
+  "antigravity-off": {
+   "driver": "antigravity",
+   "enabled": false,
+   "usageAccess": "allowed"
+  },
+  "antigravity-unasked": {
+   "driver": "antigravity",
+   "enabled": true
+  },
   "pi": {
    "driver": "pi",
    "enabled": true,
@@ -325,6 +477,7 @@
    }
   },
   "usageModelAliases": {
+   "gemini-3.5-flash-b": "gemini-3.6-flash-medium",
    "work-name": "between",
    "between": "claude-opus-4-8",
    "circle-a": "circle-b",
@@ -336,7 +489,8 @@
    "input": {
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
-    "timeZone": "UTC"
+    "timeZone": "UTC",
+    "awaitRefresh": true
    },
    "exit": {
     "_tag": "Success",
@@ -425,6 +579,399 @@
        },
        "costSource": "modelPriced",
        "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-model-888",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 60,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 6,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 66,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-unknown",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 77,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-4-6",
+       "sourcePath": "{root}/home/agy-data",
+       "totals": {
+        "uncachedInputTokens": 11,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000105,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000055,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00005
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-5-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 12,
+        "reasoningTokens": 5
+       },
+       "costUsd": 0.0004,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-sonnet-4-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 55,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00024,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000165,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000075
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-flash-agent",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 80,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 8,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000039999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000016
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-pro-low",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 13,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000074,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000026,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000048
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000008,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-high",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 2000,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 150,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0014850000000000002,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0.000025,
+        "cacheWrite": 0.00001,
+        "output": 0.00045
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-medium",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 90,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00007199999999999999,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000045,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-hydrogen-orchestrator",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 91,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0007,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000637,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000063
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00023999999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00016,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0004,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
        "unpricedRecords": 0,
        "unpricedTokens": 0,
        "sessions": 1
@@ -905,6 +1452,59 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "muse",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 1369,
+        "cachedInputTokens": 730,
+        "cacheCreationTokens": 100,
+        "outputTokens": 219,
+        "reasoningTokens": 50
+       },
+       "costUsd": 0.004836,
+       "cacheSavingsUsd": 0.001314,
+       "pricedCachedInputTokens": 730,
+       "categoryCostUsd": {
+        "input": 0.002738,
+        "cacheRead": 0.000146,
+        "cacheWrite": 0.0002,
+        "output": 0.001752
+       },
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "muse",
+       "model": "muse-spark",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00014,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00004
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "opencode",
        "model": "big-pickle",
        "sourcePath": "{root}/home/.local/share/opencode",
@@ -1238,13 +1838,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -1334,6 +1948,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -1414,6 +2042,132 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -1433,6 +2187,399 @@
      "sinceDay": "2026-12-11",
      "untilDay": "2026-12-11",
      "buckets": [
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-model-888",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 60,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 6,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 66,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-unknown",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 77,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-4-6",
+       "sourcePath": "{root}/home/agy-data",
+       "totals": {
+        "uncachedInputTokens": 11,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000105,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000055,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00005
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-5-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 12,
+        "reasoningTokens": 5
+       },
+       "costUsd": 0.0004,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-sonnet-4-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 55,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00024,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000165,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000075
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-flash-agent",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 80,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 8,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000039999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000016
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-pro-low",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 13,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000074,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000026,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000048
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000008,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-high",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 2000,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 150,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0014850000000000002,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0.000025,
+        "cacheWrite": 0.00001,
+        "output": 0.00045
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-medium",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 90,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00007199999999999999,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000045,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-hydrogen-orchestrator",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 91,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0007,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000637,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000063
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00023999999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00016,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0004,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
       {
        "day": "2026-12-11",
        "provider": "claude",
@@ -1909,6 +3056,59 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "muse",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 1369,
+        "cachedInputTokens": 730,
+        "cacheCreationTokens": 100,
+        "outputTokens": 219,
+        "reasoningTokens": 50
+       },
+       "costUsd": 0.004836,
+       "cacheSavingsUsd": 0.001314,
+       "pricedCachedInputTokens": 730,
+       "categoryCostUsd": {
+        "input": 0.002738,
+        "cacheRead": 0.000146,
+        "cacheWrite": 0.0002,
+        "output": 0.001752
+       },
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "muse",
+       "model": "muse-spark",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00014,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00004
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "opencode",
        "model": "big-pickle",
        "sourcePath": "{root}/home/.local/share/opencode",
@@ -2190,13 +3390,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -2286,6 +3500,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -2366,6 +3594,132 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -2375,7 +3729,8 @@
    "input": {
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
-    "timeZone": "Nowhere/Land"
+    "timeZone": "Nowhere/Land",
+    "awaitRefresh": true
    },
    "exit": {
     "_tag": "Success",
@@ -2464,6 +3819,399 @@
        },
        "costSource": "modelPriced",
        "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-model-888",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 60,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 6,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 66,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-unknown",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 77,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-4-6",
+       "sourcePath": "{root}/home/agy-data",
+       "totals": {
+        "uncachedInputTokens": 11,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000105,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000055,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00005
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-5-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 12,
+        "reasoningTokens": 5
+       },
+       "costUsd": 0.0004,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-sonnet-4-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 55,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00024,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000165,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000075
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-flash-agent",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 80,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 8,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000039999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000016
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-pro-low",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 13,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000074,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000026,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000048
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000008,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-high",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 2000,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 150,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0014850000000000002,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0.000025,
+        "cacheWrite": 0.00001,
+        "output": 0.00045
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-medium",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 90,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00007199999999999999,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000045,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-hydrogen-orchestrator",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 91,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0007,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000637,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000063
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00023999999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00016,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0004,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
        "unpricedRecords": 0,
        "unpricedTokens": 0,
        "sessions": 1
@@ -2944,6 +4692,59 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "muse",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 1369,
+        "cachedInputTokens": 730,
+        "cacheCreationTokens": 100,
+        "outputTokens": 219,
+        "reasoningTokens": 50
+       },
+       "costUsd": 0.004836,
+       "cacheSavingsUsd": 0.001314,
+       "pricedCachedInputTokens": 730,
+       "categoryCostUsd": {
+        "input": 0.002738,
+        "cacheRead": 0.000146,
+        "cacheWrite": 0.0002,
+        "output": 0.001752
+       },
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "muse",
+       "model": "muse-spark",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00014,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00004
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "opencode",
        "model": "big-pickle",
        "sourcePath": "{root}/home/.local/share/opencode",
@@ -3277,13 +5078,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -3373,6 +5188,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -3453,6 +5282,132 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -3463,6 +5418,7 @@
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
     "timeZone": "UTC",
+    "awaitRefresh": true,
     "resolution": "hour",
     "sinceTime": "2026-12-10T09:30:00.000Z",
     "untilTime": "2026-12-11T09:30:00.000Z"
@@ -3868,13 +5824,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -3964,6 +5934,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -4044,6 +6028,132 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
       }
      ]
     }
@@ -4054,6 +6164,7 @@
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
     "timeZone": "UTC",
+    "awaitRefresh": true,
     "modelFilter": {
      "include": [
       {
@@ -4216,13 +6327,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -4312,6 +6437,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -4392,6 +6531,132 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
       }
      ]
     }
@@ -4402,6 +6667,7 @@
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
     "timeZone": "UTC",
+    "awaitRefresh": true,
     "modelFilter": {
      "exclude": [
       {
@@ -4475,6 +6741,399 @@
        },
        "costSource": "modelPriced",
        "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-model-888",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 60,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 6,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 66,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-unknown",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 77,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-4-6",
+       "sourcePath": "{root}/home/agy-data",
+       "totals": {
+        "uncachedInputTokens": 11,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000105,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000055,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00005
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-5-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 12,
+        "reasoningTokens": 5
+       },
+       "costUsd": 0.0004,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-sonnet-4-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 55,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00024,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000165,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000075
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-flash-agent",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 80,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 8,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000039999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000016
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-pro-low",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 13,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000074,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000026,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000048
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000008,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-high",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 2000,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 150,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0014850000000000002,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0.000025,
+        "cacheWrite": 0.00001,
+        "output": 0.00045
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-medium",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 90,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00007199999999999999,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000045,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-hydrogen-orchestrator",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 91,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0007,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000637,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000063
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00023999999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00016,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0004,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
        "unpricedRecords": 0,
        "unpricedTokens": 0,
        "sessions": 1
@@ -4929,6 +7588,59 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "muse",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 1369,
+        "cachedInputTokens": 730,
+        "cacheCreationTokens": 100,
+        "outputTokens": 219,
+        "reasoningTokens": 50
+       },
+       "costUsd": 0.004836,
+       "cacheSavingsUsd": 0.001314,
+       "pricedCachedInputTokens": 730,
+       "categoryCostUsd": {
+        "input": 0.002738,
+        "cacheRead": 0.000146,
+        "cacheWrite": 0.0002,
+        "output": 0.001752
+       },
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "muse",
+       "model": "muse-spark",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00014,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00004
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "opencode",
        "model": "big-pickle",
        "sourcePath": "{root}/home/.local/share/opencode",
@@ -5222,13 +7934,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -5318,6 +8044,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -5398,6 +8138,132 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -5408,6 +8274,7 @@
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
     "timeZone": "UTC",
+    "awaitRefresh": true,
     "modelFilter": {
      "exclude": [
       {
@@ -5504,6 +8371,399 @@
        },
        "costSource": "modelPriced",
        "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-model-888",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 60,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 6,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 66,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "antigravity-unknown",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 77,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-4-6",
+       "sourcePath": "{root}/home/agy-data",
+       "totals": {
+        "uncachedInputTokens": 11,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000105,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000055,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00005
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-opus-5-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 12,
+        "reasoningTokens": 5
+       },
+       "costUsd": 0.0004,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "claude-sonnet-4-5",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 55,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00024,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000165,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000075
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-flash-agent",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 80,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 8,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000039999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000016
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-pro-low",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000036
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.1-pro",
+       "sourcePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+       "totals": {
+        "uncachedInputTokens": 13,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000074,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000026,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000048
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000008,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-high",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 2000,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 150,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0014850000000000002,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0.000025,
+        "cacheWrite": 0.00001,
+        "output": 0.00045
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3.6-flash-medium",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 90,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00007199999999999999,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000045,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000027
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-hydrogen-orchestrator",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 91,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0007,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000637,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000063
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-4-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00023999999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00016,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0004,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
        "unpricedRecords": 0,
        "unpricedTokens": 0,
        "sessions": 1
@@ -5955,6 +9215,59 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "muse",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 1369,
+        "cachedInputTokens": 730,
+        "cacheCreationTokens": 100,
+        "outputTokens": 219,
+        "reasoningTokens": 50
+       },
+       "costUsd": 0.004836,
+       "cacheSavingsUsd": 0.001314,
+       "pricedCachedInputTokens": 730,
+       "categoryCostUsd": {
+        "input": 0.002738,
+        "cacheRead": 0.000146,
+        "cacheWrite": 0.0002,
+        "output": 0.001752
+       },
+       "costSource": "modelPriced",
+       "records": 4,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "muse",
+       "model": "muse-spark",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00014,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00004
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "opencode",
        "model": "big-pickle",
        "sourcePath": "{root}/home/.local/share/opencode",
@@ -6296,13 +9609,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -6392,6 +9719,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -6472,6 +9813,132 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -6481,7 +9948,8 @@
    "input": {
     "sinceDay": "2026-12-13",
     "untilDay": "2026-12-19",
-    "timeZone": "UTC"
+    "timeZone": "UTC",
+    "awaitRefresh": true
    },
    "exit": {
     "_tag": "Success",
@@ -6515,13 +9983,27 @@
        "driver": "opencode",
        "provider": "opencode",
        "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 26
+      "knownModels": 35
      },
      "sources": [
       {
@@ -6611,6 +10093,20 @@
       {
        "fingerprint": {
         "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
         "provider": "grok",
         "resolvedHomePath": "{root}/home/.grok/sessions",
         "volumeId": ""
@@ -6691,6 +10187,643 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      }
+     ]
+    }
+   }
+  },
+  "Antigravity and Muse under other names": {
+   "input": {
+    "sinceDay": "2026-12-10",
+    "untilDay": "2026-12-12",
+    "timeZone": "UTC",
+    "awaitRefresh": true,
+    "modelFilter": {
+     "include": [
+      {
+       "provider": "antigravity",
+       "model": "gemini-9-pro"
+      },
+      {
+       "provider": "muse",
+       "model": "muse-spark"
+      },
+      {
+       "provider": "antigravity",
+       "model": "gemini-3-flash-agent"
+      }
+     ]
+    }
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "contractVersion": 6,
+     "timeZone": "UTC",
+     "sinceDay": "2026-12-10",
+     "untilDay": "2026-12-12",
+     "buckets": [
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-3-flash-agent",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 80,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 8,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000039999999999999996,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000024,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000016
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity/conversations",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00023999999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00016,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00008
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "antigravity",
+       "model": "gemini-9-pro",
+       "sourcePath": "{root}/home/.gemini/antigravity-cli/conversations",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0006,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0004,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "muse",
+       "model": "muse-spark",
+       "sourcePath": "{root}/home/muse-home/sessions",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00014,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00004
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      }
+     ],
+     "modelFilter": {
+      "include": [
+       {
+        "provider": "antigravity",
+        "model": "gemini-3-flash-agent"
+       },
+       {
+        "provider": "antigravity",
+        "model": "gemini-9-pro"
+       },
+       {
+        "provider": "muse",
+        "model": "muse-spark"
+       }
+      ]
+     },
+     "accessRequests": [
+      {
+       "instanceId": "unasked",
+       "driver": "claudeAgent",
+       "provider": "claude",
+       "paths": [
+        "{root}/home/unasked/projects"
+       ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
+      },
+      {
+       "instanceId": "muse-unasked",
+       "driver": "muse",
+       "provider": "muse",
+       "paths": [
+        "{root}/home/muse-home/sessions"
+       ]
+      },
+      {
+       "instanceId": "antigravity-unasked",
+       "driver": "antigravity",
+       "provider": "antigravity",
+       "paths": []
+      }
+     ],
+     "pricing": {
+      "status": "cached",
+      "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+      "fetchedAt": "now",
+      "knownModels": 35
+     },
+     "sources": [
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/.claude/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/second/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/empty/projects",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 0,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "muse",
+        "resolvedHomePath": "{root}/home/muse-home/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-cli/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-ide/conversations",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some Antigravity history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.gemini/antigravity-backup",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/.config/antigravity",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/home/agy-data",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/49bab5f3f5308a961c149e761f134e75e631aae37abf9e975e10f7981567539e/antigravity-acp",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "antigravity",
+        "resolvedHomePath": "{root}/base/userdata/providers/antigravity/of-an-instance-that-is-gone/antigravity-acp/conversations",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
       }
      ]
     }
@@ -6700,7 +10833,8 @@
    "input": {
     "sinceDay": "2026-12-13",
     "untilDay": "2026-12-12",
-    "timeZone": "UTC"
+    "timeZone": "UTC",
+    "awaitRefresh": true
    },
    "exit": {
     "_tag": "Failure",
@@ -6721,6 +10855,7 @@
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
     "timeZone": "UTC",
+    "awaitRefresh": true,
     "resolution": "hour",
     "sinceTime": "soon",
     "untilTime": "2026-12-11T09:30:00.000Z"
@@ -6744,6 +10879,7 @@
     "sinceDay": "2026-12-10",
     "untilDay": "2026-12-12",
     "timeZone": "UTC",
+    "awaitRefresh": true,
     "resolution": "hour",
     "sinceTime": "2026-12-10T09:30:00.000Z",
     "untilTime": "2026-12-12T09:30:00.000Z"
