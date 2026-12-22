@@ -59,6 +59,9 @@ struct Live {
     policy: QueryPolicy,
     key: PolicyKey,
     selection: Selection,
+    /// The program file it was started from and the model it started with.
+    program: Option<PathBuf>,
+    started_model: String,
     /// Another model, for when the running turn is over.
     pending_selection: Option<Selection>,
     launch_settings: Option<Map<String, Value>>,
