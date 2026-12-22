@@ -36,12 +36,15 @@ fn on_path(url: &Url, tracker: &'static str) -> Option<Link> {
         Regex::new(r"^/([^/]+(?:/[^/]+)+)/-/(?:issues(?:/incident)?|work_items)/([0-9]+)(?:/|$)")
             .ok()
     });
+    static FORGEJO: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"^/([^/]+(?:/[^/]+)+)/issues/([0-9]+)(?:/|$)").ok());
     if !matches!(url.scheme(), "https" | "http") {
         return None;
     }
     let route = match tracker {
         "github" => GITHUB.as_ref()?,
         "gitlab" if !url.path().starts_with("/groups/") => GITLAB.as_ref()?,
+        "forgejo" => FORGEJO.as_ref()?,
         _ => return None,
     };
     let found = route.captures(url.path())?;
@@ -67,7 +70,13 @@ fn on_known_host(url: &Url) -> Option<Link> {
         || host.split('.').any(|label| label == "github");
     let link = github.then(|| on_path(url, "github")).flatten();
     // GitLab's path is its own, on any host.
-    link.or_else(|| on_path(url, "gitlab"))
+    let link = link.or_else(|| on_path(url, "gitlab"));
+    // `/issues/` is too generic to believe from a host not named for Forgejo.
+    let forgejo = host == "codeberg.org"
+        || host
+            .split('.')
+            .any(|label| matches!(label, "forgejo" | "gitea"));
+    link.or_else(|| forgejo.then(|| on_path(url, "forgejo")).flatten())
 }
 
 /// The team of a key such as `ENG-7`.
