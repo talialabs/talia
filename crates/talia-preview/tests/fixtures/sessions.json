@@ -1,0 +1,605 @@
+[
+ {
+  "name": "open-server",
+  "ok": {
+   "threadId": "thread-1",
+   "tabId": "tab_1_<epoch>",
+   "navStatus": {
+    "_tag": "Loading",
+    "url": "http://localhost:5173/",
+    "title": ""
+   },
+   "canGoBack": false,
+   "canGoForward": false,
+   "viewport": {
+    "_tag": "freeform",
+    "width": 390,
+    "height": 844
+   },
+   "colorScheme": "dark",
+   "zoomFactor": 1.25,
+   "runtime": "server",
+   "updatedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_1_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 1,
+    "type": "opened",
+    "snapshot": {
+     "threadId": "thread-1",
+     "tabId": "tab_1_<epoch>",
+     "navStatus": {
+      "_tag": "Loading",
+      "url": "http://localhost:5173/",
+      "title": ""
+     },
+     "canGoBack": false,
+     "canGoForward": false,
+     "viewport": {
+      "_tag": "freeform",
+      "width": 390,
+      "height": 844
+     },
+     "colorScheme": "dark",
+     "zoomFactor": 1.25,
+     "runtime": "server",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "open-blank",
+  "ok": {
+   "threadId": "thread-1",
+   "tabId": "tab_2",
+   "navStatus": {
+    "_tag": "Idle"
+   },
+   "canGoBack": false,
+   "canGoForward": false,
+   "viewport": {
+    "_tag": "fill"
+   },
+   "updatedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_2",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 2,
+    "type": "opened",
+    "snapshot": {
+     "threadId": "thread-1",
+     "tabId": "tab_2",
+     "navStatus": {
+      "_tag": "Idle"
+     },
+     "canGoBack": false,
+     "canGoForward": false,
+     "viewport": {
+      "_tag": "fill"
+     },
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "open-owned",
+  "ok": {
+   "threadId": "thread-2",
+   "tabId": "tab_3_<epoch>",
+   "navStatus": {
+    "_tag": "Loading",
+    "url": "https://example.com/",
+    "title": ""
+   },
+   "canGoBack": false,
+   "canGoForward": false,
+   "viewport": {
+    "_tag": "fill"
+   },
+   "profileId": "work",
+   "runtime": "server",
+   "automationOwner": "session-1",
+   "reveal": true,
+   "openerTabId": "tab_9",
+   "updatedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "events": [
+   {
+    "threadId": "thread-2",
+    "tabId": "tab_3_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 3,
+    "type": "opened",
+    "snapshot": {
+     "threadId": "thread-2",
+     "tabId": "tab_3_<epoch>",
+     "navStatus": {
+      "_tag": "Loading",
+      "url": "https://example.com/",
+      "title": ""
+     },
+     "canGoBack": false,
+     "canGoForward": false,
+     "viewport": {
+      "_tag": "fill"
+     },
+     "profileId": "work",
+     "runtime": "server",
+     "automationOwner": "session-1",
+     "reveal": true,
+     "openerTabId": "tab_9",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "open-refused",
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 18,
+   "reason": "unsupported-protocol",
+   "protocol": "file:",
+   "cause": {
+    "name": "PreviewUrlNormalizationError",
+    "message": "Invalid preview URL (unsupported-protocol: file:; input length 18). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+   }
+  },
+  "events": []
+ },
+ {
+  "name": "report-server-tab-by-client",
+  "error": {
+   "_tag": "PreviewControlRequiredError",
+   "tabId": "tab_1_<epoch>"
+  },
+  "events": []
+ },
+ {
+  "name": "report-server-tab",
+  "ok": null,
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_1_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 4,
+    "type": "navigated",
+    "snapshot": {
+     "threadId": "thread-1",
+     "tabId": "tab_1_<epoch>",
+     "navStatus": {
+      "_tag": "Success",
+      "url": "http://localhost:5173/",
+      "title": "App"
+     },
+     "canGoBack": false,
+     "canGoForward": true,
+     "viewport": {
+      "_tag": "freeform",
+      "width": 390,
+      "height": 844
+     },
+     "colorScheme": "dark",
+     "zoomFactor": 1.25,
+     "runtime": "server",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "report-failed",
+  "ok": null,
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_2",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 5,
+    "type": "failed",
+    "url": "http://localhost:1/",
+    "title": "",
+    "code": -102,
+    "description": "ERR_CONNECTION_REFUSED",
+    "canGoBack": true,
+    "canGoForward": false
+   }
+  ]
+ },
+ {
+  "name": "report-unknown",
+  "error": {
+   "_tag": "PreviewSessionLookupError",
+   "threadId": "thread-1",
+   "tabId": "tab_404"
+  },
+  "events": []
+ },
+ {
+  "name": "resize",
+  "ok": {
+   "threadId": "thread-1",
+   "tabId": "tab_1_<epoch>",
+   "navStatus": {
+    "_tag": "Success",
+    "url": "http://localhost:5173/",
+    "title": "App"
+   },
+   "canGoBack": false,
+   "canGoForward": true,
+   "viewport": {
+    "_tag": "preset",
+    "width": 375,
+    "height": 667,
+    "presetId": "iphone-se"
+   },
+   "colorScheme": "dark",
+   "zoomFactor": 1.25,
+   "runtime": "server",
+   "updatedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_1_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 6,
+    "type": "resized",
+    "snapshot": {
+     "threadId": "thread-1",
+     "tabId": "tab_1_<epoch>",
+     "navStatus": {
+      "_tag": "Success",
+      "url": "http://localhost:5173/",
+      "title": "App"
+     },
+     "canGoBack": false,
+     "canGoForward": true,
+     "viewport": {
+      "_tag": "preset",
+      "width": 375,
+      "height": 667,
+      "presetId": "iphone-se"
+     },
+     "colorScheme": "dark",
+     "zoomFactor": 1.25,
+     "runtime": "server",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "adjust",
+  "ok": {
+   "threadId": "thread-1",
+   "tabId": "tab_1_<epoch>",
+   "navStatus": {
+    "_tag": "Success",
+    "url": "http://localhost:5173/",
+    "title": "App"
+   },
+   "canGoBack": false,
+   "canGoForward": true,
+   "viewport": {
+    "_tag": "preset",
+    "width": 375,
+    "height": 667,
+    "presetId": "iphone-se"
+   },
+   "colorScheme": "light",
+   "zoomFactor": 1,
+   "runtime": "server",
+   "updatedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_1_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 7,
+    "type": "resized",
+    "snapshot": {
+     "threadId": "thread-1",
+     "tabId": "tab_1_<epoch>",
+     "navStatus": {
+      "_tag": "Success",
+      "url": "http://localhost:5173/",
+      "title": "App"
+     },
+     "canGoBack": false,
+     "canGoForward": true,
+     "viewport": {
+      "_tag": "preset",
+      "width": 375,
+      "height": 667,
+      "presetId": "iphone-se"
+     },
+     "colorScheme": "light",
+     "zoomFactor": 1,
+     "runtime": "server",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    "request": {
+     "hardReload": true,
+     "clear": "cache"
+    }
+   }
+  ]
+ },
+ {
+  "name": "adjust-zoom",
+  "ok": {
+   "threadId": "thread-1",
+   "tabId": "tab_1_<epoch>",
+   "navStatus": {
+    "_tag": "Success",
+    "url": "http://localhost:5173/",
+    "title": "App"
+   },
+   "canGoBack": false,
+   "canGoForward": true,
+   "viewport": {
+    "_tag": "preset",
+    "width": 375,
+    "height": 667,
+    "presetId": "iphone-se"
+   },
+   "colorScheme": "light",
+   "zoomFactor": 0.5,
+   "runtime": "server",
+   "updatedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_1_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 8,
+    "type": "resized",
+    "snapshot": {
+     "threadId": "thread-1",
+     "tabId": "tab_1_<epoch>",
+     "navStatus": {
+      "_tag": "Success",
+      "url": "http://localhost:5173/",
+      "title": "App"
+     },
+     "canGoBack": false,
+     "canGoForward": true,
+     "viewport": {
+      "_tag": "preset",
+      "width": 375,
+      "height": 667,
+      "presetId": "iphone-se"
+     },
+     "colorScheme": "light",
+     "zoomFactor": 0.5,
+     "runtime": "server",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "headless",
+  "ok": null,
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_1_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 9,
+    "type": "resized",
+    "snapshot": {
+     "threadId": "thread-1",
+     "tabId": "tab_1_<epoch>",
+     "navStatus": {
+      "_tag": "Success",
+      "url": "http://localhost:5173/",
+      "title": "App"
+     },
+     "canGoBack": false,
+     "canGoForward": true,
+     "viewport": {
+      "_tag": "preset",
+      "width": 375,
+      "height": 667,
+      "presetId": "iphone-se"
+     },
+     "colorScheme": "light",
+     "zoomFactor": 0.5,
+     "runtime": "server",
+     "headless": true,
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "headless-again",
+  "ok": null,
+  "events": []
+ },
+ {
+  "name": "reveal",
+  "ok": null,
+  "events": [
+   {
+    "threadId": "thread-2",
+    "tabId": "tab_3_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 10,
+    "type": "navigated",
+    "snapshot": {
+     "threadId": "thread-2",
+     "tabId": "tab_3_<epoch>",
+     "navStatus": {
+      "_tag": "Loading",
+      "url": "https://example.com/",
+      "title": ""
+     },
+     "canGoBack": false,
+     "canGoForward": false,
+     "viewport": {
+      "_tag": "fill"
+     },
+     "profileId": "work",
+     "runtime": "server",
+     "automationOwner": "session-1",
+     "reveal": true,
+     "revealRequest": {
+      "id": "<id>",
+      "force": false
+     },
+     "openerTabId": "tab_9",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   }
+  ]
+ },
+ {
+  "name": "list",
+  "ok": {
+   "sessions": [
+    {
+     "threadId": "thread-1",
+     "tabId": "tab_1_<epoch>",
+     "navStatus": {
+      "_tag": "Success",
+      "url": "http://localhost:5173/",
+      "title": "App"
+     },
+     "canGoBack": false,
+     "canGoForward": true,
+     "viewport": {
+      "_tag": "preset",
+      "width": 375,
+      "height": 667,
+      "presetId": "iphone-se"
+     },
+     "colorScheme": "light",
+     "zoomFactor": 0.5,
+     "runtime": "server",
+     "headless": true,
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    },
+    {
+     "threadId": "thread-1",
+     "tabId": "tab_2",
+     "navStatus": {
+      "_tag": "LoadFailed",
+      "url": "http://localhost:1/",
+      "title": "",
+      "code": -102,
+      "description": "ERR_CONNECTION_REFUSED"
+     },
+     "canGoBack": true,
+     "canGoForward": false,
+     "viewport": {
+      "_tag": "fill"
+     },
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   ],
+   "serverEpoch": "<epoch>",
+   "revision": 10
+  },
+  "events": []
+ },
+ {
+  "name": "close-one",
+  "ok": null,
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_2",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 11,
+    "type": "closed"
+   }
+  ]
+ },
+ {
+  "name": "close-unknown",
+  "ok": null,
+  "events": []
+ },
+ {
+  "name": "close-thread",
+  "ok": null,
+  "events": [
+   {
+    "threadId": "thread-1",
+    "tabId": "tab_1_<epoch>",
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "serverEpoch": "<epoch>",
+    "revision": 12,
+    "type": "closed"
+   }
+  ]
+ },
+ {
+  "name": "list-after",
+  "ok": {
+   "sessions": [],
+   "serverEpoch": "<epoch>",
+   "revision": 12
+  },
+  "events": []
+ },
+ {
+  "name": "list-other",
+  "ok": {
+   "sessions": [
+    {
+     "threadId": "thread-2",
+     "tabId": "tab_3_<epoch>",
+     "navStatus": {
+      "_tag": "Loading",
+      "url": "https://example.com/",
+      "title": ""
+     },
+     "canGoBack": false,
+     "canGoForward": false,
+     "viewport": {
+      "_tag": "fill"
+     },
+     "profileId": "work",
+     "runtime": "server",
+     "automationOwner": "session-1",
+     "reveal": true,
+     "revealRequest": {
+      "id": "<id>",
+      "force": false
+     },
+     "openerTabId": "tab_9",
+     "updatedAt": "1970-01-01T00:00:00.000Z"
+    }
+   ],
+   "serverEpoch": "<epoch>",
+   "revision": 12
+  },
+  "events": []
+ }
+]
