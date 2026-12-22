@@ -135,7 +135,7 @@ impl Login {
     async fn with_chatgpt(&self, attempt: &Attempt) -> Result<(), Refused> {
         // Codex waits for the browser on a port of this machine, which only a
         // browser that runs here can reach.
-        let here = attempt.callback_mode == Some(CallbackMode::Server);
+        let here = attempt.callback.mode == Some(CallbackMode::Server);
         let kind = if here { "chatgpt" } else { "chatgptDeviceCode" };
         self.progress().asked = true;
         let started = self

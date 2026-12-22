@@ -189,6 +189,26 @@ pub trait SignIn: Send + Sync {
     async fn authenticate(&self, method: &str, attempt: &Attempt) -> Result<(), Refused>;
     /// What to tell the person, if not that they are signed out.
     async fn logout(&self) -> Result<Option<String>, Refused>;
+    /// Whether the ways to sign in are accounts that were used before: signing
+    /// in and out changes them, and they can be removed.
+    fn saves_accounts(&self) -> bool {
+        false
+    }
+    async fn remove_method(&self, _method: &str) -> Result<(), Refused> {
+        Err(refused("removeMethod", NO_REMOVAL))
+    }
+}
+
+/// For a driver whose ways to sign in are always the same.
+const NO_REMOVAL: &str = "This provider does not support removing saved sign-in methods.";
+
+/// What the browser is to do when it is done.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Callback {
+    /// Which side it comes back to.
+    pub mode: Option<CallbackMode>,
+    /// The page of the app the person started from.
+    pub return_url: Option<String>,
 }
 
 /// Ends the sessions that run on the credentials that are about to change.
@@ -210,7 +230,7 @@ pub trait Controls: Send + Sync {
         &self,
         client: &str,
         method: Option<String>,
-        callback_mode: Option<CallbackMode>,
+        callback: Callback,
         stop: StopSessions,
     ) -> Result<Value, Refused>;
     /// Hands over what the person pasted.
@@ -228,6 +248,10 @@ pub trait Controls: Send + Sync {
     async fn cancel(&self, client: &str, id: &str) -> Result<Value, Refused>;
     /// Gives up an attempt that runs, ends the sessions and signs out.
     async fn logout(&self, stop: StopSessions) -> Result<Value, Refused>;
+    /// Forgets one of the accounts that were used before.
+    async fn remove_method(&self, _method: &str) -> Result<Value, Refused> {
+        Err(refused("removeMethod", NO_REMOVAL))
+    }
     /// Another instance with the same credentials has changed them.
     async fn invalidate(&self);
     /// The instance is gone or its settings are others. Ends once nothing runs
@@ -296,7 +320,7 @@ pub enum CallbackMode {
 /// One attempt to sign in.
 pub struct Attempt {
     pub id: String,
-    pub callback_mode: Option<CallbackMode>,
+    pub callback: Callback,
     /// The client session that started it, the only one to see and drive it.
     client: String,
     expires_at: i64,
@@ -531,6 +555,9 @@ impl Inner {
             }
         };
         let _deciding = self.deciding.lock().await;
+        if self.sign_in.saves_accounts() && lock(&self.shared).is_active(attempt) {
+            self.refresh_methods().await;
+        }
         let mut shared = lock(&self.shared);
         if !shared.is_active(attempt) {
             return;
@@ -626,6 +653,52 @@ impl Flow {
                 )
             })
     }
+
+    /// Puts credentials in place that were got elsewhere: `update` does it, once
+    /// `stop` has ended the sessions that run on the present ones.
+    pub async fn adopt(
+        &self,
+        update: impl Future<Output = Result<(), Refused>> + Send,
+        stop: StopSessions,
+    ) -> Result<Value, Refused> {
+        let _change = self.inner.changes.token();
+        {
+            let _deciding = self.inner.deciding.lock().await;
+            let mut shared = self.shared();
+            if shared.operation != Operation::Idle {
+                let detail = "Finish or cancel the existing sign-in first.";
+                return Err(refused("import", detail));
+            }
+            shared.operation = Operation::Stopping;
+        }
+        let work = async {
+            self.inner.stop_sessions(stop).await?;
+            update.await?;
+            self.inner.refresh_methods().await;
+            Ok(())
+        };
+        // A panic must not leave the instance changing for ever.
+        let result = AssertUnwindSafe(work).catch_unwind().await;
+        let result =
+            result.unwrap_or_else(|_| Err(refused("import", "Sign-in failed. Start again.")));
+        let _deciding = self.inner.deciding.lock().await;
+        let mut shared = self.shared();
+        let (phase, message) = match &result {
+            Ok(()) => (Phase::Succeeded, None),
+            Err(error) => (Phase::Failed, Some(error.detail.clone())),
+        };
+        let state = State {
+            phase,
+            message,
+            ..State::idle(shared.known_methods())
+        };
+        let wire = shared.wire(&state);
+        if shared.operation == Operation::Stopping {
+            shared.set(state);
+            shared.settle();
+        }
+        result.map(|()| wire)
+    }
 }
 
 #[async_trait]
@@ -658,7 +731,7 @@ impl Controls for Flow {
         &self,
         client: &str,
         method: Option<String>,
-        callback_mode: Option<CallbackMode>,
+        callback: Callback,
         stop: StopSessions,
     ) -> Result<Value, Refused> {
         let change = self.inner.changes.token();
@@ -678,7 +751,7 @@ impl Controls for Flow {
         }
         let attempt = Arc::new(Attempt {
             id: id.clone(),
-            callback_mode,
+            callback,
             client: client.to_owned(),
             expires_at,
             flow: Arc::clone(&self.inner),
@@ -810,7 +883,11 @@ impl Controls for Flow {
         }
         let work = async {
             self.inner.stop_sessions(stop).await?;
-            self.inner.sign_in.logout().await
+            let message = self.inner.sign_in.logout().await?;
+            if self.inner.sign_in.saves_accounts() {
+                self.inner.refresh_methods().await;
+            }
+            Ok(message)
         };
         // A panic must not leave the instance changing for ever.
         let result = AssertUnwindSafe(work).catch_unwind().await;
@@ -836,6 +913,23 @@ impl Controls for Flow {
             shared.settle();
         }
         result.map(|_| wire)
+    }
+
+    async fn remove_method(&self, method: &str) -> Result<Value, Refused> {
+        let _change = self.inner.changes.token();
+        let _deciding = self.inner.deciding.lock().await;
+        if !self.inner.sign_in.saves_accounts() {
+            return Err(refused("removeMethod", NO_REMOVAL));
+        }
+        if self.shared().operation != Operation::Idle {
+            let detail = "Finish or cancel the existing sign-in first.";
+            return Err(refused("removeMethod", detail));
+        }
+        self.inner.sign_in.remove_method(method).await?;
+        let methods = self.inner.sign_in.methods().await?;
+        let mut shared = self.shared();
+        shared.set(State::idle(Some(methods)));
+        Ok(shared.wire(&shared.state))
     }
 
     async fn invalidate(&self) {

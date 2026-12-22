@@ -1,7 +1,7 @@
 [package]
 name = "talia-usage"
 version = "0.0.0"
-description = "The Usage page: what Claude's sessions cost, by day and model, from the transcripts on disk"
+description = "The Usage page: what the sessions of Claude, Codex and Pi cost, by day and model, from the transcripts on disk"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -21,6 +21,7 @@ serde_json.workspace = true
 sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
+talia-codex = { path = "../talia-codex" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }

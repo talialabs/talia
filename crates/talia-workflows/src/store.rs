@@ -1,7 +1,10 @@
 //! What the pages read of the `workflow_*` tables. Upstream:
 //! `workflows/WorkflowStore.ts`.
 
-use talia_store::rusqlite::{self, Connection, Row, params};
+use std::collections::HashMap;
+
+use talia_kernel::WorkflowFilter;
+use talia_store::rusqlite::{self, Connection, Row, params, params_from_iter};
 use talia_store::{FromRow, Query as _, Result};
 
 /// The most runs waiting on a person the whole list holds, newest first.
@@ -332,6 +335,105 @@ pub(crate) fn waiting_among(conn: &Connection, ids: &[String]) -> Result<Vec<Run
         ),
         [json_ids(ids)],
     )
+}
+
+/// The runs `filter` asks for, newest first (`runsWhere`). `top` asks only for
+/// the skipped runs no other run invoked, or only for the rest.
+pub(crate) fn listed(
+    conn: &Connection,
+    filter: &WorkflowFilter,
+    top: Option<bool>,
+) -> Result<Vec<RunRow>> {
+    let conditions = [
+        ("status = ?", &filter.status),
+        (
+            "EXISTS (SELECT 1 FROM json_each(r.tags_json) WHERE json_each.value = ?)",
+            &filter.tag,
+        ),
+        (
+            "(subject_url = ? OR subject_key = ? OR run_id IN (
+                SELECT run_id FROM workflow_run_references
+                WHERE kind IN ('issue', 'pullRequest') AND (url = ? OR key = ?)))",
+            &filter.subject,
+        ),
+        (
+            "(r.started_at, r.rowid) < (
+                SELECT b.started_at, b.rowid FROM workflow_runs b WHERE b.run_id = ?)",
+            &filter.before,
+        ),
+    ];
+    let mut wanted = vec!["1".to_owned()];
+    let mut given: Vec<&str> = Vec::new();
+    for (condition, value) in conditions {
+        if let Some(value) = value {
+            given.push(value);
+            wanted.push(condition.replace('?', &format!("?{}", given.len())));
+        }
+    }
+    match top {
+        Some(true) => wanted.push("status = 'skipped' AND parent_run_id IS NULL".to_owned()),
+        Some(false) => {
+            wanted.push("NOT (status = 'skipped' AND parent_run_id IS NULL)".to_owned());
+        }
+        None => {}
+    }
+    let limit = filter.limit.unwrap_or(500);
+    conn.all(
+        &format!(
+            "SELECT {COLUMNS}, result_json FROM workflow_runs r WHERE {}
+             ORDER BY started_at DESC, rowid DESC LIMIT {limit}",
+            wanted.join(" AND ")
+        ),
+        params_from_iter(given),
+    )
+}
+
+/// [`newest`] with every result whole.
+pub(crate) fn newest_whole(conn: &Connection) -> Result<Vec<RunRow>> {
+    let mut rows = newest(conn)?;
+    for row in &mut rows {
+        if let Some(whole) = run(conn, &row.run_id)? {
+            row.result_json = whole.result_json;
+        }
+    }
+    Ok(rows)
+}
+
+pub(crate) fn hook_tokens(conn: &Connection) -> Result<HashMap<String, String>> {
+    let found: Vec<Pair> = conn.all("SELECT hook_id, token FROM workflow_hooks", [])?;
+    Ok(found.into_iter().map(|pair| (pair.0, pair.1)).collect())
+}
+
+/// What workflows keep under keys that start with `prefix`, by key.
+pub(crate) fn stored(conn: &Connection, prefix: &str) -> Result<Vec<(String, String)>> {
+    let found: Vec<Pair> = conn.all(
+        "SELECT key, value_json FROM workflow_store
+         WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
+        [prefix],
+    )?;
+    Ok(found.into_iter().map(|pair| (pair.0, pair.1)).collect())
+}
+
+/// Keeps `value` under `key`; `None` removes it.
+pub(crate) fn keep(conn: &Connection, key: &str, value: Option<&str>, at: &str) -> Result<()> {
+    match value {
+        Some(value) => conn.run(
+            "INSERT INTO workflow_store (key, value_json, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (key) DO UPDATE
+             SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+            params![key, value, at],
+        )?,
+        None => conn.run("DELETE FROM workflow_store WHERE key = ?1", [key])?,
+    };
+    Ok(())
+}
+
+struct Pair(String, String);
+
+impl FromRow for Pair {
+    fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?, row.get(1)?))
+    }
 }
 
 pub(crate) fn children(conn: &Connection, run_id: &str) -> Result<Vec<RunRow>> {

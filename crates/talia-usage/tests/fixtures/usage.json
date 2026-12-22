@@ -5,7 +5,14 @@
   "home/.claude/projects/a/s1/subagents/agent.jsonl": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:00.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_16\",\"message\":{\"id\":\"msg_16\",\"model\":\"claude-sonnet-5[1m]\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":100,\"output_tokens\":200,\"cache_read_input_tokens\":300,\"cache_creation_input_tokens\":400,\"iterations\":[{\"type\":\"message\"},{\"type\":\"advisor_message\",\"model\":\"claude-opus-4-8\",\"input_tokens\":50,\"output_tokens\":60}]}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:01.000Z\",\"message\":{\"model\":\"claude-nocache\",\"usage\":{\"input_tokens\":10,\"output_tokens\":10,\"cache_read_input_tokens\":10,\"cache_creation_input_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:01.000Z\",\"message\":{\"model\":\"claude-nocache\",\"usage\":{\"input_tokens\":10,\"output_tokens\":10,\"cache_read_input_tokens\":10,\"cache_creation_input_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:02.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_17\",\"message\":{\"id\":\"msg_17\",\"model\":\"alias-of-opus\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":10,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:03.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_18\",\"message\":{\"id\":\"msg_18\",\"model\":\"anthropic.claude-bedrock\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":10,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:04.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_19\",\"message\":{\"id\":\"msg_19\",\"model\":\"claude-disputed\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":10,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:05.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_20\",\"message\":{\"id\":\"msg_20\",\"model\":\"claude-agreed\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":10,\"cache_read_input_tokens\":10,\"cache_creation_input_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:06.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_21\",\"message\":{\"id\":\"msg_21\",\"model\":\"my-model\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":1000,\"output_tokens\":1000,\"cache_read_input_tokens\":1000,\"cache_creation_input_tokens\":1000}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:07.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_22\",\"message\":{\"id\":\"msg_22\",\"model\":\"work-name\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":1000,\"output_tokens\":1000,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T13:00:08.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_23\",\"message\":{\"id\":\"msg_23\",\"model\":\"circle-a\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":1000,\"output_tokens\":1000,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n",
   "home/.claude/projects/b/old.jsonl": "{\"type\":\"assistant\",\"timestamp\":\"2026-11-01T12:00:00.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_24\",\"message\":{\"id\":\"msg_24\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n",
   "home/second/projects/c/one.jsonl": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-12T01:00:00.000Z\",\"sessionId\":\"s9\",\"requestId\":\"req_msg_25\",\"message\":{\"id\":\"msg_25\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":100,\"output_tokens\":100,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n",
-  "home/denied/projects/d/one.jsonl": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-12T01:00:00.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_26\",\"message\":{\"id\":\"msg_26\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":5000,\"output_tokens\":5000,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n"
+  "home/denied/projects/d/one.jsonl": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-12T01:00:00.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_msg_26\",\"message\":{\"id\":\"msg_26\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":5000,\"output_tokens\":5000,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n",
+  "home/codex/sessions/2026/12/11/a.jsonl": "{\"timestamp\":\"2026-12-11T09:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-a\",\"model_provider\":\"openai\"}}\n{\"timestamp\":\"2026-12-11T09:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1,\"cached_input_tokens\":0,\"output_tokens\":1,\"reasoning_output_tokens\":0,\"total_tokens\":2},\"total_token_usage\":{\"input_tokens\":1,\"cached_input_tokens\":0,\"output_tokens\":1,\"reasoning_output_tokens\":0,\"total_tokens\":2}}}}\n{\"timestamp\":\"2026-12-11T09:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T09:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100}}}}\n{\"timestamp\":\"2026-12-11T09:00:03.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":100,\"reasoning_output_tokens\":40,\"total_tokens\":1100}}}}\n{\"timestamp\":\"2026-12-11T09:00:04.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"priority\"}}}\n{\"timestamp\":\"2026-12-11T09:00:05.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":500,\"cached_input_tokens\":0,\"output_tokens\":50,\"reasoning_output_tokens\":0,\"total_tokens\":550},\"total_token_usage\":{\"input_tokens\":1500,\"cached_input_tokens\":600,\"output_tokens\":150,\"reasoning_output_tokens\":40,\"total_tokens\":1650}}}}\n{\"timestamp\":\"2026-12-11T09:00:06.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"thread_settings_applied\",\"thread_settings\":{\"service_tier\":\"default\"}}}\n{\"timestamp\":\"2026-12-11T09:00:07.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":0,\"cached_input_tokens\":0,\"output_tokens\":0,\"reasoning_output_tokens\":0,\"total_tokens\":0},\"total_token_usage\":{\"input_tokens\":1500,\"cached_input_tokens\":600,\"output_tokens\":150,\"reasoning_output_tokens\":40,\"total_tokens\":1650}}}}\n{\"timestamp\":\"2026-12-11T09:00:08.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":10,\"cached_input_tokens\":0,\"output_tokens\":10,\"reasoning_output_tokens\":0,\"total_tokens\":20},\"total_token_usage\":{\"input_tokens\":9000,\"cached_input_tokens\":0,\"output_tokens\":900,\"reasoning_output_tokens\":0,\"total_tokens\":9900}}}}\n{\"timestamp\":\"2026-12-11T09:00:09.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":5,\"output_tokens\":5,\"total_tokens\":99},\"total_token_usage\":{\"input_tokens\":9005,\"cached_input_tokens\":0,\"output_tokens\":905,\"reasoning_output_tokens\":0,\"total_tokens\":9910}}}}\n{\"timestamp\":\"2026-12-11T09:00:10.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":70,\"cached_input_tokens\":0,\"output_tokens\":7,\"reasoning_output_tokens\":0,\"total_tokens\":77}}}}\n{\"timestamp\":\"2026-12-11T09:00:11.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":70,\"cached_input_tokens\":0,\"output_tokens\":7,\"reasoning_output_tokens\":0,\"total_tokens\":77}}}}\n{\"timestamp\":\"2026-12-11T09:00:12.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88},\"total_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88}}}}\n{\"timestamp\":\"2026-12-11T09:00:12.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88},\"total_token_usage\":{\"input_tokens\":80,\"cached_input_tokens\":0,\"output_tokens\":8,\"reasoning_output_tokens\":0,\"total_tokens\":88}}}}\n",
+  "home/codex/sessions/2026/12/11/ledger.jsonl": "{\"timestamp\":\"2026-12-11T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-l\"}}\n{\"timestamp\":\"2026-12-11T10:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T10:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":100,\"cached_input_tokens\":0,\"output_tokens\":10,\"reasoning_output_tokens\":0,\"total_tokens\":110},\"total_token_usage\":{\"input_tokens\":100,\"cached_input_tokens\":0,\"output_tokens\":10,\"reasoning_output_tokens\":0,\"total_tokens\":110}}}}\n{\"timestamp\":\"2026-12-11T10:00:03.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":200,\"cached_input_tokens\":0,\"output_tokens\":20,\"reasoning_output_tokens\":0,\"total_tokens\":220}}}\n{\"timestamp\":\"2026-12-11T10:00:04.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":300,\"cached_input_tokens\":0,\"output_tokens\":30,\"reasoning_output_tokens\":0,\"total_tokens\":330}}}\n{\"timestamp\":\"2026-12-11T10:00:05.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":300,\"cached_input_tokens\":0,\"output_tokens\":30,\"reasoning_output_tokens\":0,\"total_tokens\":330},\"total_token_usage\":{\"input_tokens\":600,\"cached_input_tokens\":0,\"output_tokens\":60,\"reasoning_output_tokens\":0,\"total_tokens\":660}}}}\n{\"timestamp\":\"2026-12-11T10:00:06.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":11,\"cached_input_tokens\":0,\"output_tokens\":1,\"reasoning_output_tokens\":0,\"total_tokens\":12}}}\n{\"timestamp\":\"2026-12-11T10:00:07.000Z\",\"type\":\"token_usage_record\",\"payload\":{\"usage\":{\"input_tokens\":13,\"cached_input_tokens\":0,\"output_tokens\":3,\"reasoning_output_tokens\":0,\"total_tokens\":16},\"response_id\":\"resp-1\"}}\n{\"timestamp\":\"2026-12-11T10:00:08.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":13,\"cached_input_tokens\":0,\"output_tokens\":3,\"reasoning_output_tokens\":0,\"total_tokens\":16},\"total_token_usage\":{\"input_tokens\":624,\"cached_input_tokens\":0,\"output_tokens\":64,\"reasoning_output_tokens\":0,\"total_tokens\":688}}}}\n{\"timestamp\":\"2026-12-11T10:00:09.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-other\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T10:00:10.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":17,\"cached_input_tokens\":0,\"output_tokens\":7,\"reasoning_output_tokens\":0,\"total_tokens\":24},\"total_token_usage\":{\"input_tokens\":641,\"cached_input_tokens\":0,\"output_tokens\":71,\"reasoning_output_tokens\":0,\"total_tokens\":712}}}}\n",
+  "home/codex/sessions/2026/12/11/fork.jsonl": "{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-f\",\"forked_from_id\":\"c-a\"}}\n{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":0,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100},\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":0,\"output_tokens\":100,\"reasoning_output_tokens\":0,\"total_tokens\":1100}}}}\n{\"timestamp\":\"2026-12-11T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":500,\"cached_input_tokens\":0,\"output_tokens\":50,\"reasoning_output_tokens\":0,\"total_tokens\":550},\"total_token_usage\":{\"input_tokens\":1500,\"cached_input_tokens\":0,\"output_tokens\":150,\"reasoning_output_tokens\":0,\"total_tokens\":1650}}}}\n{\"timestamp\":\"2026-12-11T11:00:09.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":21,\"cached_input_tokens\":0,\"output_tokens\":2,\"reasoning_output_tokens\":0,\"total_tokens\":23},\"total_token_usage\":{\"input_tokens\":1521,\"cached_input_tokens\":0,\"output_tokens\":152,\"reasoning_output_tokens\":0,\"total_tokens\":1673}}}}\n",
+  "home/codex/sessions/2026/12/11/moved.jsonl": "{\"timestamp\":\"2026-12-11T08:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-moved\"}}\n{\"timestamp\":\"2026-12-11T08:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44},\"total_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n",
+  "home/codex/archived_sessions/moved.jsonl": "{\"timestamp\":\"2026-12-11T08:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-moved\"}}\n{\"timestamp\":\"2026-12-11T08:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44},\"total_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n",
+  "home/.pi/agent/sessions/x/a.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"p-a\",\"timestamp\":\"2026-12-11T12:00:00.000Z\"}\n{\"type\":\"message\",\"id\":\"m1\",\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":20,\"cacheWrite\":30,\"cacheWrite1h\":40,\"reasoning\":99,\"cost\":{\"total\":0.02}}}}\n{\"type\":\"message\",\"id\":\"m2\",\"timestamp\":\"2026-12-11T12:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"asked\",\"responseModel\":\"claude-opus-4-8\",\"usage\":{\"input\":1000.7,\"output\":-1,\"cost\":{\"total\":0}}}}\n{\"type\":\"message\",\"id\":\"m3\",\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"message\":{\"role\":\"toolResult\",\"usage\":{\"input\":5,\"output\":5}}}\n{\"type\":\"usage\",\"id\":\"m4\",\"timestamp\":\"2026-12-11T12:00:04.000Z\",\"provider\":\"nobody\",\"model\":\"unknown\",\"usage\":{\"output\":3}}\n{\"type\":\"compaction\",\"id\":\"m5\",\"timestamp\":\"2026-12-11T12:00:05.000Z\",\"usage\":{\"input\":7,\"cost\":{\"total\":0.5}}}\n{\"type\":\"message\",\"id\":\"m6\",\"timestamp\":\"2026-12-11T12:00:06.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{}}}\n{\"type\":\"message\",\"id\":\"m7\",\"timestamp\":\"2026-12-11T12:00:07.000Z\",\"message\":{\"role\":\"user\",\"usage\":{\"input\":1}}}\n",
+  "home/pi launched/b.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"p-b\",\"timestamp\":\"2026-12-11T12:00:00.000Z\"}\n{\"type\":\"message\",\"id\":\"m1\",\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":20,\"cacheWrite\":30,\"cacheWrite1h\":40,\"cost\":{\"total\":0.02}}}}\n{\"type\":\"message\",\"id\":\"m8\",\"timestamp\":\"2026-12-11T13:00:00.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":2,\"output\":2}}}\n"
  },
  "compressed": {
   "home/.claude/projects/b/packed.jsonl.zst": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-12T02:00:00.000Z\",\"sessionId\":\"s4\",\"requestId\":\"req_msg_27\",\"message\":{\"id\":\"msg_27\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":9,\"output_tokens\":9,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n"
@@ -82,6 +89,14 @@
   },
   "no-output": {
    "input_cost_per_token": 1
+  },
+  "gpt-test": {
+   "input_cost_per_token": 0.000002,
+   "output_cost_per_token": 0.000008,
+   "cache_read_input_token_cost": 2e-7,
+   "input_cost_per_token_priority": 0.000004,
+   "output_cost_per_token_priority": 0.000016,
+   "cache_read_input_token_cost_priority": 4e-7
   }
  },
  "accounts": {
@@ -137,7 +152,24 @@
   },
   "codex": {
    "driver": "codex",
-   "enabled": false
+   "usageAccess": "allowed",
+   "config": {
+    "homePath": "~/codex"
+   }
+  },
+  "codex-unasked": {
+   "driver": "codex",
+   "config": {
+    "homePath": "~/codex-new"
+   }
+  },
+  "pi": {
+   "driver": "pi",
+   "enabled": true,
+   "usageAccess": "allowed",
+   "config": {
+    "launchArgs": "--session-dir {root}/home/pi\\ launched"
+   }
   }
  },
  "settings": {
@@ -547,6 +579,148 @@
        "sessions": 1
       },
       {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-other",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 17,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 1745,
+        "cachedInputTokens": 600,
+        "cacheCreationTokens": 0,
+        "outputTokens": 245,
+        "reasoningTokens": 40
+       },
+       "costUsd": 0.00697,
+       "cacheSavingsUsd": 0.00108,
+       "pricedCachedInputTokens": 600,
+       "categoryCostUsd": {
+        "input": 0.00449,
+        "cacheRead": 0.00012,
+        "cacheWrite": 0,
+        "output": 0.00236
+       },
+       "fastCostUsd": 0.0028,
+       "speedPremiumUsd": 0.0014,
+       "costSource": "modelPriced",
+       "records": 12,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 4
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/pi launched",
+       "totals": {
+        "uncachedInputTokens": 102,
+        "cachedInputTokens": 20,
+        "cacheCreationTokens": 30,
+        "outputTokens": 12,
+        "reasoningTokens": 10
+       },
+       "costUsd": 0.02006,
+       "cacheSavingsUsd": 0.00009,
+       "pricedCachedInputTokens": 20,
+       "categoryCostUsd": {
+        "input": 0.009444,
+        "cacheRead": 0.000189,
+        "cacheWrite": 0.00566,
+        "output": 0.004767
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.005,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "nobody/unknown",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 3,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "Tools/summaries",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.5,
+       "cacheSavingsUsd": 0,
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 1,
+       "unpricedTokens": 10,
+       "sessions": 1
+      },
+      {
        "day": "2026-12-12",
        "provider": "claude",
        "model": "claude-haiku-4-5-20251001",
@@ -607,13 +781,23 @@
        "paths": [
         "{root}/home/unasked/projects"
        ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 16
+      "knownModels": 17
      },
      "sources": [
       {
@@ -657,6 +841,48 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 4,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -968,6 +1194,148 @@
        "unpricedRecords": 1,
        "unpricedTokens": 110,
        "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-other",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 17,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 1745,
+        "cachedInputTokens": 600,
+        "cacheCreationTokens": 0,
+        "outputTokens": 245,
+        "reasoningTokens": 40
+       },
+       "costUsd": 0.00697,
+       "cacheSavingsUsd": 0.00108,
+       "pricedCachedInputTokens": 600,
+       "categoryCostUsd": {
+        "input": 0.00449,
+        "cacheRead": 0.00012,
+        "cacheWrite": 0,
+        "output": 0.00236
+       },
+       "fastCostUsd": 0.0028,
+       "speedPremiumUsd": 0.0014,
+       "costSource": "modelPriced",
+       "records": 12,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 4
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/pi launched",
+       "totals": {
+        "uncachedInputTokens": 102,
+        "cachedInputTokens": 20,
+        "cacheCreationTokens": 30,
+        "outputTokens": 12,
+        "reasoningTokens": 10
+       },
+       "costUsd": 0.02006,
+       "cacheSavingsUsd": 0.00009,
+       "pricedCachedInputTokens": 20,
+       "categoryCostUsd": {
+        "input": 0.009444,
+        "cacheRead": 0.000189,
+        "cacheWrite": 0.00566,
+        "output": 0.004767
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.005,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "nobody/unknown",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 3,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "Tools/summaries",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.5,
+       "cacheSavingsUsd": 0,
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 1,
+       "unpricedTokens": 10,
+       "sessions": 1
       }
      ],
      "accessRequests": [
@@ -978,13 +1346,23 @@
        "paths": [
         "{root}/home/unasked/projects"
        ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 16
+      "knownModels": 17
      },
      "sources": [
       {
@@ -1028,6 +1406,48 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 4,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -1424,6 +1844,148 @@
        "sessions": 1
       },
       {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-other",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 17,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 1745,
+        "cachedInputTokens": 600,
+        "cacheCreationTokens": 0,
+        "outputTokens": 245,
+        "reasoningTokens": 40
+       },
+       "costUsd": 0.00697,
+       "cacheSavingsUsd": 0.00108,
+       "pricedCachedInputTokens": 600,
+       "categoryCostUsd": {
+        "input": 0.00449,
+        "cacheRead": 0.00012,
+        "cacheWrite": 0,
+        "output": 0.00236
+       },
+       "fastCostUsd": 0.0028,
+       "speedPremiumUsd": 0.0014,
+       "costSource": "modelPriced",
+       "records": 12,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 4
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/pi launched",
+       "totals": {
+        "uncachedInputTokens": 102,
+        "cachedInputTokens": 20,
+        "cacheCreationTokens": 30,
+        "outputTokens": 12,
+        "reasoningTokens": 10
+       },
+       "costUsd": 0.02006,
+       "cacheSavingsUsd": 0.00009,
+       "pricedCachedInputTokens": 20,
+       "categoryCostUsd": {
+        "input": 0.009444,
+        "cacheRead": 0.000189,
+        "cacheWrite": 0.00566,
+        "output": 0.004767
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.005,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "nobody/unknown",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 3,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "Tools/summaries",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.5,
+       "cacheSavingsUsd": 0,
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 1,
+       "unpricedTokens": 10,
+       "sessions": 1
+      },
+      {
        "day": "2026-12-12",
        "provider": "claude",
        "model": "claude-haiku-4-5-20251001",
@@ -1484,13 +2046,23 @@
        "paths": [
         "{root}/home/unasked/projects"
        ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 16
+      "knownModels": 17
      },
      "sources": [
       {
@@ -1534,6 +2106,48 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 4,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -1640,6 +2254,63 @@
        "unpricedRecords": 0,
        "unpricedTokens": 0,
        "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T07:30:00.000Z",
+       "provider": "codex",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 40,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00011199999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00008,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000032
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T08:30:00.000Z",
+       "provider": "codex",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 1060,
+        "cachedInputTokens": 600,
+        "cacheCreationTokens": 0,
+        "outputTokens": 175,
+        "reasoningTokens": 40
+       },
+       "costUsd": 0.00504,
+       "cacheSavingsUsd": 0.00108,
+       "pricedCachedInputTokens": 600,
+       "categoryCostUsd": {
+        "input": 0.00312,
+        "cacheRead": 0.00012,
+        "cacheWrite": 0,
+        "output": 0.0018
+       },
+       "fastCostUsd": 0.0028,
+       "speedPremiumUsd": 0.0014,
+       "costSource": "modelPriced",
+       "records": 5,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
       }
      ],
      "accessRequests": [
@@ -1650,13 +2321,23 @@
        "paths": [
         "{root}/home/unasked/projects"
        ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 16
+      "knownModels": 17
      },
      "sources": [
       {
@@ -1700,6 +2381,48 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 4,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 2,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
       }
      ]
     }
@@ -1856,13 +2579,23 @@
        "paths": [
         "{root}/home/unasked/projects"
        ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 16
+      "knownModels": 17
      },
      "sources": [
       {
@@ -1906,6 +2639,48 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 0,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
       }
      ]
     }
@@ -2259,6 +3034,148 @@
        "unpricedRecords": 1,
        "unpricedTokens": 110,
        "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-other",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 17,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 1745,
+        "cachedInputTokens": 600,
+        "cacheCreationTokens": 0,
+        "outputTokens": 245,
+        "reasoningTokens": 40
+       },
+       "costUsd": 0.00697,
+       "cacheSavingsUsd": 0.00108,
+       "pricedCachedInputTokens": 600,
+       "categoryCostUsd": {
+        "input": 0.00449,
+        "cacheRead": 0.00012,
+        "cacheWrite": 0,
+        "output": 0.00236
+       },
+       "fastCostUsd": 0.0028,
+       "speedPremiumUsd": 0.0014,
+       "costSource": "modelPriced",
+       "records": 12,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 4
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/pi launched",
+       "totals": {
+        "uncachedInputTokens": 102,
+        "cachedInputTokens": 20,
+        "cacheCreationTokens": 30,
+        "outputTokens": 12,
+        "reasoningTokens": 10
+       },
+       "costUsd": 0.02006,
+       "cacheSavingsUsd": 0.00009,
+       "pricedCachedInputTokens": 20,
+       "categoryCostUsd": {
+        "input": 0.009444,
+        "cacheRead": 0.000189,
+        "cacheWrite": 0.00566,
+        "output": 0.004767
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.005,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "nobody/unknown",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 3,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "Tools/summaries",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.5,
+       "cacheSavingsUsd": 0,
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 1,
+       "unpricedTokens": 10,
+       "sessions": 1
       }
      ],
      "modelFilter": {
@@ -2281,13 +3198,23 @@
        "paths": [
         "{root}/home/unasked/projects"
        ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 16
+      "knownModels": 17
      },
      "sources": [
       {
@@ -2331,6 +3258,735 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 4,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      }
+     ]
+    }
+   }
+  },
+  "without a Codex model": {
+   "input": {
+    "sinceDay": "2026-12-10",
+    "untilDay": "2026-12-12",
+    "timeZone": "UTC",
+    "modelFilter": {
+     "exclude": [
+      {
+       "provider": "codex",
+       "model": "gpt-test"
+      }
+     ]
+    }
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "contractVersion": 6,
+     "timeZone": "UTC",
+     "sinceDay": "2026-12-10",
+     "untilDay": "2026-12-12",
+     "buckets": [
+      {
+       "day": "2026-12-10",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 22,
+        "cachedInputTokens": 3100,
+        "cacheCreationTokens": 450,
+        "outputTokens": 110,
+        "reasoningTokens": 40
+       },
+       "costUsd": 0.0014445,
+       "cacheSavingsUsd": 0.0027899999999999995,
+       "pricedCachedInputTokens": 3100,
+       "categoryCostUsd": {
+        "input": 0.000022,
+        "cacheRead": 0.00031,
+        "cacheWrite": 0.000563,
+        "output": 0.00055
+       },
+       "costSource": "modelPriced",
+       "records": 3,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      },
+      {
+       "day": "2026-12-10",
+       "provider": "claude",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 2000,
+        "cachedInputTokens": 10,
+        "cacheCreationTokens": 2020,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.141405,
+       "cacheSavingsUsd": 0.00027000000000000006,
+       "pricedCachedInputTokens": 10,
+       "categoryCostUsd": {
+        "input": 0.035,
+        "cacheRead": 0.00003,
+        "cacheWrite": 0.018875,
+        "output": 0.0875
+       },
+       "fastCostUsd": 0.10578,
+       "speedPremiumUsd": 0.08815,
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-10",
+       "provider": "claude",
+       "model": "claude-tiered",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 300000,
+        "cachedInputTokens": 150000,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 1.4625,
+       "cacheSavingsUsd": 0.675,
+       "pricedCachedInputTokens": 150000,
+       "categoryCostUsd": {
+        "input": 1.35,
+        "cacheRead": 0.075,
+        "cacheWrite": 0,
+        "output": 0.0375
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "alias-of-opus",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00030000000000000003,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00025
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "anthropic.claude-bedrock",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000019999999999999998,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00001
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "circle-a",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 2000,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-agreed",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 10,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000029999999999999997,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "categoryCostUsd": {
+        "input": 0.00001,
+        "cacheRead": 0.00001,
+        "cacheWrite": 0,
+        "output": 0.00001
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-disputed",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 20,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 11,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 12,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.5,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.077465,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.422535
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-nocache",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 20,
+        "cacheCreationTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00015999999999999999,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "categoryCostUsd": {
+        "input": 0.00004,
+        "cacheRead": 0.00004,
+        "cacheWrite": 0,
+        "output": 0.00008
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 0
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 1050,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1060,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.03175,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00525,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0265
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-sonnet-5[1m]",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 300,
+        "cacheCreationTokens": 400,
+        "outputTokens": 200,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00489,
+       "cacheSavingsUsd": 0.00081,
+       "pricedCachedInputTokens": 300,
+       "categoryCostUsd": {
+        "input": 0.0003,
+        "cacheRead": 0.00009,
+        "cacheWrite": 0.0015,
+        "output": 0.003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-unknown-9",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 200,
+        "cachedInputTokens": 5,
+        "cacheCreationTokens": 5,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.25,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 1,
+       "unpricedTokens": 120,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "my-model",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 1000,
+        "cacheCreationTokens": 1000,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.040999999999999995,
+       "cacheSavingsUsd": 0.009000000000000001,
+       "pricedCachedInputTokens": 1000,
+       "categoryCostUsd": {
+        "input": 0.01,
+        "cacheRead": 0.001,
+        "cacheWrite": 0.01,
+        "output": 0.02
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "opus",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 110,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "codex",
+       "model": "gpt-other",
+       "sourcePath": "{root}/home/codex/sessions",
+       "totals": {
+        "uncachedInputTokens": 17,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 24,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/pi launched",
+       "totals": {
+        "uncachedInputTokens": 102,
+        "cachedInputTokens": 20,
+        "cacheCreationTokens": 30,
+        "outputTokens": 12,
+        "reasoningTokens": 10
+       },
+       "costUsd": 0.02006,
+       "cacheSavingsUsd": 0.00009,
+       "pricedCachedInputTokens": 20,
+       "categoryCostUsd": {
+        "input": 0.009444,
+        "cacheRead": 0.000189,
+        "cacheWrite": 0.00566,
+        "output": 0.004767
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "anthropic/claude-opus-4-8",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.005,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "nobody/unknown",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "unpriced",
+       "records": 1,
+       "unpricedRecords": 1,
+       "unpricedTokens": 3,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "pi",
+       "model": "Tools/summaries",
+       "sourcePath": "{root}/home/.pi/agent/sessions",
+       "totals": {
+        "uncachedInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.5,
+       "cacheSavingsUsd": 0,
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 1,
+       "unpricedTokens": 10,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-12",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 9,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 9,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000054000000000000005,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.000009,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000045
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-12",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/second/projects",
+       "totals": {
+        "uncachedInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0006000000000000001,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0005
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      }
+     ],
+     "modelFilter": {
+      "exclude": [
+       {
+        "provider": "codex",
+        "model": "gpt-test"
+       }
+      ]
+     },
+     "accessRequests": [
+      {
+       "instanceId": "unasked",
+       "driver": "claudeAgent",
+       "provider": "claude",
+       "paths": [
+        "{root}/home/unasked/projects"
+       ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
+      }
+     ],
+     "pricing": {
+      "status": "cached",
+      "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+      "fetchedAt": "now",
+      "knownModels": 17
+     },
+     "sources": [
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/.claude/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 4,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/second/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/empty/projects",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 5,
+       "skippedFiles": 0,
+       "malformedRecords": 1,
+       "distinctSessions": 1,
+       "message": "1 malformed or inconsistent usage record(s) were skipped; usage may be incomplete."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
       }
      ]
     }
@@ -2358,13 +4014,23 @@
        "paths": [
         "{root}/home/unasked/projects"
        ]
+      },
+      {
+       "instanceId": "codex-unasked",
+       "driver": "codex",
+       "provider": "codex",
+       "paths": [
+        "{root}/home/codex-new/sessions",
+        "{root}/home/codex-new/archived_sessions",
+        "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
+       ]
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 16
+      "knownModels": 17
      },
      "sources": [
       {
@@ -2408,6 +4074,48 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "codex",
+        "resolvedHomePath": "{root}/home/codex/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi launched",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
       }
      ]
     }
