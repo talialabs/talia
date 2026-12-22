@@ -237,6 +237,18 @@ impl VcsProcess {
         }
     }
 
+    pub fn without_hooks(mut self) -> Self {
+        let mut settings = (*self.settings).clone();
+        let off = [("core.hooksPath", OsString::from("/dev/null"))];
+        let entries = git_config_entries(&settings.env, &off);
+        let entries = entries.into_iter();
+        settings
+            .env
+            .extend(entries.map(|(key, value)| (key.into(), value)));
+        self.settings = Arc::new(settings);
+        self
+    }
+
     /// The environment of a command: the server's without repository
     /// selectors, then the command's own, then the server's git config.
     pub fn environment(&self, own: &Env) -> Env {

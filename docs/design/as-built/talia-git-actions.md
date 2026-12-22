@@ -30,6 +30,9 @@ What a user does with git in the web app, beside following the branch.
 - Pull requests are compared against a fake GitHub (`upstream/github.mjs`, `it/github.rs`):
   results, the requests that change or decide something, and the questions to the model. The
   server's own status lookups are left out, as they are made when it pleases.
+- The browser walk opens one in the web app (`a pull request from the git menu`): the server is
+  led to the fake GitHub by a `gh` that names a socket in `http_unix_socket`, which
+  `talia-pull-requests` honours for TLS hosts, as upstream's client does.
 
 ## Missing
 

@@ -13,13 +13,16 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | --- | --- |
 | `send_to_user` | works |
 | `t3_thread_list`, `t3_thread_read`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_launch`, `t3_thread_organize` | work, on this environment |
+| `t3_thread_configure` | reads, and changes the model and its options; refuses a change of provider |
+| `t3_thread_search`, `t3_thread_update`, `t3_thread_interrupt` | work, on this environment |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
+| `orchestrator_capabilities` | works; `talia-cmd-delegation` answers it (`DelegatedTasks::capabilities`) |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the other 86 | not built, not listed |
+| the rest of the 102 | not built, not listed |
 
 ## The instructions
 
@@ -50,15 +53,20 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 ## Thread tools
 
-`tools/threads/` is `OrchestratorMcpService`'s `listThreads`, `readThread`, `sendToThread` and `waitForThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 73 calls over a small set of threads; `it::threads` stores the same events and compares every answer, and for a launch also what the launch service is asked for. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
+`tools/threads/` is `OrchestratorMcpService`'s `listThreads`, `readThread`, `sendToThread` and `waitForThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 96 calls over a small set of threads; `it::threads` stores the same events and compares every answer, and for a launch also what the launch service is asked for. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
 
 Not built, and said so or left out:
 
 - `t3_thread_send` refuses `outputSchema`, and `t3_thread_wait` refuses `untilDelegatedWorkSettled`; a wait does not follow a restart's continuation and gives no `next`, `resultRun` or `pendingQuestionRequestIds`.
+- `t3_thread_configure` refuses a `modelSelection` of another provider instance: upstream switches the thread to it, and talia's tool does not do that yet.
+- `t3_thread_interrupt` with `stop` leaves the delegated tasks to `thread.stop` itself; upstream stops them beside it, so that a retry repeats only the stops that failed.
+- `t3_thread_group` is not listed: nothing in talia handles `thread.group.set` or the group-snooze rules behind it.
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
 - Another environment (`environmentId`) on any of them.
 - `t3_thread_organize` settling the calling thread waits in this process: a restart forgets it, and the settle is not guarded against a run that starts between its last look and the command (upstream's `settleThreadIfUnchanged`).
 - `t3_thread_launch` refuses `outputSchema`, `notifyOnCompletion`, `scratch` and `reviewPullRequest`. The new thread joins no thread group, and a project's own overrides of `newWorktreesStartFromOrigin` are not read.
+
+`orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
 
@@ -70,13 +78,23 @@ Not built, and said so or left out:
 
 `McpSessions` (`talia-provider`) keeps which MCP servers an agent could not use, with where each is defined: the machine's settings, the project's, or the agent's own configuration. `McpSession::project` is there for that. A server that connects later is taken off the list. So is one the user changes, removes or switches off (`agent_tools::settles`, run by a task that follows the settings). `talia-providers` shows the list as `mcpStartupFailures` to clients with `providers:manage`.
 
+## Pull request link tools
+
+`tools/pull_requests.rs` is `link_pull_request`, `link_pull_requests`, `unlink_pull_request`, `unlink_pull_requests` and `list_thread_pull_requests`. `TaliaMcpLinks.test.ts` records upstream's answers to its calls over a few threads; `it::links` compares every one, with the real log, engine and link commands of `talia-pull-requests`. Added for them: `talia_fold::change_request_key` (which pull request a URL names) and `talia_settlement::resolve_chains` (stacks and branch chains with their depths).
+
+- Upstream asks for a fresh read of a pull request that is linked again. talia has no port for that, so nothing is asked.
+- A URL is written from a repository and number for GitHub, GitLab, Forgejo and Bitbucket only; for Azure DevOps, GitCafe, Cursor Origin and TanStack Source the tool asks for `url`. A GitCafe URL is kept as given.
+- `watch_pull_request`, `unwatch_pull_request` and the tools that read and change pull requests are not built.
+
+The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The other `t3_thread_*` tools and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
-- Launching threads, projects, worktrees, themes; preview, devices, issues and pull requests are other tasks.
-- Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; signing in to one of the user's servers (`mcp.signIn…`), so the web app's button for that fails.
+- `t3_thread_group` and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
+- Projects, themes; preview, devices, issues and the pull request tools beyond links.
+- Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; signing in to one of the user's servers, so the web app's button for that fails.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.

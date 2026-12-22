@@ -35,7 +35,7 @@ use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
 
-const SEVERAL_REPOSITORIES: &str = "New worktrees of a project with several repositories are not available on this server yet. Choose the project folder.";
+pub(crate) const SEVERAL_REPOSITORIES: &str = "New worktrees of a project with several repositories are not available on this server yet. Choose the project folder.";
 
 /// The ref as commands other than `git worktree add` read it, for which `-` is
 /// the branch that was checked out before.
@@ -62,7 +62,7 @@ fn no_such_base(project: &ProjectPlace, base_ref: &str) -> WorktreeRefusal {
 }
 
 /// Whether the project tracks a repository beside its own.
-async fn has_more_repositories(project: &ProjectPlace) -> bool {
+pub(crate) async fn has_more_repositories(project: &ProjectPlace) -> bool {
     for folder in &project.tracked_folders {
         // A submodule has a file there and comes with its repository.
         let own = Path::new(folder) == Path::new(&project.workspace_root);

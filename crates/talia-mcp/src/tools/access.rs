@@ -376,6 +376,11 @@ impl Services {
         ))
     }
 
+    /// A part that makes a command's and a message's id new.
+    pub fn new_id(&self) -> String {
+        self.env.get().uuids.v4().to_string()
+    }
+
     /// `newCommandId`.
     pub fn new_command_id(&self) -> String {
         format!("mcp:{}", self.env.get().uuids.v4())
