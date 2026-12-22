@@ -104,6 +104,8 @@ pub struct Listing {
     projects: Want<dyn ProjectShells>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
+    /// The reads under way that others wait for instead of asking again.
+    flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The line counts of listed rows, by pull request.
     pub(crate) counts: Mutex<HashMap<String, (i64, Value)>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
@@ -433,6 +435,7 @@ impl Listing {
             coverage: Mutex::default(),
             refused: Refusals::default(),
             identities: Mutex::default(),
+            flights: Mutex::default(),
         }
     }
 
@@ -466,6 +469,16 @@ impl Listing {
             cache.clear();
         }
         cache.insert(key, (self.clock.now_millis(), answer));
+    }
+
+    /// Held while one caller reads what `key` names, so that those who ask
+    /// meanwhile find its answer (`Cache.get` upstream).
+    pub(crate) fn flight(&self, key: String) -> Arc<tokio::sync::Mutex<()>> {
+        let mut flights = lock(&self.flights);
+        if flights.len() >= CACHE_CAPACITY {
+            flights.retain(|_, held| Arc::strong_count(held) > 1);
+        }
+        Arc::clone(flights.entry(key).or_default())
     }
 
     /// Upstream's `pullRequests.list`, or its error.

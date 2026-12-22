@@ -400,6 +400,11 @@ impl Listing {
         if let Some(held) = self.held(&key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS) {
             return Ok(held);
         }
+        let flight = self.flight(ref_key("core", &repository, number));
+        let _flight = flight.lock().await;
+        if let Some(held) = self.held(&key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS) {
+            return Ok(held);
+        }
         let read = join(
             self.core(&repository, number, true),
             self.viewer(&repository.host),

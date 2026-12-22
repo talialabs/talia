@@ -164,3 +164,33 @@ async fn what_a_login_is_refused_is_not_asked_for_again() -> anyhow::Result<()> 
     assert_eq!(cores(&fake), [(true, true), (false, false)]);
     Ok(())
 }
+
+/// A page asks for the pull request and its checks at once.
+#[tokio::test]
+async fn what_is_asked_for_at_once_is_read_once() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    fake.server
+        .handle(replaying("the checks of one with runs that wait")?);
+    let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project("app", "Acme/App")?]));
+    let listing = Listing::new(
+        fake.github(),
+        git_driver(fake.dir.path()),
+        Want::ready(shells),
+        Arc::new(fake.clock.clone()),
+    );
+    let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
+
+    let (detail, checks, again) = tokio::join!(
+        listing.detail(&input),
+        listing.checks(&input),
+        listing.detail(&input)
+    );
+    let detail = detail.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let checks = checks.map_err(|e| anyhow::anyhow!("{e}"))?;
+    assert_eq!(again.map_err(|e| anyhow::anyhow!("{e}"))?, detail);
+    assert_eq!(checks["checks"], detail["checks"]);
+    let asked = asked(&fake);
+    let cores = asked.iter().filter(|name| *name == "PullRequestCore");
+    assert_eq!(cores.count(), 1, "{asked:?}");
+    Ok(())
+}

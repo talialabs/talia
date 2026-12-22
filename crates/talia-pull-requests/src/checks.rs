@@ -58,6 +58,12 @@ impl Listing {
         if let Some(held) = self.held(&key, CHECKS_TTL_MS, CHECKS_TTL_MS) {
             return Ok(held);
         }
+        // A detail read under way answers this too.
+        let flight = self.flight(ref_key("core", &repository, number));
+        let _flight = flight.lock().await;
+        if let Some(held) = self.held(&key, CHECKS_TTL_MS, CHECKS_TTL_MS) {
+            return Ok(held);
+        }
         let at = self.clock.now_millis();
         let found = self.core(&repository, number, false).await;
         let found = found.map_err(failed("checks"))?;
