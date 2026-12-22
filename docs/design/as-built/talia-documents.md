@@ -31,7 +31,9 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   a repeated string, bounded skipped-part notes and `rtf` definitions
   (`src/bounds.rs`), and a million values in a notebook. A notebook nested
   deeper than 1000 gives no text (`talia-json`'s limit).
-- Wired at upload, claim and the answer to a question (`talia-web`), and in the
+- Wired at upload, claim and the answer to a question (`talia-web`), before a
+  turn starts or is steered (`talia-sessions` asks `AttachmentTexts`, which
+  `talia-web` provides), and in the
   `text extracted to:` of the prompt line (`talia-claude`, which the ACP and
   Codex prompts share).
 - `tests/it/cases/<kind>.zip`: the inputs of upstream's test and of our
@@ -46,6 +48,6 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 - `epub`.
 - Formulas in `odt` and `odp` show as `[Formula left out]`: they are MathML,
   which is read with `epub` (the two cases are named in `src/recorded.rs`).
-- Upstream also extracts when a turn starts, and for attachments made by the MCP
-  tools and guest shares. talia does so at upload and claim only, so a file
-  stored before this crate, or by another route, has no text.
+- Upstream also extracts for attachments made by the MCP tools and guest
+  shares. talia does not, so such a file has no text until it is attached to a
+  message of a turn.
