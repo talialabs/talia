@@ -13,7 +13,8 @@
 //!   ends at once, and the process goes on by itself with a turn of its own.
 //! - A prompt `delegate TASK` calls `delegate_task` of the server's own MCP
 //!   server and answers when it has the result; `ask TASK` has the call wait for
-//!   the task, `branch off TASK` gives it a worktree of its own.
+//!   the task, `branch off TASK` gives it a worktree of its own. `hand over TASK`
+//!   goes on after the call with a command that ends only when interrupted.
 //! - A prompt or task `write FILE` adds a line to that file and then answers.
 //! - What comes before the user's own message, such as history from another
 //!   agent, is stored and changes nothing.
@@ -229,6 +230,11 @@ impl Cli {
 
     /// Calls a tool of the server and answers with what it returned.
     fn call_server(&mut self, tool: &str, arguments: Value) {
+        let text = self.use_server(tool, arguments);
+        self.answer(&format!("{tool} returned: {text}"));
+    }
+
+    fn use_server(&mut self, tool: &str, arguments: Value) -> String {
         let id = format!("toolu_{}_{}", std::process::id(), self.lines);
         self.assistant(json!({"type": "tool_use", "id": id,
             "name": format!("mcp__t3-code__{tool}"), "input": arguments}));
@@ -250,11 +256,10 @@ impl Cli {
             {"type": "tool_result", "tool_use_id": id, "content": content, "is_error": failed},
         ]}, "tool_use_result": content}),
         );
-        let text = match &content {
+        match &content {
             Value::Array(blocks) => blocks[0]["text"].as_str().unwrap_or_default().to_owned(),
             text => text.as_str().unwrap_or_default().to_owned(),
-        };
-        self.answer(&format!("{tool} returned: {text}"));
+        }
     }
 
     /// A message into the turn that waits for `command`.
@@ -289,6 +294,9 @@ impl Cli {
         } else if let Some(task) = prompt.strip_prefix("branch off ") {
             let input = json!({"task": task, "isolation": "worktree"});
             self.call_server("delegate_task", input);
+        } else if let Some(task) = prompt.strip_prefix("hand over ") {
+            self.use_server("delegate_task", json!({"task": task}));
+            self.waiting = Some(self.command("sleep 600"));
         } else if let Some(task) = prompt.strip_prefix("ask ") {
             self.call_server("delegate_task", json!({"task": task, "mode": "wait"}));
         } else if prompt.contains("nearly spent") {
