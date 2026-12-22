@@ -491,7 +491,8 @@ impl DriverFactory for NotingDriver {
 async fn reloading_secrets_does_not_share_the_check_that_runs() {
     let machine = Machine::new();
     machine.configure(|instances| {
-        let entry = json!({"driver": "kiro", "environment": [
+        // Kiro is off unless it says otherwise, and one that is off reads nothing.
+        let entry = json!({"driver": "kiro", "enabled": true, "environment": [
             {"name": "KEY", "value": "", "sensitive": true,
              "secret": {"provider": "vault", "reference": "key"}},
         ]});
@@ -556,7 +557,7 @@ async fn a_checked_secret_reaches_an_instance_that_cannot_read_another() {
     };
     machine.configure(|instances| {
         let environment = [variable("first"), variable("second")];
-        let entry = json!({"driver": "kiro", "environment": environment});
+        let entry = json!({"driver": "kiro", "enabled": true, "environment": environment});
         instances.insert("named".to_owned(), entry);
     });
     let noted = Arc::new(Noted {
