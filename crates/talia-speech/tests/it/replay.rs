@@ -2,6 +2,8 @@
 
 use base64::Engine as _;
 use serde_json::Value;
+use talia_app::{EnvironmentCapabilities, Registry};
+use talia_speech::SpeechFeature;
 
 use crate::server::Server;
 
@@ -65,10 +67,15 @@ async fn answers_as_upstream_where_nothing_is_installed() -> anyhow::Result<()> 
         if LATER.contains(&name) {
             continue;
         }
-        let token = match (&step["anonymous"], &step["readOnly"]) {
-            (Value::Bool(true), _) => None,
-            (_, Value::Bool(true)) => Some("read"),
-            _ => Some("full"),
+        let is = |flag: &str| step[flag] == true;
+        let token = if is("anonymous") {
+            None
+        } else if is("readOnly") {
+            Some("read")
+        } else if is("operateOnly") {
+            Some("operate")
+        } else {
+            Some("full")
         };
         let kind = step["type"].as_str().unwrap_or("application/json");
         let body = match (step["body"].as_str(), step["base64"].as_str()) {
@@ -138,5 +145,30 @@ async fn a_saved_key_is_in_no_answer_and_in_no_settings_file() -> anyhow::Result
     }
     let settings = server.home.path().join("userdata/settings.json");
     assert!(!std::fs::read_to_string(settings)?.contains(key));
+    Ok(())
+}
+
+/// No engine is built in, so the server answers as upstream does on a machine
+/// its engines do not run on: the settings page offers no model to download.
+#[tokio::test]
+async fn says_that_no_engine_runs() -> anyhow::Result<()> {
+    let server = Server::of(SpeechFeature::default(), talia_kernel::testing::env())?;
+    let status = server.call("GET", "/api/voice/status", Some("full"), None);
+    let (status, _, body) = status.await?;
+    assert_eq!(status, 200);
+    assert_eq!(
+        String::from_utf8(body)?,
+        r#"{"supported":false,"reason":"this server has no speech engine yet"}"#
+    );
+    for path in ["/api/voice/models/prepare", "/api/voice/models/unload"] {
+        let (status, _, body) = server.call("POST", path, Some("full"), None).await?;
+        let body: Value = serde_json::from_slice(&body)?;
+        let answer = (status, body["reason"].as_str());
+        assert_eq!(answer, (400, Some("speech_unavailable")), "{path}");
+    }
+    let mut app = Registry::new();
+    app.add(&SpeechFeature::default());
+    let announced = &app.slot::<EnvironmentCapabilities>().0;
+    assert_eq!(announced["voiceTranscription"], false);
     Ok(())
 }

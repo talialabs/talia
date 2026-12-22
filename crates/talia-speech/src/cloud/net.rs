@@ -1,26 +1,69 @@
 //! How a provider is reached: over HTTPS, following no redirect, with the key
 //! in its header. A test sends every request to a server of its own instead.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue};
-use hyper::{Method, Request, Response};
+use hyper::{Method, Request, Response, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
+use hyper_util::rt::{TokioExecutor, TokioTimer};
+use talia_app::Need;
+use talia_kernel::Env;
+use talia_prims::{Clock, clock};
+use tower_service::Service;
 
 use super::Provider;
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+/// The longest a connection, TLS and all, may take to open.
+const CONNECT_WAIT: Duration = Duration::from_secs(10);
+/// A connection left unused this long is not used again: the other end may
+/// have closed it.
+const IDLE: Duration = Duration::from_secs(5);
+
+type Connector = HttpsConnector<HttpConnector>;
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+/// A connector that gives up after [`CONNECT_WAIT`].
+#[derive(Clone)]
+struct Bounded {
+    inner: Connector,
+    clock: Arc<dyn Clock>,
+}
+
+impl Service<Uri> for Bounded {
+    type Response = <Connector as Service<Uri>>::Response;
+    type Error = BoxError;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, BoxError>> + Send>>;
+
+    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), BoxError>> {
+        self.inner.poll_ready(context)
+    }
+
+    fn call(&mut self, to: Uri) -> Self::Future {
+        let connecting = self.inner.call(to);
+        let time = Arc::clone(&self.clock);
+        Box::pin(async move {
+            let connected = clock::timeout(time.as_ref(), CONNECT_WAIT, connecting).await;
+            connected.unwrap_or_else(|| Err("the connection took too long".into()))
+        })
+    }
+}
+
+type Pool = Client<Bounded, Full<Bytes>>;
 
 /// The client, made at the first request.
-#[derive(Default)]
 pub(crate) struct Net {
     /// A test's server, which gets `<origin>/<host><path>` for each request.
     fake: Option<String>,
+    env: Need<Env>,
     client: OnceLock<Option<Pool>>,
 }
 
@@ -33,7 +76,7 @@ pub(crate) struct Unreachable;
     deprecated,
     reason = "ring: aws-lc-rs is a C library that takes minutes to build"
 )]
-fn client() -> Option<Pool> {
+fn client(clock: Arc<dyn Clock>) -> Option<Pool> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
         .with_provider_and_native_roots(provider)
@@ -42,7 +85,13 @@ fn client() -> Option<Pool> {
         .https_or_http()
         .enable_http1()
         .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    let connector = Bounded {
+        inner: connector,
+        clock,
+    };
+    let mut client = Client::builder(TokioExecutor::new());
+    client.pool_idle_timeout(IDLE).pool_timer(TokioTimer::new());
+    Some(client.build(connector))
 }
 
 /// The header that carries `key`, kept out of what is logged of a request.
@@ -58,9 +107,10 @@ fn key_header(provider: Provider, key: &str) -> Option<(HeaderName, HeaderValue)
 }
 
 impl Net {
-    pub(crate) fn faked(origin: Option<String>) -> Self {
+    pub(crate) fn new(fake: Option<String>, env: Need<Env>) -> Self {
         Self {
-            fake: origin,
+            fake,
+            env,
             client: OnceLock::new(),
         }
     }
@@ -97,7 +147,7 @@ impl Net {
         let request = request.body(Full::new(body)).map_err(|_| Unreachable)?;
         let client = self
             .client
-            .get_or_init(client)
+            .get_or_init(|| client(Arc::clone(&self.env.get().clock)))
             .as_ref()
             .ok_or(Unreachable)?;
         client.request(request).await.map_err(|error| {
