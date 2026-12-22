@@ -63,7 +63,9 @@ impl Diagnostic {
         if talia_prims::js::trim(stderr).is_empty() {
             return None;
         }
-        let found = PATTERNS.iter().find(|(pattern, _)| pattern.is_match(stderr));
+        let found = PATTERNS
+            .iter()
+            .find(|(pattern, _)| pattern.is_match(stderr));
         Some(found.map_or(Self::Unknown, |(_, found)| *found))
     }
 }

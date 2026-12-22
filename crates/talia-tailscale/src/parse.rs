@@ -21,7 +21,10 @@ pub struct Status {
 
 /// A key that may be missing and otherwise must be an object, as
 /// `Schema.optional(Schema.Struct(..))` reads it (`null` is not missing).
-fn optional<'a>(object: &'a Map<String, Value>, key: &str) -> Option<Option<&'a Map<String, Value>>> {
+fn optional<'a>(
+    object: &'a Map<String, Value>,
+    key: &str,
+) -> Option<Option<&'a Map<String, Value>>> {
     match object.get(key) {
         None => Some(None),
         Some(Value::Object(found)) => Some(Some(found)),
@@ -165,7 +168,10 @@ fn config(object: &Map<String, Value>) -> Option<Config> {
     }
     for (host_port, site) in optional(object, "Web")?.into_iter().flatten() {
         let mut handlers = Vec::new();
-        for (mount, handler) in optional(site.as_object()?, "Handlers")?.into_iter().flatten() {
+        for (mount, handler) in optional(site.as_object()?, "Handlers")?
+            .into_iter()
+            .flatten()
+        {
             let proxy = optional_text(handler.as_object()?, "Proxy")?;
             handlers.push(Handler {
                 mount: mount.clone(),
@@ -244,7 +250,9 @@ fn normalize_host(host: &str) -> String {
 }
 
 fn matches(pattern: &'static LazyLock<Option<Regex>>, text: &str) -> bool {
-    pattern.as_ref().is_some_and(|pattern| pattern.is_match(text))
+    pattern
+        .as_ref()
+        .is_some_and(|pattern| pattern.is_match(text))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -406,7 +414,10 @@ pub fn routes_to(text: &str, target: &Target) -> Option<Vec<Route>> {
 pub enum Holder {
     Ours,
     /// Another one, which dials a port of this machine.
-    Loopback { host: String, port: u16 },
+    Loopback {
+        host: String,
+        port: u16,
+    },
     Other,
 }
 

@@ -11,6 +11,7 @@ mod command;
 pub mod parse;
 mod probe;
 pub mod serve;
+mod serving;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +21,7 @@ use talia_prims::Clock;
 
 pub use command::{Diagnostic, Error};
 pub use probe::answers_as;
+pub use serving::Serving;
 
 /// `DEFAULT_TAILSCALE_SERVE_PORT`.
 pub const DEFAULT_SERVE_PORT: u16 = 443;

@@ -35,7 +35,11 @@ async fn only_this_server_counts() {
         ("200 OK", "<html>", false),
     ] {
         let (url, served) = answer_once(status, body);
-        assert_eq!(answers_as(&clock, &url, "this").await, ours, "{status} {body}");
+        assert_eq!(
+            answers_as(&clock, &url, "this").await,
+            ours,
+            "{status} {body}"
+        );
         let asked = served.join().expect("served");
         assert_eq!(asked, "GET /.well-known/t3/environment HTTP/1.1");
     }

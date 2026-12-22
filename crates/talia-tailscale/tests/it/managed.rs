@@ -4,11 +4,13 @@
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use talia_prims::ManualClock;
+use talia_prims::{Clock, ManualClock};
 use talia_tailscale::Tailscale;
 use talia_tailscale::serve::{Publication, manage};
 use tokio::sync::oneshot;
@@ -58,7 +60,10 @@ impl Machine {
         };
         let status = r#"{"BackendState":"Running","Self":{"DNSName":"desktop.tail.ts.net.","CapMap":{"https":null}}}"#;
         write("status.json", scenario["status"].as_str().unwrap_or(status));
-        write("serve.json", &fill(scenario["serve"].as_str().expect("routes")));
+        write(
+            "serve.json",
+            &fill(scenario["serve"].as_str().expect("routes")),
+        );
         if let Some(after) = scenario["after"].as_str() {
             write("after.json", &fill(after));
         }
@@ -111,7 +116,11 @@ async fn the_calls_are_upstreams() {
             let stop = stop.clone();
             async move { manage(&tailscale, publication, published, stop).await }
         });
-        assert_eq!(up.await.expect("told"), scenario["published"] == true, "{name}");
+        assert_eq!(
+            up.await.expect("told"),
+            scenario["published"] == true,
+            "{name}"
+        );
         let started = machine.calls(&ports);
         assert_eq!(started, list(&scenario["started"]), "{name}");
         stop.cancel();
@@ -119,6 +128,31 @@ async fn the_calls_are_upstreams() {
         let mut stopped = machine.calls(&ports).split_off(started.len());
         stopped.sort();
         assert_eq!(stopped, list(&scenario["stopped"]), "{name}");
+    }
+}
+
+/// A [`ManualClock`] that counts the waits between two repairs: only those
+/// say that a repair is over, as the calls of the program have waits too.
+struct Counting {
+    clock: ManualClock,
+    repairs: Arc<AtomicUsize>,
+}
+
+impl Clock for Counting {
+    fn now_millis(&self) -> i64 {
+        self.clock.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.clock.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let sleep = self.clock.sleep(duration);
+        if duration == Duration::from_secs(30) {
+            self.repairs.fetch_add(1, Ordering::SeqCst);
+        }
+        sleep
     }
 }
 
@@ -143,7 +177,13 @@ async fn a_port_that_is_left_by_the_other_is_taken() {
     let scenario = serde_json::json!({ "serve": held, "after": mine });
     let machine = Machine::new(&scenario, &ports);
     let clock = ManualClock::default();
-    let tailscale = Tailscale::with_program(machine.program.clone(), Arc::new(clock.clone()));
+    let repairs = Arc::new(AtomicUsize::new(0));
+    let counting = Counting {
+        clock: clock.clone(),
+        repairs: Arc::clone(&repairs),
+    };
+    let tailscale = Tailscale::with_program(machine.program.clone(), Arc::new(counting));
+    let waiting = |count| repairs.load(Ordering::SeqCst) == count;
     let (published, up) = oneshot::channel();
     let stop = CancellationToken::new();
     let publication = machine.publication(&ports);
@@ -157,14 +197,14 @@ async fn a_port_that_is_left_by_the_other_is_taken() {
         calls.iter().filter(|call| call.contains("--bg")).count()
     };
     // While the other listens, its route stays.
-    until("wait for a repair", || clock.sleepers() == 1).await;
+    until("wait for a repair", || waiting(1)).await;
     clock.advance(Duration::from_secs(30)).await;
-    until("second look", || machine.calls(&ports).len() == 2).await;
-    until("wait for a repair", || clock.sleepers() == 1).await;
+    until("second wait", || waiting(2)).await;
     assert_eq!(publishes(), 0);
     drop(live);
     clock.advance(Duration::from_secs(30)).await;
-    until("repair", || publishes() == 1).await;
+    until("third wait", || waiting(3)).await;
+    assert_eq!(publishes(), 1);
     stop.cancel();
     managed.await.expect("ends");
     let calls = machine.calls(&ports);

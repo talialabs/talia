@@ -55,8 +55,7 @@ impl Route<'_> {
     /// Whether the route is up; None for an install that fails the same way
     /// every time.
     async fn publish(&mut self) -> Option<bool> {
-        let (local_port, serve_port) =
-            (self.publication.local_port, self.publication.serve_port);
+        let (local_port, serve_port) = (self.publication.local_port, self.publication.serve_port);
         let holder = self.holder().await;
         let holder = match holder {
             Ok(RootHolder::Other) => {
