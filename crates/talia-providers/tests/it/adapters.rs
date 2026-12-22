@@ -199,6 +199,60 @@ async fn a_vault_that_waits_holds_up_no_other_instance() {
     assert!(catalog.get(&id("claudeAgent")).now_or_never().is_some());
 }
 
+/// A vault that answers once it is unlocked.
+#[derive(Default)]
+struct Locked(tokio::sync::Notify);
+
+#[async_trait]
+impl SecretReader for Locked {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        self.0.notified().await;
+        references.iter().map(|_| Some(Secret::new("made-up"))).collect()
+    }
+
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+
+    fn label(&self, provider: &str) -> String {
+        provider.to_owned()
+    }
+}
+
+#[tokio::test]
+async fn a_slow_read_does_not_bring_old_settings_back() {
+    let entry = |home: &str| {
+        settings(json!({"providerInstances": {"work": {
+            "driver": "claudeAgent",
+            "environment": [{"name": "KEY", "value": "", "sensitive": true,
+                             "secret": {"provider": "vault", "reference": "key"}}],
+            "config": {"homePath": home},
+        }}}))
+    };
+    let current = Arc::new(Mutex::new(entry("/before")));
+    let factory = Arc::new(Factory::default());
+    let drivers = DriverList(vec![factory.clone()]);
+    let vault = Arc::new(Locked::default());
+    let shared = Arc::clone(&current);
+    let catalog = Adapters::new(
+        Arc::new(move || Arc::clone(&shared.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        Want::ready(Arc::clone(&vault) as Arc<dyn SecretReader>),
+    );
+
+    let work = id("work");
+    let mut asked = std::pin::pin!(catalog.get(&work));
+    assert!(asked.as_mut().now_or_never().is_none());
+    *current.lock().unwrap() = entry("/after");
+    vault.0.notify_one();
+    // The new entry is read too.
+    assert!(asked.as_mut().now_or_never().is_none());
+    vault.0.notify_one();
+    assert!(asked.await.is_some());
+
+    let built = factory.built.lock().unwrap();
+    assert_eq!(built.len(), 1);
+    assert_eq!(built[0].1["config"]["homePath"], "/after");
+}
+
 #[tokio::test]
 async fn an_adapter_is_built_with_the_secrets_its_instance_names() {
     let factory = Arc::new(Factory::default());

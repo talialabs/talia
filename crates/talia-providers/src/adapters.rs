@@ -46,6 +46,12 @@ impl Adapters {
         }
     }
 
+    /// The instance as the settings have it now.
+    fn configured(&self, id: &ProviderInstanceId) -> Option<Instance> {
+        let instances = config::instances(&(self.settings)());
+        instances.into_iter().find(|found| &found.id == id)
+    }
+
     /// Whether reading what `instance` names could wait for its vault.
     fn waits(&self, instance: &Instance) -> bool {
         let named = secrets::references(instance);
@@ -71,10 +77,19 @@ impl Adapters {
         {
             return Some(kept);
         }
-        let hydrated = if secrets::references(instance).is_empty() {
-            Ok(instance.clone())
-        } else {
-            secrets::hydrate(self.secrets.get().map(Arc::as_ref), instance).await
+        let mut instance = instance.clone();
+        let hydrated = loop {
+            if secrets::references(&instance).is_empty() {
+                break Ok(instance.clone());
+            }
+            let reader = self.secrets.get().map(Arc::as_ref);
+            let hydrated = secrets::hydrate(reader, &instance).await;
+            // The settings may have changed while a vault was waited for.
+            let now = self.configured(&instance.id)?;
+            if now == instance {
+                break hydrated;
+            }
+            instance = now;
         };
         let drivers = (self.drivers)();
         let factory = drivers
@@ -111,7 +126,7 @@ impl Adapters {
             Err(error) => {
                 let id = instance.id.as_str();
                 // What a driver says about an entry may repeat what is in it.
-                if secrets::references(instance).is_empty() {
+                if secrets::references(&instance).is_empty() {
                     tracing::warn!(instance = %id, %error, "no adapter for this provider instance");
                 } else {
                     tracing::warn!(instance = %id, "no adapter for this provider instance");
@@ -125,15 +140,13 @@ impl Adapters {
 #[async_trait]
 impl AdapterCatalog for Adapters {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
-        let instances = config::instances(&(self.settings)());
-        let instance = instances.iter().find(|found| &found.id == instance)?;
-        self.adapter(instance).await
+        let instance = self.configured(instance)?;
+        self.adapter(&instance).await
     }
 
     async fn metadata(&self, id: &ProviderInstanceId) -> Option<InstanceMetadata> {
-        let instances = config::instances(&(self.settings)());
-        let instance = instances.iter().find(|found| &found.id == id)?;
-        let adapter = self.adapter(instance).await?;
+        let instance = self.configured(id)?;
+        let adapter = self.adapter(&instance).await?;
         Some(InstanceMetadata {
             driver: adapter.driver().clone(),
             continuation_key: adapter.continuation_key(),
