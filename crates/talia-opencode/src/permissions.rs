@@ -1,0 +1,160 @@
+//! What a session may do without asking. OpenCode has no sandbox of its own,
+//! so the runtime mode becomes permission rules (`openCodePermissionRules`,
+//! `adapter.ts`).
+
+use serde_json::{Value, json};
+use talia_contracts::ProviderApprovalDecision;
+use talia_provider::RuntimePolicy;
+
+const ALWAYS_ALLOWED: [&str; 8] = [
+    "question",
+    "read",
+    "glob",
+    "grep",
+    "lsp",
+    "todowrite",
+    "task",
+    "skill",
+];
+
+const RESTRICTED: [&str; 7] = [
+    "bash",
+    "edit",
+    "webfetch",
+    "websearch",
+    "codesearch",
+    "external_directory",
+    "doom_loop",
+];
+
+fn rule(permission: &str, pattern: &str, action: &str) -> Value {
+    json!({"permission": permission, "pattern": pattern, "action": action})
+}
+
+fn text<'a>(value: Option<&'a Value>, key: &str) -> Option<&'a str> {
+    value?
+        .get(key)?
+        .as_str()
+        .filter(|text| !talia_prims::js::trim(text).is_empty())
+}
+
+/// The rules of a session: those of the policy, and then what the user switched
+/// off. The last matching rule wins.
+#[must_use]
+pub fn rules(policy: &RuntimePolicy, disabled_skills: &[String]) -> Vec<Value> {
+    let mut rules = runtime_rules(policy);
+    rules.extend(
+        disabled_skills
+            .iter()
+            .map(|name| rule("skill", name, "deny")),
+    );
+    rules
+}
+
+fn runtime_rules(policy: &RuntimePolicy) -> Vec<Value> {
+    let sandbox = policy.sandbox_policy.as_ref();
+    let sandbox_type = text(sandbox, "type");
+    let approval = policy.approval_policy.as_ref();
+    let named = approval
+        .and_then(Value::as_str)
+        .filter(|text| !talia_prims::js::trim(text).is_empty());
+    let mode = serde_json::to_value(policy.runtime_mode).unwrap_or_default();
+    let full = mode == "full-access";
+    let asks = match named {
+        Some(named) => named != "never",
+        None => approval.is_some_and(|value| value.is_object() || value.is_array()) || !full,
+    };
+    let implicit_full = sandbox_type.is_none() && full;
+    if !asks
+        && (matches!(sandbox_type, Some("externalSandbox" | "dangerFullAccess")) || implicit_full)
+    {
+        return vec![
+            rule("*", "*", "allow"),
+            rule("external_directory", "*", "allow"),
+        ];
+    }
+
+    let mut rules = vec![rule("*", "*", "deny")];
+    rules.extend(RESTRICTED.map(|permission| rule(permission, "*", "deny")));
+    if asks {
+        rules.push(rule("*", "*", "ask"));
+        rules.extend(RESTRICTED.map(|permission| rule(permission, "*", "ask")));
+    }
+    rules.extend(ALWAYS_ALLOWED.map(|permission| rule(permission, "*", "allow")));
+    let secret = if asks { "ask" } else { "deny" };
+    rules.push(rule("read", "*.env", secret));
+    rules.push(rule("read", "*.env.*", secret));
+    rules.push(rule("read", "*.env.example", "allow"));
+    let workspace_write = !asks && sandbox_type == Some("workspaceWrite");
+    if mode == "auto-accept-edits" || workspace_write {
+        rules.push(rule("edit", "*", "allow"));
+    }
+    if !asks && sandbox.and_then(|it| it.get("networkAccess")) == Some(&Value::Bool(true)) {
+        for permission in ["webfetch", "websearch", "codesearch"] {
+            rules.push(rule(permission, "*", "allow"));
+        }
+    }
+    if !asks && sandbox_type == Some("readOnly") {
+        let access = sandbox.and_then(|it| it.get("access"));
+        if text(access, "type") == Some("fullAccess") {
+            rules.push(rule("external_directory", "*", "allow"));
+        }
+    }
+    let folder = |root: &str| format!("{}/*", root.strip_suffix('/').unwrap_or(root));
+    if workspace_write
+        && let Some(roots) = sandbox
+            .and_then(|it| it.get("writableRoots"))
+            .and_then(Value::as_array)
+    {
+        for root in roots.iter().filter_map(Value::as_str) {
+            if !talia_prims::js::trim(root).is_empty() {
+                rules.push(rule("external_directory", &folder(root), "allow"));
+            }
+        }
+    }
+    let extra = policy
+        .workspace
+        .as_ref()
+        .map(|it| it.extra_roots.as_slice());
+    for root in extra.unwrap_or_default() {
+        // A glob character in the path would allow sibling folders.
+        if !root.contains(['*', '?']) {
+            rules.push(rule("external_directory", &folder(root), "allow"));
+        }
+    }
+    rules
+}
+
+/// What kind of approval a permission of OpenCode asks for
+/// (`openCodePermissionRequestKind`).
+#[must_use]
+pub fn request_kind(permission: &str, tool: Option<&str>) -> &'static str {
+    let permission = talia_prims::js::to_lower_case(permission);
+    let tool = talia_prims::js::to_lower_case(tool.unwrap_or(""));
+    let edits = ["edit", "write", "patch", "apply_patch"];
+    if edits.contains(&permission.as_str()) || edits.contains(&tool.as_str()) {
+        return "file-change";
+    }
+    let reads = ["read", "glob", "grep", "lsp", "external_directory"];
+    if reads.contains(&permission.as_str())
+        || tool == "read"
+        || ["glob", "grep", "search"]
+            .iter()
+            .any(|it| tool.contains(it))
+    {
+        return "file-read";
+    }
+    "command"
+}
+
+/// What OpenCode is told (`toOpenCodePermissionReply`). OpenCode 1.x keeps an
+/// "always" reply for every session of the project, so only the decision that
+/// says so sends it.
+#[must_use]
+pub fn reply(decision: ProviderApprovalDecision) -> &'static str {
+    match decision {
+        ProviderApprovalDecision::Accept | ProviderApprovalDecision::AcceptForSession => "once",
+        ProviderApprovalDecision::AcceptAlways => "always",
+        ProviderApprovalDecision::Decline | ProviderApprovalDecision::Cancel => "reject",
+    }
+}

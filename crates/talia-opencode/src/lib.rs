@@ -22,10 +22,15 @@ mod feature;
 mod host;
 mod ledger;
 mod owner;
+mod permissions;
 mod process;
+mod prompt;
 mod server;
+mod session;
 mod settings;
 mod status;
+mod tool_items;
+mod usage;
 mod version;
 
 pub use adapter::{OpenCodeFactory, capabilities};

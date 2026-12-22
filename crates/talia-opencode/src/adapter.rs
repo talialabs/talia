@@ -174,13 +174,7 @@ impl ProviderAdapter for OpenCodeAdapter {
         Ok(SelectionTransition::ApplyOnNextTurn)
     }
 
-    async fn open_session(&self, _input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
-        Err(AdapterError::Protocol {
-            driver: self.0.driver.clone(),
-            detail: "OpenCode sessions are not built yet.".to_owned(),
-            reason: None,
-            payload: None,
-            cause: None,
-        })
+    async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        crate::session::open(Arc::clone(&self.0), input).await
     }
 }
