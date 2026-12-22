@@ -40,6 +40,18 @@ fn is_field(field: &Value) -> bool {
         })
 }
 
+/// The question as upstream reads it: the first of the protocol's kinds of a
+/// choice has no names for its values, so the names of the older kind are lost.
+pub(crate) fn read(mut params: Value) -> Value {
+    let fields = params["requestedSchema"]["properties"].as_object_mut();
+    for field in fields.into_iter().flat_map(Map::values_mut) {
+        if let Some(field) = field.as_object_mut() {
+            field.shift_remove("enumNames");
+        }
+    }
+    params
+}
+
 /// `mcpElicitationFormFields`: the form, unless it is none the app knows.
 fn form(params: &Value) -> Option<&Map<String, Value>> {
     let form = params["requestedSchema"].as_object()?;
@@ -140,10 +152,11 @@ pub(crate) fn response(params: &Value, decision: Decision) -> Value {
     if required(form).any(|key| !content.contains_key(key)) {
         return json!({ "action": "cancel" });
     }
-    let mut answer = json!({ "action": "accept" });
+    let mut answer = json!({});
     if let Some(persist) = persist {
         answer["_meta"] = json!({ "persist": persist });
     }
+    answer["action"] = json!("accept");
     if form.is_some() {
         answer["content"] = Value::Object(content);
     }

@@ -1208,6 +1208,27 @@ async function codexCompact(walk) {
   await shoot("codex-compacted");
 }
 
+/** A subagent of Codex asks the person, and has a thread of its own beside the conversation. */
+async function codexSubagents(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY SPAWN please");
+  await said(page, "The subagent says child.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-subagent");
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look the word up/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The word is child.").waitFor();
+  await settle();
+  await shoot("codex-subagent-thread");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -3325,6 +3346,7 @@ const STEPS = [
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "questions in Codex", run: codexQuestions, needs: ["add a project"] },
   { name: "a shorter context in Codex", run: codexCompact, needs: ["add a project"] },
+  { name: "a subagent of Codex", run: codexSubagents, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.

@@ -46,7 +46,7 @@ export default {
       rateLimitsByLimitId: {
         codex: {
           limitId: "codex",
-          primary: { usedPercent: 12.5, windowDurationMins: 10080, resetsAt: 4102444800 },
+          primary: { usedPercent: 12, windowDurationMins: 10080, resetsAt: 4102444800 },
           secondary: { usedPercent: 101, windowDurationMins: 300, resetsAt: null },
           individualLimit: { limit: "1", used: "1", remainingPercent: 40, resetsAt: 4102444800 },
         },

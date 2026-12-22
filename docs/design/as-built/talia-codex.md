@@ -95,7 +95,8 @@ The copy keeps the ids of the turns (upstream's recording
 itself (`importedNativeThread`) is continued in place, as upstream does.
 
 `thread/fork` has the two minutes of every request, upstream's has no limit.
-Undo does not stop running subagents yet: there are none.
+Undo first stops the subagents the thread still has at work, and what they left
+running; when Codex does not confirm that in ten seconds, nothing is undone.
 
 ## Proof
 
@@ -133,6 +134,25 @@ any other lasting yes is Codex's to keep. A completed agent message with
 `delivery: "async"` and questions is a card whose answer is sent as a message.
 Proof: parity scenario `43-codex-forms`, walk step "questions in Codex".
 
+## Subagents
+
+A subagent is a thread of Codex's own on the same app-server. `events/agent.rs`
+says what one is and which records it makes, `events/subagents.rs` when: a
+`collabAgentToolCall` (older models), a `subAgentActivity` item (newer ones) or a
+`thread/started` with a parent, in any order. What a thread says before anything
+named it waits (`Early`). Its turns go through the same `events/` code as the
+person's, with `Turn.subagent` set, into a thread of their own; its requests for
+approval are shown in the thread the person wrote in. A subagent whose model
+nobody named is asked for (`Action::ReadModel`, one `thread/read`).
+Stop and undo end them all, also those that start meanwhile. One that ends after
+its turn asks for a new one (`ProviderContinuation`), as Codex tells nobody.
+
+Proof: parity scenarios `45-codex-subagents` (one, one inside another with a
+request, one spoken to again, before and after a restart, Stop),
+`46-codex-late-subagent`, `47-codex-undo-subagent`; walk step "a subagent of
+Codex". Not covered by any: several at once in one `wait`, a subagent that fails,
+`resumeAgent` and `closeAgent` of older models.
+
 ## The provider list, short texts and `/compact`
 
 - `status.rs` checks an instance: account, limits, models, skills, and what the
@@ -154,7 +174,7 @@ Codex".
 
 ## What is missing
 
-- Subagents and collaboration items, goals, `/feedback`. Prompt suggestions.
+- Goals, `/feedback`, prompt suggestions (`thread/sample`).
 - A question of an MCP server that needs text from a person is cancelled, as
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
   branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
@@ -169,9 +189,9 @@ Codex".
   Giving the context back after a compaction by Codex before 0.171. MCP apps.
   Audio as audio. Embeds of generated images are simplified.
 
-Order the coordinator set for what is left: the recorded sessions (see Proof),
-then subagents, goals, `/feedback` and the second try. Number new parity
-scenarios from 40.
+Order the coordinator set for what is left: goals, `/feedback`, prompt
+suggestions and the second try, then the rest and the recorded sessions (see
+Proof). The next parity scenario of Codex is 48.
 
 ## Deliberate differences
 

@@ -228,6 +228,7 @@ impl Shared {
     /// of one may run.
     async fn elicit(self: &Arc<Self>, params: &Value) -> Result<Value, Error> {
         let cancelled = || json!({ "action": "cancel" });
+        let params = &elicitation::read(params.clone());
         let server = params["serverName"].as_str().unwrap_or_default();
         let yes = elicitation::response(params, ProviderApprovalDecision::Accept);
         if !elicitation::is_accepted(&yes) {

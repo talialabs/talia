@@ -197,6 +197,13 @@ class Interrupted extends Error {}
 /** The server orders what is shown by time, and then by random ids. */
 const apart = () => delay(5);
 
+/** Codex tells whole seconds, which would come before or after what is shown beside
+ * them by chance. So subagents begin long before everything else. */
+const LONG_AGO = Date.UTC(2026, 0, 1) / 1000;
+
+/** Who waits for the server to have read a thread. */
+const reads = new Map();
+
 class Turn {
   constructor(threadId, params) {
     this.threadId = threadId;
@@ -301,12 +308,16 @@ class Turn {
   /** Starts a subagent's turn: `does` is what it does, the end is its answer. */
   child(threadId, does) {
     const turn = new Turn(threadId, { ...this.params, input: [] });
+    turn.startedAt = LONG_AGO + 60 * (1 + (readThreads()[threadId].turns ?? []).length);
     running.set(threadId, turn);
+    turn.begun = new Promise((done) => (turn.begins = done));
     turn.done = (async () => {
-      // The server first asks what a new one runs on.
-      await delay(50);
+      // The server first asks what one runs on that it does not know.
+      await Promise.race([new Promise((done) => reads.set(threadId, done)), delay(1000)]);
+      await delay(60);
       notify("thread/status/changed", { threadId, status: { type: "active", activeFlags: [] } });
       notify("turn/started", { threadId, turn: turn.record("inProgress") });
+      turn.begins();
       await does(turn);
       turn.usage();
       turn.end("completed");
@@ -322,7 +333,7 @@ class Turn {
   newChild() {
     const count = Object.values(readThreads()).filter((thread) => thread.agent).length;
     const id = `01a0d600-0000-7000-8000-${String(count).padStart(12, "0")}`;
-    writeThread(id, { id, agent: true, cwd: this.params.cwd ?? process.cwd(), createdAt: seconds() });
+    writeThread(id, { id, agent: true, cwd: this.params.cwd ?? process.cwd(), createdAt: LONG_AGO + count });
     writeThread(this.threadId, { ...readThreads()[this.threadId], child: id });
     return id;
   }
@@ -503,14 +514,16 @@ class Turn {
       await apart();
       this.say("Both are done.", "final_answer");
     } else if (does("OUTLIVE")) {
-      this.agent("late", async (child) => {
+      const turn = this.agent("late", async (child) => {
         while (!existsSync(`${LOG}.go`)) await delay(20);
         child.say("Done at last.", "final_answer");
       });
-      await delay(150);
+      await turn.begun;
+      await delay(60);
       this.say("A subagent goes on.", "final_answer");
     } else if (does("AGAIN")) {
       const agentThreadId = readThreads()[this.threadId].child;
+      await apart();
       this.whole({ type: "subAgentActivity", id: `call-${randomUUID()}`, kind: "interacted", agentThreadId, agentPath: "/root/late" });
       const turn = this.child(agentThreadId, async (child) => {
         child.user([{ type: "text", text: "Once more." }]);
@@ -521,12 +534,13 @@ class Turn {
       await apart();
       this.say("It is done once more.", "final_answer");
     } else if (does("CREW")) {
-      this.agent("crew", async (child) => {
+      const turn = this.agent("crew", async (child) => {
         await apart();
         child.command("sleep 700");
         await child.stopped;
       });
-      await delay(150);
+      await turn.begun;
+      await delay(60);
       this.command("sleep 600");
       await this.stopped;
     } else if (does("RECALL")) {
@@ -785,6 +799,7 @@ const METHODS = {
   },
   "thread/read": ({ threadId, includeTurns }) => {
     const thread = threadOf(threadId);
+    reads.get(threadId)?.();
     return { thread: { ...threadRecord(thread), turns: includeTurns ? (thread.turns ?? []).map(turnRecord) : [] } };
   },
   "thread/turns/list": ({ threadId, cursor, limit, sortDirection }) => {

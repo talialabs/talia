@@ -487,20 +487,34 @@ impl Status {
             client.request("account/read", Some(json!({}))),
             self.read_config(client),
         );
-        let account = account?;
-        if account["account"].is_null() && account["requiresOpenaiAuth"] == true {
+        let answer = account?;
+        let account = &answer["account"];
+        if account.is_null() && answer["requiresOpenaiAuth"] == true {
             return Ok(None);
         }
-        let Some(config) = config else {
-            let message = "Codex did not answer the config request.";
-            let failed = limits::unavailable(checked_at, "probeFailed", Some(message));
-            return Ok(Some(failed));
+        let failed = |message| limits::unavailable(checked_at, "probeFailed", Some(message));
+        let mut usage = None;
+        let mut limits = match config {
+            None => failed("Codex did not answer the config request."),
+            Some(config) if !routes::spends_native_quota(&answer, &config) => {
+                limits::unavailable(checked_at, "unsupported", None)
+            }
+            Some(_) => match client.request("account/rateLimits/read", None).await {
+                Ok(answer) => limits::of_answer(usage.insert(answer), checked_at),
+                Err(error) => failed(&limits::failure(&error)),
+            },
         };
-        if !routes::spends_native_quota(&account, &config) {
-            return Ok(Some(limits::unavailable(checked_at, "unsupported", None)));
+        // Only the limits know the plan of today and the workspace.
+        let mut read = auth(account, usage.as_ref());
+        if let Some(read) = read.as_object_mut() {
+            read.retain(|key, _| {
+                key == "email" || (usage.is_some() && key != "status" && key != "type")
+            });
+            if !read.is_empty() {
+                limits["auth"] = json!(read);
+            }
         }
-        let answer = client.request("account/rateLimits/read", None).await?;
-        Ok(Some(limits::of_answer(&answer, checked_at)))
+        Ok(Some(limits))
     }
 
     fn signed_out(&self) -> String {

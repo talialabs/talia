@@ -18,7 +18,10 @@ export default {
   title: "subagents of codex",
   priority: 1,
   codex: true,
-  racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
+  racing: {
+    "provider-session.updated": "written by the session that opens again while the run's start stores its own events",
+    "thread.settled": "written by its own reader of the events when a run was stopped",
+  },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t, { runtimeMode: "approval-required" });

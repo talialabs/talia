@@ -1530,7 +1530,8 @@ pub trait ProviderStatus: Send + Sync {
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
-    /// again. `None`: this driver has none.
+    /// again. `None`: this driver has none. `auth` beside them names what the
+    /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }

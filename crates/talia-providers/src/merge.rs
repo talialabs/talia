@@ -41,8 +41,21 @@ fn keep_chosen(model: &mut Value, previous: &Value) {
     }
 }
 
+/// `shouldRetainMissingProviderModels`.
+fn keeps_models(next: &Value) -> bool {
+    let is = |status: &str| next["status"] == status;
+    if next["driver"] != "codex" {
+        return !is("ready") || next["modelsIncomplete"] == true;
+    }
+    // Without a login, or without Codex, there is nothing to offer.
+    let installed = next["installed"] == true;
+    next["enabled"] == true
+        && next["auth"]["status"] != "unauthenticated"
+        && (is("warning") || (installed && is("error")))
+}
+
 pub fn snapshots(previous: &Value, mut next: Value) -> Value {
-    let retain = next["status"] != "ready" || next["modelsIncomplete"] == true;
+    let retain = keeps_models(&next);
     let needs_update: Vec<&str> = next["updateRequiredModels"]
         .as_array()
         .into_iter()
@@ -124,4 +137,33 @@ pub fn snapshots(previous: &Value, mut next: Value) -> Value {
         next["modelsRetained"] = true.into();
     }
     next
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_codex_that_is_signed_out_offers_no_models() {
+        let snapshot = |status: &str, auth: &str, models: Value| {
+            json!({
+                "driver": "codex",
+                "enabled": true,
+                "installed": true,
+                "status": status,
+                "auth": { "status": auth },
+                "models": models,
+            })
+        };
+        let before = snapshot("ready", "authenticated", json!([{ "slug": "a" }]));
+        let kept = |status, auth| {
+            let next = snapshots(&before, snapshot(status, auth, json!([])));
+            next["models"].as_array().map(Vec::len)
+        };
+        assert_eq!(kept("error", "unauthenticated"), Some(0));
+        assert_eq!(kept("error", "unknown"), Some(1));
+        assert_eq!(kept("warning", "authenticated"), Some(1));
+    }
 }
