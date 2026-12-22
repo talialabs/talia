@@ -9,13 +9,13 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
 use talia_contracts_rpc::{
-    OrchestrationDispatchCommandRpc, OrchestrationGetFullThreadDiffRpc,
-    OrchestrationGetTurnDiffRpc, ProjectsMutateRpc,
+    AssetsPersistChatAttachmentsRpc, OrchestrationDispatchCommandRpc,
+    OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, ProjectsMutateRpc,
 };
 use talia_store::rusqlite::{Connection, OpenFlags};
 
 use crate::client::Client;
-use crate::server::{Home, Server};
+use crate::server::{Home, Server, command};
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -326,7 +326,7 @@ impl Steps<'_> {
         }
     }
 
-    async fn create_project_and_thread(&mut self) {
+    async fn create_project(&mut self) {
         let project = self
             .client
             .call::<ProjectsMutateRpc>(json!({
@@ -341,6 +341,10 @@ impl Steps<'_> {
             self.client.report,
             self.trouble()
         );
+    }
+
+    async fn create_project_and_thread(&mut self) {
+        self.create_project().await;
         self.dispatch(json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
@@ -358,13 +362,22 @@ impl Steps<'_> {
     }
 
     async fn send_as(&mut self, name: &str, text: &str, mode: &str) -> String {
-        self.dispatch(json!({
+        let message = json!({"text": text, "attachments": []});
+        self.send_message(name, message, mode).await
+    }
+
+    /// `message` holds the words, the attachments and, if any, the context.
+    async fn send_message(&mut self, name: &str, message: Value, mode: &str) -> String {
+        let mut command = json!({
             "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
             "commandId": format!("command-{name}"), "threadId": THREAD,
-            "messageId": format!("message-{name}"), "text": text, "attachments": [],
+            "messageId": format!("message-{name}"),
             "dispatchMode": {"type": mode},
-        }))
-        .await;
+        });
+        for (key, value) in message.as_object().into_iter().flatten() {
+            command[key] = value.clone();
+        }
+        self.dispatch(command).await;
         let stored = Stored::read(self.home);
         let message = format!("message-{name}");
         let run = stored
@@ -489,6 +502,110 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     assert_eq!(problems, none, "{}", log.text());
 }
 
+/// A 1x1 PNG.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// The prompts the scripted `claude` was given, as it wrote them down.
+fn prompts(home: &Home) -> Vec<Value> {
+    let projects = home.path().join("home/.claude/projects");
+    let folders = std::fs::read_dir(projects).expect("the transcripts");
+    let files = folders
+        .filter_map(Result::ok)
+        .filter_map(|folder| std::fs::read_dir(folder.path()).ok())
+        .flatten()
+        .filter_map(Result::ok);
+    files
+        .filter_map(|file| std::fs::read_to_string(file.path()).ok())
+        .flat_map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>())
+        .map(|line| talia_json::parse(&line).expect("JSON"))
+        .filter(|line| line["type"] == "user")
+        .collect()
+}
+
+#[tokio::test]
+async fn a_message_with_an_image_or_a_file_mention_reaches_the_agent() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let kept = path
+        .client
+        .call::<AssetsPersistChatAttachmentsRpc>(json!({
+            "threadId": THREAD, "messageId": "message-image",
+            "attachments": [{"type": "image", "name": "shot.png", "mimeType": "image/png",
+                "sizeBytes": 70, "dataUrl": format!("data:image/png;base64,{PNG}")}],
+        }))
+        .await;
+    let kept = kept.unwrap_or_else(|| panic!("{}\n{}", path.client.report, path.trouble()));
+    let kept = serde_json::to_value(kept).expect("JSON")["attachments"].take();
+    let message = json!({
+        "text": "Look at ![shot.png](t3-context://v1/image/img_1) first.",
+        "attachments": kept,
+        "context": {"version": 1, "records": [{
+            "version": 1, "contextId": "img_1", "label": "shot.png", "kind": "image",
+            "attachmentId": kept[0]["id"], "name": "shot.png", "mimeType": "image/png",
+            "sizeBytes": 70,
+        }]},
+    });
+    let image = path
+        .send_message("image", message, "start_immediately")
+        .await;
+    let end = watch.ended(&mut path.client, &image).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let message = json!({
+        "text": "Now read [queue.rs](t3-context://v1/mention/mention_1).",
+        "attachments": [],
+        "context": {"version": 1, "records": [{
+            "version": 1, "contextId": "mention_1", "label": "queue.rs", "kind": "mention",
+            "path": "src/queue.rs",
+        }]},
+    });
+    let mention = path
+        .send_message("mention", message, "start_immediately")
+        .await;
+    let end = watch.ended(&mut path.client, &mention).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+
+    let prompts = prompts(&home);
+    let contents: Vec<String> = prompts
+        .iter()
+        .map(|line| talia_json::stringify(&line["message"]["content"]))
+        .collect();
+    let [first, second] = &contents[..] else {
+        panic!("two prompts: {contents:?}");
+    };
+    for part in [
+        "Look at [Image: shot.png; ref=img_1] first.",
+        "<t3_context version=",
+        "[Attached image \\\"shot.png\\\" is saved at: ",
+        PNG,
+    ] {
+        assert!(first.contains(part), "{part} is not in {first}");
+    }
+    for part in [
+        "Now read [Mention: queue.rs; ref=mention_1].",
+        "path: src/queue.rs",
+    ] {
+        assert!(second.contains(part), "{part} is not in {second}");
+    }
+    assert!(!second.contains("t3-context://"), "{second}");
+}
+
 #[tokio::test]
 async fn a_queued_message_starts_when_the_turn_before_it_ends() {
     let home = Home::new();
@@ -535,6 +652,74 @@ async fn a_queued_message_starts_when_the_turn_before_it_ends() {
         stored.run(&third),
         ["queued", "starting", "running", "completed"]
     );
+}
+
+/// The web app's normal send while Claude works. Claude takes no message into
+/// its turn yet, so it comes back and waits for a turn of its own.
+#[tokio::test]
+async fn a_message_sent_into_a_running_turn_is_answered() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let wait = path.send("wait", "Now wait").await;
+    watch
+        .until(&mut path.client, "running tool", |items| {
+            items.iter().any(|item| {
+                let payload = &item["event"]["payload"];
+                payload["type"] == "command_execution" && payload["status"] == "running"
+            })
+        })
+        .await;
+    path.dispatch(json!({
+        "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+        "commandId": "command-during", "threadId": THREAD,
+        "messageId": "message-during", "text": "And this", "attachments": [],
+        "dispatchMode": {"type": "start_immediately"}, "deliveryIntent": "auto",
+    }))
+    .await;
+    let own_run = |items: &[Value]| {
+        let payloads = items.iter().map(|item| &item["event"]["payload"]);
+        let mut runs = payloads
+            .filter(|payload| payload["userMessageId"] == "message-during")
+            .filter_map(|payload| payload["id"].as_str());
+        runs.next().map(str::to_owned)
+    };
+    watch
+        .until(&mut path.client, "run for the message", |items| {
+            own_run(items).is_some()
+        })
+        .await;
+    let during = own_run(&watch.items).expect("a run");
+    let stored = Stored::read(&home);
+    assert_eq!(stored.run(&during), ["queued"], "{}", path.trouble());
+    // It was in the running turn first.
+    let sent_into = { stored.events.iter() }
+        .find(|(kind, payload)| kind == "message.updated" && payload["id"] == "message-during");
+    let sent_into = sent_into.map(|(_, payload)| payload["runId"].clone());
+    assert_eq!(sent_into, Some(json!(wait)), "{}", path.trouble());
+
+    path.dispatch(json!({
+        "type": "run.interrupt", "commandId": "command-stop",
+        "threadId": THREAD, "runId": wait,
+    }))
+    .await;
+    let end = watch.ended(&mut path.client, &during).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let shown = talia_json::stringify(&json!(watch.items));
+    assert!(shown.contains("You said: And this"), "{shown}");
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
 
 /// Ends the server while a command runs and a message waits, and looks at the
@@ -735,4 +920,100 @@ fn changed(patch: &str) -> Vec<&str> {
         .lines()
         .filter_map(|line| line.strip_prefix("diff --git a/")?.split(" b/").next())
         .collect()
+}
+
+/// A `git` that does not name the branch while the file `HOLD_GIT` names
+/// exists, so that a workspace stays in preparation.
+const HELD_GIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/held-git");
+
+/// Ends the server while a new thread's first run is being prepared, and looks
+/// at the thread in the next one.
+async fn restart_during_preparation(killed: bool) {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let hold = home.path().join("hold-git");
+    let reached = home.path().join("hold-git.reached");
+    let mut held = command(&home);
+    let real = std::env::var("PATH").unwrap_or_default();
+    held.env("PATH", format!("{HELD_GIT}:{real}"))
+        .env("HOLD_GIT", &hold);
+    let server = Server::spawn(held).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let repository = std::process::Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(home.project())
+        .status();
+    assert!(repository.is_ok_and(|status| status.success()));
+    std::fs::write(&hold, "").expect("the hold");
+    let launch = json!({
+        "commandId": "command-launch", "projectId": PROJECT, "threadId": THREAD,
+        "title": "A thread",
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "workspaceStrategy": {"type": "root"},
+        "initialMessage": {"messageId": "message-first", "text": "Hello", "attachments": []},
+    });
+    let id = path
+        .client
+        .request("orchestration.launchThread", launch)
+        .await;
+    let answer = path.client.next(&id).await;
+    assert_eq!(answer["exit"]["_tag"], "Success", "{answer}");
+    let waited = tokio::time::timeout(LONGEST_WAIT, async {
+        while !reached.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert!(waited.await.is_ok(), "no git:\n{}", path.trouble());
+    let run = Stored::read(&home)
+        .events
+        .iter()
+        .find(|(kind, _)| kind == "run.created")
+        .and_then(|(_, payload)| payload["id"].as_str().map(str::to_owned))
+        .expect("a run");
+
+    drop(path);
+    if killed {
+        server.kill().await;
+        assert_eq!(Stored::read(&home).run(&run), ["preparing"]);
+    } else {
+        server.stop().await;
+    }
+    // The held `git` of a killed server ends by itself once nothing holds it.
+    std::fs::remove_file(&hold).expect("the hold");
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    let stored = Stored::read(&home);
+    assert_eq!(
+        stored.run(&run),
+        ["preparing", "cancelled"],
+        "{}",
+        path.trouble()
+    );
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let after = path.send("after", "Are you there?").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    drop(path);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_preparation_cut_off_by_a_killed_server() {
+    restart_during_preparation(true).await;
+}
+
+#[tokio::test]
+async fn a_preparation_cut_off_by_an_orderly_stop() {
+    restart_during_preparation(false).await;
 }

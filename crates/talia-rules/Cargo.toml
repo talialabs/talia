@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 indexmap.workspace = true
+pulldown-cmark.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -22,6 +23,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 thiserror.workspace = true
 unicode-segmentation.workspace = true
+url.workspace = true
 
 [[test]]
 name = "it"

@@ -1,0 +1,31 @@
+[package]
+name = "talia-files"
+version = "0.0.0"
+description = "The files and folders of a project: reading, writing, browsing and searching them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustix = { workspace = true, features = ["fs"] }
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+tokio.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+serde.workspace = true
+sha2.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
