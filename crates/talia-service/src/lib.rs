@@ -588,7 +588,7 @@ impl Service<'_> {
         // Before anything stops: a server that runs is better than none.
         self.check_files(&options)?;
         let state = self.manager.state().await?;
-        self.check_free(&options, &state, Some(&options).filter(|_| state.is_up()))?;
+        self.check_free(&options, &state, state.is_up().then_some(&options))?;
         let before = state
             .pid
             .and_then(server::program_of)
