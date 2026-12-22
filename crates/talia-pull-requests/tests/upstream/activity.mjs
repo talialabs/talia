@@ -122,7 +122,12 @@ const rollup = (state, total, runs, statuses = []) => ({
   },
 });
 
-const asked = (day, requestedReviewer, actor = person("author-one")) => ({ createdAt: at(day), actor, requestedReviewer });
+const asked = (day, requestedReviewer, actor = person("author-one")) => ({
+  __typename: "ReviewRequestedEvent",
+  createdAt: at(day),
+  actor,
+  requestedReviewer,
+});
 
 const thread = (id, comments, over = {}) => ({
   id,
@@ -196,11 +201,10 @@ const threads = (over = {}) => ({
       reviewRequestEvents: {
         nodes: [
           asked(4, { __typename: "User", login: "reviewer-three", name: "Reviewer Three", avatarUrl: "" }),
-          asked(2, { combinedSlug: "Acme/core", teamName: "Core", teamAvatarUrl: null }, null),
+          asked(2, { __typename: "Team", combinedSlug: "Acme/core", teamName: "Core", teamAvatarUrl: null }, null),
           asked(3, { __typename: "Bot", login: "helper-bot", avatarUrl: "" }, person("reviewer-one", { avatarUrl: "" })),
           asked(3, { __typename: "User", login: "reviewer-four", name: null, avatarUrl: "https://example.test/r4.png" }, robot),
           asked(5, null),
-          {},
         ],
       },
       commits: {

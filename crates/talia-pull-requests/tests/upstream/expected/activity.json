@@ -655,6 +655,7 @@
          "reviewRequestEvents": {
           "nodes": [
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-04T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -669,15 +670,18 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-02T00:00:00Z",
             "actor": null,
             "requestedReviewer": {
+             "__typename": "Team",
              "combinedSlug": "Acme/core",
              "teamName": "Core",
              "teamAvatarUrl": null
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -691,6 +695,7 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "actor": {
              "__typename": "Bot",
@@ -705,6 +710,7 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-05T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -712,8 +718,7 @@
              "avatarUrl": "https://example.test/author-one.png"
             },
             "requestedReviewer": null
-           },
-           {}
+           }
           ]
          },
          "commits": {
@@ -843,8 +848,91 @@
      "name": "Author One",
      "avatarUrl": "https://example.test/author-one.png"
     },
-    "reviewers": [],
-    "reactions": [],
+    "reviewers": [
+     {
+      "login": "reviewer-three",
+      "name": "Reviewer Three",
+      "avatarUrl": "https://example.test/r3.png"
+     },
+     {
+      "login": "Acme/core",
+      "name": "Core",
+      "avatarUrl": null
+     },
+     {
+      "login": "helper-bot",
+      "name": null,
+      "avatarUrl": null,
+      "isBot": true
+     },
+     {
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": "https://example.test/reviewer-one.png"
+     }
+    ],
+    "reactions": [
+     {
+      "content": "heart",
+      "count": 2,
+      "actors": [
+       "reviewer-one"
+      ],
+      "viewerHasReacted": true
+     }
+    ],
+    "reviewRequests": [
+     {
+      "actor": null,
+      "reviewer": {
+       "login": "Acme/core",
+       "name": "Core",
+       "avatarUrl": null
+      },
+      "createdAt": "2026-01-02T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "reviewer-one",
+       "name": null,
+       "avatarUrl": "https://example.test/reviewer-one.png"
+      },
+      "reviewer": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "reviewer": {
+       "login": "reviewer-four",
+       "name": null,
+       "avatarUrl": "https://example.test/r4.png"
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "author-one",
+       "name": null,
+       "avatarUrl": "https://example.test/author-one.png"
+      },
+      "reviewer": {
+       "login": "reviewer-three",
+       "name": "Reviewer Three",
+       "avatarUrl": "https://example.test/r3.png"
+      },
+      "createdAt": "2026-01-04T00:00:00Z"
+     }
+    ],
     "commits": [
      {
       "oid": "1111111111111111111111111111111111111111",
@@ -854,9 +942,14 @@
        {
         "login": "author-one",
         "name": "Author One",
-        "avatarUrl": "https://github.com/author-one.png?size=80"
+        "avatarUrl": "https://example.test/a.png"
        }
       ],
+      "checks": {
+       "state": "failing",
+       "passed": 5,
+       "total": 7
+      },
       "additions": 4,
       "deletions": 1,
       "changedFiles": 2
@@ -867,9 +960,10 @@
       "committedDate": "2026-01-01T00:00:00Z",
       "authors": [
        {
-        "login": "two@example.test",
-        "name": null,
-        "avatarUrl": null
+        "login": "helper-bot",
+        "name": "helper-bot",
+        "avatarUrl": "https://github.com/helper-bot.png?size=80",
+        "isBot": true
        }
       ]
      }
@@ -885,11 +979,20 @@
       },
       "body": "Remark IC_1",
       "createdAt": "2026-01-02T00:00:00Z",
-      "editedAt": null,
+      "editedAt": "2026-01-05T00:00:00Z",
       "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_1",
       "path": null,
       "reviewState": null,
-      "reactions": []
+      "reactions": [
+       {
+        "content": "rocket",
+        "count": 1,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": false
+       }
+      ]
      },
      {
       "id": "R_words",
@@ -897,10 +1000,33 @@
       "author": null,
       "body": "Remark R_words",
       "createdAt": "2026-01-02T00:00:00Z",
-      "editedAt": null,
+      "editedAt": "2026-01-03T00:00:00Z",
       "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_words",
       "path": null,
       "reviewState": "COMMENTED",
+      "reactions": [
+       {
+        "content": "laugh",
+        "count": 1,
+        "actors": [],
+        "viewerHasReacted": false
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 1",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+      "path": "src/a.rs",
+      "reviewState": null,
       "reactions": []
      },
      {
@@ -921,6 +1047,31 @@
       "reactions": []
      },
      {
+      "id": "2",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 2",
+      "createdAt": "2026-01-03T00:00:00Z",
+      "editedAt": "2026-01-04T00:00:00Z",
+      "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": [
+       {
+        "content": "thumbs-up",
+        "count": 3,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": true
+       }
+      ]
+     },
+     {
       "id": "R_dismissed",
       "kind": "review",
       "author": {
@@ -928,7 +1079,7 @@
        "name": "Reviewer One",
        "avatarUrl": "https://example.test/r1.png"
       },
-      "body": "<!-- note -->\n",
+      "body": "No longer true.",
       "createdAt": "2026-01-04T00:00:00Z",
       "editedAt": null,
       "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_dismissed",
@@ -951,12 +1102,130 @@
       "path": null,
       "reviewState": "APPROVED",
       "reactions": []
+     },
+     {
+      "id": "3",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 3",
+      "createdAt": "2026-01-06T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r3",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": []
      }
     ],
-    "commentCount": 5,
-    "commentsTruncated": true,
-    "reviewThreadsTruncated": true,
-    "reviewThreads": []
+    "commentCount": 8,
+    "commentsTruncated": false,
+    "reviewThreadsTruncated": false,
+    "reviewThreads": [
+     {
+      "id": "T_1",
+      "path": "src/a.rs",
+      "line": 4,
+      "side": "right",
+      "isResolved": false,
+      "isOutdated": false,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 2,
+        "text": "let b = 2;"
+       },
+       {
+        "kind": "added",
+        "line": 2,
+        "text": "let b = 3;"
+       },
+       {
+        "kind": "added",
+        "line": 3,
+        "text": "let c = 4;"
+       }
+      ],
+      "comments": [
+       {
+        "id": "2",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 2",
+        "createdAt": "2026-01-03T00:00:00Z",
+        "editedAt": "2026-01-04T00:00:00Z",
+        "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": [
+         {
+          "content": "thumbs-up",
+          "count": 3,
+          "actors": [
+           "author-one"
+          ],
+          "viewerHasReacted": true
+         }
+        ]
+       },
+       {
+        "id": "1",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 1",
+        "createdAt": "2026-01-02T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 2
+     },
+     {
+      "id": "T_2",
+      "path": "src/a.rs",
+      "line": null,
+      "side": "left",
+      "isResolved": true,
+      "isOutdated": true,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 7,
+        "text": "gone"
+       },
+       {
+        "kind": "context",
+        "line": null,
+        "text": ""
+       }
+      ],
+      "comments": [
+       {
+        "id": "3",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 3",
+        "createdAt": "2026-01-06T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r3",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 1
+     }
+    ]
    }
   }
  },
@@ -1400,6 +1669,7 @@
          "reviewRequestEvents": {
           "nodes": [
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-04T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -1414,15 +1684,18 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-02T00:00:00Z",
             "actor": null,
             "requestedReviewer": {
+             "__typename": "Team",
              "combinedSlug": "Acme/core",
              "teamName": "Core",
              "teamAvatarUrl": null
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -1436,6 +1709,7 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "actor": {
              "__typename": "Bot",
@@ -1450,6 +1724,7 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-05T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -1457,8 +1732,7 @@
              "avatarUrl": "https://example.test/author-one.png"
             },
             "requestedReviewer": null
-           },
-           {}
+           }
           ]
          },
          "commits": {
@@ -1634,6 +1908,132 @@
       }
      }
     }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreadPages($owner:String!$name:String!$number:Int!$after:String!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100 after:$after){...ReviewThreadPage}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}firstComment:comments(first:1){nodes{diffHunk}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "operationName": "ReviewThreadPages",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "t2"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 2,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "id": "T_9",
+            "isResolved": false,
+            "isOutdated": false,
+            "path": "src/a.rs",
+            "line": 4,
+            "diffSide": "RIGHT",
+            "comments": {
+             "totalCount": 1,
+             "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+             },
+             "nodes": [
+              {
+               "id": "9",
+               "author": {
+                "__typename": "User",
+                "login": "reviewer-two",
+                "avatarUrl": ""
+               },
+               "body": "Line 9",
+               "createdAt": "2026-01-09T00:00:00Z",
+               "lastEditedAt": null,
+               "url": "https://github.com/Acme/App/pull/7#discussion_r9",
+               "isMinimized": false,
+               "pullRequestReview": {
+                "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+               },
+               "reactionGroups": []
+              }
+             ]
+            },
+            "firstComment": {
+             "nodes": [
+              {
+               "diffHunk": "+not a hunk"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewDismissals($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}}}}",
+      "operationName": "ReviewDismissals",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "d2"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "__typename": "ReviewDismissedEvent",
+            "dismissalMessage": "Said later.",
+            "review": {
+             "id": "R_dismissed"
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
    }
   ],
   "answer": {
@@ -1643,8 +2043,91 @@
      "name": "Author One",
      "avatarUrl": "https://example.test/author-one.png"
     },
-    "reviewers": [],
-    "reactions": [],
+    "reviewers": [
+     {
+      "login": "reviewer-three",
+      "name": "Reviewer Three",
+      "avatarUrl": "https://example.test/r3.png"
+     },
+     {
+      "login": "Acme/core",
+      "name": "Core",
+      "avatarUrl": null
+     },
+     {
+      "login": "helper-bot",
+      "name": null,
+      "avatarUrl": null,
+      "isBot": true
+     },
+     {
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": "https://example.test/reviewer-one.png"
+     }
+    ],
+    "reactions": [
+     {
+      "content": "heart",
+      "count": 2,
+      "actors": [
+       "reviewer-one"
+      ],
+      "viewerHasReacted": true
+     }
+    ],
+    "reviewRequests": [
+     {
+      "actor": null,
+      "reviewer": {
+       "login": "Acme/core",
+       "name": "Core",
+       "avatarUrl": null
+      },
+      "createdAt": "2026-01-02T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "reviewer-one",
+       "name": null,
+       "avatarUrl": "https://example.test/reviewer-one.png"
+      },
+      "reviewer": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "reviewer": {
+       "login": "reviewer-four",
+       "name": null,
+       "avatarUrl": "https://example.test/r4.png"
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "author-one",
+       "name": null,
+       "avatarUrl": "https://example.test/author-one.png"
+      },
+      "reviewer": {
+       "login": "reviewer-three",
+       "name": "Reviewer Three",
+       "avatarUrl": "https://example.test/r3.png"
+      },
+      "createdAt": "2026-01-04T00:00:00Z"
+     }
+    ],
     "commits": [
      {
       "oid": "1111111111111111111111111111111111111111",
@@ -1654,9 +2137,14 @@
        {
         "login": "author-one",
         "name": "Author One",
-        "avatarUrl": "https://github.com/author-one.png?size=80"
+        "avatarUrl": "https://example.test/a.png"
        }
       ],
+      "checks": {
+       "state": "failing",
+       "passed": 5,
+       "total": 7
+      },
       "additions": 4,
       "deletions": 1,
       "changedFiles": 2
@@ -1667,9 +2155,10 @@
       "committedDate": "2026-01-01T00:00:00Z",
       "authors": [
        {
-        "login": "two@example.test",
-        "name": null,
-        "avatarUrl": null
+        "login": "helper-bot",
+        "name": "helper-bot",
+        "avatarUrl": "https://github.com/helper-bot.png?size=80",
+        "isBot": true
        }
       ]
      }
@@ -1685,11 +2174,20 @@
       },
       "body": "Remark IC_1",
       "createdAt": "2026-01-02T00:00:00Z",
-      "editedAt": null,
+      "editedAt": "2026-01-05T00:00:00Z",
       "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_1",
       "path": null,
       "reviewState": null,
-      "reactions": []
+      "reactions": [
+       {
+        "content": "rocket",
+        "count": 1,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": false
+       }
+      ]
      },
      {
       "id": "R_words",
@@ -1697,10 +2195,33 @@
       "author": null,
       "body": "Remark R_words",
       "createdAt": "2026-01-02T00:00:00Z",
-      "editedAt": null,
+      "editedAt": "2026-01-03T00:00:00Z",
       "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_words",
       "path": null,
       "reviewState": "COMMENTED",
+      "reactions": [
+       {
+        "content": "laugh",
+        "count": 1,
+        "actors": [],
+        "viewerHasReacted": false
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 1",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+      "path": "src/a.rs",
+      "reviewState": null,
       "reactions": []
      },
      {
@@ -1711,7 +2232,7 @@
        "name": "Reviewer One",
        "avatarUrl": "https://example.test/r1.png"
       },
-      "body": "<!-- note -->\n",
+      "body": "Said later.",
       "createdAt": "2026-01-04T00:00:00Z",
       "editedAt": null,
       "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_dismissed",
@@ -1750,12 +2271,97 @@
       "path": null,
       "reviewState": null,
       "reactions": []
+     },
+     {
+      "id": "9",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 9",
+      "createdAt": "2026-01-09T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r9",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": []
      }
     ],
-    "commentCount": 5,
+    "commentCount": 36,
     "commentsTruncated": true,
-    "reviewThreadsTruncated": true,
-    "reviewThreads": []
+    "reviewThreadsTruncated": false,
+    "reviewThreads": [
+     {
+      "id": "T_1",
+      "path": "src/a.rs",
+      "line": 4,
+      "side": "right",
+      "isResolved": false,
+      "isOutdated": false,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 2,
+        "text": "let b = 2;"
+       },
+       {
+        "kind": "added",
+        "line": 2,
+        "text": "let b = 3;"
+       },
+       {
+        "kind": "added",
+        "line": 3,
+        "text": "let c = 4;"
+       }
+      ],
+      "comments": [
+       {
+        "id": "1",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 1",
+        "createdAt": "2026-01-02T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 30,
+      "nextCommentsCursor": "m2"
+     },
+     {
+      "id": "T_9",
+      "path": "src/a.rs",
+      "line": 4,
+      "side": "right",
+      "isResolved": false,
+      "isOutdated": false,
+      "comments": [
+       {
+        "id": "9",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 9",
+        "createdAt": "2026-01-09T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r9",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 1
+     }
+    ]
    }
   }
  },
@@ -2485,6 +3091,7 @@
          "reviewRequestEvents": {
           "nodes": [
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-04T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -2499,15 +3106,18 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-02T00:00:00Z",
             "actor": null,
             "requestedReviewer": {
+             "__typename": "Team",
              "combinedSlug": "Acme/core",
              "teamName": "Core",
              "teamAvatarUrl": null
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -2521,6 +3131,7 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "actor": {
              "__typename": "Bot",
@@ -2535,6 +3146,7 @@
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-05T00:00:00Z",
             "actor": {
              "__typename": "User",
@@ -2542,8 +3154,7 @@
              "avatarUrl": "https://example.test/author-one.png"
             },
             "requestedReviewer": null
-           },
-           {}
+           }
           ]
          },
          "commits": {
@@ -2639,8 +3250,91 @@
      "name": "Author One",
      "avatarUrl": "https://example.test/author-one.png"
     },
-    "reviewers": [],
-    "reactions": [],
+    "reviewers": [
+     {
+      "login": "reviewer-three",
+      "name": "Reviewer Three",
+      "avatarUrl": "https://example.test/r3.png"
+     },
+     {
+      "login": "Acme/core",
+      "name": "Core",
+      "avatarUrl": null
+     },
+     {
+      "login": "helper-bot",
+      "name": null,
+      "avatarUrl": null,
+      "isBot": true
+     },
+     {
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": "https://example.test/reviewer-one.png"
+     }
+    ],
+    "reactions": [
+     {
+      "content": "heart",
+      "count": 2,
+      "actors": [
+       "reviewer-one"
+      ],
+      "viewerHasReacted": true
+     }
+    ],
+    "reviewRequests": [
+     {
+      "actor": null,
+      "reviewer": {
+       "login": "Acme/core",
+       "name": "Core",
+       "avatarUrl": null
+      },
+      "createdAt": "2026-01-02T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "reviewer-one",
+       "name": null,
+       "avatarUrl": "https://example.test/reviewer-one.png"
+      },
+      "reviewer": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://github.com/helper-bot.png?size=80",
+       "isBot": true
+      },
+      "reviewer": {
+       "login": "reviewer-four",
+       "name": null,
+       "avatarUrl": "https://example.test/r4.png"
+      },
+      "createdAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "actor": {
+       "login": "author-one",
+       "name": null,
+       "avatarUrl": "https://example.test/author-one.png"
+      },
+      "reviewer": {
+       "login": "reviewer-three",
+       "name": "Reviewer Three",
+       "avatarUrl": "https://example.test/r3.png"
+      },
+      "createdAt": "2026-01-04T00:00:00Z"
+     }
+    ],
     "commits": [
      {
       "oid": "1111111111111111111111111111111111111111",
@@ -2650,9 +3344,14 @@
        {
         "login": "author-one",
         "name": "Author One",
-        "avatarUrl": "https://github.com/author-one.png?size=80"
+        "avatarUrl": "https://example.test/a.png"
        }
       ],
+      "checks": {
+       "state": "failing",
+       "passed": 5,
+       "total": 7
+      },
       "additions": 4,
       "deletions": 1,
       "changedFiles": 2
@@ -2663,9 +3362,10 @@
       "committedDate": "2026-01-01T00:00:00Z",
       "authors": [
        {
-        "login": "two@example.test",
-        "name": null,
-        "avatarUrl": null
+        "login": "helper-bot",
+        "name": "helper-bot",
+        "avatarUrl": "https://github.com/helper-bot.png?size=80",
+        "isBot": true
        }
       ]
      }
@@ -2681,11 +3381,20 @@
       },
       "body": "Remark IC_1",
       "createdAt": "2026-01-02T00:00:00Z",
-      "editedAt": null,
+      "editedAt": "2026-01-05T00:00:00Z",
       "url": "https://github.com/Acme/App/pull/7#issuecomment-IC_1",
       "path": null,
       "reviewState": null,
-      "reactions": []
+      "reactions": [
+       {
+        "content": "rocket",
+        "count": 1,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": false
+       }
+      ]
      },
      {
       "id": "R_words",
@@ -2693,10 +3402,33 @@
       "author": null,
       "body": "Remark R_words",
       "createdAt": "2026-01-02T00:00:00Z",
-      "editedAt": null,
+      "editedAt": "2026-01-03T00:00:00Z",
       "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_words",
       "path": null,
       "reviewState": "COMMENTED",
+      "reactions": [
+       {
+        "content": "laugh",
+        "count": 1,
+        "actors": [],
+        "viewerHasReacted": false
+       }
+      ]
+     },
+     {
+      "id": "1",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 1",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+      "path": "src/a.rs",
+      "reviewState": null,
       "reactions": []
      },
      {
@@ -2717,6 +3449,31 @@
       "reactions": []
      },
      {
+      "id": "2",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 2",
+      "createdAt": "2026-01-03T00:00:00Z",
+      "editedAt": "2026-01-04T00:00:00Z",
+      "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": [
+       {
+        "content": "thumbs-up",
+        "count": 3,
+        "actors": [
+         "author-one"
+        ],
+        "viewerHasReacted": true
+       }
+      ]
+     },
+     {
       "id": "R_dismissed",
       "kind": "review",
       "author": {
@@ -2724,7 +3481,7 @@
        "name": "Reviewer One",
        "avatarUrl": "https://example.test/r1.png"
       },
-      "body": "<!-- note -->\n",
+      "body": "No longer true.",
       "createdAt": "2026-01-04T00:00:00Z",
       "editedAt": null,
       "url": "https://github.com/Acme/App/pull/7#pullrequestreview-R_dismissed",
@@ -2747,12 +3504,130 @@
       "path": null,
       "reviewState": "APPROVED",
       "reactions": []
+     },
+     {
+      "id": "3",
+      "kind": "review-comment",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+      },
+      "body": "Line 3",
+      "createdAt": "2026-01-06T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r3",
+      "path": "src/a.rs",
+      "reviewState": null,
+      "reactions": []
      }
     ],
-    "commentCount": 5,
-    "commentsTruncated": true,
-    "reviewThreadsTruncated": true,
-    "reviewThreads": []
+    "commentCount": 8,
+    "commentsTruncated": false,
+    "reviewThreadsTruncated": false,
+    "reviewThreads": [
+     {
+      "id": "T_1",
+      "path": "src/a.rs",
+      "line": 4,
+      "side": "right",
+      "isResolved": false,
+      "isOutdated": false,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 2,
+        "text": "let b = 2;"
+       },
+       {
+        "kind": "added",
+        "line": 2,
+        "text": "let b = 3;"
+       },
+       {
+        "kind": "added",
+        "line": 3,
+        "text": "let c = 4;"
+       }
+      ],
+      "comments": [
+       {
+        "id": "2",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 2",
+        "createdAt": "2026-01-03T00:00:00Z",
+        "editedAt": "2026-01-04T00:00:00Z",
+        "url": "https://github.com/Acme/App/pull/7#discussion_r2",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": [
+         {
+          "content": "thumbs-up",
+          "count": 3,
+          "actors": [
+           "author-one"
+          ],
+          "viewerHasReacted": true
+         }
+        ]
+       },
+       {
+        "id": "1",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 1",
+        "createdAt": "2026-01-02T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 2
+     },
+     {
+      "id": "T_2",
+      "path": "src/a.rs",
+      "line": null,
+      "side": "left",
+      "isResolved": true,
+      "isOutdated": true,
+      "snippet": [
+       {
+        "kind": "deleted",
+        "line": 7,
+        "text": "gone"
+       },
+       {
+        "kind": "context",
+        "line": null,
+        "text": ""
+       }
+      ],
+      "comments": [
+       {
+        "id": "3",
+        "author": {
+         "login": "reviewer-two",
+         "name": null,
+         "avatarUrl": "https://github.com/reviewer-two.png?size=80"
+        },
+        "body": "Line 3",
+        "createdAt": "2026-01-06T00:00:00Z",
+        "editedAt": null,
+        "url": "https://github.com/Acme/App/pull/7#discussion_r3",
+        "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+        "reactions": []
+       }
+      ],
+      "commentCount": 1
+     }
+    ]
    }
   }
  },
