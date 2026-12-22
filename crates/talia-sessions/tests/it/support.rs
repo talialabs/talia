@@ -384,6 +384,8 @@ pub struct Behaviour {
     pub refuse_archive: bool,
     pub unload_hangs: bool,
     pub idle_timeout_ms: Option<u64>,
+    /// The instance's settings entry, `None` for a catalog without settings.
+    pub settings: Option<Value>,
     /// What the agents were asked, as tests/upstream/runner.ts notes it.
     pub calls: Vec<String>,
 }
@@ -826,6 +828,10 @@ impl AdapterCatalog for Catalog {
     }
     async fn list(&self) -> Vec<ProviderInstanceId> {
         vec![self.0.instance.clone()]
+    }
+    async fn instance_settings(&self, instance: &ProviderInstanceId) -> Option<Value> {
+        let settings = locked(&self.0.behaviour).settings.clone();
+        settings.filter(|_| *instance == self.0.instance)
     }
 }
 

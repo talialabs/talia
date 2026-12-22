@@ -138,3 +138,23 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
     let rebuilt = catalog.get(&id("work")).await.unwrap();
     assert!(!Arc::ptr_eq(&first, &rebuilt));
 }
+
+/// Secrets are filled in by whoever reads the settings, so a changed one shows;
+/// an instance that the older settings switch off says so.
+#[tokio::test]
+async fn an_instances_settings_are_those_a_process_is_started_with() {
+    let current = settings(json!({
+        "providers": {"codex": {"enabled": false}},
+        "providerInstances": {"work": {"driver": "claudeAgent", "config": {"homePath": "/h"}}},
+    }));
+    let catalog = Adapters::new(
+        Arc::new(move || Arc::clone(&current)),
+        Arc::new(DriverList::default),
+    );
+    let work = catalog.instance_settings(&id("work")).await.unwrap();
+    assert_eq!(work["config"]["homePath"], "/h");
+    assert_eq!(work["enabled"], true);
+    let codex = catalog.instance_settings(&id("codex")).await.unwrap();
+    assert_eq!(codex["enabled"], false);
+    assert!(catalog.instance_settings(&id("nobody")).await.is_none());
+}

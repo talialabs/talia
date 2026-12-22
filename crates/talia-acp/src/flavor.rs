@@ -272,6 +272,11 @@ pub trait Flavor: Send + Sync {
     fn compacts(&self) -> bool {
         false
     }
+    /// Whether commands in the background end with the agent's process. Then
+    /// a release of its session ends them, and they keep it from idling out.
+    fn background_tasks_end_with_process(&self) -> bool {
+        false
+    }
     /// Whether Stop starts the agent anew before the next turn.
     fn restarts_after_interrupt(&self) -> bool {
         false
