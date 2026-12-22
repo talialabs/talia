@@ -22,6 +22,10 @@ use crate::sessions::Sessions;
 const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 /// A page that stopped moving gets a sharp still after this.
 const SETTLE: Duration = Duration::from_millis(200);
+/// Upstream's limits for the menu of a `<select>`: longer lists keep the
+/// browser's own popup, longer labels are cut.
+const SELECT_OPTION_LIMIT: usize = 10_000;
+const SELECT_LABEL_LIMIT: usize = 150;
 
 /// What goes to a viewer's socket.
 #[derive(Debug)]
@@ -35,6 +39,8 @@ pub enum Output {
     Message(Value),
     /// The tab closed.
     Gone,
+    /// The tab got a new page, which the viewer is to join.
+    Reconnect,
 }
 
 #[derive(Default)]
@@ -56,6 +62,41 @@ struct State {
     may_have_dropped: bool,
     /// The picture sent last.
     last: Vec<u8>,
+    /// The guarded `<select>` under a held left press.
+    select_press: Option<String>,
+    /// The `<select>` whose options were offered last; only that offer answers.
+    select_menu: Option<SelectMenu>,
+}
+
+struct SelectMenu {
+    id: String,
+    object: String,
+}
+
+/// The offer as the viewer gets it, of the fields upstream's script gives.
+fn select_menu_message(id: &str, menu: &Value) -> Option<Value> {
+    let options: Vec<Value> = menu["options"]
+        .as_array()?
+        .iter()
+        .take(SELECT_OPTION_LIMIT)
+        .map(|option| {
+            let label = option["label"].as_str().unwrap_or_default();
+            json!({
+                "label": text::cut(label, SELECT_LABEL_LIMIT),
+                "disabled": option["disabled"] == true,
+            })
+        })
+        .collect();
+    Some(json!({
+        "type": "selectMenu",
+        "id": id,
+        "options": options,
+        "selectedIndex": menu["selectedIndex"].as_i64()?,
+        "x": menu["x"].as_number()?,
+        "y": menu["y"].as_number()?,
+        "width": menu["width"].as_number()?,
+        "height": menu["height"].as_number()?,
+    }))
 }
 
 pub struct Viewer {
@@ -90,6 +131,44 @@ fn modifiers(message: &Value) -> u64 {
         .as_u64()
         .filter(|m| *m < 16)
         .unwrap_or(0)
+}
+
+type Merge = fn(&Value, Value) -> Value;
+
+/// The key under which input may be merged while it waits, as upstream merges
+/// it: moves with nothing held, and scrolling one way from one place.
+fn merged(message: &Value) -> Option<(String, Merge)> {
+    let sign = |name: &str| {
+        let value = number(&message[name], 0.0);
+        i8::from(value > 0.0) - i8::from(value < 0.0)
+    };
+    match message["type"].as_str()? {
+        "mouse"
+            if message["action"] == "move"
+                && message["button"] == "none"
+                && message["buttons"].as_f64() == Some(0.0) =>
+        {
+            Some((format!("hover:{}", modifiers(message)), |_, next| next))
+        }
+        "wheel" => {
+            let key = format!(
+                "wheel:{}:{}:{}:{}:{}",
+                number(&message["x"], 0.0),
+                number(&message["y"], 0.0),
+                modifiers(message),
+                sign("deltaX"),
+                sign("deltaY"),
+            );
+            Some((key, |waiting, mut next| {
+                for name in ["deltaX", "deltaY"] {
+                    let sum = number(&waiting[name], 0.0) + number(&next[name], 0.0);
+                    next[name] = json!(sum);
+                }
+                next
+            }))
+        }
+        _ => None,
+    }
 }
 
 /// Linux and headless Chromium need commands for Cmd editing shortcuts and for
@@ -405,7 +484,7 @@ impl Viewer {
         self.cast(tab).await;
     }
 
-    /// Releases every held key and button.
+    /// Releases every held key and button, and takes back the menu offered.
     async fn let_go(&self, tab: &Tab) {
         let (keys, buttons) = {
             let mut state = self.lock();
@@ -425,6 +504,104 @@ impl Viewer {
             });
             let _ = self.call(tab, "Input.dispatchMouseEvent", up).await;
         }
+        let press = self.lock().select_press.take();
+        if let Some(press) = press {
+            self.release_object(tab, &press);
+        }
+        self.withdraw_select_menu(tab);
+    }
+
+    fn release_object(&self, tab: &Tab, object: &str) {
+        // Sent at once; the answer says nothing.
+        drop(tab.browser.connection.send(
+            &self.session,
+            "Runtime.releaseObject",
+            json!({ "objectId": object }),
+        ));
+    }
+
+    /// Takes back an offered menu: what it was for moved or is gone.
+    pub(crate) fn withdraw_select_menu(&self, tab: &Tab) {
+        let menu = self.lock().select_menu.take();
+        if let Some(menu) = menu {
+            self.push(Output::Message(
+                json!({ "type": "selectMenuClosed", "id": menu.id }),
+            ));
+            self.release_object(tab, &menu.object);
+        }
+    }
+
+    /// Chromium draws a select's popup outside the page, where the screencast
+    /// never sees it, so the press on one must not open it. Gives what stops
+    /// the guard again and what the offer is made of.
+    async fn guard_select(&self, tab: &Tab, x: f64, y: f64) -> Option<String> {
+        let expression = format!("({GUARD_SELECT})({x}, {y}, {SELECT_OPTION_LIMIT})");
+        let result = self
+            .call(tab, "Runtime.evaluate", json!({ "expression": expression }))
+            .await
+            .ok()?;
+        if !result["exceptionDetails"].is_null() {
+            return None;
+        }
+        result["result"]["objectId"].as_str().map(str::to_owned)
+    }
+
+    /// Offered after the release, so that options a page adds or replaces on
+    /// `mousedown` or `click` count.
+    async fn offer_select_menu(&self, tab: &Tab, object: String) {
+        let described = self
+            .call(
+                tab,
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId": object,
+                    "functionDeclaration": OFFER_SELECT_MENU,
+                    "arguments": [
+                        { "value": SELECT_LABEL_LIMIT },
+                        { "value": SELECT_OPTION_LIMIT },
+                    ],
+                    "returnByValue": true,
+                }),
+            )
+            .await;
+        let id = tab.uuids.v4();
+        let message = described
+            .ok()
+            .and_then(|result| select_menu_message(&id, &result["result"]["value"]));
+        let Some(message) = message else {
+            self.release_object(tab, &object);
+            return;
+        };
+        let previous = self.lock().select_menu.replace(SelectMenu { id, object });
+        if let Some(previous) = previous {
+            self.release_object(tab, &previous.object);
+        }
+        self.push(Output::Message(message));
+    }
+
+    /// The viewer picked an option of the menu it was offered.
+    async fn choose_select_option(&self, tab: &Tab, message: &Value) {
+        let index = &message["index"];
+        let menu = {
+            let mut state = self.lock();
+            let offered = state.select_menu.as_ref().is_some_and(|menu| {
+                message["id"].as_str() == Some(menu.id.as_str()) && index.is_number()
+            });
+            if !offered {
+                return;
+            }
+            state.select_menu.take()
+        };
+        let Some(menu) = menu else { return };
+        let choose = json!({
+            "objectId": menu.object,
+            "functionDeclaration": CHOOSE_SELECT_OPTION,
+            "arguments": [{ "value": index }],
+            "userGesture": true,
+        });
+        // A page that moved on has nothing to choose in.
+        let _ = self.call(tab, "Runtime.callFunctionOn", choose).await;
+        self.release_object(tab, &menu.object);
     }
 
     /// Takes the viewer off the tab: what it held is let go.
@@ -492,11 +669,22 @@ impl Viewer {
                         .await?;
                 }
             }
-            _ => {
-                tab.control
-                    .human(&self.id, self.dispatch(tab, sessions, message))
-                    .await??;
-            }
+            _ => match merged(message) {
+                Some((key, merge)) => {
+                    let run = |message: Value| async move {
+                        self.dispatch(tab, sessions, &message).await
+                    };
+                    let input = message.clone();
+                    let control = &tab.control;
+                    let ran = control.human_latest(&self.id, &key, input, merge, run);
+                    ran.await?.transpose()?;
+                }
+                None => {
+                    tab.control
+                        .human(&self.id, self.dispatch(tab, sessions, message))
+                        .await??;
+                }
+            },
         }
         Ok(())
     }
@@ -510,6 +698,9 @@ impl Viewer {
         match message["type"].as_str().unwrap_or_default() {
             "mouse" => self.mouse(tab, message).await?,
             "wheel" => {
+                // The offered options sit where the select was; a scroll moves
+                // it away from them.
+                self.withdraw_select_menu(tab);
                 self.call(
                     tab,
                     "Input.dispatchMouseEvent",
@@ -525,6 +716,7 @@ impl Viewer {
                 .await?;
             }
             "key" => self.key(tab, message).await?,
+            "selectMenu" => self.choose_select_option(tab, message).await,
             "text" => {
                 if let Some(text) = message["text"].as_str().filter(|t| !t.is_empty()) {
                     let text = text::cut(text, 10_000);
@@ -609,20 +801,41 @@ impl Viewer {
         };
         let (x, y) = (number(&message["x"], 0.0), number(&message["y"], 0.0));
         let clicks = if kind == "mouseMoved" { 0.0 } else { 1.0 };
-        self.call(
-            tab,
-            "Input.dispatchMouseEvent",
-            json!({
-                "type": kind,
-                "x": x,
-                "y": y,
-                "button": button,
-                "buttons": number(&message["buttons"], 0.0),
-                "clickCount": number(&message["clickCount"], clicks),
-                "modifiers": modifiers(message),
-            }),
-        )
-        .await?;
+        let left = button == "left";
+        let mut guarded = None;
+        if left && action == "down" {
+            let stale = self.lock().select_press.take();
+            if let Some(stale) = stale {
+                self.release_object(tab, &stale);
+            }
+            if tab.dialog().is_none() {
+                guarded = self.guard_select(tab, x, y).await;
+                self.lock().select_press.clone_from(&guarded);
+            }
+        }
+        let sent = self
+            .call(
+                tab,
+                "Input.dispatchMouseEvent",
+                json!({
+                    "type": kind,
+                    "x": x,
+                    "y": y,
+                    "button": button,
+                    "buttons": number(&message["buttons"], 0.0),
+                    "clickCount": number(&message["clickCount"], clicks),
+                    "modifiers": modifiers(message),
+                }),
+            )
+            .await;
+        if let Some(object) = guarded {
+            let stop = json!({
+                "objectId": object,
+                "functionDeclaration": "function () { this.stop(); }",
+            });
+            let _ = self.call(tab, "Runtime.callFunctionOn", stop).await;
+        }
+        sent?;
         if button != "none" {
             let mut state = self.lock();
             match action {
@@ -635,10 +848,16 @@ impl Viewer {
                 _ => {}
             }
         }
+        if left && action == "up" {
+            let press = self.lock().select_press.take();
+            if let Some(press) = press {
+                self.offer_select_menu(tab, press).await;
+            }
+        }
         Ok(())
     }
 
-    async fn key(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
+    async fn key(&self, tab: &Arc<Tab>, message: &Value) -> Result<(), CdpError> {
         let key = message["key"].as_str().unwrap_or_default();
         let code = message["code"].as_str().unwrap_or_default();
         let held = if code.is_empty() { key } else { code };
@@ -668,13 +887,32 @@ impl Viewer {
             down["text"] = text.into();
             down["unmodifiedText"] = text.into();
         }
-        if let Some(command) = editing_command(key, modifiers) {
+        let command = editing_command(key, modifiers);
+        if let Some(command) = command {
             down["commands"] = json!([command]);
         }
+        let since = if matches!(command, Some("copy" | "cut")) {
+            Some(tab.copy_key_sent().await)
+        } else {
+            None
+        };
         self.call(tab, "Input.dispatchKeyEvent", down).await?;
         self.lock()
             .keys
             .insert(held.to_owned(), (key.to_owned(), code.to_owned()));
+        if let Some(since) = since {
+            let until = tab.copy_key_taken();
+            let (tab, output) = (Arc::clone(tab), self.output.clone());
+            // A busy frame answers late, which must not hold later input.
+            tokio::spawn(async move {
+                let _turn = tab.copying.reading.lock().await;
+                if let Some(text) = tab.copied(since, until).await {
+                    let message = json!({ "type": "clipboard", "text": text });
+                    // A viewer whose socket is gone is being removed.
+                    let _ = output.send(Output::Message(message));
+                }
+            });
+        }
         Ok(())
     }
 }
@@ -682,3 +920,8 @@ impl Viewer {
 /// Upstream's `editableAtPoint.raw.js`: whether the on-screen keyboard is
 /// wanted where the person tapped.
 const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
+/// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
+/// `chooseSelectOption.raw.js`.
+const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
+const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
+const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");

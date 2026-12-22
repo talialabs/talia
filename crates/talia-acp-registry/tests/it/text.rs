@@ -34,6 +34,7 @@ async fn a_title_is_what_stands_in_the_agent_messages_at_the_end() {
         }),
         selection: serde_json::from_value(json!({"instanceId": "mine", "model": "default"}))
             .unwrap(),
+        project: None,
         cwd: "/".to_owned(),
         prompt: "A title?".to_owned(),
         attachments: Vec::new(),

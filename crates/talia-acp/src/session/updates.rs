@@ -118,8 +118,15 @@ impl State {
         if works {
             self.heard(flavor, &updates, at);
         }
+        let cancelled = flavor.cancel_check().is_some_and(|check| check(params));
         let mut look = false;
         for update in updates {
+            if cancelled
+                && let Update::ToolCall(call) = &update
+                && let Some(turn) = self.turn.as_mut()
+            {
+                turn.cancelled(call);
+            }
             look |= self.turn_update(flavor, session, update, out, now, random);
         }
         if !works {

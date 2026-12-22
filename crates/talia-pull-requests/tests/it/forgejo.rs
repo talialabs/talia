@@ -116,6 +116,11 @@ esac
 }
 
 fn listing(fake: &Fake) -> anyhow::Result<Listing> {
+    listing_of(fake, &format!("https://{HOST}/acme/app.git"))
+}
+
+/// The listing of one project, whose remote is `remote_url`.
+fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Listing> {
     let home = fake.dir.path();
     let project = serde_json::from_value(json!({
         "id": "app",
@@ -126,7 +131,7 @@ fn listing(fake: &Fake) -> anyhow::Result<Listing> {
             "locator": {
                 "source": "git-remote",
                 "remoteName": "origin",
-                "remoteUrl": format!("https://{HOST}/acme/app.git"),
+                "remoteUrl": remote_url,
             },
             "provider": "forgejo",
             "owner": "acme",
@@ -258,7 +263,8 @@ async fn a_server_that_cannot_be_asked_is_said_so() -> anyhow::Result<()> {
     });
     for (script, wanted) in [
         (Some(signed_out), "cli-unauthenticated"),
-        (Some(other), "The `gt` on this server's PATH is not"),
+        // Upstream files another program of that name under a missing one.
+        (Some(other), "cli-missing"),
         (None, "cli-missing"),
     ] {
         let fake = Fake::start().await?;
@@ -370,5 +376,114 @@ async fn a_pull_request_is_opened_found_and_checked_out() -> anyhow::Result<()> 
     let calls = std::fs::read_to_string(home.join("gt-calls"))?;
     let checkout = "pr checkout 4 --host https://forgejo.example.test --user octo --repo acme/app";
     assert!(calls.lines().any(|line| line == checkout), "{calls}");
+    Ok(())
+}
+
+/// A set of labels is only written from an answer that names them all: an
+/// organization's label comes off by replacing the set.
+#[tokio::test]
+async fn labels_are_not_replaced_from_an_answer_that_does_not_name_them() -> anyhow::Result<()> {
+    const GT: &str = r##"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test","user":"octo","active":true}]'
+  exit 0
+fi
+echo "$*" >> "$here/gt-calls"
+ok() { echo "HTTP/1.1 200" >&2; echo "Link: <x>; rel=last" >&2; cat; exit 0; }
+case "$*" in
+  *"--method PUT"* | *"--method DELETE"*) echo '{}' | ok ;;
+  */user) echo '{"login":"octo"}' | ok ;;
+  */repos/acme/app) echo '{"permissions":{"push":true,"admin":true}}' | ok ;;
+  */pulls/4)
+    # The permissions and the first read, then what is asked to be replaced.
+    echo read >> "$here/reads"
+    if [ "$(wc -l < "$here/reads")" -gt "$(cat "$here/whole")" ]; then
+      cat "$here/then" | ok
+    else
+      echo '{"labels":[{"id":1,"name":"bug"},{"id":9,"name":"team/alpha"}]}' | ok
+    fi ;;
+  */orgs/acme/labels*) echo '[{"id":9,"name":"team/alpha"}]' | ok ;;
+  */repos/acme/app/labels*) echo '[{"id":1,"name":"bug"}]' | ok ;;
+  *) echo "HTTP/1.1 404" >&2; echo '{}'; exit 1 ;;
+esac
+"##;
+    let input = json!({
+        "host": HOST, "projectId": "app", "repository": "acme/app", "number": 4,
+        "labels": ["team/alpha"], "applied": false,
+    });
+    // Unreadable from the first read on, and then only once they are replaced.
+    for whole in ["1", "2"] {
+        for then in ["{}", r#"{"labels":null}"#, r#"{"labels":[{"name":"bug"}]}"#] {
+            let fake = Fake::start().await?;
+            let home = fake.dir.path();
+            program(home, GT)?;
+            std::fs::write(home.join("whole"), whole)?;
+            std::fs::write(home.join("then"), then)?;
+            let refused = listing(&fake)?.act("setLabels", &input).await;
+            let refused = refused.expect_err(then);
+            let wanted = "Forgejo returned an invalid response.";
+            assert_eq!(refused["detail"], wanted, "{whole} {then}");
+            let calls = std::fs::read_to_string(home.join("gt-calls"))?;
+            assert!(!calls.contains("--method PUT"), "{whole} {then}: {calls}");
+        }
+    }
+    // And written when the answers are whole.
+    let fake = Fake::start().await?;
+    let home = fake.dir.path();
+    program(home, GT)?;
+    std::fs::write(home.join("whole"), "9")?;
+    listing(&fake)?.act("setLabels", &input).await.unwrap();
+    let calls = std::fs::read_to_string(home.join("gt-calls"))?;
+    assert!(calls.contains("--method PUT"), "{calls}");
+    Ok(())
+}
+
+/// Another port is another server: an account on one is not asked, and writes
+/// nothing, for a project on the other.
+#[tokio::test]
+async fn a_project_on_another_port_is_asked_nowhere() -> anyhow::Result<()> {
+    const GT: &str = r##"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test:3000","user":"octo","active":true}]'
+  exit 0
+fi
+echo "$*" >> "$here/gt-calls"
+ok() { echo "HTTP/1.1 200" >&2; echo "Link: <x>; rel=last" >&2; cat; exit 0; }
+case "$*" in
+  *"--method PUT"* | *"--method DELETE"*) echo '{}' | ok ;;
+  */user) echo '{"login":"octo"}' | ok ;;
+  */repos/acme/app) echo '{"permissions":{"push":true,"admin":true}}' | ok ;;
+  */pulls/4) echo '{"labels":[{"id":1,"name":"bug"}]}' | ok ;;
+  */orgs/acme/labels*) echo '[]' | ok ;;
+  */repos/acme/app/labels*) echo '[{"id":1,"name":"bug"}]' | ok ;;
+  *) echo "HTTP/1.1 404" >&2; echo '{}'; exit 1 ;;
+esac
+"##;
+    // As a client that names no host asks: the project's own says which.
+    let input = json!({
+        "projectId": "app", "repository": "acme/app", "number": 4,
+        "labels": ["bug"], "applied": false,
+    });
+    for (port, asked) in [(4000, false), (3000, true)] {
+        let fake = Fake::start().await?;
+        let home = fake.dir.path();
+        program(home, GT)?;
+        let remote = format!("https://forgejo.example.test:{port}/acme/app.git");
+        let listing = listing_of(&fake, &remote)?;
+        let written = listing.act("setLabels", &input).await;
+        assert_eq!(written.is_ok(), asked, "{port}: {written:?}");
+        let read = listing.detail(&input).await;
+        let listed = listing.list(&json!({ "state": "open" })).await;
+        assert!(listed.is_ok(), "{port}");
+        let calls = std::fs::read_to_string(home.join("gt-calls")).unwrap_or_default();
+        assert_eq!(!calls.is_empty(), asked, "{port}: {calls}");
+        let written = ["--method PUT", "--method DELETE"].map(|how| calls.contains(how));
+        assert_eq!(written.contains(&true), asked, "{port}: {calls}");
+        if !asked {
+            assert!(read.is_err(), "{port}");
+        }
+    }
     Ok(())
 }

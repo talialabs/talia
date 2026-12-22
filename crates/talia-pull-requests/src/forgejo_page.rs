@@ -10,7 +10,7 @@ use talia_prims::DateTimeUtc;
 
 use crate::act::Refused;
 use crate::detail::ref_key;
-use crate::forgejo::{ForgejoError, Gt, Target, encoded};
+use crate::forgejo::{ForgejoCli, ForgejoError, Target, encoded};
 use crate::forgejo_checks::{checks, mark_required};
 use crate::github::rows::ListRow;
 use crate::gitlab_page::Listed;
@@ -32,7 +32,7 @@ const UNAUTHENTICATED: &str = "Authenticate your Forgejo or Gitea server with `f
 
 /// One repository as `gt` reaches it.
 struct Forge<'a> {
-    gt: &'a Gt,
+    gt: &'a ForgejoCli,
     cwd: &'a str,
     target: Target,
 }
@@ -59,7 +59,10 @@ fn rows(value: Value) -> Result<Vec<Value>, ForgejoError> {
 }
 
 impl<'a> Forge<'a> {
-    async fn new(gt: &'a Gt, repository: &'a Repository) -> Result<Forge<'a>, ForgejoError> {
+    async fn new(
+        gt: &'a ForgejoCli,
+        repository: &'a Repository,
+    ) -> Result<Forge<'a>, ForgejoError> {
         let (root, host) = (repository.root.as_str(), repository.host.as_str());
         let target = gt.target(root, host, &repository.name).await?;
         Ok(Forge {
@@ -138,7 +141,7 @@ impl<'a> Forge<'a> {
         let (own, cut) = own?;
         // A personal owner answers 404, a token without the scope 403.
         let (shared, shared_cut) = match shared {
-            Err(ForgejoError::NotFound | ForgejoError::Forbidden) => (Vec::new(), false),
+            Err(ForgejoError::NotFound | ForgejoError::Forbidden(_)) => (Vec::new(), false),
             other => other?,
         };
         let of_organization = shared.iter().filter_map(|l| l["id"].as_u64()).collect();
@@ -292,16 +295,20 @@ fn row(pull: &Value) -> Option<ListRow> {
 
 fn requirement(error: &ForgejoError) -> Option<&'static str> {
     match error {
-        ForgejoError::Missing => Some(MISSING),
-        ForgejoError::SignedOut | ForgejoError::NoLogin => Some(UNAUTHENTICATED),
+        ForgejoError::Missing | ForgejoError::WrongCli(_) => Some(MISSING),
+        ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
+            Some(UNAUTHENTICATED)
+        }
         _ => None,
     }
 }
 
 fn reason(error: &ForgejoError) -> Option<&'static str> {
     match error {
-        ForgejoError::Missing => Some("missing-tool"),
-        ForgejoError::SignedOut | ForgejoError::NoLogin => Some("unauthenticated"),
+        ForgejoError::Missing | ForgejoError::WrongCli(_) => Some("missing-tool"),
+        ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
+            Some("unauthenticated")
+        }
         ForgejoError::RateLimited => Some("rate-limited"),
         ForgejoError::NotFound => Some("not-found"),
         _ => None,
@@ -311,7 +318,7 @@ fn reason(error: &ForgejoError) -> Option<&'static str> {
 /// Upstream's `PullRequestError` for a failed `operation`.
 fn unavailable(error: &ForgejoError, operation: &str) -> Value {
     if let Some(requirement) = requirement(error) {
-        let missing = *error == ForgejoError::Missing;
+        let missing = matches!(error, ForgejoError::Missing | ForgejoError::WrongCli(_));
         return json!({
             "_tag": "PullRequestUnavailableError",
             "reason": if missing { "cli-missing" } else { "cli-unauthenticated" },
@@ -395,7 +402,11 @@ async fn narrowing(forge: &Forge<'_>, asked: &Asked<'_>) -> Result<Option<u64>, 
     };
     let labels = match forge.labels().await {
         Ok(labels) => labels,
-        Err(error @ (ForgejoError::SignedOut | ForgejoError::NoLogin)) => return Err(error),
+        Err(
+            error @ (ForgejoError::SignedOut
+            | ForgejoError::Unauthenticated(_)
+            | ForgejoError::NoLogin),
+        ) => return Err(error),
         Err(_) => return Ok(None),
     };
     let wanted = talia_prims::js::trim(single).to_lowercase();
@@ -500,7 +511,7 @@ async fn slice(
 impl Listing {
     async fn forgejo_viewer(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
     ) -> Result<String, ForgejoError> {
         let key = format!("forgejo viewer {}", repository.host);
@@ -517,7 +528,7 @@ impl Listing {
     /// One slice of a repository's list, from `cursor`.
     async fn forgejo_slice(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         viewer: &str,
         asked: &Asked<'_>,
@@ -583,7 +594,7 @@ impl Listing {
     /// Reads a repository until it has a page of rows that pass the filters.
     async fn forgejo_repository(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         viewer: &str,
         asked: &Asked<'_>,
@@ -621,7 +632,7 @@ impl Listing {
     /// of a list that is carried on, which reads only what they name.
     pub(crate) async fn forgejo_list(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repositories: &[Repository],
         input: &Value,
         limit: usize,
@@ -691,7 +702,7 @@ impl Listing {
     /// `pullRequests.detail` of a Forgejo pull request.
     pub(crate) async fn forgejo_detail(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -708,7 +719,7 @@ impl Listing {
 
     async fn forgejo_read(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         number: u64,
     ) -> Result<Value, ForgejoError> {
@@ -731,7 +742,7 @@ impl Listing {
         let branch = format!("{}/branches/{base}", forge.repo());
         let (statuses, branch) = join(forge.all(&statuses, LIMIT), forge.get(&branch)).await;
         let branch = match branch {
-            Err(ForgejoError::Forbidden | ForgejoError::NotFound) => Value::Null,
+            Err(ForgejoError::Forbidden(_) | ForgejoError::NotFound) => Value::Null,
             other => other?,
         };
         let checks = checks(&statuses?.0, pull["html_url"].as_str().unwrap_or_default());
@@ -854,7 +865,7 @@ impl Listing {
     /// `pullRequests.activity` of a Forgejo pull request.
     pub(crate) async fn forgejo_activity(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -869,7 +880,7 @@ impl Listing {
     /// `pullRequests.diff` of a Forgejo pull request, or of one of its commits.
     pub(crate) async fn forgejo_diff(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -895,7 +906,7 @@ impl Listing {
     /// `pullRequests.labelCandidates` of a Forgejo pull request.
     pub(crate) async fn forgejo_label_choices(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -928,7 +939,7 @@ impl Listing {
     /// `pullRequests.setLabels` of a Forgejo pull request.
     pub(crate) async fn forgejo_set_labels(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<(), Value> {
@@ -967,10 +978,11 @@ impl Listing {
         let path = forge.pull(number);
         let (pull, labels) = join(forge.get(&path), forge.labels()).await;
         let (pull, labels) = (pull.map_err(failed)?, labels.map_err(failed)?);
-        let carried = pull["labels"].as_array().into_iter().flatten();
-        let removed: Vec<u64> = carried
-            .filter(|label| label["name"].as_str().is_some_and(|n| named.contains(&n)))
-            .filter_map(|label| label["id"].as_u64())
+        let removed: Vec<u64> = carried(&pull)
+            .map_err(failed)?
+            .into_iter()
+            .filter(|(_, name)| named.contains(name))
+            .map(|(id, _)| id)
             .collect();
         let (shared, own): (Vec<u64>, Vec<u64>) = removed
             .into_iter()
@@ -985,16 +997,25 @@ impl Listing {
         // Forgejo 17 refuses to delete an organization's label by id, so the
         // set is replaced, read right before to keep another's edit.
         let current = forge.get(&path).await.map_err(failed)?;
-        let kept: Vec<u64> = current["labels"]
-            .as_array()
+        let kept: Vec<u64> = carried(&current)
+            .map_err(failed)?
             .into_iter()
-            .flatten()
-            .filter_map(|label| label["id"].as_u64())
+            .map(|(id, _)| id)
             .filter(|id| !shared.contains(id))
             .collect();
         let body = json!({ "labels": kept });
         forge.write("PUT", &list, Some(&body)).await.map_err(failed)
     }
+}
+
+/// The ids and names of the labels a pull request carries. An answer that does
+/// not say them all is refused: a set written from it would drop the rest.
+fn carried(pull: &Value) -> Result<Vec<(u64, &str)>, ForgejoError> {
+    let labels = pull["labels"].as_array().ok_or_else(invalid)?;
+    let read = labels
+        .iter()
+        .map(|label| Some((label["id"].as_u64()?, label["name"].as_str()?)));
+    read.collect::<Option<_>>().ok_or_else(invalid)
 }
 
 /// `forgejoReactions`: each emoji with who gave it.

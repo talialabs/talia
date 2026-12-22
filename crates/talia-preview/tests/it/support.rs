@@ -411,7 +411,21 @@ pub async fn site() -> anyhow::Result<String> {
           href='/second' target='_blank' rel='noreferrer'>link</a>";
     const CLOSER: &str = "<!doctype html><title>closer</title>\
         <script>setTimeout(() => window.close(), 500)</script>";
+    const SELECT: &str = "<!doctype html><title>select</title>\
+        <select style='position:fixed;left:0;top:0;width:200px;height:40px' \
+          onchange=\"document.title='chose '+this.value\">\
+          <option value=one>One</option><optgroup label=more><option value=two>Two</option>\
+          </optgroup><option value=three disabled>Three</option>\
+          <option value=four hidden>Four</option></select>";
+    // The second selection is replaced by the page's own handler.
+    const COPY: &str = "<!doctype html><title>copy</title><p id=first>copy me</p>\
+        <script>getSelection().selectAllChildren(first);\
+          onkeydown = (event) => { if (event.key === 'r') \
+            document.oncopy = (copy) => { copy.clipboardData.setData('text/plain', 'replaced'); \
+              copy.preventDefault(); }; };</script>";
     let router = Router::new()
+        .route("/copy", get(|| async { Html(COPY) }))
+        .route("/select", get(|| async { Html(SELECT) }))
         .route("/opener", get(|| async { Html(OPENER) }))
         .route("/closer", get(|| async { Html(CLOSER) }))
         .route("/", get(|| async { Html(FIRST) }))

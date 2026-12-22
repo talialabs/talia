@@ -1165,6 +1165,20 @@ pub trait Sessions: Send + Sync {
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
     }
+    /// Until the guard drops, no session of these instances opens or is taken
+    /// up again: their program is being replaced. Who asks meanwhile waits.
+    fn hold_instances(
+        &self,
+        _instances: &[ProviderInstanceId],
+    ) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
+    }
+    /// Releases the sessions of these instances that no turn runs on.
+    async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
+    /// Whether a turn runs on an agent of one of these instances.
+    async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
+        false
+    }
     /// The other threads whose agent is the same process; none when it serves
     /// one thread at a time.
     async fn threads_sharing(
@@ -1732,6 +1746,10 @@ pub struct FolderCatalog {
     /// The agent did not answer for this folder, so `slash_commands` are the
     /// machine's.
     pub pending: bool,
+    /// The folder's models, where they are others than the machine's.
+    pub models: Option<serde_json::Value>,
+    /// The models were not read, so what was found before stays.
+    pub models_pending: bool,
 }
 
 /// One question to a model outside of any thread, answered in the form of
@@ -1741,6 +1759,8 @@ pub struct TextQuestion {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: serde_json::Value,
     pub selection: ModelSelection,
+    /// Whose settings say which other instances may answer.
+    pub project: Option<String>,
     pub cwd: String,
     pub prompt: String,
     /// As stored; images are shown to the model.
@@ -2224,6 +2244,17 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// A thread the server makes on its own, as the first start in a folder
+    /// does: from the system, with no scheduled task behind it, and with a
+    /// title that the first message may replace.
+    async fn launch_for_system(
+        &self,
+        input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    ) -> Result<ThreadId, String> {
+        let _ = input;
+        Err("This server launches no threads of its own.".to_owned())
+    }
 
     /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
     /// with `createdBy: agent`). Answers the encoded
