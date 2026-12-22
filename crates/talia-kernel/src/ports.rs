@@ -2203,6 +2203,16 @@ pub trait SourceControlModel: Send + Sync {
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
 }
 
+/// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the
+/// model chosen for cleaning up dictation. `talia-launch`; always `wants`.
+#[async_trait]
+pub trait TranscriptCleanup: Send + Sync {
+    /// The transcript the model makes of `prompt`, asked in the folder `cwd`.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
+    async fn clean(&self, cwd: String, prompt: String) -> Result<String, String>;
+}
+
 /// Where a branch's commits are published, as a pull request of it names them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PublishedHead {
