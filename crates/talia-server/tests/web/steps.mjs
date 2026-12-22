@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
@@ -4699,6 +4699,80 @@ async function triage({ page, origin, look, sandbox, settle, shoot }) {
 }
 
 /**
+ * A Codex that npm installed, and an `npm` that knows a newer one. The settings
+ * ask about releases, which the sandbox otherwise does not.
+ */
+function installCodexWithNpm({ sandbox }) {
+  const prefix = join(sandbox.dir, "npm-global");
+  const script = join(prefix, "lib/node_modules/@openai/codex/bin/codex.js");
+  const installed = join(sandbox.dir, "codex-version");
+  const fake = new URL("../../../../parity/fake-codex/codex.mjs", import.meta.url).pathname;
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(installed, "0.177.0\n");
+  writeFileSync(
+    script,
+    `#!/bin/sh\nFAKE_CODEX_VERSION="$(cat '${installed}')" exec '${process.execPath}' '${fake}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  const npm = join(sandbox.bin, "npm");
+  const codex = join(sandbox.bin, "codex");
+  const kept = [npm, codex].filter((path) => existsSync(path));
+  for (const path of kept) renameSync(path, `${path}.kept`);
+  writeFileSync(
+    npm,
+    `#!/bin/sh
+case "$1" in
+  view) echo '"0.178.0"' ;;
+  outdated) echo '{"@openai/codex":{"latest":"0.178.0"}}'; exit 1 ;;
+  ls) echo '{}' ;;
+  install)
+    echo 'fetching @openai/codex'
+    echo 0.178.0 > '${installed}'
+    echo 'changed 1 package' ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  symlinkSync(script, codex);
+  const settings = join(sandbox.base, "userdata", "settings.json");
+  const before = readFileSync(settings, "utf8");
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(before), enableProviderUpdateChecks: true }));
+  return () => {
+    rmSync(npm);
+    rmSync(codex);
+    for (const path of kept) renameSync(`${path}.kept`, path);
+    // What the step's own visit saved stays; only the switch goes back.
+    const after = JSON.parse(readFileSync(settings, "utf8"));
+    writeFileSync(settings, JSON.stringify({ ...after, enableProviderUpdateChecks: false }));
+  };
+}
+
+/** A provider with a newer release says so, and is updated with one click. */
+async function providerUpdate(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const remove = installCodexWithNpm(walk);
+  try {
+    await walk.restart();
+    await page.goto(`${origin}/settings/providers`);
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor();
+    await shoot("update-offered");
+    const before = walk.calls.list.length;
+    await offered.click();
+    await page.getByText("0.178.0").first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("updated");
+    const asked = walk.calls.list.slice(before).filter(({ method }) => method === "server.updateProvider");
+    assert.deepEqual(asked.map(({ status }) => status), ["ok"], "the update is answered");
+    assert.equal(await page.getByRole("button", { name: "Update now" }).count(), 0, "nothing is left to update");
+    await page.goto(origin);
+  } finally {
+    remove();
+  }
+  await walk.restart();
+}
+
+/**
  * A model API set up in settings, here a server of the walk, writes the title of
  * a new thread.
  */
@@ -4848,6 +4922,7 @@ const STEPS = [
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "a text generator of one's own", run: textGenerator, needs: ["add a project"] },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
+  { name: "a provider's update", run: providerUpdate, needs: ["add a project"], ours: true },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
   { name: "an account that cannot run yet", run: accountThatCannotRun, needs: ["add a project"], ours: true },

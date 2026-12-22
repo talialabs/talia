@@ -1129,6 +1129,20 @@ pub trait Sessions: Send + Sync {
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
     }
+    /// Until the guard drops, no session of these instances opens or is taken
+    /// up again: their program is being replaced. Who asks meanwhile waits.
+    fn hold_instances(
+        &self,
+        _instances: &[ProviderInstanceId],
+    ) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
+    }
+    /// Releases the sessions of these instances that no turn runs on.
+    async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
+    /// Whether a turn runs on an agent of one of these instances.
+    async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
+        false
+    }
     /// The other threads whose agent is the same process; none when it serves
     /// one thread at a time.
     async fn threads_sharing(
