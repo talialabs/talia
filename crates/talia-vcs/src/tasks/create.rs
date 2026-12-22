@@ -103,7 +103,7 @@ fn without_remote(name: &str) -> &str {
 /// Stands in for a folder that is no repository: every entry links to the
 /// original, so nothing is copied, except the folders that lead to a tracked
 /// repository, which are real so that a worktree can sit in them.
-pub(super) fn link_folder(
+pub(crate) fn link_folder(
     source: &Path,
     target: &Path,
     tracked: &[PathBuf],
