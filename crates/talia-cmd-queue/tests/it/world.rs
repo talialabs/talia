@@ -419,6 +419,7 @@ impl Feature for Rest {
             queue: app.wants(),
             holds: Want::absent(),
             settings: Want::absent(),
+            delegation: Want::absent(),
         });
         app.command("message.dispatch", Arc::new(message));
         app.command("queued-message.promote-to-steer", self.promoted.clone());
