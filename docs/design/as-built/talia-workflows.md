@@ -23,6 +23,7 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/hooks.rs`: a route without sign-in; the URL's token is the key. It also takes a scheduled task's hook
   and hands it to `talia-schedules` (`TaskHooks`), which checks the token there.
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
+- `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
 
 ## What works
 
@@ -31,10 +32,13 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   `.deleteDefinition`, `.resume`, `.cancel`.
 - The MCP tool `t3_workflow` (`src/agent.rs`, the kernel's `WorkflowRuns`): runs with filters and
   paging, start, resume, cancel, hooks with their secret paths, and the key-value store (its table
-  is read and written; a definition's `store` is still not built).
+  is read and written).
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
   60 runs a minute, 1 MiB.
-- Waiting: `sleep`, `wait` (its timeout; nothing signals it yet) and `ask`, and
+- Between runs: `signal`, `signalAll`, `withdraw` (`src/signals.rs`: a signal nothing waits for
+  is kept for the wait that opens later), `invoke` (the child's end signals the parent), `start`,
+  `cancel`, `runs` and `store`. Cancel cancels the children a run has not waited out.
+- Waiting: `sleep`, `wait` and `ask`, and
   `workflows.answer`. A waiting body holds its call to the server open; the wait is a row and
   the time a sleep wakes at is journalled, so another pass goes on where it was (`src/waits.rs`).
   A timeout ends at its time, not at the next sweep as upstream's does.
@@ -71,9 +75,11 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - `workflow start` with the session it would make, so only a webhook or `t3_workflow` starts
   a run.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
-- In a definition: `signal`, `signalAll`, `agent`, `invoke`, `start`,
-  `cancel`, `runs`, `withdraw`, `within`, `concurrency`, `store`; subjects other than a URL;
-  the Issue and PullRequest payload schemas. Each fails with "not built".
+- In a definition: `agent`, `within`, `concurrency`; subjects other than a URL; the Issue and
+  PullRequest payload schemas. Each fails with "not built".
+- Skipped runs are never pruned.
+- A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
+  not held back.
 - Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
 - The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
@@ -83,7 +89,7 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 ## Compared with upstream
 
 Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhook, ends,
-pause, resume, cancel, restart in a step; answers and tables) and `26-workflow-asks`
-(questions, sleep, timeouts). Walk steps "a workflow file", "a workflow run" and "a workflow's
+pause, resume, cancel, restart in a step; answers and tables) `26-workflow-asks`
+(questions, sleep, timeouts) and `27-workflow-parts` (signals, store, invoke, start, cancel). Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.

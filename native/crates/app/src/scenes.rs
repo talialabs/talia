@@ -4,12 +4,13 @@
 use std::sync::Arc;
 
 use rune::TextEdit;
+use talia_native_client::RunView;
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
-use talia_native_client::shell::{ShellView, ThreadRow, ThreadState};
+use talia_native_client::shell::{ProjectAction, ShellView, ThreadRow, ThreadState};
 use talia_native_client::thread::Queued;
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
@@ -47,6 +48,7 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
+    ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -126,6 +128,7 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
         thread: Some(Arc::new(thread)),
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
+        run: None,
         changes: Some(Changes {
             branch: Some("feat/fog-signal".into()),
             base: Some("main".into()),
@@ -160,6 +163,7 @@ fn shell(first: ThreadState) -> ShellView {
         Arc::new(wire::Project {
             id: id.into(),
             title: title.into(),
+            scripts: Vec::new(),
             workspace_root: String::new(),
         })
     };
@@ -358,6 +362,32 @@ fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// The card with the project's actions, one of them run.
+fn actions(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let test = ProjectAction::new("Test", "cargo test", &[]);
+    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test));
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.first_mut() {
+        Arc::make_mut(row).actions = Arc::new(vec![test, lint]);
+    }
+    main.view.run = Some(Arc::new(RunView {
+        thread: "t1".into(),
+        name: "Test".into(),
+        detail: Arc::new(Detail {
+            fetch: Fetch::Ready,
+            output: Styled {
+                text: "running 14 tests\ntest result: ok. 14 passed\n".into(),
+                runs: Vec::new(),
+            },
+            ..Detail::default()
+        }),
+    }));
 }
 
 fn streaming(app: &mut App, dark: bool) {
