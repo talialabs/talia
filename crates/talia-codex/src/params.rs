@@ -317,6 +317,7 @@ pub fn effort(models: &[Value], selection: &ModelSelection) -> Option<String> {
     let default = || default_of(models, model, "reasoningEffort")?["currentValue"].as_str();
     text_option(selection, "reasoningEffort")
         .or_else(default)
+        .or_else(|| crate::status::default_effort(model))
         .map(str::to_owned)
 }
 

@@ -56,7 +56,9 @@ impl CodexFactory {
 
     fn instance(&self, config: &Value) -> Result<Instance, Cause> {
         let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
-        let Host { process_env, home, .. } = &self.host;
+        let Host {
+            process_env, home, ..
+        } = &self.host;
         Ok(Instance::new(settings, &variables, process_env, home))
     }
 

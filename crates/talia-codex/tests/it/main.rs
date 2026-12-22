@@ -1,1 +1,7 @@
-//! What the crate does, seen from outside.
+//! The embedded data, as everything else that needs a running `codex` is
+//! compared with upstream by `parity/run 16-codex 17-codex-items 18-codex-restart`.
+
+#[test]
+fn the_embedded_capabilities_are_read() {
+    let _ = talia_codex::capabilities();
+}

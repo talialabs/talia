@@ -268,9 +268,7 @@ pub(super) fn retry(
     let code = code_of(info);
     let message = error["message"].as_str().unwrap_or_default();
     let progress = progress(message);
-    let before = previous
-        .as_ref()
-        .map_or(0, |it| u64::from(it.retry.attempt));
+    let before = previous.as_ref().map_or(0, |it| it.retry.attempt);
     let attempt = progress.map_or(before + 1, |(attempt, _)| attempt);
     let transport =
         code.is_some_and(|code| code.starts_with("http") || code.starts_with("responseStream"));
@@ -308,9 +306,9 @@ pub(super) fn retry(
         },
         info: info.clone(),
         retry: ProviderRetry {
-            attempt: attempt.try_into().ok()?,
+            attempt,
             // Codex names no limit while it waits for the network.
-            max_attempts: progress.and_then(|(_, max)| max.try_into().ok()),
+            max_attempts: progress.map(|(_, max)| max),
             retry_delay_ms: None,
         },
         failure,

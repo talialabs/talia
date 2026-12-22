@@ -19,7 +19,12 @@ use crate::session::initialize_params;
 use crate::settings::Instance;
 
 /// `PREFERRED_DEFAULT_CODEX_MODELS`
-const PREFERRED: [&str; 4] = ["gpt-6.3-astra", "gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra"];
+const PREFERRED: [&str; 4] = [
+    "gpt-6.3-astra",
+    "gpt-6-astra",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+];
 /// `CODEX_AUTH_PROBE_TIMEOUT_MS`
 const LIMIT: Duration = Duration::from_secs(20);
 /// What is optional has to be there before the account is given up too.
@@ -182,7 +187,9 @@ impl Status {
     async fn ask(&self, client: &Client, folder: &str) -> Result<Found, Error> {
         let clock = &self.host.env.clock;
         let deadline = clock.sleep(LIMIT.saturating_sub(MARGIN));
-        let initialized = client.request("initialize", Some(initialize_params())).await?;
+        let initialized = client
+            .request("initialize", Some(initialize_params()))
+            .await?;
         client.notify("initialized", None)?;
         regex!(VERSION, r"/([^\s]+)");
         let agent = initialized["userAgent"].as_str().unwrap_or_default();
@@ -300,11 +307,19 @@ async fn all_models(client: &Client) -> Result<Vec<Value>, Error> {
     loop {
         let page = client.request("model/list", Some(params)).await?;
         models.extend(page["data"].as_array().into_iter().flatten().map(model));
-        match page["nextCursor"].as_str().filter(|cursor| !cursor.is_empty()) {
+        match page["nextCursor"]
+            .as_str()
+            .filter(|cursor| !cursor.is_empty())
+        {
             Some(cursor) => params = json!({ "cursor": cursor }),
             None => return Ok(with_preferred(models)),
         }
     }
+}
+
+/// `codexDefaultReasoningEffortOverride`.
+pub(crate) fn default_effort(model: &str) -> Option<&'static str> {
+    (family(model) == "gpt-6-astra").then_some("medium")
 }
 
 /// `codexModelFamily`.
@@ -368,10 +383,7 @@ fn descriptors(native: &Value) -> Vec<Value> {
     let mut out = Vec::new();
 
     let slug = native["model"].as_str().unwrap_or_default();
-    let default = match family(slug) {
-        "gpt-6-astra" => Some("medium"),
-        _ => native["defaultReasoningEffort"].as_str(),
-    };
+    let default = default_effort(slug).or_else(|| native["defaultReasoningEffort"].as_str());
     let efforts: Vec<String> = list("supportedReasoningEfforts")
         .iter()
         .filter_map(|it| it["reasoningEffort"].as_str().map(str::to_owned))
@@ -483,7 +495,9 @@ fn skills(answer: &Value, cwd: &str) -> Vec<Value> {
     let entries = answer["data"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let own = entries.iter().find(|entry| entry["cwd"] == cwd);
     let entries = own.map_or(entries, std::slice::from_ref);
-    let skills = entries.iter().filter_map(|entry| entry["skills"].as_array());
+    let skills = entries
+        .iter()
+        .filter_map(|entry| entry["skills"].as_array());
     skills
         .flatten()
         .map(|skill| {

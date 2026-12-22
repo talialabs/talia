@@ -2574,7 +2574,6 @@ name = "talia-codex"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64",
  "indexmap",
  "regex",
  "serde",
@@ -2582,7 +2581,6 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-claude",
- "talia-claude-cli",
  "talia-claude-events",
  "talia-codex-client",
  "talia-contracts",
@@ -2591,7 +2589,6 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",

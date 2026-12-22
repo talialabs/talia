@@ -14,7 +14,6 @@ path = "tests/it/main.rs"
 
 [dependencies]
 async-trait.workspace = true
-base64.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 serde.workspace = true
@@ -22,7 +21,6 @@ serde_json.workspace = true
 sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
-talia-claude-cli = { path = "../talia-claude-cli" }
 talia-claude-events = { path = "../talia-claude-events" }
 talia-codex-client = { path = "../talia-codex-client" }
 talia-contracts = { path = "../talia-contracts" }
@@ -37,8 +35,6 @@ tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
 
-[dev-dependencies]
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -24,6 +24,8 @@ mod events;
 mod feature;
 mod host;
 pub mod limits;
+#[cfg(test)]
+mod oracle_tests;
 pub mod params;
 mod session;
 pub mod settings;
