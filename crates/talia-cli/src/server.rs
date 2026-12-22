@@ -23,7 +23,10 @@ pub(crate) struct Running {
     version: u8,
     pid: i32,
     pub origin: String,
+    // What `pair` tells another device. A server writes all three; a command
+    // that only needs the origin does without them.
     pub host: Option<String>,
+    #[serde(default)]
     pub port: u16,
     /// `--lan`.
     #[serde(default)]
