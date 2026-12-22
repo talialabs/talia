@@ -35,6 +35,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_launch::LaunchFeature),
         Box::new(talia_web::IntakeFeature),
         Box::new(talia_shell::ShellFeature),
+        Box::new(talia_search::SearchFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),
