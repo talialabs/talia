@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_app::RpcError;
+use talia_host::Exports;
 use talia_kernel::Env;
 use tracing::field::{Field, Visit};
 use tracing::{Level, Subscriber};
@@ -121,15 +122,17 @@ impl<S: Subscriber> Layer<S> for TraceLines {
         if level > Level::INFO || target.starts_with(FAILED) {
             return;
         }
+        let mut line = Line::default();
+        event.record(&mut line);
+        let name = traces.clean(&format!("{}{}", line.message, line.fields));
+        let millis = traces.env.clock.now_millis();
+        traces.exports.log(level.as_str(), millis, &name);
         let call = CALL.try_with(Arc::clone).ok();
         // More severe levels are the lesser ones.
         if call.is_none() && level > Level::WARN {
             return;
         }
-        let mut line = Line::default();
-        event.record(&mut line);
-        let name = traces.clean(&format!("{}{}", line.message, line.fields));
-        let nanos = i128::from(traces.env.clock.now_millis()) * 1_000_000;
+        let nanos = i128::from(millis) * 1_000_000;
         let level = level.as_str();
         let logged = json!({
             "name": name,
@@ -153,6 +156,8 @@ pub struct Traces {
     file: Mutex<Rotating>,
     redactor: Redactor,
     env: Env,
+    /// Gets what is written here.
+    exports: Exports,
 }
 
 impl Traces {
@@ -164,7 +169,15 @@ impl Traces {
             file: Mutex::new(file),
             redactor: Redactor::new()?,
             env,
+            exports: Exports::default(),
         })
+    }
+
+    /// Sends each record to `exports` as well.
+    #[must_use]
+    pub fn exporting(mut self, exports: Exports) -> Self {
+        self.exports = exports;
+        self
     }
 
     /// Without secrets, and no longer than a cause.
@@ -202,6 +215,7 @@ impl Traces {
     }
 
     fn write(&self, record: &Value) {
+        self.exports.span(record);
         let line = format!("{}\n", talia_json::stringify(record));
         let mut file = self.file.lock().unwrap_or_else(PoisonError::into_inner);
         // A full disk must not stop the server.

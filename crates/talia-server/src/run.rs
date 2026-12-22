@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
 use talia_auth::{SessionCheck, StartupPairing};
+use talia_host::Exports;
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
 use talia_store::{StateDir, Store};
@@ -72,6 +73,8 @@ struct Assembled {
     sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
+    /// Takes what the trace file gets.
+    exports: Exports,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
@@ -90,6 +93,7 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
     registry.add(&Transport);
     let sessions = registry.needs::<dyn SessionCheck>();
     let pairing = (!test_session).then(|| registry.needs::<dyn StartupPairing>());
+    let exports = registry.slot::<Exports>().clone();
     let app = registry.finish()?;
     let misfits = app.rpc.misfits();
     if !misfits.is_empty() {
@@ -99,6 +103,7 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
         app,
         sessions: Arc::clone(sessions.get()),
         pairing: pairing.map(|pairing| Arc::clone(pairing.get())),
+        exports,
     })
 }
 
@@ -300,13 +305,14 @@ impl Running {
             mut app,
             sessions,
             pairing,
+            exports,
         } = assemble(&features, is_test)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
         let traces = Traces::open(&self.server.state_dir, self.env.clone())
             .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
             .ok()
-            .map(Arc::new);
+            .map(|traces| Arc::new(traces.exporting(exports)));
         if let Some(traces) = &traces {
             self.recorder.attach(traces);
         }
