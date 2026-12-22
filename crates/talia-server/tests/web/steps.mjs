@@ -1919,7 +1919,12 @@ async function antigravityLogin(walk) {
   await page.getByRole("switch", { name: "Usage access for Antigravity" }).click();
   await page.goto(`${origin}/usage`);
   await page.getByText("Limits", { exact: true }).first().click();
-  await page.getByText("Weekly", { exact: true }).first().waitFor({ timeout: 30_000 });
+  // The page first asks about the agents that nobody has answered for.
+  const weekly = page.getByText("Weekly", { exact: true }).first();
+  const deny = page.getByRole("button", { name: "Don't allow", exact: true });
+  await weekly.or(deny).first().waitFor({ timeout: 30_000 });
+  if (await deny.isVisible()) await deny.click();
+  await weekly.waitFor({ timeout: 30_000 });
   await settle();
   await shoot("antigravity-limits");
   await page.goto(origin);
