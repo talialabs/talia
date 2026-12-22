@@ -1,6 +1,7 @@
 //! Refreshing, settings changes and the config stream.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -392,4 +393,92 @@ async fn every_entry_says_whether_its_agent_looks_into_the_checkout() {
         assert_eq!(flag(&list, "kiro"), false);
         assert_eq!(flag(&list, "claudeAgent"), true);
     }
+}
+
+/// A driver that learns its models in a session of its own.
+#[derive(Default)]
+struct Learner {
+    learnt: Mutex<Vec<Value>>,
+    fails: AtomicBool,
+}
+
+#[async_trait]
+impl ProviderStatus for Learner {
+    fn pending(&self, _now: i64) -> Value {
+        json!({"enabled": true, "installed": true, "version": null, "status": "ready",
+            "auth": {"status": "authenticated"}, "models": *self.learnt.lock().unwrap(),
+            "slashCommands": [], "skills": []})
+    }
+    async fn check(&self, now: i64) -> Value {
+        self.pending(now)
+    }
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
+        if self.fails.load(Ordering::Relaxed) {
+            return Some(Err("Sign in first.".to_owned()));
+        }
+        let model = json!({"slug": "new", "name": "New", "isCustom": false});
+        self.learnt.lock().unwrap().push(model);
+        Some(Ok(()))
+    }
+}
+
+struct LearnerDriver(Arc<Learner>);
+
+impl DriverFactory for LearnerDriver {
+    fn driver(&self) -> &'static str {
+        "antigravity"
+    }
+    fn adapter(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        Err(cause(std::io::Error::other("no threads here")))
+    }
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(Some(Arc::clone(&self.0) as Arc<dyn ProviderStatus>))
+    }
+}
+
+/// `ws.ts` and `refreshModels`: a refresh that asks for the models anew has
+/// the agent asked for them, and says when it could not.
+#[tokio::test]
+async fn models_asked_for_anew_are_learnt_before_the_answer() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+        instances.insert("antigravity".to_owned(), json!({"driver": "antigravity"}));
+    });
+    let learner = Arc::new(Learner::default());
+    let drivers = DriverList(vec![Arc::new(LearnerDriver(Arc::clone(&learner)))]);
+    let settings = Arc::clone(&machine.settings);
+    let providers = Arc::new(Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+    ));
+    let models = |list: &[Value]| {
+        let entry = list.iter().find(|one| one["instanceId"] == "antigravity");
+        entry.expect("listed")["models"].as_array().unwrap().len()
+    };
+    providers.refresh(None).await;
+
+    let plain = json!({"instanceId": "antigravity"});
+    assert_eq!(models(&refresh(&providers, plain).await.unwrap()), 0);
+    let anew = json!({"instanceId": "antigravity", "refreshModels": true});
+    let list = refresh(&providers, anew.clone()).await.unwrap();
+    assert_eq!(models(&list), 1);
+
+    learner.fails.store(true, Ordering::Relaxed);
+    let Err(RpcError::Fail(error)) = refresh(&providers, anew).await else {
+        panic!("the refresh should fail");
+    };
+    let expected = json!({"_tag": "ProviderSetupError", "instanceId": "antigravity",
+        "operation": "refresh-models", "detail": "Sign in first."});
+    assert_eq!(error, expected);
 }

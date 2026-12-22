@@ -103,8 +103,9 @@ of one agent.
   a session of its own: upstream's systemd scope stops those at the next start.
 - Sign-in in a terminal.
 - Reading the options of every model, not only of the current one.
-- What upstream does for single agents (Devin, Droid, OMP, OpenCode, Copilot,
-  Kimi, Claude's subagents).
+- What upstream does for single agents (Devin, Droid, OMP, OpenCode, Kimi,
+  Claude's subagents). Of Copilot only its subagents (`copilot.rs`) and the way
+  its tool calls are named are read; see `talia-acp`'s notes for the rest.
 - Everything `talia-acp` lacks (see its notes), above all work after the end of a
   turn and `terminal/*`.
 
