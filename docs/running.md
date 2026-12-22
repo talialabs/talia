@@ -161,9 +161,14 @@ in what both work with:
   that are on no branch, another repository inside it, or a program that still runs there. The branch
   stays. It also removes none in T3 Code's folders for worktrees, with or without an import.
 - Settings → Worktrees has rules that remove worktrees by themselves. All are off until you turn one on,
-  also after an import. They only ever touch worktrees below `~/.talia/worktrees`, never one that came
-  with the import or that has something to lose. Settings → Maintenance → "Last run" says of each
-  worktree why it stayed or went.
+  also after an import. They only ever touch worktrees below `~/.talia/worktrees` or in the folder for
+  worktrees that you chose, never one that came with the import, that T3 Code may use or that has
+  something to lose. In the folder that you chose they touch only worktrees that talia made, which
+  end in `-` and 16 letters and digits; T3 Code also removes those you made there by hand. Settings → Maintenance → "Last run" says of each worktree why it stayed or went.
+- The same rules remove the folder of a thread without a project (below `~/.talia/scratch`), but only if
+  it is empty or has nothing but `node_modules`. With any file in it the folder is never deleted, also
+  when "Keep worktrees with local changes" is set to "Edited tracked files", where T3 Code deletes it
+  with its files.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions and Codex's conversations: the first message in an imported thread goes on
   in a copy, so both apps can continue the same thread, each its own way.

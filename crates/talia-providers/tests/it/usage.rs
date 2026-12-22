@@ -2,7 +2,7 @@
 //! upstream's own code made of the same steps (`tests/oracle/usage-limits.mjs`).
 
 use serde_json::{Value, json};
-use talia_providers::usage::{self, Published, Reason};
+use talia_providers::usage::{self, Published, Reason, Window};
 
 #[test]
 fn checks_and_reports_come_to_what_upstream_shows() {
@@ -12,7 +12,10 @@ fn checks_and_reports_come_to_what_upstream_shows() {
         let mut overage_included = None;
         for (at, step) in case["steps"].as_array().unwrap().iter().enumerate() {
             let time = step["at"].as_str().unwrap();
-            if let Some(info) = step.get("event") {
+            if let Some(windows) = step.get("windows") {
+                let windows: Vec<Window> = serde_json::from_value(windows.clone()).unwrap();
+                published.report(&windows, time);
+            } else if let Some(info) = step.get("event") {
                 if let Some(window) = usage::event_window(info, overage_included.as_deref()) {
                     published.report(&[window], time);
                 }
@@ -36,8 +39,29 @@ fn checks_and_reports_come_to_what_upstream_shows() {
                 "{} at step {at}",
                 case["name"]
             );
+            for (driver, key) in [("claudeAgent", "readings"), ("codex", "codexReadings")] {
+                let readings = published.readings(driver).into_iter();
+                let readings: Vec<Value> = readings
+                    .map(|(limits, partial)| json!({"limits": limits, "partial": partial}))
+                    .collect();
+                assert_eq!(json!(readings), step[key], "{} at step {at}", case["name"]);
+            }
         }
     }
+}
+
+/// An account whose limits cannot be read says where else to see them.
+#[test]
+fn the_link_to_the_usage_elsewhere_stays() {
+    let read = json!({
+        "checkedAt": "2026-12-22T00:00:00.000Z",
+        "windows": [],
+        "unavailable": {"reason": "unsupported", "message": "Not here."},
+        "externalUsage": {"label": "ChatGPT usage", "url": "https://chatgpt.com/#settings/Usage"},
+    });
+    let mut published = Published::default();
+    published.checked(serde_json::from_value(read.clone()).unwrap());
+    assert_eq!(json!(published.limits()), read);
 }
 
 #[test]

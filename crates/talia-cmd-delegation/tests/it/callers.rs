@@ -1,7 +1,7 @@
 //! What the rest of a server provides to the agents' tools: the settings, what
 //! the providers say of themselves, and who may look at threads.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use axum::http::StatusCode;
@@ -53,22 +53,41 @@ impl SettingsReader for Settings {
     }
 }
 
-pub struct Catalog(Vec<ProviderSnapshot>);
+/// The agents as the case lists them. `onScan` is what they are once a folder
+/// has been scanned.
+pub struct Catalog {
+    now: Mutex<Vec<ProviderSnapshot>>,
+    scanned: Option<Vec<ProviderSnapshot>>,
+}
 
 impl Catalog {
     pub fn of(answer: &Value) -> Self {
         let catalog = answer.get("catalog").cloned().unwrap_or(json!([]));
-        Self(serde_json::from_value(catalog).unwrap())
+        let scanned = answer.get("onScan").cloned();
+        Self {
+            now: Mutex::new(serde_json::from_value(catalog).unwrap()),
+            scanned: scanned.map(|scanned| serde_json::from_value(scanned).unwrap()),
+        }
     }
 }
 
 #[async_trait]
 impl ProviderSnapshots for Catalog {
     fn current(&self) -> Vec<ProviderSnapshot> {
-        self.0.clone()
+        self.now.lock().unwrap().clone()
     }
     async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
-        self.0.clone()
+        self.current()
+    }
+    async fn refresh_folder(
+        &self,
+        _instance: &ProviderInstanceId,
+        _cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        if let Some(scanned) = &self.scanned {
+            self.now.lock().unwrap().clone_from(scanned);
+        }
+        self.current()
     }
 }
 
