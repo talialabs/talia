@@ -21,6 +21,11 @@ impl TerminalActivity for Port {
         let terminals = &self.0.get().terminals;
         terminals.has_active_subprocess(thread_id.as_str()).await
     }
+
+    async fn close_on_settle(&self, thread_id: &ThreadId) {
+        let terminals = &self.0.get().terminals;
+        terminals.close_on_settle(thread_id.as_str()).await;
+    }
 }
 
 #[async_trait]
