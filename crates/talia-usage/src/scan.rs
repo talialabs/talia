@@ -270,7 +270,12 @@ impl Library {
                     self.files.insert(key, saved);
                     self.changed = true;
                 }
-                Err(_) => found.unread += 1,
+                // What was read of it before was used all the same.
+                Err(_) => {
+                    found.unread += 1;
+                    let saved = self.files.get(&key);
+                    found.files.extend(saved.map(|saved| Arc::clone(&saved.read)));
+                }
             }
         }
         // An archive that was read replaces what was saved of the original,
@@ -384,5 +389,18 @@ mod tests {
         fs::remove_file(&plain).expect("removed");
         assert_eq!(records(&scan(&mut library, root.path())), 1);
         assert_eq!(records(&scan(&mut library, root.path())), 1);
+    }
+
+    #[test]
+    fn a_transcript_that_can_no_longer_be_read_counts_as_it_was_read() {
+        let root = tempfile::tempdir().expect("a folder");
+        let file = root.path().join("a.jsonl.zst");
+        let packed = zstd::encode_all(LINE.as_bytes(), 0).expect("compressed");
+        fs::write(&file, packed).expect("written");
+        let mut library = Library::default();
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
+        fs::write(&file, "no longer an archive").expect("written");
+        let folder = scan(&mut library, root.path());
+        assert_eq!((records(&folder), folder.unread), (1, 1));
     }
 }
