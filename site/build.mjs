@@ -25,7 +25,7 @@ const add = (file, content = readFileSync(join(src, file))) => {
   writeFileSync(join(out, names[file]), content);
 };
 
-for (const file of ["archivo.woff2", "app-light.webp", "app-dark.webp", "app-narrow-light.webp", "app-narrow-dark.webp", "page.js"]) add(file);
+for (const file of ["archivo.woff2", "app-light.webp", "app-dark.webp", "app-narrow-light.webp", "app-narrow-dark.webp", "page.js", "status.js"]) add(file);
 add("style.css", fill(read("style.css")));
 copyFileSync(join(src, "archivo-LICENSE.txt"), join(out, "a/archivo-LICENSE.txt"));
 
