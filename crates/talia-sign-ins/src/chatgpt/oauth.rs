@@ -277,7 +277,9 @@ impl OAuth {
     /// Asks for tokens with a code or with a refresh token.
     pub async fn exchange(&self, fields: &[(&str, &str)]) -> Result<Tokens, Failure> {
         let endpoints = self.try_endpoints().await?;
-        let answer = self.ask(&endpoints.token_endpoint, Some(form(fields))).await;
+        let answer = self
+            .ask(&endpoints.token_endpoint, Some(form(fields)))
+            .await;
         let answer = answer.map_err(|_| Failure::Transient(UNAVAILABLE))?;
         let failed = |detail| Err(refused("exchange", detail).into());
         let is_done = answer.status.is_success();
@@ -290,7 +292,10 @@ impl OAuth {
         };
         if is_done {
             let optional = ["refresh_token", "id_token", "earliest_refresh_at"];
-            if optional.iter().any(|name| said.get(name) == Some(&Value::Null)) {
+            if optional
+                .iter()
+                .any(|name| said.get(name) == Some(&Value::Null))
+            {
                 return failed(INVALID_TOKENS);
             }
             let tokens = serde_json::from_value::<Tokens>(said).ok();
@@ -356,7 +361,10 @@ impl OAuth {
             ("client_id", client),
         ]);
         match self.ask(endpoint, Some(form)).await {
-            Ok(answer) => (answer.status == StatusCode::OK, answer.status.as_u16() >= 500),
+            Ok(answer) => (
+                answer.status == StatusCode::OK,
+                answer.status.as_u16() >= 500,
+            ),
             Err(NoAnswer) => (false, true),
         }
     }
@@ -389,17 +397,18 @@ impl OAuth {
             known.clone()
         };
         let known = known.filter(|keys| keys.until > self.clock.now_millis());
-        let signed = Signed::parse(token).ok_or_else(failed)?;
-        let key = known.as_ref().and_then(|keys| signed.key(&keys.keys));
-        let claims = if let Some(key) = key {
-            signed.claims(key)
-        } else {
+        let checked = known.map_or(Err(Unverified::NoKey), |keys| claims_of(token, &keys.keys));
+        let claims = match checked {
             // They may have changed since.
-            let keys = self.fetch_keys(&endpoints.jwks_uri).await?;
-            signed.key(&keys.keys).and_then(|key| signed.claims(key))
+            Err(Unverified::NoKey) => {
+                let keys = self.fetch_keys(&endpoints.jwks_uri).await?;
+                claims_of(token, &keys.keys)
+            }
+            checked => checked,
         };
+        let claims = claims.map_err(|_| failed())?;
         #[allow(clippy::cast_precision_loss)]
-        let now = self.clock.now_millis() as f64 / 1000.0;
+        let now = self.clock.now_millis().div_euclid(1000) as f64;
         let holds = |claims: &Value| {
             let audiences = &claims["aud"];
             let is_for = |one: &Value| one == audience;
@@ -411,12 +420,15 @@ impl OAuth {
                 && claims["exp"]
                     .as_f64()
                     .is_some_and(|until| now < until + TOLERANCE_S)
-                && claims.get("nbf").is_none_or(|from| {
-                    from.as_f64()
-                        .is_some_and(|from| now >= from - TOLERANCE_S)
-                })
+                && claims
+                    .get("nbf")
+                    .is_none_or(|from| from.as_f64().is_some_and(|from| now >= from - TOLERANCE_S))
+                && claims.get("iat").is_none_or(Value::is_number)
+                && claims.get("jti").is_none_or(Value::is_string)
         };
-        let claims = claims.filter(holds).ok_or_else(failed)?;
+        if !holds(&claims) {
+            return Err(failed());
+        }
         let text = |key: &str| claims[key].as_str().map(str::to_owned);
         Ok(Identity {
             subject: text("sub").ok_or_else(failed)?,
@@ -424,6 +436,20 @@ impl OAuth {
             nonce: claims.get("nonce").cloned(),
         })
     }
+}
+
+/// Why nothing is known of a token.
+enum Unverified {
+    /// It names a key that is not among those known.
+    NoKey,
+    Refused,
+}
+
+/// What a token says, if one of `keys` signed it.
+fn claims_of(token: &str, keys: &[Value]) -> Result<Value, Unverified> {
+    let signed = Signed::parse(token).ok_or(Unverified::Refused)?;
+    let key = signed.key(keys)?;
+    signed.claims(key).ok_or(Unverified::Refused)
 }
 
 /// A signed token, taken apart.
@@ -445,7 +471,7 @@ impl Signed {
         };
         let header = part(header)?;
         // It asks for something that is not looked at here.
-        if header.get("crit").is_some() {
+        if ["crit", "b64"].iter().any(|it| header.get(it).is_some()) {
             return None;
         }
         Some(Self {
@@ -457,19 +483,31 @@ impl Signed {
         })
     }
 
-    fn key<'a>(&self, keys: &'a [Value]) -> Option<&'a Value> {
-        let kind = match self.algorithm.as_str() {
-            "RS256" => "RSA",
-            "ES256" => "EC",
-            _ => return None,
+    fn key<'a>(&self, keys: &'a [Value]) -> Result<&'a Value, Unverified> {
+        let (kind, curve) = match self.algorithm.as_str() {
+            "RS256" => ("RSA", None),
+            "ES256" => ("EC", Some("P-256")),
+            _ => return Err(Unverified::Refused),
+        };
+        let verifies = |uses: &Value| {
+            let uses = uses.as_array();
+            uses.is_some_and(|uses| uses.iter().any(|it| it == "verify"))
         };
         let may = |key: &&Value| {
             key["kty"] == kind
+                && key["crv"].as_str() == curve
                 && key.get("alg").is_none_or(|it| *it == self.algorithm)
                 && key.get("use").is_none_or(|it| it == "sig")
+                && key.get("key_ops").is_none_or(verifies)
                 && self.key.as_ref().is_none_or(|id| key["kid"] == **id)
         };
-        keys.iter().find(may)
+        let mut able = keys.iter().filter(may);
+        match (able.next(), able.next()) {
+            (Some(key), None) => Ok(key),
+            (None, _) => Err(Unverified::NoKey),
+            // It does not say which.
+            _ => Err(Unverified::Refused),
+        }
     }
 
     /// What the token says, if `key` signed it.
@@ -487,9 +525,6 @@ impl Signed {
                 &self.signature,
             )
         } else {
-            if key["crv"] != "P-256" {
-                return None;
-            }
             let point = [vec![4], part("x")?, part("y")?].concat();
             UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, point)
                 .verify(text, &self.signature)

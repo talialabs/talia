@@ -157,7 +157,10 @@ impl World {
     }
 
     async fn start(&self, method: Option<&str>, mode: Option<CallbackMode>) {
-        let callback = Callback { mode, return_url: None };
+        let callback = Callback {
+            mode,
+            return_url: None,
+        };
         let stop = Box::pin(async { Ok(()) });
         let method = method.map(str::to_owned);
         let started = self.flow.start("me", method, callback, stop).await;

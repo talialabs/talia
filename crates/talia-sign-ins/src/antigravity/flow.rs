@@ -22,9 +22,7 @@ use tokio_util::task::TaskTracker;
 use url::Url;
 
 use super::link::{self, Authorization, Redirect};
-use crate::flow::{
-    Callback, Controls, Given, Phase, Refused, StopSessions, TIMEOUT, iso, refused,
-};
+use crate::flow::{Callback, Controls, Given, Phase, Refused, StopSessions, TIMEOUT, iso, refused};
 
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(90);
 const LOGOUT_FAILED: &str = "Antigravity sign-out failed. Try again.";

@@ -143,7 +143,10 @@ impl World {
 
     async fn start(&self) {
         let stop = Box::pin(std::future::ready(Ok(())));
-        self.flow.start("me", None, Callback::default(), stop).await.unwrap();
+        self.flow
+            .start("me", None, Callback::default(), stop)
+            .await
+            .unwrap();
     }
 
     async fn phase(&mut self, phases: &[&str]) -> Value {

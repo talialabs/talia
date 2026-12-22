@@ -29,8 +29,14 @@ pub fn return_url(value: &str) -> Option<String> {
         .query_pairs()
         .filter(|(key, _)| {
             is_settings
-                && ["machine", "project", "checkout", "environmentId", "instanceId"]
-                    .contains(&key.as_ref())
+                && [
+                    "machine",
+                    "project",
+                    "checkout",
+                    "environmentId",
+                    "instanceId",
+                ]
+                .contains(&key.as_ref())
         })
         .map(|(key, value)| (key.into_owned(), value.into_owned()))
         .collect();
@@ -71,11 +77,15 @@ pub fn page(is_done: bool, back: Option<&str>, nonce: String) -> Page {
     let (title, description) = match (is_done, back) {
         (true, Some(_)) => ("You're signed in", "Going back to where you started."),
         (true, None) => ("You're signed in", "You can close this tab."),
-        (false, _) => ("Sign-in couldn't finish", "Go back and try signing in again."),
+        (false, _) => (
+            "Sign-in couldn't finish",
+            "Go back and try signing in again.",
+        ),
     };
     let link = back.map(escaped);
     let refresh = link.as_ref().filter(|_| is_done);
-    let refresh = refresh.map(|link| format!(r#"<meta http-equiv="refresh" content="1;url={link}">"#));
+    let refresh =
+        refresh.map(|link| format!(r#"<meta http-equiv="refresh" content="1;url={link}">"#));
     let link = link.map(|link| format!(r#"<a href="{link}">Go back</a>"#));
     // In the order of the template: what is put in is not looked at again.
     let mut html = String::new();

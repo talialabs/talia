@@ -55,7 +55,9 @@ impl Secrets for Folder {
             .mode(0o700)
             .create(&self.path)?;
         fs::set_permissions(&self.path, Permissions::from_mode(0o700))?;
-        let temporary = self.path.join(format!("{name}.bin.{}.tmp", self.uuids.v4()));
+        let temporary = self
+            .path
+            .join(format!("{name}.bin.{}.tmp", self.uuids.v4()));
         // Readable by nobody else from its first byte on, and whole or not there.
         let write = |to: &Path| -> io::Result<()> {
             let mut options = OpenOptions::new();

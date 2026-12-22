@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::ManualClock;
 use talia_sign_ins::flow::{
-    Attempt, Callback, CallbackKind, Controls, Field, Flow, Given, Interaction, Method, Owner, Refused,
-    SignIn, StopSessions, refused,
+    Attempt, Callback, CallbackKind, Controls, Field, Flow, Given, Interaction, Method, Owner,
+    Refused, SignIn, StopSessions, refused,
 };
 use tokio::sync::{Notify, mpsc, watch};
 

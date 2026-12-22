@@ -80,7 +80,10 @@ impl Feature for SignInsFeature {
                 answer(source.clone(), name, request)
             });
         }
-        app.stream("provider.chatgpt.handoff.subscribe", HandOff(source.clone()));
+        app.stream(
+            "provider.chatgpt.handoff.subscribe",
+            HandOff(source.clone()),
+        );
         app.stream(
             "provider.auth.subscribe",
             Subscribe {

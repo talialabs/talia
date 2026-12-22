@@ -204,7 +204,8 @@ impl Server {
             let answer = error.map_or(json!({}), |error| json!({"error": error}));
             return (number("status").unwrap_or(400), Some(answer));
         }
-        let mut answer = json!({"token_type": "Bearer", "expires_in": 3600, "scope": does["scope"]});
+        let mut answer =
+            json!({"token_type": "Bearer", "expires_in": 3600, "scope": does["scope"]});
         if renews {
             script.refreshes += 1;
         } else {

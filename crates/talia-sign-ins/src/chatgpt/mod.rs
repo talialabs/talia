@@ -307,9 +307,10 @@ impl Account {
     /// With the last one used first, each with a label.
     async fn registrations(&self) -> Result<Registrations, Refused> {
         let failed = |detail| refused("registration", detail);
-        let saved = self.load(&self.registrations_name).await.map_err(|()| {
-            failed("Could not read the ChatGPT sign-in registration. Try again.")
-        })?;
+        let saved = self
+            .load(&self.registrations_name)
+            .await
+            .map_err(|()| failed("Could not read the ChatGPT sign-in registration. Try again."))?;
         let Some(saved) = saved else {
             return Ok(Registrations::default());
         };
@@ -382,8 +383,7 @@ impl Account {
         if let Some(active) = saved.active() {
             let registrations = self.registrations().await?;
             let profile = registrations.of(Some(&active.client_id));
-            let is_partly_known =
-                |it: &&Registration| it.subject.is_none() || it.email.is_none();
+            let is_partly_known = |it: &&Registration| it.subject.is_none() || it.email.is_none();
             if let Some(profile) = profile.filter(is_partly_known) {
                 let profile = Registration {
                     subject: Some(active.subject.clone()),
@@ -439,8 +439,8 @@ impl Account {
     async fn renewed(&self, key: Option<String>) -> Result<Credentials, Refused> {
         let failed = |detail| refused("refresh", detail);
         let saved = self.read().await?;
-        let mut credentials = saved
-            .ok_or_else(|| refused("access", "Sign in with ChatGPT to use managed Codex."))?;
+        let mut credentials =
+            saved.ok_or_else(|| refused("access", "Sign in with ChatGPT to use managed Codex."))?;
         if key.is_some_and(|key| key != credentials.key()) {
             let detail = "The ChatGPT connection changed. Start a new session.";
             return Err(refused("access", detail));
@@ -460,10 +460,16 @@ impl Account {
             return if holds {
                 Ok(credentials)
             } else {
-                Err(failed("ChatGPT cannot renew this connection yet. Try again shortly."))
+                Err(failed(
+                    "ChatGPT cannot renew this connection yet. Try again shortly.",
+                ))
             };
         }
-        let Some(token) = credentials.refresh_token.clone().filter(|it| !it.is_empty()) else {
+        let Some(token) = credentials
+            .refresh_token
+            .clone()
+            .filter(|it| !it.is_empty())
+        else {
             if holds {
                 return Ok(credentials);
             }
@@ -494,7 +500,9 @@ impl Account {
         let earliest = tokens.earliest_refresh_at();
         let scopes = tokens.scopes();
         let (Some(refresh_token), true) = (&tokens.refresh_token, tokens.is_bearer()) else {
-            return Err(failed("ChatGPT returned an invalid renewal. Sign in again."));
+            return Err(failed(
+                "ChatGPT returned an invalid renewal. Sign in again.",
+            ));
         };
         credentials.access_token.clone_from(&tokens.access_token);
         credentials.refresh_token = Some(refresh_token.clone());
@@ -584,7 +592,9 @@ impl Account {
             || !credentials.shares()
             || credentials.expires_at <= self.now()
         {
-            return Err(failed("The transferred ChatGPT connection is invalid or expired."));
+            return Err(failed(
+                "The transferred ChatGPT connection is invalid or expired.",
+            ));
         }
         let identity = self.oauth.identity(token, &credentials.client_id).await;
         let identity = identity
@@ -671,8 +681,7 @@ impl ChatGptSignIn {
         let client = registered.clone().or_else(|| named.clone());
         let is_other = registered.is_some() && named.is_some() && named != registered;
         let client = client.filter(|client| is_client_id(client) && !is_other);
-        let (Some(client), Some(code)) = (client, text("code").filter(|it| !it.is_empty()))
-        else {
+        let (Some(client), Some(code)) = (client, text("code").filter(|it| !it.is_empty())) else {
             return Err(refused(
                 "callback",
                 "ChatGPT registration is incomplete. Start sign-in again.",
@@ -716,7 +725,10 @@ impl ChatGptSignIn {
 
         let previous = going.previous.as_ref();
         if let Some(registered) = &registered {
-            let saved = going.registration.as_ref().and_then(|it| it.subject.as_ref());
+            let saved = going
+                .registration
+                .as_ref()
+                .and_then(|it| it.subject.as_ref());
             let of_session = previous.filter(|previous| previous.client_id == *registered);
             let expected = saved.or(of_session.map(|previous| &previous.subject));
             if expected.is_some_and(|expected| *expected != identity.subject) {
@@ -728,7 +740,10 @@ impl ChatGptSignIn {
         let saved = account.registrations().await?;
         let conflicts = saved.of(Some(&client)).is_some_and(|known| {
             let is_local = |uri: &str| uri.starts_with("http://127.0.0.1:");
-            known.redirect_uri.as_deref().is_some_and(|uri| !is_local(uri))
+            known
+                .redirect_uri
+                .as_deref()
+                .is_some_and(|uri| !is_local(uri))
                 || known
                     .subject
                     .as_ref()
@@ -782,10 +797,20 @@ impl ChatGptSignIn {
     }
 
     /// OpenAI's page to sign in and allow the use.
-    async fn link(&self, going: &Going, hint: Option<&str>, asks_again: bool) -> Result<String, Refused> {
+    async fn link(
+        &self,
+        going: &Going,
+        hint: Option<&str>,
+        asks_again: bool,
+    ) -> Result<String, Refused> {
         let account = &*self.account;
         let endpoints = account.oauth.endpoints().await?;
-        let failed = |_| refused("verify", "ChatGPT sign-in configuration could not be verified.");
+        let failed = |_| {
+            refused(
+                "verify",
+                "ChatGPT sign-in configuration could not be verified.",
+            )
+        };
         let mut url = Url::parse(&endpoints.authorization_endpoint).map_err(failed)?;
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(&going.verifier));
         let mut fields = Vec::new();
@@ -823,7 +848,9 @@ impl ChatGptSignIn {
         let previous = sessions.active().cloned();
         let registrations = account.registrations().await?;
         let last = registrations.last_client_id.as_deref();
-        let active = previous.as_ref().map(|previous| previous.client_id.as_str());
+        let active = previous
+            .as_ref()
+            .map(|previous| previous.client_id.as_str());
         let selected = method.strip_prefix(PROFILE).or(active).or(last);
         let saved = registrations.of(selected);
         let saved = saved.filter(|_| method != OTHER_ACCOUNT);
@@ -902,7 +929,11 @@ impl ChatGptSignIn {
         };
         let result = self.finish(attempt, &going, &url).await;
         if let Some(returned) = returned {
-            let back = attempt.callback.return_url.as_deref().and_then(page::return_url);
+            let back = attempt
+                .callback
+                .return_url
+                .as_deref()
+                .and_then(page::return_url);
             let back = back.or_else(|| {
                 let default = account.default_return_url.as_deref();
                 default.and_then(page::return_url)
@@ -954,9 +985,7 @@ impl SignIn for ChatGptSignIn {
                 account_email: profile.email().map(str::to_owned),
                 can_remove: Some(profile.subject.is_none() && !is_used),
                 name: format!("{email} · {}", label(profile)),
-                description: Some(
-                    "Reuse this account's original sign-in registration.".to_owned(),
-                ),
+                description: Some("Reuse this account's original sign-in registration.".to_owned()),
                 kind: "agent",
             }
         }));
@@ -994,7 +1023,9 @@ impl SignIn for ChatGptSignIn {
             profile.subject.is_none() && sessions.of(Some(&profile.client_id)).is_none()
         });
         let Some(client) = profile.map(|profile| profile.client_id.clone()) else {
-            return Err(failed("Only incomplete ChatGPT connections can be removed."));
+            return Err(failed(
+                "Only incomplete ChatGPT connections can be removed.",
+            ));
         };
         saved.profiles.retain(|profile| profile.client_id != client);
         if saved.last_client_id.as_ref() == Some(&client) {
@@ -1016,7 +1047,11 @@ impl SignIn for ChatGptSignIn {
         });
         let mut confirmed = token.is_none();
         if let Some((token, client)) = token {
-            for wait in [Some(Duration::from_millis(250)), Some(Duration::from_secs(1)), None] {
+            for wait in [
+                Some(Duration::from_millis(250)),
+                Some(Duration::from_secs(1)),
+                None,
+            ] {
                 let revoked = account.oauth.revoke(token, client);
                 let revoked = timeout(clock, REVOCATION_TIMEOUT, revoked).await;
                 let (is_done, again) = revoked.unwrap_or((false, true));

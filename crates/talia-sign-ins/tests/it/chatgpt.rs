@@ -8,8 +8,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use talia_kernel::testing::id;
 use talia_kernel::Env;
+use talia_kernel::testing::id;
 use talia_prims::{ManualClock, SystemRandom};
 use talia_sign_ins::chatgpt::secrets::{Secrets, name_of};
 use talia_sign_ins::chatgpt::{
@@ -197,7 +197,8 @@ impl World {
             return json!("nobody answers");
         };
         let target = &url[url::Position::BeforePath..];
-        let request = format!("GET {target} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n\r\n");
+        let request =
+            format!("GET {target} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n\r\n");
         browser.write_all(request.as_bytes()).await.unwrap();
         let mut page = String::new();
         browser.read_to_string(&mut page).await.unwrap();
@@ -227,7 +228,9 @@ impl World {
     }
 
     fn save(&self, records: [&Value; 2]) {
-        for (driver, record) in ["codex-chatgpt", "codex-chatgpt-registration"].iter().zip(records)
+        for (driver, record) in ["codex-chatgpt", "codex-chatgpt-registration"]
+            .iter()
+            .zip(records)
         {
             if !record.is_null() {
                 let content = record.to_string();
@@ -306,7 +309,6 @@ impl World {
         }
         Ok(Value::Null)
     }
-
 }
 
 /// As in `chatgpt.mjs`.
@@ -353,15 +355,23 @@ fn plain(value: &Value, key: &str) -> Value {
     };
     match key {
         "flowId" => return json!("flow"),
+        "code_verifier" if text.len() > 20 => {
+            return json!(format!("{} characters", text.len()));
+        }
         "id" if !text.contains("chatgpt") => return json!("flow"),
         "idToken" | "idTokenHint" | "id_token_hint" if text.contains('.') => {
             let given = RECORDED["tokens"].as_object().unwrap();
             let is_given = given.values().any(|one| one == text);
-            return json!(if is_given { "the token given" } else { "a token" });
+            return json!(if is_given {
+                "the token given"
+            } else {
+                "a token"
+            });
         }
         "url" | "authorizationUrl" => {
             let url = Url::parse(text).unwrap();
-            let mut fields = json!({"at": format!("{}{}", url.origin().ascii_serialization(), url.path())});
+            let mut fields =
+                json!({"at": format!("{}{}", url.origin().ascii_serialization(), url.path())});
             for (name, value) in url.query_pairs() {
                 let is_random = ["state", "nonce", "code_challenge"].contains(&&*name);
                 fields[&*name] = if is_random {
@@ -375,7 +385,9 @@ fn plain(value: &Value, key: &str) -> Value {
         _ => {}
     }
     let local = "http://127.0.0.1:";
-    let port = text.strip_prefix(local).and_then(|rest| rest.split_once("/auth"));
+    let port = text
+        .strip_prefix(local)
+        .and_then(|rest| rest.split_once("/auth"));
     json!(match port {
         Some((_, rest)) => format!("{local}PORT/auth{rest}"),
         None => text.clone(),
@@ -388,12 +400,17 @@ fn told(states: &[Value], methods: &mut Value) -> Vec<Value> {
     let mut told: Vec<Value> = Vec::new();
     for state in states {
         let mut state = state.clone();
-        let inner = if state["phase"] == "auth" {
+        let is_handed_off = state["phase"] == "auth";
+        let inner = if is_handed_off {
             &mut state["state"]
         } else {
             &mut state
         };
         if let Some(own) = inner.get_mut("methods") {
+            // Upstream finds the methods of a sign-in for another server later.
+            if is_handed_off && *own == json!([]) {
+                continue;
+            }
             if *own == "as before" {
                 *own = methods.clone();
             } else {
@@ -437,7 +454,10 @@ async fn compare(is_wanted: impl Fn(&str) -> bool) {
             let mut ours = told(&seen, &mut ours_known);
             let mut theirs = told(expected["states"].as_array().unwrap(), &mut theirs_known);
             for states in [&mut ours, &mut theirs] {
-                if states.first().is_some_and(|first| last.last() == Some(first)) {
+                if states
+                    .first()
+                    .is_some_and(|first| last.last() == Some(first))
+                {
                     states.remove(0);
                 }
             }
@@ -480,7 +500,12 @@ fn pages_and_addresses() {
     let redirect = "http://127.0.0.1:51234/auth/callback";
     for pair in pairs("addresses") {
         let url = answer_to(pair[0].as_str().unwrap(), redirect, "s");
-        assert_eq!(json!(url), pair[1], "{}", pair[0]);
+        assert_eq!(
+            json!(url.as_ref().map(url::Url::as_str)),
+            pair[1],
+            "{}",
+            pair[0]
+        );
     }
 }
 

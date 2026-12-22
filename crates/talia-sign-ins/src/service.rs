@@ -201,10 +201,7 @@ impl SignIns {
 
     /// The login that the server keeps for the instance `id`.
     pub fn chatgpt_account(&self, id: &ProviderInstanceId) -> Arc<Account> {
-        let mut accounts = self
-            .accounts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut accounts = self.accounts.lock().unwrap_or_else(PoisonError::into_inner);
         let account = accounts.entry(id.clone()).or_insert_with(|| {
             let secrets = Folder {
                 path: self.deps.host.state_dir.join("secrets"),
@@ -212,7 +209,10 @@ impl SignIns {
             };
             let environment = self.deps.chatgpt.environment_id.clone();
             let back = format!("{}/welcome", self.deps.chatgpt.origin);
-            Account::new(id.as_str(), self.parts(Arc::new(secrets), environment, back))
+            Account::new(
+                id.as_str(),
+                self.parts(Arc::new(secrets), environment, back),
+            )
         });
         Arc::clone(account)
     }
@@ -528,17 +528,26 @@ impl SignIns {
                 flow.remove_method(&method).await
             }
             "export" => {
-                let chatgpt = controller.chatgpt.as_ref().ok_or_else(|| no_transfer(name))?;
+                let chatgpt = controller
+                    .chatgpt
+                    .as_ref()
+                    .ok_or_else(|| no_transfer(name))?;
                 let method = text("methodId").unwrap_or_default();
                 let profile = chatgpt.account.reconnect_profile(&method).await?;
                 Ok(json!(profile))
             }
             _ => {
-                let chatgpt = controller.chatgpt.as_ref().ok_or_else(|| no_transfer(name))?;
+                let chatgpt = controller
+                    .chatgpt
+                    .as_ref()
+                    .ok_or_else(|| no_transfer(name))?;
                 let profile = serde_json::from_value(payload["profile"].clone());
                 // It says nothing of what was in there.
                 let profile: Transferred = profile.map_err(|_| {
-                    refused("import", "The transferred ChatGPT connection is invalid or expired.")
+                    refused(
+                        "import",
+                        "The transferred ChatGPT connection is invalid or expired.",
+                    )
                 })?;
                 let stop = self.stopping(&controller);
                 let done = chatgpt.account.import(profile, &chatgpt.flow, stop).await;
@@ -752,9 +761,8 @@ impl Streaming for HandOff {
         let failed = |error| failure(&shown, error);
         let text = |key: &str| request.payload[key].as_str().unwrap_or_default().to_owned();
         let profile: Option<Registration> =
-            serde_json::from_value(request.payload["profile"].clone()).map_err(|_| {
-                failed(refused("start", "This ChatGPT profile is invalid."))
-            })?;
+            serde_json::from_value(request.payload["profile"].clone())
+                .map_err(|_| failed(refused("start", "This ChatGPT profile is invalid.")))?;
         let parts = sign_ins.parts(
             Arc::new(Memory::default()),
             text("environmentId"),
@@ -780,7 +788,9 @@ impl Streaming for HandOff {
             return_url: Some(text("returnUrl")),
         };
         let method = Some("chatgpt".to_owned());
-        let started = flow.0.start(client, method, callback, Box::pin(async { Ok(()) }));
+        let started = flow
+            .0
+            .start(client, method, callback, Box::pin(async { Ok(()) }));
         started.await.map_err(failed)?;
         let mut states = flow.0.subscribe(client).await;
         loop {
