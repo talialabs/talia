@@ -1,0 +1,619 @@
+//! The one client of GitHub: every REST and GraphQL request goes through
+//! here, so that they share the credential, eight slots, the quota reserve and
+//! the pauses of a host (`GitHubRequestPolicy.ts`, `GitHubRest.ts`,
+//! `gitHubGraphQlClient.ts`).
+
+mod credentials;
+mod errors;
+mod limits;
+mod pulls;
+mod transport;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+pub use hyper::Method;
+pub use hyper::header::HeaderMap;
+use hyper::header::{HeaderName, HeaderValue};
+use serde_json::{Value, json};
+use talia_prims::Clock;
+use tokio::sync::Semaphore;
+
+pub use credentials::{
+    Credential, GhProcess, HostSettings, NoSettings, environment_token, host_accounts_for,
+    is_github_host, normalize_host,
+};
+pub use errors::{CredentialError, GitHubError, Source, credential_access_hint, retry_hint};
+pub use limits::{GraphQlProblem, LimitKind, rate_limit_kind};
+pub use pulls::{HeadPullRequest, State, Wanted};
+
+use credentials::Credentials;
+use limits::{Limits, retry_at_from_header};
+
+/// GitHub's secondary limits punish bursts.
+const CONCURRENCY: usize = 8;
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+/// Where the two APIs of a host are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Endpoints {
+    pub rest: String,
+    pub graphql: String,
+}
+
+/// `gitHubApiUrls`.
+pub fn api_endpoints(host: &str) -> Endpoints {
+    let host = normalize_host(host);
+    let (rest, graphql) = if host == "github.com" {
+        (
+            "https://api.github.com".to_owned(),
+            "https://api.github.com/graphql".to_owned(),
+        )
+    } else if host.ends_with(".ghe.com") {
+        (
+            format!("https://api.{host}"),
+            format!("https://api.{host}/graphql"),
+        )
+    } else {
+        (
+            format!("https://{host}/api/v3"),
+            format!("https://{host}/api/graphql"),
+        )
+    };
+    Endpoints { rest, graphql }
+}
+
+pub type EndpointsFor = Arc<dyn Fn(&str) -> Endpoints + Send + Sync>;
+
+/// What the client is made of. Tests give their own `gh`, clock and addresses.
+pub struct GitHubConfig {
+    pub gh: GhProcess,
+    pub clock: Arc<dyn Clock>,
+    pub settings: Arc<dyn HostSettings>,
+    pub endpoints: EndpointsFor,
+}
+
+/// Which request this is, for errors, quota and the choice of account.
+#[derive(Clone, Debug)]
+pub struct Context<'a> {
+    pub host: &'a str,
+    /// Upstream's name of the operation.
+    pub operation: &'a str,
+    /// `owner/name` or an owner: Settings may choose a login for it.
+    pub repository: Option<&'a str>,
+    /// A person waits for the answer, so the quota reserve may be spent and a
+    /// pause is tried anyway.
+    pub interactive: bool,
+    /// The credential to keep to, across account switches.
+    pub pinned: Option<&'a Credential>,
+}
+
+impl<'a> Context<'a> {
+    pub fn new(host: &'a str, operation: &'a str) -> Self {
+        Self {
+            host,
+            operation,
+            repository: None,
+            interactive: false,
+            pinned: None,
+        }
+    }
+
+    #[must_use]
+    pub fn repository(mut self, repository: &'a str) -> Self {
+        self.repository = Some(repository);
+        self
+    }
+
+    #[must_use]
+    pub fn interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
+        self
+    }
+}
+
+/// One REST request. `path` is relative to the API root, with its query.
+#[derive(Clone, Debug)]
+pub struct RestRequest {
+    pub method: Method,
+    pub path: String,
+    pub body: Option<Value>,
+    /// Defaults to `application/vnd.github+json`.
+    pub accept: Option<&'static str>,
+    /// Revalidates a cached answer: 304 then succeeds without spending quota.
+    pub if_none_match: Option<String>,
+    pub max_bytes: Option<usize>,
+    pub timeout: Option<Duration>,
+}
+
+impl RestRequest {
+    pub fn get(path: impl Into<String>) -> Self {
+        Self::new(Method::GET, path)
+    }
+
+    pub fn new(method: Method, path: impl Into<String>) -> Self {
+        Self {
+            method,
+            path: path.into(),
+            body: None,
+            accept: None,
+            if_none_match: None,
+            max_bytes: None,
+            timeout: None,
+        }
+    }
+
+    #[must_use]
+    pub fn body(mut self, body: Value) -> Self {
+        self.body = Some(body);
+        self
+    }
+}
+
+#[derive(Debug)]
+pub struct RestResponse {
+    pub status: u16,
+    pub headers: HeaderMap,
+    pub body: String,
+    /// The answer was longer than the cap and `body` is its start.
+    pub truncated: bool,
+    /// The body is not UTF-8: a binary file.
+    pub invalid_utf8: bool,
+}
+
+impl RestResponse {
+    pub fn header(&self, name: &str) -> Option<String> {
+        header_text(&self.headers, name)
+    }
+
+    pub fn json(&self) -> Option<Value> {
+        serde_json::from_str(&self.body).ok()
+    }
+}
+
+/// One GraphQL request.
+#[derive(Clone, Debug)]
+pub struct GraphQlRequest {
+    pub query: String,
+    pub operation_name: String,
+    pub variables: Value,
+    pub max_bytes: Option<usize>,
+    pub timeout: Option<Duration>,
+}
+
+/// One entry of `errors`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Problem {
+    pub kind: Option<String>,
+    pub path: Option<Vec<Value>>,
+    pub message: String,
+}
+
+impl Problem {
+    fn described(&self) -> String {
+        match &self.path {
+            Some(path) if !path.is_empty() => {
+                let path: Vec<String> = path
+                    .iter()
+                    .map(|s| s.as_str().map_or_else(|| s.to_string(), str::to_owned))
+                    .collect();
+                format!("{} (at {})", self.message, path.join("."))
+            }
+            _ => self.message.clone(),
+        }
+    }
+
+    /// Missing for every credential, or a resource the caller asked for by id.
+    fn is_not_found_only(&self) -> bool {
+        if self.kind.as_deref() != Some("NOT_FOUND") {
+            return false;
+        }
+        match &self.path {
+            None => true,
+            Some(path) => {
+                path.iter().skip(1).all(Value::is_number)
+                    || (path.len() == 2
+                        && path[0] == "repository"
+                        && ["issue", "pullRequest", "issueOrPullRequest"]
+                            .iter()
+                            .any(|name| path[1] == *name))
+            }
+        }
+    }
+}
+
+/// A 200 answer: data, and what GitHub could not give.
+#[derive(Debug)]
+pub struct GraphQlAnswer {
+    pub data: Value,
+    pub problems: Vec<Problem>,
+    /// The answer's `date`, in milliseconds.
+    pub date: Option<i64>,
+    status: u16,
+    host: String,
+    operation: String,
+    credential: Option<Source>,
+    account: Option<String>,
+}
+
+impl GraphQlAnswer {
+    /// The error the answer's `errors` amount to.
+    pub fn error(&self) -> Option<GitHubError> {
+        if self.problems.is_empty() {
+            return None;
+        }
+        let errors: Vec<String> = self.problems.iter().map(Problem::described).collect();
+        let host = self.host.clone();
+        let operation = self.operation.clone();
+        Some(if self.problems.iter().all(Problem::is_not_found_only) {
+            let repository_visible = self.problems.iter().all(|p| {
+                p.path
+                    .as_ref()
+                    .is_some_and(|path| path.len() > 1 && path[0] == "repository")
+            });
+            GitHubError::NotFound {
+                host,
+                operation,
+                errors,
+                credential: self.credential,
+                account: self.account.clone(),
+                repository_visible,
+            }
+        } else {
+            GitHubError::Response {
+                host,
+                operation,
+                status: self.status,
+                errors,
+                types: self.problems.iter().map(|p| p.kind.clone()).collect(),
+            }
+        })
+    }
+
+    /// The data of an answer without errors.
+    pub fn strict(self) -> Result<Value, GitHubError> {
+        match self.error() {
+            Some(error) => Err(error),
+            None => Ok(self.data),
+        }
+    }
+}
+
+struct Inner {
+    credentials: Credentials,
+    clock: Arc<dyn Clock>,
+    endpoints: EndpointsFor,
+    limits: Limits,
+    slots: Semaphore,
+    http: transport::Transport,
+}
+
+/// Clones share the credentials, the slots and the pauses.
+#[derive(Clone)]
+pub struct GitHub(Arc<Inner>);
+
+struct Sent {
+    response: RestResponse,
+    credential: Credential,
+    /// The pause's lease.
+    lease: u64,
+}
+
+fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+}
+
+/// The messages of a REST error body.
+fn rest_messages(body: &str) -> Vec<String> {
+    let Ok(Value::Object(body)) = serde_json::from_str::<Value>(body) else {
+        return Vec::new();
+    };
+    let message = match body.get("message") {
+        None => None,
+        Some(Value::String(message)) => Some(message.clone()),
+        Some(_) => return Vec::new(),
+    };
+    let errors = match body.get("errors") {
+        None => &Vec::new(),
+        Some(Value::Array(errors)) => errors,
+        Some(_) => return Vec::new(),
+    };
+    let mut messages: Vec<String> = message.into_iter().collect();
+    for error in errors {
+        let text = |key: &str| error.get(key).and_then(Value::as_str);
+        if let Some(error) = error.as_str() {
+            messages.push(error.to_owned());
+        } else if !error.is_object() {
+            return Vec::new();
+        } else if let Some(message) = text("message") {
+            messages.push(message.to_owned());
+        } else if let (Some(field), Some(code)) = (text("field"), text("code")) {
+            messages.push(format!("{field} {code}"));
+        }
+    }
+    messages
+}
+
+impl GitHub {
+    pub fn new(config: GitHubConfig) -> Self {
+        Self(Arc::new(Inner {
+            credentials: Credentials::new(config.gh, Arc::clone(&config.clock), config.settings),
+            clock: config.clock,
+            endpoints: config.endpoints,
+            limits: Limits::default(),
+            slots: Semaphore::new(CONCURRENCY),
+            http: transport::Transport::default(),
+        }))
+    }
+
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.0.clock
+    }
+
+    /// The credential requests about `repository` carry.
+    pub async fn credential(
+        &self,
+        host: &str,
+        repository: Option<&str>,
+    ) -> Result<Credential, GitHubError> {
+        Ok(self.0.credentials.get(host, repository).await?.0)
+    }
+
+    /// The fingerprint of that credential; empty when there is none, which the
+    /// read then reports.
+    pub async fn credential_scope(&self, host: &str, repository: &str) -> String {
+        self.credential(host, Some(repository))
+            .await
+            .map(|c| c.fingerprint)
+            .unwrap_or_default()
+    }
+
+    async fn send(
+        &self,
+        context: &Context<'_>,
+        resource: &str,
+        request: &RestRequest,
+        url: String,
+    ) -> Result<Sent, GitHubError> {
+        let inner = &self.0;
+        let host = normalize_host(context.host);
+        let credential = match context.pinned {
+            Some(pinned) => pinned.clone(),
+            None => self.credential(&host, context.repository).await?,
+        };
+        let _slot = inner.slots.acquire().await;
+        let scope = credential.fingerprint.as_str();
+        let now = inner.clock.now_millis();
+        inner
+            .limits
+            .admit(&host, resource, scope, context.interactive, now)?;
+        let lease = inner.limits.check(&host, scope, context.interactive, now)?;
+
+        let failed = |cause: String| GitHubError::Request {
+            host: host.clone(),
+            operation: context.operation.to_owned(),
+            cause,
+        };
+        let mut headers = HeaderMap::new();
+        let mut put = |name: &'static str, value: &str| -> Result<(), GitHubError> {
+            let value = HeaderValue::from_str(value).map_err(|error| failed(error.to_string()))?;
+            headers.insert(HeaderName::from_static(name), value);
+            Ok(())
+        };
+        put("user-agent", "talia")?;
+        put("x-github-api-version", "2022-11-28")?;
+        put("authorization", &format!("Bearer {}", credential.token()))?;
+        put(
+            "accept",
+            request.accept.unwrap_or("application/vnd.github+json"),
+        )?;
+        if let Some(etag) = &request.if_none_match {
+            put("if-none-match", etag)?;
+        }
+        if request.body.is_some() {
+            put("content-type", "application/json")?;
+        }
+        let body = request
+            .body
+            .as_ref()
+            .map(|body| body.to_string().into_bytes());
+        let max = request.max_bytes.unwrap_or(DEFAULT_MAX_BYTES);
+        // One deadline covers the headers and the body: a host that stalls
+        // must not hold a shared slot.
+        let exchange = inner
+            .http
+            .send(request.method.clone(), &url, headers, body, max);
+        let limit = request.timeout.unwrap_or(DEFAULT_TIMEOUT);
+        let answer = talia_prims::timeout(inner.clock.as_ref(), limit, exchange)
+            .await
+            .ok_or_else(|| failed("TimeoutError".to_owned()))?
+            .map_err(failed)?;
+        let (body, invalid_utf8) = match String::from_utf8(answer.body) {
+            Ok(body) => (body, false),
+            Err(error) => (String::from_utf8_lossy(error.as_bytes()).into_owned(), true),
+        };
+        let response = RestResponse {
+            status: answer.status,
+            headers: answer.headers,
+            body,
+            truncated: answer.truncated,
+            invalid_utf8,
+        };
+        Ok(Sent {
+            response,
+            credential,
+            lease,
+        })
+    }
+
+    /// Records what an answer says of the quota, and turns a refusal into its
+    /// error. `limit` is the kind of rate limit the answer is, if one.
+    fn settle(
+        &self,
+        context: &Context<'_>,
+        resource: &str,
+        sent: &Sent,
+        limit: Option<LimitKind>,
+    ) -> Result<(), GitHubError> {
+        let inner = &self.0;
+        let host = normalize_host(context.host);
+        let operation = context.operation.to_owned();
+        let scope = sent.credential.fingerprint.as_str();
+        let now = inner.clock.now_millis();
+        let header = |name: &str| sent.response.header(name);
+        let exhausted = inner.limits.observe(&host, scope, &header, now);
+        if let Some(kind) = limit {
+            let retry_at =
+                retry_at_from_header(header("retry-after").as_deref(), now).or_else(|| {
+                    let reset = header("x-ratelimit-reset")?.trim().parse::<f64>().ok()?;
+                    let reset = (reset * 1000.0) as i64;
+                    (reset > now).then_some(reset)
+                });
+            // Only a confirmed primary limit is enforced by the quota.
+            let primary = kind == LimitKind::Primary && exhausted.as_deref() == Some(resource);
+            if !primary {
+                inner
+                    .limits
+                    .record_rate_limit(&host, scope, sent.lease, retry_at, now);
+            }
+            return Err(GitHubError::RateLimit {
+                host,
+                operation,
+                retry_at,
+                resource: primary.then(|| resource.to_owned()),
+            });
+        }
+        match sent.response.status {
+            401 => {
+                // The source may hold a newer token than the one refused.
+                inner.credentials.invalidate(&host);
+                Err(GitHubError::Authentication { host, operation })
+            }
+            404 => Err(GitHubError::NotFound {
+                host,
+                operation,
+                errors: Vec::new(),
+                credential: Some(sent.credential.source),
+                account: sent.credential.account.clone(),
+                repository_visible: false,
+            }),
+            status if (200..300).contains(&status) || status == 304 => {
+                inner.limits.record_success(&host, scope, sent.lease, now);
+                Ok(())
+            }
+            status => Err(GitHubError::Response {
+                host,
+                operation,
+                status,
+                errors: rest_messages(&sent.response.body),
+                types: Vec::new(),
+            }),
+        }
+    }
+
+    pub async fn rest(
+        &self,
+        context: &Context<'_>,
+        request: RestRequest,
+    ) -> Result<RestResponse, GitHubError> {
+        let base = (self.0.endpoints)(context.host).rest;
+        let url = format!("{base}/{}", request.path.trim_start_matches('/'));
+        // REST spends `core`; search would need another resource.
+        let sent = self.send(context, "core", &request, url).await?;
+        let response = &sent.response;
+        let header = |name: &str| response.header(name);
+        let limit = rate_limit_kind(response.status, &header, None, Some(&response.body));
+        // A 304 counts only for a request that asked for it.
+        if response.status == 304 && request.if_none_match.is_none() && limit.is_none() {
+            let _ = self.settle(context, "core", &sent, None);
+            return Err(GitHubError::Response {
+                host: normalize_host(context.host),
+                operation: context.operation.to_owned(),
+                status: 304,
+                errors: Vec::new(),
+                types: Vec::new(),
+            });
+        }
+        self.settle(context, "core", &sent, limit)?;
+        Ok(sent.response)
+    }
+
+    pub async fn graphql(
+        &self,
+        context: &Context<'_>,
+        query: GraphQlRequest,
+    ) -> Result<GraphQlAnswer, GitHubError> {
+        let url = (self.0.endpoints)(context.host).graphql;
+        let request = RestRequest {
+            body: Some(json!({
+                "query": query.query,
+                "operationName": query.operation_name,
+                "variables": query.variables,
+            })),
+            accept: Some("application/json"),
+            max_bytes: query.max_bytes,
+            timeout: query.timeout,
+            ..RestRequest::new(Method::POST, "")
+        };
+        let sent = self.send(context, "graphql", &request, url).await?;
+        let response = &sent.response;
+        let header = |name: &str| response.header(name);
+        let success = (200..300).contains(&response.status);
+        let parsed = success.then(|| response.json()).flatten();
+        let problems: Vec<Problem> = parsed
+            .as_ref()
+            .and_then(|body| body["errors"].as_array())
+            .into_iter()
+            .flatten()
+            .map(|error| Problem {
+                kind: error["type"].as_str().map(str::to_owned),
+                path: error["path"].as_array().cloned(),
+                message: error["message"].as_str().unwrap_or_default().to_owned(),
+            })
+            .collect();
+        let seen: Vec<GraphQlProblem<'_>> = problems
+            .iter()
+            .map(|p| GraphQlProblem {
+                kind: p.kind.as_deref(),
+                message: Some(&p.message),
+            })
+            .collect();
+        let limit = if success {
+            let seen = (!seen.is_empty()).then_some(seen.as_slice());
+            rate_limit_kind(response.status, &header, seen, None)
+        } else {
+            rate_limit_kind(response.status, &header, None, Some(&response.body))
+        };
+        self.settle(context, "graphql", &sent, limit)?;
+        let host = normalize_host(context.host);
+        let operation = context.operation.to_owned();
+        let status = response.status;
+        let Some(mut body) = parsed.filter(|_| !response.truncated) else {
+            return Err(GitHubError::Response {
+                host,
+                operation,
+                status,
+                errors: Vec::new(),
+                types: Vec::new(),
+            });
+        };
+        let date = response
+            .header("date")
+            .and_then(|date| talia_prims::DateTimeUtc::parse(&date))
+            .map(talia_prims::DateTimeUtc::millis);
+        Ok(GraphQlAnswer {
+            data: body["data"].take(),
+            problems,
+            date,
+            status,
+            host,
+            operation,
+            credential: Some(sent.credential.source),
+            account: sent.credential.account.clone(),
+        })
+    }
+}

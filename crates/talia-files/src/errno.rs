@@ -118,7 +118,7 @@ pub(crate) fn realpath(path: &str) -> Result<String, NodeError> {
 
 /// `fs.realpath` as Node writes it in JavaScript: a walk from the root, whose
 /// errors name the call that failed.
-fn walk_realpath(path: &str) -> Result<String, NodeError> {
+pub(crate) fn walk_realpath(path: &str) -> Result<String, NodeError> {
     let mut rest = node_path::resolve("/", path);
     // `stat` of a link fails on a loop, so the walk ends; the bound only holds
     // a folder that is being changed under it.

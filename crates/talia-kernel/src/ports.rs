@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
 use talia_app::ClientSession;
+use talia_contracts::OrchestrationV2CommandMessageDispatch;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_model::*;
 use talia_provider::{
@@ -239,6 +240,48 @@ pub trait ProviderSnapshots: Send + Sync {
 pub trait ThreadShells: Send + Sync {
     /// In no particular order. Deleted threads are left out.
     async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause>;
+
+    /// The rows of the active threads among these as the wire carries them,
+    /// in the order listed, and the application sequence they were read at.
+    async fn listed_rows(&self, ids: &[ThreadId]) -> Result<(Vec<serde_json::Value>, i64), Cause> {
+        let _ = ids;
+        Err(cause("no thread rows"))
+    }
+}
+
+/// A thread an agent's search found (`ThreadSearchHit`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadHit {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub title: String,
+    pub source: ThreadHitSource,
+}
+
+/// Where the query was found, with what a message hit adds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ThreadHitSource {
+    /// The title, branch, pull request or project name.
+    Title,
+    Message {
+        from_user: bool,
+        snippet: String,
+        message_created_at: Option<String>,
+    },
+}
+
+/// Threads by title, then message text (`ThreadSearch.searchThreads`, what
+/// `t3_thread_search` answers). `talia-search`.
+#[async_trait]
+pub trait ThreadSearch: Send + Sync {
+    /// `query` is trimmed, 2 to 200 UTF-16 units, and `limit` 1 to 50 (50
+    /// when absent): the caller has checked them.
+    async fn search_threads(
+        &self,
+        query: &str,
+        limit: Option<u64>,
+        project_id: Option<&ProjectId>,
+    ) -> Result<Vec<ThreadHit>, Cause>;
 }
 
 /// The git status clients see of a folder
@@ -311,6 +354,17 @@ pub trait WorkspaceHolds: Send + Sync {
     }
 }
 
+/// Prepares the folder of a run that was committed as "preparing" by someone
+/// else than a launch (`ThreadLaunchService.prepareRun`). Always `wants`:
+/// without it nothing may commit such a run. `talia-launch`.
+#[async_trait]
+pub trait RunPreparations: Send + Sync {
+    /// Starts it and returns. The run starts when its folder is there, or fails
+    /// with the reason. `command_id` committed the run and names the commands of
+    /// the preparation; a second call with it does nothing.
+    async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
 /// Makes the worktrees of launched threads and shows clients how far each is
 /// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
 /// Always `wants`: without it such a launch is refused. `talia-vcs`.
@@ -326,6 +380,17 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal>;
+    /// The base of a worktree for a task that a thread of the project delegates:
+    /// what the parent has checked out, in `worktree` or else in the project's
+    /// folder. It is `branch`, the parent's, while that points there, else the
+    /// commit (`delegateTask`, `OrchestratorMcpService.ts:3406-3490`). The refusal
+    /// is written for the agent that delegates.
+    async fn base_of_child(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+        branch: Option<&str>,
+    ) -> Result<String, WorktreeRefusal>;
     /// Messages to the thread wait until the hold drops (`holdWorkspace`).
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold;
     /// Remembers why the thread has no worktree (`failWorkspace`).
@@ -434,6 +499,18 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
+    /// its events. When it gives a delegated child new work after its result, the
+    /// parent gets a task for it (`recordSubagentFollowup`,
+    /// `Orchestrator.ts:11858`). The parent's lock is held too.
+    async fn message_sent(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message: &OrchestrationV2CommandMessageDispatch,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
     /// Offers completions that wait for delivery to the parent `lock` holds
     /// (`offerDelegatedCompletionDeliveries`, `Orchestrator.ts:2539`). The engine
     /// calls it after commands that can free one.
@@ -818,3 +895,120 @@ pub trait DriverFactory: Send + Sync {
 
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
+
+/// Terminals a project's script is typed into: what upstream's
+/// `ProjectSetupScriptRunner.ts` uses of its terminal manager.
+/// `talia-terminal`.
+#[async_trait]
+pub trait ScriptTerminals: Send + Sync {
+    /// Starts a shell, or takes the one the terminal of that id already runs.
+    /// `None` when it has no shell. It finishes even if the caller is dropped;
+    /// a caller that gives up closes the terminal.
+    async fn open(&self, terminal: ScriptTerminal) -> Result<Option<ScriptShell>, Cause>;
+
+    /// What the terminal does from now on. Taken before [`Self::open`], it
+    /// misses nothing of the new shell. What is not read is held, so a reader
+    /// that is done drops the stream.
+    fn watch(&self, thread_id: &str, terminal_id: &str) -> BoxStream<'static, ShellEvent>;
+
+    /// Types `data` into the shell of process `pid`, and nothing into another
+    /// one. `may_write` is asked at the moment of writing; false when it said
+    /// no.
+    async fn write(
+        &self,
+        thread_id: &str,
+        terminal_id: &str,
+        data: String,
+        pid: Option<i32>,
+        may_write: Option<MayWrite>,
+    ) -> Result<bool, Cause>;
+
+    /// Closes the terminal; with `pid`, only if that process runs in it.
+    async fn close(
+        &self,
+        thread_id: &str,
+        terminal_id: &str,
+        pid: Option<i32>,
+    ) -> Result<(), Cause>;
+
+    /// The same, but only if the shell runs no command and prints nothing
+    /// while it is looked at.
+    async fn close_idle(&self, thread_id: &str, terminal_id: &str, pid: Option<i32>);
+}
+
+pub type MayWrite = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
+
+#[derive(Clone, Debug, Default)]
+pub struct ScriptTerminal {
+    pub thread_id: String,
+    pub terminal_id: String,
+    pub cwd: String,
+    pub worktree_path: Option<String>,
+    /// Added to the environment of the shell.
+    pub env: BTreeMap<String, String>,
+    /// The terminal closes when its thread is settled.
+    pub stop_on_settle: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptShell {
+    pub pid: i32,
+    /// The program, for example `/bin/zsh`.
+    pub shell: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShellEvent {
+    /// A new shell, which runs nothing yet.
+    Started,
+    /// Output as the program wrote it.
+    Output(String),
+    /// Whether the shell runs a command.
+    Activity {
+        running: bool,
+    },
+    Exited {
+        code: Option<i64>,
+        signal: Option<i64>,
+    },
+    Closed,
+    /// The shell could not be started.
+    Failed(String),
+}
+
+/// The pull request of the branch a folder is on, for the folder's status
+/// (`lookupStatusPr`, `GitManager.ts`). Always `wants`: without it no status
+/// names a pull request. `talia-pull-requests`.
+#[async_trait]
+pub trait BranchPullRequests: Send + Sync {
+    /// Never fails: what cannot be read is the last answer for the branch, or
+    /// none. `refresh_missing` asks again if the last answer was that there is
+    /// none, as after a run.
+    async fn branch_pull_request(
+        &self,
+        head: BranchHead<'_>,
+        refresh_missing: bool,
+    ) -> BranchPullRequest;
+
+    /// Drops what was read for the folder, after a change made to it.
+    fn forget(&self, cwd: &str);
+}
+
+/// A branch a folder is on.
+#[derive(Clone, Copy, Debug)]
+pub struct BranchHead<'a> {
+    pub cwd: &'a str,
+    pub branch: &'a str,
+    pub upstream_ref: Option<&'a str>,
+    pub default_branch: Option<&'a str>,
+    pub is_default_branch: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BranchPullRequest {
+    /// The `pr` of the folder's status.
+    pub pr: Option<serde_json::Value>,
+    /// The checked-out commit is what that pull request merged into the default
+    /// branch, so nothing of it is left to ship.
+    pub shipped: bool,
+}

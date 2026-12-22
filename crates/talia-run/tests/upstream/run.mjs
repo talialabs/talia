@@ -648,6 +648,18 @@ const scenarios = [
   { name: "refused-prompt", start: "fails", steps: [] },
   { name: "refused-resume", resume: true, steps: [] },
   { name: "refused-compact", text: " /Compact ", steps: [] },
+  // An adapter builds its records without the keys that have a decoding default,
+  // during a turn and outside one.
+  {
+    name: "records-as-built",
+    steps: [
+      { advance: START },
+      { emit: turnUpdated(START, "running") },
+      { emit: threadUpdated(START, "active"), asBuilt: true },
+      { outside: threadUpdated(START + 1, "active"), asBuilt: true },
+      ...ends(START),
+    ],
+  },
   // The agent reports a turn and then refuses it.
   {
     name: "refused-late",
@@ -735,6 +747,14 @@ const scenarios = [
 ];
 
 // --- Playing them ------------------------------------------------------------
+
+/** A thread of an `asBuilt` step, without the keys its decoder would fill in. */
+const built = (step, event) => {
+  if (!step.asBuilt) return event;
+  const { pendingBackgroundTasks, contextUsage, nativeMetadata, goal, ...providerThread } =
+    event.providerThread;
+  return { ...event, providerThread };
+};
 
 const encodeEvents = (events) =>
   events.map((event) => {
@@ -914,14 +934,14 @@ const play = (scenario, state) =>
     yield* settle;
     for (const [index, step] of scenario.steps.entries()) {
       log.push({ step: index });
-      if (step.emit) yield* Queue.offer(events, decodeAdapterEvent(step.emit));
+      if (step.emit) yield* Queue.offer(events, built(step, decodeAdapterEvent(step.emit)));
       else if (step.outside) {
         const exit = yield* Effect.exit(
           ingestor.ingestNormalized({
             providerSessionId: session,
             providerInstanceId,
             threadId: thread,
-            event: decodeAdapterEvent(step.outside),
+            event: built(step, decodeAdapterEvent(step.outside)),
           }),
         );
         log.push({ outside: Exit.isSuccess(exit) });
@@ -1044,9 +1064,9 @@ for (const scenario of done) {
     ...step,
     ...(step.store ? { store: filled(step.store) } : {}),
     ...(step.outside
-      ? { outside: encodeAdapterEvent(decodeAdapterEvent(step.outside)) }
+      ? { outside: built(step, encodeAdapterEvent(decodeAdapterEvent(step.outside))) }
       : {}),
-    ...(step.emit ? { emit: encodeAdapterEvent(decodeAdapterEvent(step.emit)) } : {}),
+    ...(step.emit ? { emit: built(step, encodeAdapterEvent(decodeAdapterEvent(step.emit))) } : {}),
   }));
 }
 const lines = done.map((scenario) => JSON.stringify(scenario)).join(",\n");

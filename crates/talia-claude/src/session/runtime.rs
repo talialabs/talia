@@ -238,12 +238,21 @@ impl SessionRuntime for ClaudeSession {
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         let steered = self.0.steer(&input).await;
-        steered.map_err(|error| AdapterError::Steer {
-            driver: driver(),
-            thread: input.provider_thread.id,
-            turn: input.provider_turn_id,
-            cause: Some(error),
-        })
+        let (thread, turn) = (input.provider_thread.id, input.provider_turn_id);
+        match steered {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(AdapterError::SteerDeclined {
+                driver: driver(),
+                thread,
+                turn,
+            }),
+            Err(error) => Err(AdapterError::Steer {
+                driver: driver(),
+                thread,
+                turn,
+                cause: Some(error),
+            }),
+        }
     }
 
     async fn apply_model_selection(

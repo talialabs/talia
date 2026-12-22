@@ -3,6 +3,7 @@
 //! behind the kernel's `WorktreeLaunches`. It also writes the thread's title
 //! ([`title`]), which upstream does beside it.
 
+mod child;
 mod error;
 mod intake;
 mod launch;
@@ -14,7 +15,7 @@ mod strategy;
 pub mod title;
 
 use talia_app::{Feature, Registry};
-use talia_kernel::{CommandGate, OrchestrationRegistry};
+use talia_kernel::{CommandGate, OrchestrationRegistry, RunPreparations};
 
 pub use error::{LaunchError, Underlying};
 pub use launch::{Launcher, Services};
@@ -41,6 +42,7 @@ impl Feature for LaunchFeature {
             worktrees: app.wants(),
         };
         let launcher = Launcher::new(services.clone());
+        app.provides::<dyn RunPreparations>(std::sync::Arc::new(launcher.clone()));
         let gate = app.wants::<dyn CommandGate>();
         let handler = PreparedRuns::handler(services);
         app.command("prepared-run.progress", handler.clone());

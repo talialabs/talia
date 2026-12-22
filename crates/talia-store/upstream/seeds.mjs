@@ -8,8 +8,10 @@ const literal = (value) => {
   if (typeof value === "number") return String(value);
   return `'${value.replaceAll("'", "''")}'`;
 };
-const insert = (table, row) =>
-  `INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES (${Object.values(row).map(literal).join(", ")});`;
+const insert = (table, given) => {
+  const row = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+  return `INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES (${Object.values(row).map(literal).join(", ")});`;
+};
 
 const at = (day) => `2026-10-${String(day).padStart(2, "0")}T12:00:00.000Z`;
 const json = JSON.stringify;
@@ -300,6 +302,161 @@ const cjkMessages = () => [
   message("streaming", "検索中", { streaming: 1 }),
 ];
 
+const row = (table, key, value, columns) =>
+  insert(`orchestration_v2_projection_${table}`, {
+    [key]: value.id,
+    thread_id: "thread:chat",
+    ...columns,
+    payload_json: json(value),
+  });
+
+const run = (ordinal, status, payload = {}, columns = {}) =>
+  row("runs", "run_id", { id: `run:${ordinal}`, ordinal, status, ...payload }, {
+    ordinal,
+    provider: "claudeAgent",
+    status,
+    requested_at: at(10),
+    completed_at: status === "running" || status === "queued" ? null : at(10 + (ordinal % 9)),
+    ...columns,
+  });
+
+const prompt = (ordinal, text, payload = {}, columns = {}) => {
+  const id = `item:prompt:${ordinal}`;
+  const value = { id, type: "user_message", messageId: `message:${ordinal}`, text, ...payload };
+  return row("turn_items", "turn_item_id", value, {
+    run_id: `run:${ordinal}`,
+    ordinal: ordinal * 10,
+    type: "user_message",
+    status: "completed",
+    updated_at: at(10),
+    ...columns,
+  });
+};
+
+const providerTurn = (ordinal, status, payload = {}) =>
+  row("provider_turns", "provider_turn_id", { id: `provider-turn:${ordinal}`, ...payload }, {
+    provider_thread_id: "provider-thread:one",
+    node_id: `node:${ordinal}`,
+    run_attempt_id: `attempt:${ordinal}`,
+    ordinal,
+    status,
+  });
+
+const subagent = (name, payload, columns = {}) =>
+  row("subagents", "subagent_id", { id: `node:${name}`, ...payload }, {
+    provider: "claudeAgent",
+    parent_node_id: "node:1",
+    origin: "app_owned",
+    status: payload.status,
+    updated_at: at(11),
+    ...columns,
+  });
+
+const checkpoint = (ordinal, status, columns = {}) =>
+  row("checkpoints", "checkpoint_id", { id: `checkpoint:${ordinal}`, status }, {
+    scope_id: "scope:root",
+    run_id: ordinal === 0 ? null : `run:${ordinal}`,
+    node_id: `node:${ordinal}`,
+    ordinal_within_scope: ordinal,
+    app_run_ordinal: ordinal === 0 ? null : ordinal,
+    status,
+    captured_at: at(11),
+    ...columns,
+  });
+
+const transfer = (name, type, status) =>
+  row("context_transfers", "context_transfer_id", { id: `context-transfer:${name}` }, {
+    thread_id: undefined,
+    source_thread_id: "thread:child",
+    target_thread_id: "thread:chat",
+    type,
+    status,
+    updated_at: at(11),
+  });
+
+// Migrations 164 to 173 index these tables, and 168 also counts from their rows
+// which runs a model change can be seen at.
+const liveWork = () => [
+  thread("thread:chat", {
+    pullRequests: [{ number: 7, watch: { startedAt: at(9), wakes: 0 } }],
+  }),
+  thread("thread:child", { lineage: { relationshipToParent: "subagent" } }),
+  thread("thread:deleted", { worktreePath: "/work/tree" }, { deleted_at: at(12) }),
+  thread("thread:broken", {}, { deleted_at: at(12), payload_json: "{not json" }),
+  prompt(1, "Look at the lighthouse"),
+  prompt(2, " /compact\u00a0"),
+  prompt(3, "/COMPACT", { attachments: [{ id: "a" }] }),
+  prompt(4, "Answer", { messageId: "async-answer:4" }),
+  prompt(5, "Later", { inputIntent: "queued_turn" }, { status: "pending" }),
+  prompt(6, "Now", { inputIntent: "queued_turn" }),
+  ...[1, 2, 3, 5, 6, 7].map((ordinal) =>
+    run(ordinal, "completed", {
+      userMessageId: `message:${ordinal}`,
+      startedAt: at(10),
+      ...(ordinal === 6 ? { freshContext: true } : {}),
+    }),
+  ),
+  run(4, "completed", { userMessageId: "async-answer:4" }),
+  run(8, "completed", { contextHandoffId: "context-handoff:8" }),
+  run(9, "completed", { restartCancelledBackgroundWork: [{ kind: "command" }] }),
+  run(10, "completed", { delegatedCompletion: { disposition: "stopped" } }),
+  run(11, "completed", { delegatedCompletion: { disposition: "open", reopenedAfterStop: true } }),
+  run(12, "completed", {}, { payload_json: "{not json" }),
+  run(13, "failed", { userMessageId: "message:1" }),
+  run(14, "running", { userMessageId: "message:1" }),
+  run(15, "queued"),
+  // Its prompt arrives after it.
+  run(16, "completed", { userMessageId: "message:16" }),
+  prompt(16, "Late"),
+  providerTurn(1, "completed", { tokenUsage: { updatedAt: at(10), totalTokens: 5 } }),
+  providerTurn(2, "completed", { tokenUsage: { updatedAt: "now" } }),
+  providerTurn(3, "running", { tokenUsage: null }),
+  providerTurn(4, "waiting"),
+  ...["pending", "running", "waiting", "completed"].map((status, index) =>
+    row("run_attempts", "attempt_id", { id: `attempt:${index}`, status }, {
+      run_id: `run:${index}`,
+      attempt_ordinal: 1,
+      root_node_id: `node:${index}`,
+      provider: "claudeAgent",
+      provider_thread_id: "provider-thread:one",
+      status,
+    }),
+  ),
+  checkpoint(0, "ready"),
+  checkpoint(1, "ready"),
+  checkpoint(2, "pending"),
+  checkpoint(3, "missing"),
+  transfer("one", "merge_back", "pending"),
+  transfer("two", "merge_back", "consumed"),
+  transfer("three", "fork", "pending"),
+  subagent("local", { status: "running", result: null }, { child_thread_id: "thread:child" }),
+  subagent("there", { status: "running", result: null, remoteChild: { environmentId: "e" } }),
+  subagent("stopped", { status: "cancelled", result: "x", remoteChild: { stoppedThere: false } }),
+  subagent("done", {
+    status: "completed",
+    result: "x",
+    remoteChild: { stoppedThere: true },
+    remoteResultRunId: "run:2",
+    completionDelivery: { state: "delivered", sharedRemoteResult: true },
+  }),
+  row("provider_threads", "provider_thread_id", {
+    id: "provider-thread:one",
+    nativeThreadRef: { driver: "claudeAgent", nativeId: "native-one", strength: "strong" },
+  }, { provider: "claudeAgent", driver: "claudeAgent", provider_instance_id: "claudeAgent",
+    status: "active", updated_at: at(11) }),
+  insert("task_folders", {
+    root: "/work/tasks/one",
+    real_root: "/work/tasks/one",
+    project_id: "alpha",
+    project_root: "/work/alpha",
+    anchor: "/work/alpha",
+    project_path: "alpha",
+    project_is_worktree: 0,
+    repositories_json: "[]",
+    created_at: at(11),
+  }),
+];
+
 /** Each database to stop at, and the rows put in it there. */
 export const stops = [
   [0, null],
@@ -313,5 +470,7 @@ export const stops = [
   [132, imageRows],
   [133, linkMessages],
   [162, cjkMessages],
+  [164, liveWork],
+  [168, liveWork],
   [172, null],
 ].map(([stop, rows]) => ({ at: stop, seed: rows ? rows().join("\n") : "" }));

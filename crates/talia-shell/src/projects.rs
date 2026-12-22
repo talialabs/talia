@@ -15,6 +15,18 @@ pub trait ProjectShells: Send + Sync {
 
     /// Each project event after `after_sequence`, in order and without end.
     fn changes(&self, after_sequence: i64) -> BoxStream<'static, Result<ProjectChange, Cause>>;
+
+    /// `list`, with the workspace roots whose repository identity has been
+    /// looked up (`resolvedRepositoryIdentityRoots`).
+    async fn enriched(&self) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
+        Ok((self.list().await?, Vec::new()))
+    }
+
+    /// Each workspace root whose identity is looked up from now on. `list`
+    /// has it from then on.
+    fn resolutions(&self) -> BoxStream<'static, String> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 #[derive(Clone, Debug)]

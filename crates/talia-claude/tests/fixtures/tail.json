@@ -1,0 +1,390 @@
+{
+ "tails": [
+  {
+   "name": "grows",
+   "steps": [
+    {
+     "add": "b25lCg==",
+     "chunks": [
+      "one\n"
+     ]
+    },
+    {
+     "add": "dHdvCg==",
+     "chunks": [
+      "two\n"
+     ]
+    },
+    {
+     "chunks": []
+    },
+    {
+     "stop": true,
+     "add": "dGhyZWUK",
+     "chunks": [
+      "three\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "appears later",
+   "steps": [
+    {
+     "chunks": []
+    },
+    {
+     "chunks": []
+    },
+    {
+     "add": "bGF0ZQo=",
+     "chunks": [
+      "late\n"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "never appears",
+   "steps": [
+    {
+     "chunks": []
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "appears with the end",
+   "steps": [
+    {
+     "chunks": []
+    },
+    {
+     "stop": true,
+     "add": "dG9vIGxhdGUK",
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "over before the first look",
+   "steps": [
+    {
+     "stop": true,
+     "add": "cXVpY2sK",
+     "chunks": [
+      "quick\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "of another session",
+   "steps": [
+    {
+     "add": "bm90IG1pbmUK",
+     "session": "other",
+     "chunks": []
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "a character in two parts",
+   "steps": [
+    {
+     "add": "Y8M=",
+     "chunks": [
+      "c"
+     ]
+    },
+    {
+     "add": "qQo=",
+     "chunks": [
+      "é\n"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "ends inside a character",
+   "steps": [
+    {
+     "add": "Y+KC",
+     "chunks": [
+      "c"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": [
+      "�"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no text",
+   "steps": [
+    {
+     "add": "/2HiKPCfYg==",
+     "chunks": [
+      "�a�(�b"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "a mark at the start",
+   "steps": [
+    {
+     "add": "77s=",
+     "chunks": []
+    },
+    {
+     "add": "v2E=",
+     "chunks": [
+      "a"
+     ]
+    },
+    {
+     "add": "77u/Yg==",
+     "chunks": [
+      "﻿b"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "starts over",
+   "steps": [
+    {
+     "add": "YSBsb25nIGxpbmUK",
+     "chunks": [
+      "a long line\n"
+     ]
+    },
+    {
+     "replace": true,
+     "add": "bmV3Cg==",
+     "chunks": [
+      "new\n"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "is emptied",
+   "steps": [
+    {
+     "add": "YSBsb25nIGxpbmUK",
+     "chunks": [
+      "a long line\n"
+     ]
+    },
+    {
+     "replace": true,
+     "add": "",
+     "chunks": []
+    },
+    {
+     "add": "bmV3Cg==",
+     "chunks": [
+      "new\n"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "is removed",
+   "steps": [
+    {
+     "add": "b25lCg==",
+     "chunks": [
+      "one\n"
+     ]
+    },
+    {
+     "remove": true,
+     "chunks": []
+    },
+    {
+     "add": "b25lCnR3bwo=",
+     "chunks": [
+      "two\n"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "faster than it is read",
+   "steps": [
+    {
+     "add": "c3RhcnQK",
+     "chunks": [
+      "start\n"
+     ]
+    },
+    {
+     "add": "w6kK",
+     "repeat": 100000,
+     "chunks": [
+      {
+       "length": 174764,
+       "start": "\n\né\né\né\né\né\né\né\né\né\n",
+       "end": "é\né\né\né\né\né\né\né\né\né\n"
+      }
+     ]
+    },
+    {
+     "add": "ZW5kLgo=",
+     "chunks": [
+      "end.\n"
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  },
+  {
+   "name": "long from the start",
+   "steps": [
+    {
+     "add": "MDEyMzQ1Njc4OQo=",
+     "repeat": 40000,
+     "chunks": [
+      {
+       "length": 262145,
+       "start": "\n89\n0123456789\n01234",
+       "end": "23456789\n0123456789\n"
+      }
+     ]
+    },
+    {
+     "stop": true,
+     "chunks": []
+    }
+   ]
+  }
+ ],
+ "roots": [
+  {
+   "env": {},
+   "cwd": "/work/project",
+   "linux": "/tmp/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  },
+  {
+   "env": {
+    "TMPDIR": "/var/x/T/"
+   },
+   "cwd": "/work/project",
+   "linux": "/var/x/T/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  },
+  {
+   "env": {
+    "TMPDIR": "",
+    "TMP": "/tmp/user"
+   },
+   "cwd": "/work/project",
+   "linux": "/tmp/user/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  },
+  {
+   "env": {
+    "TEMP": "/temp",
+    "TMP": ""
+   },
+   "cwd": "/work/project",
+   "linux": "/temp/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  },
+  {
+   "env": {
+    "TMPDIR": "tmp"
+   },
+   "cwd": "/work/project",
+   "linux": "/work/project/tmp/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  },
+  {
+   "env": {
+    "TMPDIR": "../tmp/./a"
+   },
+   "cwd": "/work/project",
+   "linux": "/work/tmp/a/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  },
+  {
+   "env": {
+    "CLAUDE_CODE_TMPDIR": " /srv/claude ",
+    "TMPDIR": "/x"
+   },
+   "cwd": "/work/project",
+   "linux": "/srv/claude/claude-<uid>",
+   "darwin": "/srv/claude/claude-<uid>"
+  },
+  {
+   "env": {
+    "CLAUDE_CODE_TMPDIR": "  ",
+    "TMPDIR": "/x"
+   },
+   "cwd": "/work/project",
+   "linux": "/x/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  },
+  {
+   "env": {
+    "CLAUDE_CODE_TMPDIR": "../claude"
+   },
+   "cwd": "/work/project",
+   "linux": "/work/claude/claude-<uid>",
+   "darwin": "/work/claude/claude-<uid>"
+  },
+  {
+   "env": {
+    "TMPDIR": "/x"
+   },
+   "cwd": null,
+   "linux": "/x/claude-<uid>",
+   "darwin": "/tmp/claude-<uid>"
+  }
+ ]
+}

@@ -220,6 +220,7 @@ impl Comparison<'_> {
         )
         .env(env)
         .max_output(self.patch_limit)
+        .cut()
         .stop_at_limit();
         if allow_failure {
             exec = exec.allow_failure();
@@ -725,7 +726,7 @@ impl GitDriver {
                 comparison.with_paths(patch),
             )
             .max_output(comparison.patch_limit)
-            .truncate();
+            .cut();
             let ran = self.run_git(exec).await?;
             (
                 collapse_binary_format_patches(&ran.stdout),

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# The last check of a package before somebody uses it: both browser walks on
+# exactly its files, first with the scripted agent, then with the real `claude`.
+#
+#   scripts/acceptance [folder] [--look redesign] [--scripted-only] [--out <directory>]
+#
+#   folder            what scripts/package.sh made; default ~/.local/share/talia-app
+#   --look            where the packed web app has its controls (tests/web/walk)
+#   --scripted-only   without the real agent, which costs a little
+#   --out             pictures and logs; default target/acceptance
+#
+# Everything temporary is in one folder of this run, which is removed at the end.
+# The server gets a temporary HOME, temporary data, a free port and none of this
+# shell's environment, so it can run beside a talia that is in use. The real agent needs
+# TALIA_REAL_CLAUDE_CONFIG_DIR, the configuration folder of the login to use; the
+# walk explains what it takes from there (crates/talia-server/tests/web/walk).
+#
+# The last line is ACCEPTED or REFUSED and the exit code says the same.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+usage() { echo "usage: scripts/acceptance [folder] [--look <name>] [--scripted-only] [--out <directory>]" >&2; exit 2; }
+folder=
+look=upstream
+real=yes
+out=$root/target/acceptance
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --look) [ $# -ge 2 ] || usage; look=$2; shift ;;
+    --out) [ $# -ge 2 ] || usage; out=$2; shift ;;
+    --scripted-only) real= ;;
+    -*) usage ;;
+    *) [ -z "$folder" ] || usage; folder=$1 ;;
+  esac
+  shift
+done
+folder=$(realpath -m "${folder:-$HOME/.local/share/talia-app}")
+for file in talia web/index.html VERSION; do
+  if [ ! -f "$folder/$file" ]; then echo "no package in $folder: $file is missing" >&2; exit 2; fi
+done
+if [ -n "$real" ] && [ -z "${TALIA_REAL_CLAUDE_CONFIG_DIR:-}" ]; then
+  echo "the real agent needs TALIA_REAL_CLAUDE_CONFIG_DIR; --scripted-only goes without it" >&2
+  exit 2
+fi
+
+# Not directly in /tmp, where others tidy up too.
+TMPDIR=$(mktemp -d "${TMPDIR:-/tmp}/talia-acceptance-XXXXXX")
+export TMPDIR
+trap 'rm -rf "${TMPDIR:?}"' EXIT
+
+echo "$folder"
+cat "$folder/VERSION"
+sums() { (cd "$folder" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum); }
+before=$(sums)
+failed=
+walk() {
+  local name=$1
+  shift
+  echo
+  echo "== $name"
+  "$root/crates/talia-server/tests/web/walk" --package "$folder" --look "$look" --out "$out/$name" "$@" || failed="$failed $name"
+}
+walk scripted
+if [ -n "$real" ]; then walk real --real-claude; fi
+if [ "$(sums)" != "$before" ]; then failed="$failed files-changed-meanwhile"; fi
+
+echo
+if [ -n "$failed" ]; then echo "REFUSED:$failed"; exit 1; fi
+if [ -n "$real" ]; then echo "ACCEPTED"; else echo "ACCEPTED, without the real agent"; fi

@@ -406,6 +406,7 @@ impl Inner {
 
     async fn after_auto_pull(&self, cwd: &str) -> Result<()> {
         self.workflow.git.invalidate_status(Path::new(cwd)).await?;
+        self.workflow.forget_pull_request(cwd);
         self.refresh_local(cwd).await?;
         let read = self.read_remote(cwd, false, false).await?;
         self.state().folder(cwd).set_remote(read.remote);
@@ -468,6 +469,7 @@ impl Inner {
         let _lock = self.remote_locks.lock(cwd).await;
         let refresh_upstream = !self.policy.fetch_interval().is_zero();
         self.workflow.git.invalidate_status(Path::new(cwd)).await?;
+        self.workflow.forget_pull_request(cwd);
         let read = self.read_remote(cwd, refresh_upstream, false).await?;
         if refresh_upstream {
             let demand = [as_named.to_owned()];
@@ -665,8 +667,8 @@ impl Broadcaster {
         }
     }
 
-    /// For the end of a run: the local part, and how far the branch is from its
-    /// upstream without a fetch.
+    /// For the end of a run: the local part, how far the branch is from its
+    /// upstream without a fetch, and its pull request.
     pub async fn refresh_local_status(&self, cwd: &str) -> Result<()> {
         let inner = &self.0;
         let cwd = &real_folder(cwd).await;
@@ -687,6 +689,27 @@ impl Broadcaster {
                 value.behind_count = now.behind_count;
                 folder.set_remote(Some(CachedRemote {
                     branch: Some(now.ref_name),
+                    value: Some(Arc::new(value)),
+                    read,
+                }));
+            }
+        }
+        // A run may have opened the pull request.
+        if followed(inner.cached_remote(cwd)).is_some()
+            && let Some(pr) = inner.workflow.pull_request_after_run(cwd).await?
+        {
+            let mut state = inner.state();
+            let read = state.next();
+            let folder = state.folder(cwd);
+            if let Some(remote) = &folder.remote
+                && let Some(value) = &remote.value
+                && value.pr != pr
+            {
+                let mut value = VcsStatusRemoteResult::clone(value);
+                value.pr = pr;
+                let branch = remote.branch.clone();
+                folder.set_remote(Some(CachedRemote {
+                    branch,
                     value: Some(Arc::new(value)),
                     read,
                 }));

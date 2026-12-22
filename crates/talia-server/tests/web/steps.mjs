@@ -1,11 +1,15 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
-export const REAL = { model: "claude-haiku-5-5", commands: ["echo talia-42", "sleep 60"] };
+export const REAL = {
+  model: "claude-haiku-5-5",
+  commands: ["echo talia-42", "sleep 60"],
+  titleModel: "claude-haiku-4-5",
+};
 
 const HELLO = "This is the second paragraph.";
 
@@ -20,6 +24,15 @@ const LOOKS = {
   upstream: {
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
     closePanel: (page) => page.getByRole("button", { name: "Toggle right panel" }).click(),
+    chooseNewWorktree: async (page) => {
+      await page.getByRole("combobox", { name: "Workspace" }).click();
+      await page.getByRole("option", { name: "New worktree" }).click();
+    },
+    openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    closeTerminal: async (page) => {
+      await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+      await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    },
   },
   redesign: {
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -32,6 +45,21 @@ const LOOKS = {
         await tabs.first().click();
         await waitUntil(async () => (await tabs.count()) < before, "the tab is closed");
       }
+    },
+    chooseNewWorktree: async (page) => {
+      await page.getByRole("button", { name: /^Workspace: / }).click();
+      await page.getByRole("menuitemradio", { name: /^New worktree/ }).click();
+    },
+    /** A terminal is a tab like the others. */
+    openTerminal: async (page) => {
+      await page.getByRole("button", { name: "New tab" }).last().click();
+      await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
+    },
+    closeTerminal: async (page) => {
+      await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+      const question = page.getByRole("alertdialog", { name: /^Close / });
+      await question.getByRole("button", { name: "Confirm" }).click();
+      await question.waitFor({ state: "hidden" });
     },
   },
 };
@@ -145,6 +173,27 @@ async function restart(walk) {
   await shoot("after-restart");
   detail(before.map((line) => `  | ${line}`).join("\n"));
   assert.deepEqual(await conversation(page), before, "the conversation after the restart");
+}
+
+/** The thread is called what the agent called it, not after the first message. */
+async function title({ page, sandbox, shoot }) {
+  const log = join(sandbox.dir, "real-claude.log");
+  const given = () => readFileSync(log, "utf8").split("\n").find((line) => line.startsWith('{"title":'));
+  await waitUntil(given, "the agent gave a title");
+  const { title } = JSON.parse(given());
+  await page.getByText(title, { exact: true }).first().waitFor();
+  await shoot("title");
+}
+
+/** The agent uses a tool of the server's own: what it sends stands in the thread. */
+async function sendToUser({ page, settle, shoot }) {
+  const sentence = "The walk sends its regards.";
+  const shown = page.getByRole("region", { name: "Conversation" }).getByText(sentence, { exact: true });
+  await send(page, `Call the t3-code tool send_to_user once with exactly this message: ${sentence} Then answer with the single word: sent`);
+  await said(page, /^sent\W*$/i).waitFor({ timeout: 90_000 });
+  await shown.waitFor();
+  await settle();
+  await shoot("sent-to-user");
 }
 
 /** Only an agent that resumed the conversation can answer this. */
@@ -431,13 +480,151 @@ async function queue(walk) {
   assert.equal(await page.getByRole("region", { name: /queued message/ }).count(), 0, "the queue is empty");
 }
 
+/** For the last step: what the open thread looks like now. */
+async function remember({ page, kept }, name) {
+  await page.waitForURL((url) => !url.pathname.startsWith("/draft/"));
+  kept.push({ name, address: page.url(), rows: await conversation(page) });
+}
+
+/** Takes the last message back, and the files of its turn too if `button` says so. */
+async function takeBack(walk, button, picture) {
+  const { page, settle, shoot } = walk;
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.waitFor();
+  await shoot(`${picture}-question`);
+  await dialog.getByRole("button", { name: button }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await said(page, "Wrote parity.txt.").waitFor({ state: "hidden" });
+  await settle();
+  await shoot(picture);
+  assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
+  await composer(page).fill("");
+}
+
+/** The folders of the worktrees, by the project's file in each. */
+function worktrees({ sandbox }) {
+  const root = join(sandbox.base, "worktrees");
+  const files = existsSync(root) ? readdirSync(root, { recursive: true }) : [];
+  return files.filter((name) => name.endsWith("/README.md")).map((name) => join(root, dirname(name)));
+}
+
+/** Starts a thread in a worktree of its own and returns the folder. */
+async function inNewWorktree(walk, text, answer) {
+  const { page, settle } = walk;
+  const before = worktrees(walk);
+  await newThread(walk);
+  await LOOKS[walk.look].chooseNewWorktree(page);
+  await send(page, text);
+  await said(page, answer).waitFor();
+  await settle();
+  const made = worktrees(walk).filter((folder) => !before.includes(folder));
+  assert.equal(made.length, 1, "one worktree more");
+  return made[0];
+}
+
+/**
+ * A message is taken back, once with what the agent did to a file and once
+ * without it, and the thread goes on from there. The app offers the first only
+ * to a thread with a worktree of its own.
+ */
+async function undo(walk) {
+  const { page, settle } = walk;
+  const folder = await inNewWorktree(walk, "Hello before the undo", HELLO);
+  const file = join(folder, "parity.txt");
+  const readme = join(folder, "README.md");
+  const committed = readFileSync(readme, "utf8");
+  const before = await conversation(page);
+
+  const write = async () => {
+    // An edit of one's own since the last turn: taken back with the files too.
+    writeFileSync(readme, "my own words\n");
+    await send(page, "PARITY WRITE a file to take back");
+    await said(page, "Wrote parity.txt.").waitFor();
+    await settle();
+    assert.equal(readFileSync(file, "utf8"), "parity\n", "the agent wrote the file");
+  };
+  await write();
+  await takeBack(walk, "Revert files too", "undone-with-files");
+  assert.ok(!existsSync(file), "the agent's file is gone from the disk");
+  assert.equal(readFileSync(readme, "utf8"), committed, "the changed file is as it was");
+  assert.deepEqual(await conversation(page), before, "the conversation is as it was");
+
+  await write();
+  await takeBack(walk, "Revert and keep changes", "undone-without-files");
+  assert.equal(readFileSync(file, "utf8"), "parity\n", "the file stays as the agent left it");
+  assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and so does the other");
+  assert.deepEqual(await conversation(page), before, "the conversation is as it was, again");
+
+  await send(page, "PARITY TOOL after the undo");
+  await approveIfAsked(page, "The command ran.");
+  await settle();
+  await remember(walk, "undo");
+}
+
+/** The scripted agent asks for its command even with full access. */
+async function approveIfAsked(page, answer) {
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.or(said(page, answer)).first().waitFor();
+  if (await approve.isVisible()) await approve.click();
+  await said(page, answer).waitFor();
+}
+
+/** A thread gets a worktree of its own, and the agent works in it. */
+async function worktree(walk) {
+  const { page, sandbox, shoot } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  const folder = await inNewWorktree(walk, "PARITY WRITE a file", "Wrote parity.txt.");
+  await shoot("worktree");
+  assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "the agent works in the worktree");
+  assert.ok(!existsSync(join(sandbox.project, "parity.txt")), "the project's own folder is untouched");
+  await page.getByRole("combobox", { name: /^Branch: (?!main$|Select ref$)/ }).waitFor();
+  await remember(walk, "worktree");
+}
+
+/** What is not committed after a turn, down to the line. */
+async function review(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await page.getByRole("button", { name: /^Changes .*1 additions, 0 deletions/ }).click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("button", { name: "Expand parity.txt" }).click();
+  await panel.getByText(/^\s*parity\s*$/).first().waitFor();
+  await settle(800);
+  await shoot("review");
+  await LOOKS[walk.look].closePanel(page);
+  await remember(walk, "review");
+}
+
+/** The threads of the steps before are the same after another restart, and go on. */
+async function restartAgain(walk) {
+  const { page, settle, shoot, kept } = walk;
+  assert.ok(kept.length > 0, "a step before left a thread");
+  await walk.restart();
+  for (const { name, address, rows } of kept) {
+    await page.goto(address);
+    await page.locator("[data-timeline-row-id]").first().waitFor();
+    await settle();
+    assert.deepEqual(await conversation(page), rows, `the thread of "${name}" after the restart`);
+    await send(page, "Still there?");
+    await said(page, "Still there?").waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await said(page, HELLO).waitFor();
+    await settle();
+    await shoot(`${name}-after-restart`);
+  }
+}
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
   await newThread(walk);
   await send(page, "A thread for a terminal");
   await said(page, HELLO).waitFor();
-  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
+  await LOOKS[walk.look].openTerminal(page);
   const input = page.getByRole("textbox", { name: "Terminal input" });
   // The canvas draws the screen; this element holds its text.
   const screen = page.locator("pre.sr-only");
@@ -481,10 +668,12 @@ async function terminal(walk) {
   await shows("talia-42");
   await settle();
   await shoot("terminal-after-reload");
-  await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+  // The question hides the page behind it, so it has to be answered before anything counts as gone.
+  await LOOKS[walk.look].closeTerminal(page);
   await input.waitFor({ state: "detached" });
   const calls = walk.calls.lines().filter((line) => /terminal/i.test(line) && /^(FAILS|missing)/.test(line));
   assert.deepEqual(calls, [], "every terminal call is answered");
+  await remember(walk, "terminal");
 }
 
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
@@ -515,8 +704,10 @@ const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
   { name: "a tool, a stop and an answer", run: converse, needs: ["add a project"], real: true, small: true },
+  { name: "a title for the thread", run: title, needs: ["a tool, a stop and an answer"], real: "only" },
   { name: "the same after a restart", run: restart, needs: ["a tool, a stop and an answer"], real: true, small: true },
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
+  { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
@@ -527,7 +718,11 @@ const STEPS = [
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a small window", run: smallWindow, needs: ["a tool, a stop and an answer"], small: "only" },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
+  { name: "undo, with and without files", run: undo, needs: ["add a project"] },
+  { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
+  { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */

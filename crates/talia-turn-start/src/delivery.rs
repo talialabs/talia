@@ -22,9 +22,9 @@ use talia_kernel::{Cause, SinkError, Write, cause};
 use talia_model::*;
 use talia_prims::js;
 use talia_provider::*;
+use talia_rules::history::{self, Omitted, Selection};
 
 use crate::handoff::{self, Earlier};
-use crate::history::{self, Omitted, Selection};
 use crate::prompt;
 use crate::starter::Start;
 

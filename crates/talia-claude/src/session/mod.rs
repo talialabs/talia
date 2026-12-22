@@ -12,8 +12,10 @@ mod permissions;
 mod rollback;
 mod runtime;
 mod steer;
+mod tails;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -55,6 +57,8 @@ struct Live {
     pending_selection: Option<Selection>,
     launch_settings: Option<Map<String, Value>>,
     cwd: Option<String>,
+    /// Where it keeps what running commands print.
+    output_root: PathBuf,
     prompt_suggestions: bool,
     /// The permission mode it runs in now, and the one it started in.
     mode: String,
@@ -84,6 +88,8 @@ struct State {
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
     /// Calls that are being moved to the background for a steer.
     moving: HashSet<String>,
+    /// What running commands print, by the node of the call.
+    tails: HashMap<NodeId, Arc<tails::Running>>,
 }
 
 struct Shared {
@@ -163,6 +169,7 @@ pub(crate) fn open(
             availability: None,
             requests: IndexMap::new(),
             moving: HashSet::new(),
+            tails: HashMap::new(),
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
@@ -245,6 +252,12 @@ impl Shared {
             let now = self.adapter.host.env.now();
             let (step, value) = change(&mut state, now)?;
             for event in step.events {
+                if let AdapterEvent::TurnTerminal { turn, .. } = &event {
+                    self.adapter.turn_ended(turn);
+                }
+                if let AdapterEvent::NodeUpdated(node) = &event {
+                    state.end_tail(node);
+                }
                 state.emit(event);
             }
             (step.actions, value)
@@ -281,6 +294,14 @@ impl Shared {
                     }
                 });
             }
+            Action::TailOutput {
+                process,
+                node,
+                thread,
+                item,
+                session_id,
+                task_id,
+            } => self.tail(process, node, (thread, item), (&session_id, &task_id)),
             Action::SteerWaits { process } => self.move_calls_for_steer(process),
             Action::TurnSettled { process, .. } => {
                 let waits = self.lock().live.as_ref().is_some_and(|live| {

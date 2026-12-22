@@ -40,6 +40,7 @@ talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
+talia-cmd-fork = { path = "../talia-cmd-fork" }
 talia-cmd-message = { path = "../talia-cmd-message" }
 talia-cmd-queue = { path = "../talia-cmd-queue" }
 talia-cmd-thread = { path = "../talia-cmd-thread" }
@@ -57,6 +58,7 @@ talia-mcp = { path = "../talia-mcp" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
+talia-pull-requests = { path = "../talia-pull-requests" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }
@@ -64,6 +66,7 @@ talia-rpc = { path = "../talia-rpc" }
 talia-run = { path = "../talia-run" }
 talia-schedules = { path = "../talia-schedules" }
 talia-schema = { path = "../talia-schema" }
+talia-search = { path = "../talia-search" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
 talia-settings = { path = "../talia-settings" }
