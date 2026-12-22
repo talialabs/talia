@@ -6,7 +6,9 @@
 mod files;
 pub mod rules;
 
-pub use files::background_image;
+// What `talia theme` publishes with when it has only the folder.
+pub use files::{MAX_FILE_BYTES, background_image, published, read_guarded};
+pub use rules::{has_colors, is_id, is_publishable, stock};
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -418,7 +420,7 @@ mod tests {
             let _ = sender.send(event);
         });
         let _watcher = watcher.unwrap();
-        files::published(folder.path());
+        let _ = files::published(folder.path());
         std::fs::write(folder.path().join("new.json"), "{}").unwrap();
         // Told in the order it happened, so the first news is of the new file.
         let first = told.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
