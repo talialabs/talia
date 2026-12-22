@@ -3,9 +3,10 @@
 //! that run on it. Upstream's `ProviderAuthService.ts`.
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
@@ -17,6 +18,7 @@ use talia_model::ProviderInstanceId;
 use talia_provider::failure::UserFacing;
 use talia_providers::Host;
 use talia_providers::config::{self, CLAUDE, Instance};
+use tokio_util::sync::CancellationToken;
 
 use crate::claude::ClaudeSignIn;
 use crate::flow::{CallbackMode, Flow, Owner, Refused, StopSessions, refused};
@@ -39,14 +41,41 @@ pub struct Deps {
 type Credentials = (Owner, String);
 
 struct Controller {
+    /// As [`runtime`] leaves it.
     instance: Instance,
     credentials: Credentials,
     flow: Flow,
 }
 
+#[derive(Default)]
+struct Controllers {
+    live: Vec<Arc<Controller>>,
+    /// Logins that a controller which is gone may still change, each until its
+    /// token ends.
+    closing: Vec<(Credentials, CancellationToken)>,
+}
+
+impl Controllers {
+    fn is_closing(&self, credentials: &Credentials) -> bool {
+        let mut closing = self.closing.iter();
+        closing.any(|(of, ended)| of == credentials && !ended.is_cancelled())
+    }
+}
+
+/// An instance without what is only for showing it: a change of that does not
+/// make it another one (`withoutPresentation`).
+fn runtime(mut instance: Instance) -> Instance {
+    instance.entry.display_name = None;
+    instance.entry.accent_color = None;
+    instance.entry.usage_access = None;
+    instance
+}
+
+const CHANGING: &str = "This provider's sign-in is changing. Try again after it finishes.";
+
 pub struct SignIns {
     deps: Deps,
-    controllers: Mutex<Vec<Arc<Controller>>>,
+    controllers: Mutex<Controllers>,
     /// Held while a call starts to change credentials, of whichever instance.
     changing: tokio::sync::Mutex<()>,
 }
@@ -102,25 +131,48 @@ impl SignIns {
     }
 
     fn controllers(&self) -> Vec<Arc<Controller>> {
+        self.up_to_date().live.clone()
+    }
+
+    fn up_to_date(&self) -> MutexGuard<'_, Controllers> {
+        let mut controllers = self.locked();
+        // Read under the lock: older ones would bring back an instance that is
+        // gone and end the sign-in of the present one.
         let instances = config::instances(&(self.deps.settings)());
-        let mut controllers = self
-            .controllers
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let mut before = std::mem::take(&mut *controllers);
+        let mut before = std::mem::take(&mut controllers.live);
         for instance in instances {
+            let instance = runtime(instance);
             let kept = before.iter().position(|kept| kept.instance == instance);
             let controller = match kept {
                 Some(at) => Some(before.swap_remove(at)),
                 None => self.build(instance).map(Arc::new),
             };
-            controllers.extend(controller);
+            controllers.live.extend(controller);
         }
+        controllers
+            .closing
+            .retain(|(_, ended)| !ended.is_cancelled());
         for gone in before {
-            // It ends by itself; nobody waits for it.
-            drop(gone.flow.close());
+            let mut close = Box::pin(gone.flow.close());
+            if close.as_mut().now_or_never().is_some() {
+                continue;
+            }
+            let ended = CancellationToken::new();
+            let closing = (gone.credentials.clone(), ended.clone());
+            controllers.closing.push(closing);
+            let ended = ended.drop_guard();
+            tokio::spawn(async move {
+                close.await;
+                drop(ended);
+            });
         }
-        controllers.clone()
+        controllers
+    }
+
+    fn locked(&self) -> MutexGuard<'_, Controllers> {
+        self.controllers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn controller(
@@ -160,10 +212,15 @@ impl SignIns {
         controller: &Controller,
         operation: &'static str,
     ) -> Result<(), Refused> {
-        let mut sharing = self.sharing(&controller.credentials).into_iter();
-        if sharing
-            .any(|other| other.instance.id != controller.instance.id && other.flow.is_changing())
-        {
+        let controllers = self.up_to_date();
+        if controllers.is_closing(&controller.credentials) {
+            return Err(refused(operation, CHANGING));
+        }
+        if controllers.live.iter().any(|other| {
+            other.credentials == controller.credentials
+                && other.instance.id != controller.instance.id
+                && other.flow.is_changing()
+        }) {
             return Err(refused(
                 operation,
                 "Another provider instance is changing this shared sign-in. Finish or cancel it first.",
@@ -269,21 +326,25 @@ impl SignIns {
 
     /// Ends every sign-in that runs, and what it started.
     pub async fn close(&self) {
-        let controllers = std::mem::take(
-            &mut *self
-                .controllers
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner),
-        );
-        futures_util::future::join_all(controllers.iter().map(|one| one.flow.close())).await;
+        let Controllers { live, closing } = std::mem::take(&mut *self.locked());
+        futures_util::future::join_all(live.iter().map(|one| one.flow.close())).await;
+        futures_util::future::join_all(closing.iter().map(|(_, ended)| ended.cancelled())).await;
     }
 }
 
 impl SignInGate for SignIns {
     fn admit(&self, id: &ProviderInstanceId) -> Result<SignInPass, Cause> {
-        let controllers = self.controllers();
-        let Some(own) = controllers.iter().find(|found| &found.instance.id == id) else {
-            return Ok(SignInPass::default());
+        let changing = || Err(cause(UserFacing(CHANGING.to_owned())));
+        let (controllers, own) = {
+            let controllers = self.up_to_date();
+            let own = controllers.live.iter().find(|own| &own.instance.id == id);
+            let Some(own) = own.cloned() else {
+                return Ok(SignInPass::default());
+            };
+            if controllers.is_closing(&own.credentials) {
+                return changing();
+            }
+            (controllers.live.clone(), own)
         };
         let sharing = controllers
             .iter()
@@ -294,9 +355,7 @@ impl SignInGate for SignIns {
             // withdraws it.
             pass.0.push(controller.flow.access());
             if controller.flow.is_changing() {
-                return Err(cause(UserFacing(
-                    "This provider's sign-in is changing. Try again after it finishes.".to_owned(),
-                )));
+                return changing();
             }
         }
         Ok(pass)

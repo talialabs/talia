@@ -3,6 +3,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
@@ -12,6 +13,7 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::{self, id};
 use talia_kernel::*;
 use talia_model::*;
+use talia_prims::ManualClock;
 use talia_provider::{AdapterEvents, OpenSession, SessionRuntime};
 use talia_providers::{Host, Timeouts};
 use talia_sign_ins::service::{Deps, SignIns, Source, Subscribe, answer};
@@ -138,6 +140,7 @@ impl SettingsReader for Settings {
 }
 
 struct World {
+    clock: ManualClock,
     folder: tempfile::TempDir,
     settings: Arc<Settings>,
     released: Arc<Released>,
@@ -163,8 +166,12 @@ impl World {
             ("HOME", folder.path().into()),
         ];
         let current = Arc::clone(&world_settings);
+        let clock = ManualClock::default();
         let sign_ins = SignIns::new(Deps {
-            env: testing::env(),
+            env: Env {
+                clock: Arc::new(clock.clone()),
+                ..testing::env()
+            },
             host: Host {
                 env: env.map(|(name, value)| (name.into(), value)).into(),
                 state_dir: folder.path().into(),
@@ -177,6 +184,7 @@ impl World {
             snapshots: None,
         });
         let world = Self {
+            clock,
             settings: world_settings,
             folder,
             released,
@@ -343,12 +351,19 @@ async fn an_instance_with_other_settings_starts_anew() {
     let access = world.sign_ins.admit(&id("claudeAgent"));
     assert!(access.is_err());
 
+    // How it is shown, and another instance, are nothing to a sign-in.
     let mut instances = world.instances();
-    instances["apart"]["displayName"] = json!("Other");
+    instances["claudeAgent"]["displayName"] = json!("Renamed");
+    instances["claudeAgent"]["accentColor"] = json!("#112233");
+    instances["claudeAgent"]["usageAccess"] = json!("allowed");
+    instances["apart"]["config"]["homePath"] = json!(world.folder.path().join("elsewhere"));
     world.configure(&instances);
     assert!(world.admits("claudeAgent").is_err(), "it is the same one");
+    let start = world.call("start", json!({"instanceId": "claudeAgent"}));
+    let still = start.await.unwrap();
+    assert_eq!(still["flowId"], waiting["flowId"]);
 
-    instances["claudeAgent"]["displayName"] = json!("Renamed");
+    instances["claudeAgent"]["environment"] = json!([{"name": "A", "value": "b"}]);
     world.configure(&instances);
     phase(&mut own, "idle").await;
     let cancel = json!({"instanceId": "claudeAgent", "flowId": waiting["flowId"]});
@@ -361,6 +376,39 @@ async fn an_instance_with_other_settings_starts_anew() {
     phase(&mut twin, "idle").await;
     world.configure(&instances);
     while twin.recv().await.is_some() {}
+    world.sign_ins.close().await;
+}
+
+/// The login of an instance that is gone may still write to its folder.
+#[tokio::test]
+async fn nothing_uses_a_login_that_still_ends() {
+    let world = World::new(Vec::new());
+    let script = format!("#!/bin/sh\ntrap '' TERM\necho {LINK}\nread -r code\n");
+    std::fs::write(world.claude(), script).unwrap();
+    let mut own = world.follow("claudeAgent");
+    let start = |instance: &str| world.call("start", json!({"instanceId": instance}));
+    start("claudeAgent").await.unwrap();
+    phase(&mut own, "waiting").await;
+
+    let mut instances = world.instances();
+    instances["claudeAgent"]["config"]["homePath"] = json!(world.folder.path().join("new"));
+    world.configure(&instances);
+    let changing = "This provider's sign-in is changing. Try again after it finishes.";
+    assert!(world.admits("claudeAgent").is_ok(), "it has another login");
+    assert_eq!(world.admits("twin").unwrap_err(), changing);
+    assert_eq!(detail(start("twin").await), changing);
+    let logout = world.call("logout", json!({"instanceId": "twin"}));
+    assert_eq!(detail(logout.await), changing);
+    // Back at the old login it is no other: that is still being written.
+    world.configure(&world.instances());
+    assert_eq!(world.admits("claudeAgent").unwrap_err(), changing);
+
+    // What does not end by itself is killed.
+    while world.admits("twin").is_err() {
+        world.clock.advance(Duration::from_secs(3)).await;
+    }
+    assert!(world.admits("claudeAgent").is_ok());
+    start("twin").await.unwrap();
     world.sign_ins.close().await;
 }
 

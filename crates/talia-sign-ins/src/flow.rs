@@ -18,6 +18,7 @@ use talia_contracts::ProviderInstanceId;
 use talia_kernel::Env;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::{CancellationToken, DropGuard};
+use tokio_util::task::TaskTracker;
 
 /// How long a person has to finish.
 pub const TIMEOUT: Duration = Duration::from_secs(300);
@@ -362,6 +363,9 @@ struct Inner {
     shared: Mutex<Shared>,
     /// Ends once the ways to sign in were asked for the first time.
     asked: CancellationToken,
+    /// All that may still change the credentials. Whoever does takes a token
+    /// before it looks whether the flow is closed, so [`Flow::close`] misses none.
+    changes: TaskTracker,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -491,6 +495,7 @@ impl Flow {
                 access: CancellationToken::new(),
             }),
             asked: asked.clone(),
+            changes: TaskTracker::new(),
         });
         let asking = Arc::clone(&inner);
         let done = asked.drop_guard();
@@ -541,6 +546,7 @@ impl Flow {
         callback_mode: Option<CallbackMode>,
         stop: StopSessions,
     ) -> Result<Value, Refused> {
+        let change = self.inner.changes.token();
         let _deciding = self.inner.deciding.lock().await;
         let id = self.inner.env.uuids.v4();
         let timeout = i64::try_from(TIMEOUT.as_millis()).unwrap_or(i64::MAX);
@@ -583,7 +589,7 @@ impl Flow {
         let ended: DropGuard = attempt.ended.clone().drop_guard();
         tokio::spawn(async move {
             inner.run(&attempt, method, stop).await;
-            drop(ended);
+            drop((ended, change));
         });
         Ok(started)
     }
@@ -667,6 +673,7 @@ impl Flow {
 
     /// Gives up an attempt that runs, ends the sessions and signs out.
     pub async fn logout(&self, stop: StopSessions) -> Result<Value, Refused> {
+        let _change = self.inner.changes.token();
         let active = {
             let _deciding = self.inner.deciding.lock().await;
             let mut shared = self.shared();
@@ -680,10 +687,14 @@ impl Flow {
             attempt.stopped.cancel();
             attempt.ended.cancelled().await;
         }
-        let result = match self.inner.stop_sessions(stop).await {
-            Ok(()) => self.inner.sign_in.logout().await,
-            Err(error) => Err(error),
+        let work = async {
+            self.inner.stop_sessions(stop).await?;
+            self.inner.sign_in.logout().await
         };
+        // A panic must not leave the instance changing for ever.
+        let result = AssertUnwindSafe(work).catch_unwind().await;
+        let result =
+            result.unwrap_or_else(|_| Err(refused("logout", "Could not sign out. Try again.")));
         let _deciding = self.inner.deciding.lock().await;
         let mut shared = self.shared();
         let state = State {
@@ -721,22 +732,20 @@ impl Flow {
         shared.set(state);
     }
 
-    /// The instance is gone or its settings are others. Ends once nothing of an
-    /// attempt runs any more.
+    /// The instance is gone or its settings are others. Ends once nothing runs
+    /// any more that may change the credentials.
     pub fn close(&self) -> impl Future<Output = ()> + Send + use<> {
         let active = {
             let mut shared = self.shared();
             shared.operation = Operation::Closed;
             shared.active.take()
         };
-        if let Some(attempt) = &active {
+        if let Some(attempt) = active {
             attempt.stopped.cancel();
         }
-        async move {
-            if let Some(attempt) = active {
-                attempt.ended.cancelled().await;
-            }
-        }
+        let changes = self.inner.changes.clone();
+        changes.close();
+        async move { changes.wait().await }
     }
 }
 

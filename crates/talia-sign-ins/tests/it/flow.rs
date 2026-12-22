@@ -108,6 +108,7 @@ impl SignIn for Scripted {
         self.did("sign out");
         match self.options["logout"].as_str() {
             Some("fails") => Err(refused("logout", "It did not sign out.")),
+            Some("breaks") => panic!("secret"),
             Some(_) => Ok(None),
             None => Ok(Some("Signed out of the agent.".to_owned())),
         }
@@ -289,6 +290,17 @@ async fn closing_ends_the_attempt_and_waits_for_it() {
         .await;
     let seen = world.drain(&Value::Null).await;
     assert_eq!(seen["answers"][0]["answer"]["refused"], "start");
+}
+
+#[tokio::test]
+async fn a_sign_out_that_breaks_does_not_shut_the_gate() {
+    let mut world = World::new(json!({"logout": "breaks"})).await;
+    world.step(&[json!("logout")]).await;
+    let seen = world.drain(&Value::Null).await;
+    let failed = "Could not sign out. Try again.";
+    assert_eq!(seen["answers"][0]["answer"]["detail"], failed);
+    assert_eq!(seen["own"][1]["message"], failed, "{seen}");
+    assert!(!world.flow.is_changing());
 }
 
 /// Sessions that are opening end before the ones that run are stopped.
