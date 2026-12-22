@@ -167,3 +167,37 @@ cases! {
     unread_stopped: "unread-stopped",
     unread_stopped_goes_on: "unread-stopped-goes-on",
 }
+
+/// The run that went on after a restart failed: the case's own event says so, the
+/// rest is the queue's.
+async fn check_retry(name: &str, retried: bool) {
+    let mut answer = answer(name);
+    let failure = answer["writes"].as_array_mut().unwrap().remove(0);
+    assert_eq!(
+        failure["events"][0]["payload"]["status"], "failed",
+        "{name}"
+    );
+    let world = World::of(&answer);
+    replay(&answer, &world).await;
+    let theirs = answer["writes"].as_array().unwrap().iter();
+    let theirs: Vec<Value> = theirs.map(with_decoding_defaults).collect();
+    assert_eq!(world.writes(), theirs, "{name}");
+    assert_eq!(world.writes().len(), usize::from(retried), "{name}");
+}
+
+macro_rules! continuations {
+    ($($test:ident: $name:literal, $retried:literal;)*) => {$(
+        #[tokio::test]
+        async fn $test() {
+            check_retry($name, $retried).await;
+        }
+    )*};
+}
+
+continuations! {
+    continuation_retried: "continuation-retried", true;
+    continuation_retried_again: "continuation-retried-again", true;
+    continuation_given_up: "continuation-given-up", false;
+    continuation_stopped: "continuation-stopped", false;
+    continuation_ran: "continuation-ran", false;
+}

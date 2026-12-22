@@ -173,6 +173,16 @@ const unread = (name, sent, over = {}) => ({
 
 const joins = { dispatchMode: { type: "steer_active", targetRunId: run(1) } };
 
+const failedStart = (n) => ({ run: [threadId, run(n), { status: "failed", completedAt: "1970-01-01T00:00:09.000Z" }] });
+/** The server stops during the first run and goes on with it in the second. */
+const restarted = [{ restart: true }, { work: 1 }];
+const carriesOn = (name, before, n = 2) => ({
+  name,
+  prepare: [...thread, ...running(1), wait, ...before.flat()],
+  watch: [failedStart(n)],
+  tables: ["orchestration_v2_effect_outbox"],
+});
+
 export default [
   completes("completed", [queue(2)]),
   completes("completed-two", [queue(2), queue(3, { attachments: [image] })]),
@@ -423,4 +433,19 @@ export default [
     ],
     watch: [says("turnRunning")],
   },
+  // The agent did not start when the server went on with a turn: the turn is still
+  // owed, twice.
+  carriesOn("continuation-retried", [restarted]),
+  carriesOn("continuation-retried-again", [restarted, failedStart(2), wait, { advance: 60_000 }, { work: 2 }], 3),
+  carriesOn("continuation-given-up", [
+    restarted,
+    failedStart(2),
+    { advance: 60_000 },
+    { work: 2 },
+    failedStart(3),
+    { advance: 180_000 },
+    { work: 2 },
+  ], 4),
+  carriesOn("continuation-stopped", [restarted, other("run.interrupt", { runId: run(2) })]),
+  carriesOn("continuation-ran", [restarted, work, says("turnRunning")]),
 ];

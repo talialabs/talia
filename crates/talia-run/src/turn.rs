@@ -153,6 +153,11 @@ impl Turn {
         self.job.services.env().clock.now_millis()
     }
 
+    /// Whether the agent said anything about the turn yet.
+    pub fn has_begun(&self) -> bool {
+        self.root_turn.is_some()
+    }
+
     /// Stores events until the turn and its background work are over.
     pub async fn follow(
         &mut self,

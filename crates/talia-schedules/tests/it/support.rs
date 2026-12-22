@@ -122,12 +122,21 @@ impl Stage {
             .iter()
             .find(|call| &call["send"]["messageId"] == message_id)
             .unwrap_or_else(|| panic!("upstream sent no {message_id}"));
-        let run: talia_model::Run =
-            serde_json::from_value(call["run"].clone()).expect("a recorded run");
         let message: talia_model::Message =
             serde_json::from_value(call["message"].clone()).expect("a recorded message");
         let mut threads = self.reads.threads.lock().expect("the threads");
-        let records = threads.get_mut(&run.thread_id).expect("a seeded thread");
+        let records = threads
+            .get_mut(&message.thread_id)
+            .expect("a seeded thread");
+        // A steer joins the run that is there.
+        if call["run"].is_null() {
+            let item = serde_json::from_value(call["item"].clone()).expect("a recorded item");
+            records.turn_items.push(item);
+            records.messages.push(message);
+            return;
+        }
+        let run: talia_model::Run =
+            serde_json::from_value(call["run"].clone()).expect("a recorded run");
         if started {
             let at = run.requested_at;
             let item = json!({

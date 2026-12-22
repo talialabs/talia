@@ -47,7 +47,7 @@ The commands on queued messages are in `talia-cmd-message`.
   (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`.
 - Messages with a delegated task's result fail with "… is not available on this server yet". Stale question wakes are not cancelled.
 - The mode ceiling of a managed policy does not hold the queue.
-- After a run: retrying a restart continuation, settling delegated deliveries, naming voice threads.
+- After a run: naming voice threads.
 
 ## Proof
 

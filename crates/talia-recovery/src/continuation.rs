@@ -1,11 +1,9 @@
-//! Which run a restart cut off and would be carried on
-//! (`RestartContinuation.ts`, `RestartBackgroundNote.ts:636-693`). talia does
-//! not carry runs on yet, but writes the same effects as upstream does, so the
-//! handler can be added without a change here.
+//! Which run a restart cut off and is to be carried on
+//! (`RestartContinuation.ts`, `RestartBackgroundNote.ts:636-693`).
 
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::*;
-use talia_rules::{latest_provider_turn_for_attempt, never_started, run_ran_after};
+use talia_rules::{never_started, run_ran_after};
 
 use crate::items::{Open, head, is_delegation_item, is_live};
 use crate::names::*;
@@ -19,53 +17,7 @@ pub(crate) fn is_blocked(
     now: Timestamp,
     settled: bool,
 ) -> bool {
-    let thread = &records.thread;
-    if thread.archived_at.is_some()
-        || thread.deleted_at.is_some()
-        || thread.settled_override == Some(SettledOverride::Settled)
-        || thread.snoozed_until.flatten().is_some_and(|end| end > now)
-    {
-        return true;
-    }
-    let attempt = source.active_attempt_id.as_ref();
-    let turn = latest_provider_turn_for_attempt(&records.provider_turns, attempt);
-    let turn_ended = turn.is_some_and(|turn| {
-        matches!(
-            turn.status,
-            TurnStatus::Completed | TurnStatus::Failed | TurnStatus::Interrupted
-        )
-    });
-    if !settled && turn_ended {
-        return true;
-    }
-    let asks_the_user = records.runtime_requests.iter().any(|request| {
-        let of_the_agent = matches!(
-            request.kind,
-            RequestKind::Variant1(
-                OtherRequestKind::DynamicToolCall | OtherRequestKind::AuthRefresh
-            )
-        );
-        let closed_by_restart = matches!(
-            request.status,
-            RequestStatus::Expired | RequestStatus::Cancelled
-        ) && matches!(
-            request.response_capability,
-            ResponseCapability::NotResumable(_)
-        ) && turn
-            .is_some_and(|turn| request.provider_turn_id.as_ref() == Some(&turn.id));
-        !of_the_agent
-            && !matches!(request.response_capability, ResponseCapability::Message(_))
-            && (request.status == RequestStatus::Pending || closed_by_restart)
-    });
-    let asks_for_secret = records.turn_items.iter().any(|item| {
-        matches!(item, TurnItem::SecretRequest(secret)
-            if secret.run_id.as_ref() == Some(&source.id)
-                && (secret.secret_status == SecretStatus::Pending
-                    || (secret.secret_status == SecretStatus::Cancelled
-                        && secret.completed_at.is_some()
-                        && secret.completed_at == source.completed_at)))
-    });
-    asks_the_user || asks_for_secret
+    talia_rules::restart_block_reason(records, source, now, settled).is_some()
 }
 
 /// Whether the user, or the parent that delegated the task, pressed Stop and

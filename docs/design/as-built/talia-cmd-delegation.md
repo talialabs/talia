@@ -6,6 +6,7 @@ An agent hands work to a child thread and hears of its result.
 
 - **Commands** (`request.rs`, `wake.rs`): `delegated_task.request`, `.wake-policy`, `.completion-delivery.acknowledge`, `.completion-delivery.dispose` and `notification.delivery.accept`.
 - **The result** (`hooks.rs`, `complete.rs`, `plan.rs`, `offer.rs`, `settle.rs`): when a child's run ends, its task gets the result under the parent's lock. The parent is woken by a message of its own, at most one at a time for the tasks of one run (the "cohort"). What finishes meanwhile goes into the next one. A wake counts as read when its run ends; when its turn is restarted with another message (`DelegationHooks::wake_landed`); or when the agent takes it into a running turn. One whose agent never got the prompt is sent again after 5 and after 30 seconds, then given up. One that was cancelled, or taken into a turn and dropped unread, is sent again at once. After Stop none is.
+- **After a restart** (`recover.rs`): in `Phase::RecoverDelegatedTasks`, after `talia-recovery` has ended what was cut off, every child whose end the parent has not heard of gives its result, and every wake that nobody read is settled: sent again when its turn was cut off, counted as read when its run ended. A child that `provider-runtime.continue` goes on with has no result yet. `DelegationHooks::recover` does the same for one thread when a late checkpoint capture or a continuation ends.
 - **Follow-ups** (`followup.rs`, `DelegationHooks::message_sent`): a message to a child that has given its result, from a person or an agent, is a new task of the parent, which is woken by the answer.
 - **Stop** (`disposal.rs`, `stop.rs`): `DelegationHooks::parent_stopped` drops the results a stopped thread waits for, in the same commit. The effect `delegated-tasks.stop` then stops the children.
 - **The agents' tools** (`tools/`): the kernel's `DelegatedTasks`, which talia-mcp serves as `delegate_task`, `task_status` and `task_cancel`.
@@ -19,11 +20,12 @@ An agent hands work to a child thread and hears of its result.
 
 - Refused in words, not built: linked environments (`target.environmentId`), and `isolation: "worktree"` in a project of several repositories (`talia-vcs`). A result shared by several environments is not handed on when a wake is stopped.
 - Models that a folder's own config adds are not offered: there are no snapshots by folder (`withWorkspaceModels`).
-- Groups of tasks, and children that were running when the server stopped (T30b).
+- Groups of tasks (T30b).
 - The two refusals of `base_of_child` about the parent's commit were read in upstream's code, not compared with a recording. No test has a parent that is itself in a worktree.
 
 ## What surprised
 
+- A wake whose turn a restart cut off is sent again at once, also when that turn itself goes on. The agent then reads the same result twice. Upstream does this (`recover-wake-continues`).
 - A call that waits may answer before the parent's task has its result, so `resultContextTransferId` can be `null`. Upstream reads again on the child's events too, and answers early in the same way.
 - A task whose parent waits in the call starts with the wake policy `settled_only`. It becomes `always` only when the wait ends without a result, also when the agent gives up on the call. So `delegate_task` works on in a task of its own after the call is dropped.
 - With `always`, a result that comes while the parent works on something else is read in that turn. With `settled_only` it waits as a queued run.

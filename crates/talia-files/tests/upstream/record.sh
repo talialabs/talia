@@ -8,4 +8,5 @@ here=$(cd "$(dirname "$0")" && pwd)
 node=$(command -v node)
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
+env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" "$node" "$here/asset-lists.mjs"
 env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" "$node" "$here/record.mjs" "$@"

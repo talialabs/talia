@@ -8,6 +8,7 @@
 mod base;
 mod branches;
 mod list;
+mod recreate;
 mod remote;
 mod remove;
 mod submodules;
@@ -131,8 +132,9 @@ fn default_checkout_workers() -> String {
     }
 }
 
-/// `null` for a setting that is not an absolute folder or is a root.
-fn worktrees_directory(settings: &WorktreeSettings) -> Option<PathBuf> {
+/// The folder new worktrees go into. `None` for a setting that is not an
+/// absolute folder or is a root.
+pub fn worktrees_directory(settings: &WorktreeSettings) -> Option<PathBuf> {
     let setting = settings.directory.as_str();
     if setting.is_empty() {
         return Some(settings.default_directory.clone());

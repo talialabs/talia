@@ -41,9 +41,11 @@ The steps. After each one, the orchestrator's own reactions (a queued run that s
 | `{ advance: ms }` | the clock starts at 1970-01-01T00:00:00Z and moves only here |
 | `{ work: true }` | runs the due effects with upstream's worker: starts the turn, captures checkpoints. Without it a dispatched run stays `starting`. The agent is upstream's stub and accepts every call. `{ work: 1 }` runs only the first of them |
 | `{ emit: [name, threadId, ...args] }` | the agent of the thread's latest turn reports something. The names are those of `testkit/story/ProviderEvents.ts`: `turnRunning`, `assistantMessage`, `turnCompleted`, `turnFailed`, … |
+| `{ restart: true }` | the server stopped and starts again: upstream's repair of cut-off runs. The orchestrator of the case lives on, but does not hear of it |
+| `{ recover: true }` | what the start does next for delegated tasks (`recoverDelegatedTasks`); `[threadId, { completedRunId }]` or `{ sourceRunId }` does it for one thread |
 | `{ refuse: [threadId, why] }` | the agent of the thread takes no turn, for this reason, until `why` is `null`. The server tries again: `advance` the clock and `work` |
 | `{ events: [event, …] }` | domain events as they are on the wire, stored directly; `id` and `occurredAt` may be left out. For states that are hard to reach |
-| `{ run: [threadId, runId, changes] }` | the run is stored again with these fields changed |
+| `{ run: [threadId, runId, changes] }`, `{ task: [threadId, taskId, changes] }` | the run or the delegated task is stored again with these fields changed. With `unheard: true` beside these or `events`, the orchestrator does not react: the server stopped before it could |
 | `{ sql: text }` | for what nothing else reaches |
 
 A finished run: `dispatch` a message, `work`, `emit` `turnRunning`, `emit` `turnCompleted`, `work`.

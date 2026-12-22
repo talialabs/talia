@@ -1,0 +1,172 @@
+[
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/one-$HASH",
+    "refName": "one"
+   }
+  }
+ },
+ null,
+ null,
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "work of one\nfirst\none\na.txt\nb.txt\nran.txt\n$ROOT/repo\n",
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "work of one\nfirst\none\na.txt\nb.txt\nran.txt\n$ROOT/repo\n0\n",
+ null,
+ {
+  "status": "failed",
+  "began": true,
+  "errors": [
+   {
+    "id": "turn-item:run:run%3Athread%3Aone%3Aordinal%3A3:signal:removed-worktree-compaction",
+    "threadId": "one",
+    "runId": "run:thread:one:ordinal:3",
+    "nodeId": "node:run:bT5CBXcBzpKU7X3uKs3JWT",
+    "providerThreadId": "provider-thread:oHlT0tT8IutkK-Rh0L4UqQ",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 3000002,
+    "status": "failed",
+    "title": "Cannot compact without the thread's worktree",
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "type": "error",
+    "failure": {
+     "class": "validation_error",
+     "message": "This thread's worktree was removed. Send a message to recreate it before compacting.",
+     "code": null,
+     "retryable": null
+    }
+   }
+  ]
+ },
+ "1\ngone\n",
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "work of one\nfirst\none\na.txt\nb.txt\nran.txt\n$ROOT/repo\n",
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "one",
+   "terminalId": "mine",
+   "cwd": "$BASE/worktrees/repo/one-$HASH",
+   "worktreePath": "$BASE/worktrees/repo/one-$HASH",
+   "status": "running",
+   "pid": null,
+   "supportsConditionalWrites": true,
+   "history": "",
+   "exitCode": null,
+   "exitSignal": null,
+   "label": "mine",
+   "updatedAt": "$TIME",
+   "sequence": 1,
+   "sessionGeneration": null,
+   "cols": 120,
+   "rows": 30
+  }
+ },
+ "a.txt\nb.txt\n1\n",
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "work of one\nfirst\none\na.txt\nb.txt\nran.txt\n$ROOT/repo\n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "TerminalCwdNotFoundError",
+     "cwd": "$BASE/worktrees/repo/one-$HASH/nowhere"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/me-two-$HASH",
+    "refName": "me/two"
+   }
+  }
+ },
+ null,
+ null,
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "work of two\nfirst\nme/two\na.txt\nc.txt\nran.txt\n$ROOT/repo\nbranch.me/two.merge refs/heads/me/two\nbranch.me/two.remote origin\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/three-$HASH",
+    "refName": "three"
+   }
+  }
+ },
+ null,
+ null,
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "first\nthree\na.txt\nran.txt\n$ROOT/repo\nbranch.three.t3-merge-base main\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/four-$HASH",
+    "refName": "four"
+   }
+  }
+ },
+ null,
+ null,
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "first\nfour\na.txt\nran.txt\n$ROOT/repo\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/kept-$HASH",
+    "refName": "kept"
+   }
+  }
+ },
+ null,
+ null,
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "mine.txt\nnode_modules\n"
+]

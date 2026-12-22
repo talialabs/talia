@@ -94,10 +94,10 @@ impl Schedules {
     pub(crate) async fn keep_time(self) {
         let clock = Arc::clone(&self.ports().env.get().clock);
         loop {
+            clock.sleep(POLL).await;
             if let Err(error) = self.tick().await {
                 tracing::warn!(%error, "could not run the due scheduled tasks");
             }
-            clock.sleep(POLL).await;
         }
     }
 

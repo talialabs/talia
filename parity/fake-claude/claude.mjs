@@ -8,11 +8,15 @@
 //   PARITY WRITE   write parity.txt in the working directory; with `PARITY
 //                  HOLD` as well, then wait to be interrupted
 //   PARITY PLAN    write a two-step to-do list
+//   PARITY LOG     run a command that prints a long log
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
 //                  own `delegate_task`; PARITY BRANCH <task> gives the child a
 //                  worktree of its own
 //   PARITY RECALL  name the passwords (`The password is <word>`) it was told,
 //                  in this prompt or its transcript, and its config folder
+//   PARITY COMPACT  compact the conversation before it answers; with `PARITY
+//                  REFUSED` as well, try to and fail
+//   /compact       compact the conversation, as Claude Code's own command does
 //   anything else  answer in two paragraphs
 //
 // A message that tells of a delegated task's result is answered with the result.
@@ -24,7 +28,7 @@
 // directory, that transcript and the files beside its log; the one thing it
 // talks to is the server's own MCP server, on this machine.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -166,7 +170,7 @@ function request(body) {
   return new Promise((resolve) => pending.set(request_id, resolve));
 }
 
-async function finish(result, { interrupted = false } = {}) {
+async function finish(result, { interrupted = false, own = {} } = {}) {
   if (!interrupted) {
     for (const callback_id of stopHooks) {
       await request({
@@ -198,6 +202,7 @@ async function finish(result, { interrupted = false } = {}) {
     usage,
     modelUsage: {},
     permission_denials: [],
+    ...own,
   });
   system("session_state_changed", { state: "idle" });
 }
@@ -234,12 +239,33 @@ async function callServer(name, input) {
   return !failed;
 }
 
+// A fork begins as a copy of the session it resumes, which stays as it is.
+if (args.includes("--fork-session")) {
+  const source = join(transcripts, `${flag("--resume")}.jsonl`);
+  if (existsSync(source)) copyFileSync(source, join(transcripts, `${session}.jsonl`));
+}
+
 /** Every `The password is <word>` this agent was told: in its transcript, or in this prompt. */
 function recalled(prompt) {
   const told = readTranscript().filter(({ type }) => type === "user");
   const texts = told.map(({ message }) => (typeof message.content === "string" ? message.content : ""));
   const words = [...texts, prompt].flatMap((text) => [...text.matchAll(/The password is (\w+)/g)].map((found) => found[1]));
   return [...new Set(words)];
+}
+
+/** The lines of a compaction, as 2.1.353 writes them. */
+async function compact(trigger, error) {
+  system("status", { status: "compacting" });
+  await beat();
+  const outcome = error ? { compact_result: "failed", compact_error: error } : { compact_result: "success" };
+  system("status", { status: null, ...outcome });
+  if (!error) {
+    system("compact_boundary", { compact_metadata: { trigger, pre_tokens: 37296, post_tokens: 4835, duration_ms: 4005 } });
+    const message = { role: "user", content: "This session is being continued from a previous conversation." };
+    remember("user", message);
+    envelope({ type: "user", message, parent_tool_use_id: null, isReplay: false, isSynthetic: true });
+  }
+  await beat();
 }
 
 const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
@@ -279,8 +305,18 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|TOOL|WRITE|PLAN|RECALL)\b/.exec(prompt)?.[1];
-  if (result) {
+  const word = /PARITY (HOLD|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  if (prompt.trim() === "/compact") {
+    await compact("manual");
+    const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
+    envelope({ type: "user", message, parent_tool_use_id: null, isReplay: true });
+    const none = { input_tokens: 0, output_tokens: 0 };
+    await finish("", { own: { local_command: "compact", num_turns: 0, stop_reason: null, usage: none } });
+  } else if (word === "COMPACT") {
+    await compact("auto", /PARITY REFUSED\b/.test(prompt) ? "too_few_groups" : undefined);
+    await text("Going on.");
+    await finish("Going on.");
+  } else if (result) {
     const reply = `The task ${result[1]} and came back with: ${result[2].trim().split("\n")[0]}`;
     await text(reply);
     await finish(reply);
@@ -336,6 +372,15 @@ async function turn(prompt) {
     }
     await text("Wrote parity.txt.");
     await finish("Wrote parity.txt.");
+  } else if (word === "LOG") {
+    const id = nextId("toolu");
+    const input = { command: "cat build.log", description: "Show the log" };
+    await say({ type: "tool_use", id, name: "Bash", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    const lines = Array.from({ length: 200 }, (_, n) => `step ${n} of an invented build: widget ${(n * 7919) % 1000} polished`);
+    toolResult(id, lines.join("\n"), false);
+    await beat();
+    await text("Read the log.");
+    await finish("Read the log.");
   } else if (word === "PLAN") {
     const id = nextId("toolu");
     const input = {
@@ -355,8 +400,18 @@ async function turn(prompt) {
   }
 }
 
-function control(frame) {
+/** What `startClaude` of a scenario wants of the next start. */
+const start = () => {
+  const file = `${process.env.PARITY_CLAUDE_LOG}.start`;
+  return existsSync(file) ? readFileSync(file, "utf8") : null;
+};
+
+async function control(frame) {
   const { subtype } = frame.request;
+  if (subtype === "mcp_set_servers" && start() === "hangs") {
+    log({ hangs: true });
+    while (start() === "hangs") await delay(20);
+  }
   let response = {};
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
@@ -398,11 +453,16 @@ function control(frame) {
   }
 }
 
+const ofThread = process.argv.some((word) => /^--(session-id|resume)\b/.test(word));
+if (ofThread && start() === "dies") {
+  console.error("Something is wrong with this machine");
+  process.exit(3);
+}
 // Turns run one after another; control traffic is answered at any time.
 let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
-  if (frame.type === "control_request") control(frame);
+  if (frame.type === "control_request") void control(frame);
   else if (frame.type === "control_response") {
     pending.get(frame.response.request_id)?.(frame.response);
     pending.delete(frame.response.request_id);

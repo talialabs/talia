@@ -161,7 +161,47 @@ const secretSteps = [
   patch({ providerInstances: {}, textGenerators: { local: null, other: null } }),
 ];
 
+// MCP servers: their sensitive values are kept apart under names of their own.
+const mcpName = (server, kind, name, owner = "env") => `mcp-${owner}-${b64(server)}-${kind}-${b64(name)}`;
+const variable = (name, value, more) => ({ name, value, sensitive: true, ...more });
+const saved = (name, more) => variable(name, "", { valueRedacted: true, ...more });
+const stdio = (...env) => ({ transport: { type: "stdio", command: "server", args: [], env } });
+const clientSecret = (value, more) => ({ value, sensitive: true, ...more });
+const http = (headers, secret) => ({
+  transport: { type: "http", url: "https://mcp.example", headers, ...(secret ? { oauth: { clientId: "id", clientSecret: secret } } : {}) },
+});
+const keptSecret = (more) => clientSecret("", { valueRedacted: true, ...more });
+
+const mcpSteps = [
+  patch({ mcpServers: {
+    tools: stdio(variable("TOKEN", "not-a-real-token"), variable("MODE", "fast", { sensitive: false }), variable("EMPTY", "")),
+    remote: http([variable("Authorization", "not-a-real-header")], clientSecret("not-a-real-client-secret")),
+  } }),
+  patch({ projectSettingsOverrides: { p: { mcpServers: { own: stdio(variable("KEY", "not-a-real-project-key")), tools: { enabled: false } } } } }),
+  // What a client echoes back keeps the secrets.
+  patch({ mcpServers: { tools: stdio(saved("TOKEN"), variable("MODE", "slow", { sensitive: false })), remote: http([saved("Authorization")], keptSecret()) } }),
+  // A rename of a server and of a variable takes the secret along.
+  patch({ mcpServers: { tools: null, renamed: stdio(saved("API", { storedAs: { server: "tools", variable: "TOKEN" } })) } }),
+  patch({ mcpServers: { other: http([saved("Authorization", { storedAs: { server: "remote", variable: "Authorization" } })], keptSecret({ storedAs: { server: "remote" } })), remote: null } }),
+  // Two servers that swap names.
+  patch({ mcpServers: {
+    renamed: stdio(saved("API", { storedAs: { server: "swapped", variable: "API" } })),
+    swapped: stdio(saved("API", { storedAs: { server: "renamed", variable: "API" } })),
+  } }),
+  patch({ mcpServers: { swapped: stdio(variable("API", "now visible", { sensitive: false }), saved("NEVER_STORED"), saved("GONE", { storedAs: { server: "nowhere", variable: "x" } })) } }),
+  patch({ mcpServers: { other: http([variable("Authorization", "not-a-real-second-header")], clientSecret("")) } }),
+  patch({ mcpServers: { renamed: null, other: null } }),
+  patch({ projectSettingsOverrides: { p: { mcpServers: { own: null } } } }),
+];
+
 export const cases = [
+  edited("mcp-secrets", {}, mcpSteps),
+  edited(
+    "mcp-secrets-stored",
+    { mcpServers: { a: stdio(saved("TOKEN"), saved("LOST")), b: http([variable("Authorization", "not-a-real-typed-header")]) } },
+    [patch({ mcpServers: { a: stdio(saved("TOKEN")) } }), patch({ defaultAutoPull: true })],
+    { files: secret(mcpName("a", "env", "TOKEN"), "not-a-real-token") },
+  ),
   edited("update-simple", {}, [
     patch({ defaultRuntimeMode: "auto-accept-edits", enableAgentBrowserAccess: false }),
     patch({ defaultRuntimeMode: "full-access" }),

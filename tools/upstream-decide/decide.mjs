@@ -21,6 +21,7 @@ import {
   OrchestratorMcpTaskCancelResult,
   OrchestratorMcpTaskStatusInput,
 } from "@t3tools/contracts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { ProviderAdapterTurnStartError } from "@t3tools/provider-core/server/ProviderAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as Quiescence from "@t3tools/shared/Quiescence";
@@ -50,8 +51,10 @@ import * as EffectWorker from "./src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "./src/orchestration-v2/EventSink.ts";
 import * as Orchestrator from "./src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./src/orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ProviderRuntimeRecoveryService from "./src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
 import * as ProviderSessionManager from "./src/orchestration-v2/ProviderSessionManager.ts";
 import * as RuntimePolicy from "./src/orchestration-v2/RuntimePolicy.ts";
+import * as RuntimeLayer from "./src/orchestration-v2/runtimeLayer.ts";
 import * as ThreadLaunchService from "./src/orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "./src/orchestration-v2/ThreadManagementService.ts";
 import * as RemoteDelegation from "./src/peer/RemoteDelegation.ts";
@@ -387,6 +390,28 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
           : Effect.provideService(effect, DispatchModeLimit, limit),
       );
 
+  // Stores into the same database, but the orchestrator does not hear of it.
+  const layerUnheardSink = Layer.fresh(RuntimeLayer.layerEventSink).pipe(
+    Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+    Layer.provide(NodeCrypto.layer),
+  );
+  const unheard = Context.get(yield* Layer.build(layerUnheardSink), EventSink.EventSinkV2);
+  const recovery = Context.get(
+    yield* Layer.build(
+      ProviderRuntimeRecoveryService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerUnheardSink,
+            Layer.succeedContext(runtime),
+            ServerSettings.layerTest(settings),
+            IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer)),
+          ),
+        ),
+      ),
+    ),
+    ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
+  );
+
   let given = 0;
   let messages = 0;
   const steps = {
@@ -395,23 +420,38 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     /** A command that must succeed, or `mayFail: true` beside it. */
     dispatch: (command, { limit, mayFail }) =>
       dispatch(command, limit).pipe(mayFail ? Effect.ignore : (effect) => effect),
-    /** Domain events stored as they are. `id` and `occurredAt` may be left out. */
-    events: (events) =>
+    /** Domain events stored as they are. `id` and `occurredAt` may be left out. With `unheard: true` beside them the orchestrator does not react. */
+    events: (events, step = {}) =>
       Effect.gen(function* () {
         const now = DateTime.formatIso(yield* DateTime.now);
-        yield* eventSink.write({
+        yield* (step.unheard === true ? unheard : eventSink).write({
           events: events.map((event) =>
             decodeEvent({ id: `event:given:${(given += 1)}`, occurredAt: now, ...event }),
           ),
         });
       }),
+    /** The server stopped, and starts again: what it repairs before anything runs. */
+    restart: () => recovery.recover,
+    /** What it does then for delegated tasks, or for one thread: `[threadId, { sourceRunId | completedRunId }]`. */
+    recover: (one) =>
+      one === true
+        ? orchestrator.recoverDelegatedTasks
+        : orchestrator.recoverDelegatedTask(one[0], one[1]),
     /** A run is stored again with other fields: `[threadId, runId, changes]`, times as ISO text. */
-    run: ([threadId, runId, changes]) =>
+    run: ([threadId, runId, changes], step) =>
       Effect.gen(function* () {
         const { runs } = yield* orchestrator.getThreadProjection(threadId);
         const run = runs.find(({ id }) => id === runId);
         if (run === undefined) throw new Error(`${threadId} has no ${runId}`);
-        yield* steps.events([{ type: "run.updated", threadId, runId, payload: { ...plain(run), ...changes } }]);
+        yield* steps.events([{ type: "run.updated", threadId, runId, payload: { ...plain(run), ...changes } }], step);
+      }),
+    /** The same for a task: `[threadId, taskId, changes]`. */
+    task: ([threadId, nodeId, changes], step) =>
+      Effect.gen(function* () {
+        const { subagents } = yield* orchestrator.getThreadProjection(threadId);
+        const task = subagents.find(({ id }) => id === nodeId);
+        if (task === undefined) throw new Error(`${threadId} has no ${nodeId}`);
+        yield* steps.events([{ type: "subagent.updated", threadId, runId: task.runId, nodeId, payload: { ...plain(task), ...changes } }], step);
       }),
     /** Runs the effects that are due, and those they lead to, or only the first so many. */
     work: (most) =>

@@ -1,44 +1,48 @@
 # Running talia
 
-Build once, into `~/.local/share/talia-app`:
+First import, then start, then open the page:
 
-    scripts/package.sh
+    scripts/package.sh                               # once: builds ~/.local/share/talia-app
+    ~/.local/share/talia-app/talia import            # copies what T3 Code has
+    ~/.local/share/talia-app/talia serve             # prints a link, runs until Ctrl+C
 
-`--web <directory>` packs another built web app than upstream's. A folder may follow, for
-another place.
-
-To check a package before using it, `scripts/acceptance [folder]` walks through its web
-app in a headless browser, on a temporary home and data: once with a scripted agent, once
-with the real `claude`.
-
-Start it, with the folder you work in:
-
-    ~/.local/share/talia-app/talia serve ~/some/project
-
-It prints a pairing URL. Open it in a browser on the same machine; the link works
-once, and the browser stays signed in, over restarts too. Ctrl+C stops the server.
-To sign in another browser, start it again: each start prints a new link.
-
-- `talia` without `serve` also opens the browser and makes a project of the folder.
-- Data is in `~/.talia` (`--base-dir` names another folder). The server neither reads
-  nor writes `~/.t3`: what an installed T3 Code has shows up here only after an import.
-- The port is 4773, or a free one when that is taken; `--port` fixes it. A browser is
-  signed in per port.
-- Only this machine can reach it. For another device give an address of a network you
-  trust: `--host <address>`. It is plain HTTP.
-- `talia --help` lists the other options.
-
-## With the projects and threads of T3 Code
-
-1. Stop talia (Ctrl+C). T3 Code can go on running.
-2. `~/.local/share/talia-app/talia import`, or `talia import --replace` when talia already
-   has data; that is kept in `~/.talia/userdata.backup-<time>`.
-3. Read what it prints: what was stopped in the copy, which secrets have to be entered
+1. **Import first.** T3 Code can go on running, and nothing of it is changed. A home that
+   talia already uses is refused: stop talia (Ctrl+C) and add `--replace`. That puts away
+   everything made in talia since, accounts and threads too, in
+   `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now. Without an
+   import talia starts empty.
+2. **Disk and time.** It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite`
+   plus that of `~/.t3/userdata/attachments`, and says so if there is less. A database of 1 GB
+   took between 16 and 70 seconds here, depending on what else used the disk.
+3. **Read what it prints**: what was stopped in the copy, which secrets have to be entered
    again, what was left out.
-4. Start talia as above and open the link it prints.
-5. To go back, just use T3 Code: it has all it had, and there is nothing to undo.
+4. **Open the page.** `serve` prints a link to `http://127.0.0.1:4773`, which works once and
+   for five minutes, on the machine talia runs on. From another computer, run this there first
+   and then open the same link:
 
-It is a copy of one moment. What either app does afterwards the other does not see, except
+       ssh -L 4773:127.0.0.1:4773 <machine>
+
+5. **The first click.** After an import the projects are there. Without one the page is empty
+   and "Add project" comes first: `serve <folder>` makes no project by itself.
+
+To go back, just use T3 Code: it has all it had, and there is nothing to undo.
+
+## Opening it from elsewhere
+
+- The browser stays signed in for thirty days, over restarts too. To sign in another one,
+  start talia again: each start prints a new link.
+- The port is 4773, or a free one when that is taken; the link has the real one, and `ssh -L`
+  needs it too. `--port` fixes it. A browser is signed in per port.
+- Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
+  makes it `https://<machine>.<tailnet>.ts.net:8443` for your devices; open the printed link
+  with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
+  headers, not with Tailscale: page, sign-in and socket work, and a page of another origin is
+  refused. 8443, because T3 Code may have the usual port.)
+- `--host <address>` listens on an address of a network you trust. That is plain HTTP.
+
+## After an import
+
+The copy is of one moment. What either app does afterwards the other does not see, except
 in what both work with:
 
 - Project folders and worktrees are the same ones. Two agents in one folder get in each
@@ -50,8 +54,20 @@ in what both work with:
   tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted", and
   scheduled tasks are switched off.
 
-`--from` and `--to` name other folders than `~/.t3` and `~/.talia`. A second `--replace`
-starts again from what T3 Code has then.
+`--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
+
+## More about the server
+
+- `scripts/package.sh` takes `--web <directory>` to pack another built web app than
+  upstream's, and a folder to put the package in. To check a package before using it,
+  `scripts/acceptance [folder]` walks through its web app in a headless browser, on a
+  temporary home and data: once with a scripted agent, once with the real `claude`.
+- Data is in `~/.talia` (`--base-dir` names another folder). The server neither reads nor
+  writes `~/.t3`; what is below it that imported threads work in, such as worktrees, is used
+  where it is.
+- `talia` without `serve` also opens a browser and makes a project of the folder it is
+  started in.
+- `talia --help` lists the other options.
 
 ## What agents get
 

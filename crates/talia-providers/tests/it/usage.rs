@@ -69,4 +69,11 @@ fn the_command_is_offered_where_a_driver_has_limits() {
     assert_eq!(providers[0]["slashCommands"], commands);
     assert_eq!(providers[1]["slashCommands"], commands);
     assert_eq!(providers[2], untouched);
+    // Where there are no folders none are made up: the web app drops an
+    // instance whose `workspaceSnapshots` is null.
+    assert!(
+        providers
+            .iter()
+            .all(|provider| provider.get("workspaceSnapshots").is_none())
+    );
 }

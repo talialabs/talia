@@ -818,7 +818,7 @@
    }
   }
  ],
- "worktree $ROOT/repo\nbranch refs/heads/main\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/parity-branch\n\nmain\nparity-branch\n",
+ "worktree $ROOT/repo branch refs/heads/main \nworktree $BASE/worktrees/repo/t3-$HEX-$HASH branch refs/heads/parity-branch \nmain\nparity-branch\n",
  {
   "_tag": "Success",
   "value": {
@@ -1067,7 +1067,7 @@
     "updatedAt": "$TIME"
    },
    "resumed": false,
-   "sequence": 56
+   "sequence": 37
   }
  },
  null,
@@ -1633,7 +1633,7 @@
    }
   }
  ],
- "worktree $ROOT/repo\nbranch refs/heads/main\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/parity-branch-1\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/parity-branch\n\nmain\nparity-branch\nparity-branch-1\n",
+ "worktree $ROOT/repo branch refs/heads/main \nworktree $BASE/worktrees/repo/t3-$HEX-$HASH branch refs/heads/parity-branch \nworktree $BASE/worktrees/repo/t3-$HEX-$HASH branch refs/heads/parity-branch-1 \nmain\nparity-branch\nparity-branch-1\n",
  {
   "_tag": "Success",
   "value": {
@@ -1882,7 +1882,7 @@
     "updatedAt": "$TIME"
    },
    "resumed": false,
-   "sequence": 100
+   "sequence": 96
   }
  },
  null,
@@ -2411,7 +2411,7 @@
    }
   }
  ],
- "worktree $ROOT/own\nbranch refs/heads/main\n\nworktree $BASE/worktrees/own/$HEX-$HASH\nbranch refs/heads/$HEX\n\n2\n",
+ "worktree $BASE/worktrees/own/$HEX-$HASH branch refs/heads/$HEX \nworktree $ROOT/own branch refs/heads/main \n2\n",
  {
   "_tag": "Success",
   "value": {
@@ -2660,7 +2660,7 @@
     "updatedAt": "$TIME"
    },
    "resumed": false,
-   "sequence": 144
+   "sequence": 140
   }
  },
  null,
@@ -3226,7 +3226,7 @@
    }
   }
  ],
- "worktree $ROOT/pre\nbranch refs/heads/main\n\nworktree $BASE/worktrees/pre/me-$HEX-$HASH\nbranch refs/heads/me/parity-branch\n\nmain\nme/parity-branch\n",
+ "worktree $ROOT/pre branch refs/heads/main \nworktree $BASE/worktrees/pre/me-$HEX-$HASH branch refs/heads/me/parity-branch \nmain\nme/parity-branch\n",
  [
   {
    "id": "turn-item:run:run%3Athread%3At3%3Aordinal%3A1:signal:branch-rename",
@@ -3641,7 +3641,7 @@
     "updatedAt": "$TIME"
    },
    "resumed": false,
-   "sequence": 190
+   "sequence": 186
   }
  },
  null,
@@ -4102,5 +4102,5 @@
    }
   }
  ],
- "worktree $ROOT/repo\nbranch refs/heads/main\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/parity-branch-2\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/parity-branch-1\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/parity-branch\n\nmain\nparity-branch\nparity-branch-1\nparity-branch-2\n"
+ "worktree $ROOT/repo branch refs/heads/main \nworktree $BASE/worktrees/repo/t3-$HEX-$HASH branch refs/heads/parity-branch \nworktree $BASE/worktrees/repo/t3-$HEX-$HASH branch refs/heads/parity-branch-1 \nworktree $BASE/worktrees/repo/t3-$HEX-$HASH branch refs/heads/parity-branch-2 \nmain\nparity-branch\nparity-branch-1\nparity-branch-2\n"
 ]
