@@ -26,6 +26,7 @@ use crate::prompt::{Budget, Draft, PromptError, compose, resume_message, with_ef
 use crate::query_options;
 use crate::settings::{Availability, ClaudeSettings, Instance, sdk_settings, set, var};
 use crate::skills::{self, Skills};
+use crate::tail;
 
 #[derive(Clone, Debug, thiserror::Error)]
 #[error(
@@ -461,6 +462,11 @@ impl Shared {
                 selection,
                 pending_selection: None,
                 launch_settings: reads.launch_settings,
+                output_root: tail::root(
+                    &self.adapter.instance.env,
+                    cwd.as_deref(),
+                    cfg!(target_os = "macos"),
+                ),
                 cwd,
                 prompt_suggestions: suggestions,
                 mode: mode.as_str().to_owned(),

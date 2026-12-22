@@ -8,6 +8,7 @@
 // takes the nth question back. `{"interrupted": messages}` is what it says after it
 // answered an interrupt, and `{"moved": messages}` after it moved a call to the
 // background. `{"sleep": ms}` gives a step that writes nothing the time to end.
+// `{"output": text, "task": id}` is what a command prints to the file of its task.
 // `{"refuse": subtype}` makes it refuse requests of that kind.
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -74,6 +75,13 @@ const perform = async (steps, prompt) => {
       // For the test, which waits here for the same lines instead.
       record.lines.push({ type: "woke" });
       save();
+      continue;
+    }
+    if ("output" in step) {
+      const user = `claude-${process.getuid()}`;
+      const root = path.resolve(process.env.TMPDIR, user, "-work", session(), "tasks");
+      fs.mkdirSync(root, { recursive: true });
+      fs.writeFileSync(path.join(root, `${step.task}.output`), step.output);
       continue;
     }
     if ("stderr" in step) fs.writeSync(2, step.stderr);
