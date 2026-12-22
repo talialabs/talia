@@ -1121,9 +1121,15 @@ function lastTurns(rows) {
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
-  // A part of the walk (`--shard`) may have none of the steps that leave a thread.
-  if (kept.length === 0 && walk.sharded) return walk.detail("no step of this part left a thread");
-  assert.ok(kept.length > 0, "a step before left a thread");
+  // Named alone, or in a part of the walk, no step before may have left one.
+  if (kept.length === 0) {
+    await newThread(walk);
+    await send(page, "Are you there?");
+    await said(page, HELLO).waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle();
+    await remember(walk, "its-own");
+  }
   await walk.restart();
   for (const { name, address, rows } of kept) {
     await page.goto(address);
@@ -2617,6 +2623,8 @@ async function registryAgents(walk) {
       route.fulfill({ contentType: "text/html", body: "Signed in." }));
     const thread = page.url();
     await send(page, "Now open your page.");
+    // Leaving before the server has taken the message would lose it.
+    await page.getByRole("button", { name: "Stop generation" }).waitFor();
     await page.goto(`${origin}/settings/providers`);
     await LOOKS[walk.look].chooseProvider(page, "Walk Agent");
     const go = page.getByText("Continue authentication", { exact: true });
