@@ -61,6 +61,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::failed::strip(look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
+        .children(crate::background_view::lines(look, main, app.now))
         .children(queue(look, main))
         .children(attachments::view(look, main))
         .children(ask::panel(look, main))

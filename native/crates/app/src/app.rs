@@ -385,7 +385,10 @@ impl App {
             .min();
         let second = { main.works_since().or_else(|| main.setup_since()) }
             .map(|_| self.now - self.now % 1_000 + 1_000);
-        ages.into_iter().chain(second).chain(main.advance_at).min()
+        let background = main.background_due(self.now);
+        { ages.into_iter().chain(second).chain(main.advance_at) }
+            .chain(background)
+            .min()
     }
 
     fn take_pairing(&mut self) -> bool {
@@ -565,6 +568,7 @@ impl Main {
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.follow_background();
         self.follow_diff();
         self.open_added_project();
     }

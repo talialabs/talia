@@ -116,6 +116,8 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// What still runs after its runs; left out while a run is live.
+    pub pending_background_tasks: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -210,6 +212,8 @@ pub struct Lines {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Projection {
+    #[serde(default)]
+    pub thread: AppThread,
     pub runs: Vec<Run>,
     #[serde(default)]
     pub messages: Vec<Sent>,
@@ -225,6 +229,13 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppThread {
+    /// The agent whose background work is the thread's.
+    pub active_provider_thread_id: Option<String>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -262,6 +273,8 @@ pub struct ProviderThread {
     pub updated_at: String,
     #[serde(default)]
     pub context_usage: Option<ContextUsage>,
+    #[serde(default)]
+    pub pending_background_tasks: Vec<Value>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -347,6 +360,7 @@ pub enum DeltaTarget {
 #[serde(rename_all = "camelCase", default)]
 pub struct Run {
     pub id: String,
+    pub ordinal: i64,
     pub status: String,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
@@ -427,6 +441,19 @@ pub struct TurnItem {
     pub patterns: Option<Vec<String>>,
     pub prompt: Option<String>,
     pub result: Option<String>,
+
+    // Work that can go on after its turn.
+    pub monitor: Option<bool>,
+    pub child_thread_id: Option<String>,
+    pub subagent_id: Option<String>,
+    pub origin: Option<String>,
+    pub progress: Option<String>,
+
+    // What finished work tells (`notification`). Values, since other kinds use the names too.
+    pub source: Value,
+    pub outcome: Value,
+    pub summary: Value,
+    pub detail: Value,
 
     // Notices.
     pub message: Option<String>,

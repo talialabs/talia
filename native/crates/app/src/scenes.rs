@@ -25,6 +25,7 @@ use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::background_scenes;
 use crate::diff_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -66,6 +67,11 @@ pub const ALL: &[(&str, Scene)] = &[
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("background", |app| background_scenes::one(app, false)),
+    ("background-two", |app| background_scenes::two(app, false)),
+    ("background-open", |app| background_scenes::open(app, false)),
+    ("background-open-dark", |app| background_scenes::open(app, true)),
+    ("background-stopping", background_scenes::stopping),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
@@ -320,6 +326,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        work: Arc::default(),
     }
 }
 
