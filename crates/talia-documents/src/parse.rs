@@ -214,6 +214,7 @@ impl Builder<'_, '_> {
     ) -> Option<&'t str> {
         attributes
             .iter()
+            .take_while(|_| self.context.cancel.check().is_ok())
             .find(|(name, _)| {
                 name.strip_suffix(wanted)
                     .is_some_and(|prefix| prefix.ends_with(':'))
@@ -232,6 +233,7 @@ impl Builder<'_, '_> {
     ) -> Option<&'t str> {
         attributes
             .iter()
+            .take_while(|_| self.context.cancel.check().is_ok())
             .find(|(name, _)| {
                 name.strip_suffix(wanted)
                     .is_some_and(|prefix| prefix.ends_with(':'))
@@ -351,6 +353,7 @@ impl Builder<'_, '_> {
         if record && of(WORDPROCESSINGML, self.namespace(name)) {
             let mut recorded = HashMap::new();
             for (key, value) in attributes {
+                self.context.cancel.check()?;
                 let Some((_, local)) = key.split_once(':') else {
                     continue;
                 };
@@ -395,6 +398,7 @@ impl Builder<'_, '_> {
         }
         let value = attributes
             .iter()
+            .take_while(|_| self.context.cancel.check().is_ok())
             .find(|(name, _)| {
                 name.ends_with(":val") && self.namespace(name) == Some(namespace.as_str())
             })

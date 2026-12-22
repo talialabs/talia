@@ -46,6 +46,29 @@ pub struct DocumentText {
     attempt: AtomicU64,
 }
 
+/// A caller's hold on the one parse of a path. The last one out takes the
+/// path's entry with it, however it leaves.
+struct Running<'a> {
+    service: &'a DocumentText,
+    path: &'a Path,
+    one: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        let mut state = self.service.state();
+        // Given up while the map is held, so the count is true.
+        drop(std::mem::take(&mut self.one));
+        if state
+            .running
+            .get(self.path)
+            .is_some_and(|one| Arc::strong_count(one) == 1)
+        {
+            state.running.remove(self.path);
+        }
+    }
+}
+
 /// Stops the parse when its caller goes away.
 struct StopOnDrop(Cancel);
 
@@ -94,17 +117,13 @@ impl DocumentText {
         if !format.supported() {
             return None;
         }
-        let running = Arc::clone(self.state().running.entry(path.to_owned()).or_default());
-        let result = {
-            let _one = running.lock().await;
-            self.make(path, format, &sidecar).await
+        let running = Running {
+            service: self,
+            path,
+            one: Arc::clone(self.state().running.entry(path.to_owned()).or_default()),
         };
-        let mut state = self.state();
-        // Ours and the map's are the last two.
-        if Arc::strong_count(&running) <= 2 {
-            state.running.remove(path);
-        }
-        result
+        let _one = running.one.lock().await;
+        self.make(path, format, &sidecar).await
     }
 
     async fn make(&self, path: &Path, format: Format, sidecar: &Path) -> Option<PathBuf> {
@@ -186,4 +205,29 @@ impl DocumentText {
 
 async fn exists(path: &Path) -> bool {
     tokio::fs::try_exists(path).await.unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_prims::ManualClock;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_caller_that_goes_away_leaves_nothing_behind() {
+        let service = DocumentText::new(Arc::new(ManualClock::default()));
+        let path = Path::new("/nonexistent/talia-documents/a.docx");
+        {
+            let mut gone = std::pin::pin!(service.ensure(path));
+            // Polled until it has its entry, and dropped there.
+            while service.state().running.is_empty() {
+                tokio::select! {
+                    biased;
+                    _ = &mut gone => panic!("it ended before it was seen waiting"),
+                    () = tokio::task::yield_now() => {}
+                }
+            }
+        }
+        assert_eq!(service.state().running.len(), 0);
+    }
 }

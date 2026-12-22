@@ -232,6 +232,7 @@ impl<'a> Scanner<'a, '_> {
         self.saw_root = true;
         let mut attributes = Attributes::new();
         loop {
+            self.cancel.check()?;
             let spaced = self.spaces();
             if self.eat(">") {
                 self.open.push(name);
