@@ -5,7 +5,9 @@
 //! a client that sent it takes as well.
 
 use std::collections::HashMap;
+use std::convert::Infallible;
 
+use axum::body::{Body, Bytes};
 use axum::extract::Query;
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
@@ -25,6 +27,12 @@ fn answer_json(status: StatusCode, body: &Value) -> Response {
     (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
+/// No body and, as upstream's, no length.
+fn empty(status: StatusCode) -> Response {
+    let nothing = futures_util::stream::empty::<Result<Bytes, Infallible>>();
+    (status, Body::from_stream(nothing)).into_response()
+}
+
 async fn shell(services: Services, parts: Parts) -> Response {
     let session = match services.auth.get().authenticate(&parts).await {
         Ok(session) => session,
@@ -35,7 +43,7 @@ async fn shell(services: Services, parts: Parts) -> Response {
     let (Some(PROTOCOL_VERSION), Ok(Query(query))) =
         (protocol.and_then(|value| value.to_str().ok()), query)
     else {
-        return StatusCode::BAD_REQUEST.into_response();
+        return empty(StatusCode::BAD_REQUEST);
     };
     let trace_id = services.env.get().uuids.v4().replace('-', "");
     if !session.has_scope(READ_SCOPE) {

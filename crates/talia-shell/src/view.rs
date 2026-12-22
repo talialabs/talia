@@ -18,6 +18,11 @@ const MAX_TRACKED: usize = 2_048;
 /// One change of the shell, before it takes the client's form.
 pub(crate) enum Item {
     Snapshot(Map<String, Value>),
+    /// The projects of `roots` alone, as their repositories were looked up.
+    Identities {
+        snapshot: Map<String, Value>,
+        roots: Vec<String>,
+    },
     Synchronized(Option<i64>),
     SnapshotRequired,
     ProjectUpdated {
@@ -43,7 +48,10 @@ pub(crate) enum Item {
 impl Item {
     fn sequence(&self) -> Option<i64> {
         match self {
-            Self::Snapshot(_) | Self::Synchronized(_) | Self::SnapshotRequired => None,
+            Self::Snapshot(_)
+            | Self::Identities { .. }
+            | Self::Synchronized(_)
+            | Self::SnapshotRequired => None,
             Self::ProjectUpdated { sequence, .. }
             | Self::ProjectRemoved { sequence, .. }
             | Self::ThreadUpdated { sequence, .. }
@@ -196,6 +204,9 @@ pub(crate) struct View {
     trimmed: bool,
     sent: Sent,
     held: Held,
+    /// The projects of each root as last sent for their identity
+    /// (`dedupeShellEnrichment`).
+    identified: HashMap<String, Vec<Value>>,
 }
 
 impl View {
@@ -206,6 +217,7 @@ impl View {
             trimmed,
             sent: Sent::default(),
             held: Held::default(),
+            identified: HashMap::new(),
         }
     }
 
@@ -240,6 +252,12 @@ impl View {
             return None;
         }
         let form = self.form;
+        if matches!(
+            item,
+            Item::Snapshot(_) | Item::ProjectUpdated { .. } | Item::ProjectRemoved { .. }
+        ) {
+            self.identified.clear();
+        }
         let value = match item {
             Item::Snapshot(snapshot) => {
                 if self.trimmed {
@@ -254,6 +272,7 @@ impl View {
                 }
                 form.item(object(json!({ "kind": "snapshot", "snapshot": snapshot })))
             }
+            Item::Identities { snapshot, roots } => return self.identities(snapshot, roots),
             Item::Synchronized(through) => {
                 let mut item = object(json!({ "kind": "synchronized" }));
                 if let Some(through) = through {
@@ -295,6 +314,34 @@ impl View {
             } => return self.thread_updated(sequence, shell, acknowledges, now),
         };
         Some(value)
+    }
+
+    /// A frame that tells each root nothing new is not sent. Frames split by
+    /// size and time, so each root is compared by itself.
+    fn identities(&mut self, snapshot: Map<String, Value>, roots: Vec<String>) -> Option<Value> {
+        let projects = snapshot.get("projects").and_then(Value::as_array);
+        let of = |root: &String| -> Vec<Value> {
+            projects
+                .into_iter()
+                .flatten()
+                .filter(|project| project["workspaceRoot"] == root.as_str())
+                .cloned()
+                .collect()
+        };
+        let now: Vec<(String, Vec<Value>)> =
+            roots.iter().map(|root| (root.clone(), of(root))).collect();
+        if now
+            .iter()
+            .all(|(root, projects)| self.identified.get(root) == Some(projects))
+        {
+            return None;
+        }
+        self.identified.extend(now);
+        Some(self.form.item(object(json!({
+            "kind": "snapshot",
+            "snapshot": snapshot,
+            "resolvedRepositoryIdentityRoots": roots,
+        }))))
     }
 
     fn thread_updated(

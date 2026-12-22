@@ -147,7 +147,7 @@ impl ShellReader {
             ..Select::default()
         };
         let (shells, sequence) = self.shells_at_head(select).await?;
-        let projects = self.projects().await?;
+        let (projects, _) = self.projects().await?;
         Ok(form.snapshot(object(json!({
             "schemaVersion": SCHEMA_VERSION,
             "snapshotSequence": sequence,
