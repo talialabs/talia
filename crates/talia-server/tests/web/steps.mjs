@@ -4,12 +4,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
+import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -451,6 +453,10 @@ async function openSettings({ page }, name) {
 
 async function closeSettings({ page }) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The page behind is seen through the closing dialog, and the address stays in the settings
+  // until that has gone: a reload now would open them again.
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.waitForURL((url) => !url.pathname.startsWith("/settings"));
   await composer(page).waitFor();
 }
 
@@ -774,7 +780,8 @@ async function storageCleanup(walk) {
   await deleteNow.click();
   await settle(800);
   await page.getByRole("button", { name: /^Last run/ }).click();
-  await page.getByText(/^Has uncommitted changes/).waitFor();
+  // The step before may have left one too: in a walk of all steps, unlike in a part of it.
+  await page.getByText(/^Has uncommitted changes/).first().waitFor();
   await page.getByText(changed, { exact: true }).scrollIntoViewIfNeeded();
   await settle();
   await shoot("cleanup-kept");
@@ -786,7 +793,7 @@ async function storageCleanup(walk) {
   await settle();
   assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
   // The rule also runs by itself. If it did just before or after the click, the last run removed nothing.
-  const why = page.getByText("Thread was deleted", { exact: true });
+  const why = page.getByText("Thread was deleted", { exact: true }).first();
   if (await why.count()) await why.scrollIntoViewIfNeeded();
   await shoot("cleanup-removed");
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -1283,6 +1290,13 @@ async function find(walk) {
   await fresh.context().close();
 }
 
+/**
+ * Until the terminal shows the shell's prompt. The app puts the input of a terminal
+ * on the page before it has loaded what reads it, and drops what is typed until the
+ * shell's output is there: waiting for the input alone loses keys.
+ */
+const prompt = (page) => page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -1306,9 +1320,7 @@ async function terminal(walk) {
     await shows(answer);
     return Number(answer.exec(await screen.filter({ hasText: answer }).first().textContent())[1]);
   };
-  await input.waitFor();
-  // The shell's prompt.
-  await shows(/\$\s*$/);
+  await prompt(page);
   await shoot("terminal");
   await type("echo talia-$((40+2))");
   await shows("talia-42");
@@ -1359,8 +1371,7 @@ async function diagnostics(walk) {
     await page.keyboard.type(line);
     await page.keyboard.press("Enter");
   };
-  await input.waitFor();
-  await page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+  await prompt(page);
 
   const port = await new Promise((done) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
@@ -1422,7 +1433,7 @@ async function diagnostics(walk) {
     // tree does not make the other list do so.
     await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
     await page.goto(thread);
-    await input.waitFor();
+    await prompt(page);
   }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
@@ -1468,7 +1479,6 @@ const UNANSWERED = {
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
   "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
-  subscribeProjectClones: "nothing is ever cloning",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -1930,6 +1940,49 @@ async function issuesPage(walk) {
 }
 
 /**
+ * The issues of a project on GitLab, over `glab`: the list, one issue and a
+ * comment on it.
+ */
+async function gitlabIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "glab.log");
+  writeGlab(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", GITLAB.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(GITLAB.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issues");
+    await page.getByText(GITLAB.row, { exact: true }).first().click();
+    await page.getByText(GITLAB.body, { exact: true }).first().waitFor();
+    await page.getByText(GITLAB.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issue");
+    await page.getByPlaceholder("Leave a comment").fill(GITLAB.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
+    await waitUntil(() => glabRuns(log).includes(posted), "the comment reaches GitLab");
+    await settle();
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // Away from the page: after a later restart it would be read again.
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "glab"));
+  }
+}
+
+/**
  * Linear: a key is entered in the settings, the project is bound to a team, its
  * issues list on the issues page, and the key is taken away again.
  */
@@ -2194,6 +2247,148 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** Turns the Labs switch of workflows, which warns at the first visit. */
+async function switchWorkflows(walk) {
+  const { page, settle } = walk;
+  await openSettings(walk, "Labs");
+  const lab = page.getByRole("switch", { name: "Workflows" });
+  const understood = page.getByRole("button", { name: "I understand" });
+  await understood.or(lab).first().waitFor();
+  if (await understood.isVisible()) await understood.click();
+  await lab.click();
+  await settle();
+  await closeSettings(walk);
+}
+
+async function openWorkflows({ page }) {
+  await page.keyboard.press("ControlOrMeta+k");
+  // With a thread open there are more commands than the list draws at once.
+  await page.getByPlaceholder("Search commands, projects, and threads").fill("workflows");
+  await page.getByRole("option", { name: "Open workflows" }).click();
+}
+
+/** Back to a thread, with the sidebar the page of workflows puts away. */
+async function leaveWorkflows({ page, origin, look, settle }) {
+  // A reload on that page keeps the sidebar put away.
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle(1_000);
+  // A sidebar put away is still there, off to the side of the window.
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const box = await settings.boundingBox().catch(() => null);
+  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+}
+
+/** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
+async function workflows(walk) {
+  const { page, settle, shoot } = walk;
+  const definitions = () => page.getByRole("button", { name: "Definitions", exact: true }).first().click();
+  const empty = () => page.getByText("No workflows yet. Make the first file here");
+  const listed = () => page.getByRole("button", { name: /^release\.ts/ });
+
+  await switchWorkflows(walk);
+  await openWorkflows(walk);
+  await page.getByText("No workflow runs yet").waitFor();
+  await shoot("workflows");
+  await definitions();
+  await empty().waitFor();
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByRole("textbox", { name: "File name" }).fill("release.ts");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  // A new file starts from the app's template, which is saved as it is.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Saved and running").waitFor();
+  await shoot("workflow-saved");
+
+  await walk.restart();
+  await page.reload();
+  await listed().or(page.getByRole("button", { name: "Delete", exact: true })).first().waitFor();
+  await settle();
+  if (await listed().isVisible()) await listed().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await empty().waitFor();
+  await shoot("workflow-deleted");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+}
+
+/** Runs on the page: one paused by a step and resumed there, one stopped there. */
+async function workflowRuns(walk) {
+  const { page, origin, sandbox, shoot } = walk;
+  const marker = join(sandbox.dir, "workflow-tried");
+  rmSync(marker, { force: true });
+  const file = join(sandbox.base, "workflows", "ship.ts");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `import { existsSync, writeFileSync } from "node:fs";
+
+const { workflow, step, title, webhook } = T3;
+
+export default workflow(
+  "ship",
+  { version: 1, payload: T3.WebhookRequest, triggers: [webhook("go")] },
+  Effect.fn(function* (request) {
+    yield* title(\`Ship \${request.body}\`);
+    yield* step("check", { returns: Schema.String }, Effect.succeed("checked"));
+    if (request.body === "slowly") yield* step("wait", { returns: Schema.Void }, Effect.sleep("30 seconds"));
+    yield* step(
+      "publish",
+      { returns: Schema.String },
+      Effect.suspend(() => {
+        if (existsSync(${JSON.stringify(marker)})) return Effect.succeed("published");
+        writeFileSync(${JSON.stringify(marker)}, "");
+        return Effect.fail(new Error("the registry said no"));
+      }),
+    );
+  }),
+);
+`,
+  );
+  await switchWorkflows(walk);
+  // The address of the hook is kept with the runs; nothing on the page shows it.
+  let token;
+  await waitUntil(() => {
+    const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+    try {
+      token = database.prepare("select token from workflow_hooks where hook_id = 'wf-ship.go'").get()?.token;
+    } finally {
+      database.close();
+    }
+    return token !== undefined;
+  }, "the workflow's hook");
+  const deliver = async (body) => {
+    const answer = await fetch(`${origin}/api/hooks/wf-ship.go/${token}`, { method: "POST", body });
+    assert.equal(answer.status, 202, "the webhook delivery");
+  };
+  // The page reads the run beside the list; the list's title is the first on it.
+  const read = (title) => page.getByText(title, { exact: true }).first().click();
+
+  await deliver("today");
+  await openWorkflows(walk);
+  await read("Ship today");
+  await page.getByText("Paused at publish").waitFor();
+  await page.getByText("the registry said no").first().waitFor();
+  await shoot("run-paused");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await page.getByText("Done", { exact: true }).first().waitFor();
+  await shoot("run-done");
+
+  await deliver("slowly");
+  await read("Ship slowly");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  await shoot("run-cancelled");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+  rmSync(file);
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -2291,6 +2486,84 @@ async function pullRequestParts(walk) {
 }
 
 /**
+ * Clones a repository as a new project. The repository is the sandbox's own,
+ * reached through an "ssh" that answers only once it is let through, or fails:
+ * so there is time to cancel, and a reason to show.
+ */
+async function cloneProject({ page, origin, sandbox, settle, shoot }) {
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" });
+  const source = join(sandbox.dir, "to-clone");
+  mkdirSync(source);
+  git(source, "init", "--quiet");
+  writeFileSync(join(source, "cloned.txt"), "from afar\n");
+  git(source, "add", "-A");
+  git(source, "commit", "--quiet", "-m", "One");
+
+  // Named "ssh", so that git does not first try it out to learn what it is.
+  const over = join(sandbox.dir, "clone-over");
+  mkdirSync(over);
+  const [ssh, open, shut] = ["ssh", "open", "shut"].map((name) => join(over, name));
+  writeFileSync(
+    ssh,
+    `#!/bin/sh
+for last; do :; done
+if [ -e '${shut}' ]; then echo 'fatal: the door is shut' >&2; exit 128; fi
+[ -e '${open}' ] || exec sleep 600
+eval "exec $last"
+`,
+    { mode: 0o755 },
+  );
+  git(sandbox.dir, "config", "--global", "core.sshCommand", ssh);
+  // The step before may have left the app loading, which takes no keys yet.
+  await page.goto(origin);
+  await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+  await settle();
+
+  const clone = async (folder) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^Add project/ }).click();
+    await page.getByRole("option", { name: /^Git URL/ }).click();
+    const field = page.getByRole("dialog").getByRole("combobox");
+    await field.fill(`ssh://git@example.invalid${source}`);
+    await field.press("Enter");
+    await waitUntil(async () => !(await field.inputValue()).startsWith("ssh:"), "the folder is asked for");
+    await field.fill(join(sandbox.dir, folder));
+    await settle(1_500);
+    await field.press("ControlOrMeta+Enter");
+    await page.waitForURL(/\/draft\//);
+  };
+  const says = (text) => page.getByText(text).first();
+  const press = (name) => page.getByRole("button", { name, exact: true }).first().click();
+
+  await clone("cloned");
+  await says("Cloning cloned").waitFor();
+  await shoot("cloning");
+  await press("Cancel");
+  await says("Cancelled cloning cloned").waitFor();
+  assert.deepEqual(readdirSync(join(sandbox.dir, "cloned")), []);
+  await shoot("clone-cancelled");
+
+  writeFileSync(open, "");
+  await press("Retry");
+  await says("Cancelled cloning cloned").waitFor({ state: "hidden" });
+  await waitUntil(() => existsSync(join(sandbox.dir, "cloned", "cloned.txt")), "the clone is there");
+  await settle(1_500);
+  await shoot("cloned");
+
+  writeFileSync(shut, "");
+  await clone("refused");
+  await says("Failed to clone refused").waitFor();
+  await says("fatal: the door is shut").waitFor();
+  await settle(1_500);
+  await shoot("clone-failed");
+  await press("Remove project");
+  await says("Failed to clone refused").waitFor({ state: "hidden" });
+  await settle();
+  await shoot("clone-removed");
+  git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
+}
+
+/**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
  * narrow as a phone's, where the list of threads is not beside the conversation.
@@ -2337,12 +2610,17 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "a workflow file", run: workflows, needs: ["add a project"] },
+  { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
+  { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  // Late: it leaves the app in a project of its own.
+  { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];

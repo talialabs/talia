@@ -7,6 +7,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+// The journals a workflow body is replayed from are each server's own: upstream
+// keeps Effect's cluster tables, talia one of its own.
+const PRIVATE_TABLES = /^(cluster_|talia_)/;
+
 // Compared per type and by command, not as tables.
 const EVENT_TABLES = ["orchestration_events", "orchestration_v2_events"];
 
@@ -45,7 +49,7 @@ function databaseRecords(file, commands) {
     const records = [];
     const events = [];
     for (const { name } of tables) {
-      if (shadow(name) || name === "sqlite_sequence") continue;
+      if (shadow(name) || name === "sqlite_sequence" || PRIVATE_TABLES.test(name)) continue;
       try {
         if (EVENT_TABLES.includes(name)) {
           events.push(...readRows(db, name, "order by sequence").map((row) => ({ table: name, ...row })));

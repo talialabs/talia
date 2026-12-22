@@ -1,0 +1,81 @@
+{
+ "setup": [
+  "git init -q -b main work; cd work; mkdir sub; echo one > a.txt; echo two > sub/b.txt; git add -A; git commit -qm first; git clone -q --bare . ../source.git"
+ ],
+ "steps": [
+  {
+   "open": "clones",
+   "method": "subscribeProjectClones",
+   "payload": {}
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "call": "projectClone.start",
+   "payload": {
+    "projectId": "c1",
+    "title": "c1",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/cloned"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "out": "ls -A made/cloned | LC_ALL=C sort; git -C made/cloned log --format=%s; git -C made/cloned status --porcelain"
+  },
+  {
+   "events": "project-clone-"
+  },
+  {
+   "call": "projectClone.start",
+   "payload": {
+    "projectId": "c2",
+    "title": "c2",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/cloned"
+   }
+  },
+  {
+   "sh": "mkdir -p made/empty"
+  },
+  {
+   "call": "projectClone.start",
+   "payload": {
+    "projectId": "c3",
+    "title": "c3",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/empty",
+    "subdirectory": "sub"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "events": "project-clone-done:c3"
+  },
+  {
+   "call": "projectClone.start",
+   "payload": {
+    "projectId": "c4",
+    "title": "c4",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/plain",
+    "subdirectory": "nowhere"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "events": "project-clone-done:c4"
+  }
+ ]
+}

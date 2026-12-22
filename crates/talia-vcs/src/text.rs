@@ -17,7 +17,7 @@ fn starts_with_mark(text: &str) -> bool {
 
 /// At most `limit` UTF-16 units, without cutting what looks like one letter.
 /// One that is very long is cut anyway.
-pub(crate) fn cut_graphemes(text: &str, limit: usize) -> &str {
+pub fn cut_graphemes(text: &str, limit: usize) -> &str {
     if utf16_len(text) <= limit {
         return text;
     }

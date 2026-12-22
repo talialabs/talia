@@ -1,0 +1,540 @@
+//! What the pages read of the `workflow_*` tables. Upstream:
+//! `workflows/WorkflowStore.ts`.
+
+use talia_store::rusqlite::{self, Connection, Row, params};
+use talia_store::{FromRow, Query as _, Result};
+
+/// The most runs waiting on a person the whole list holds, newest first.
+pub(crate) const WAITING_LISTED: usize = 500;
+
+const COLUMNS: &str = "run_id, workflow, version, engine_tag, title, status, \
+     detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, started_at, \
+     updated_at, ended_at";
+
+/// `result_json` cut down where a cut one is already kept.
+const PREVIEW: &str = "COALESCE((SELECT preview_json FROM workflow_run_result_previews \
+     WHERE run_id = workflow_runs.run_id), result_json) AS result_json";
+
+const OPEN_QUESTION_RUNS: &str =
+    "SELECT run_id FROM workflow_waits WHERE request_json IS NOT NULL AND signalled_at IS NULL";
+
+#[derive(Clone, Debug)]
+pub(crate) struct RunRow {
+    pub(crate) run_id: String,
+    pub(crate) workflow: String,
+    pub(crate) version: f64,
+    pub(crate) engine_tag: String,
+    pub(crate) title: String,
+    pub(crate) status: String,
+    pub(crate) detail: Option<String>,
+    pub(crate) parent_run_id: Option<String>,
+    pub(crate) parent_wait: Option<String>,
+    pub(crate) pauses: i64,
+    pub(crate) held: i64,
+    pub(crate) tags_json: String,
+    pub(crate) subject_json: Option<String>,
+    pub(crate) started_at: String,
+    pub(crate) updated_at: String,
+    pub(crate) ended_at: Option<String>,
+    pub(crate) result_json: Option<String>,
+}
+
+impl FromRow for RunRow {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            run_id: row.get("run_id")?,
+            workflow: row.get("workflow")?,
+            version: row.get("version")?,
+            engine_tag: row.get("engine_tag")?,
+            title: row.get("title")?,
+            status: row.get("status")?,
+            detail: row.get("detail")?,
+            parent_run_id: row.get("parent_run_id")?,
+            parent_wait: row.get("parent_wait")?,
+            pauses: row.get("pauses")?,
+            held: row.get("held")?,
+            tags_json: row.get("tags_json")?,
+            subject_json: row.get("subject_json")?,
+            started_at: row.get("started_at")?,
+            updated_at: row.get("updated_at")?,
+            ended_at: row.get("ended_at")?,
+            result_json: row.get("result_json")?,
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct StepRow {
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) status: String,
+    pub(crate) attempts: i64,
+    pub(crate) detail: Option<String>,
+    pub(crate) thread_id: Option<String>,
+    pub(crate) environment_id: Option<String>,
+    pub(crate) result_json: Option<String>,
+    pub(crate) said: Option<String>,
+    pub(crate) started_at: String,
+    pub(crate) ended_at: Option<String>,
+    pub(crate) ahead: Option<i64>,
+}
+
+impl FromRow for StepRow {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            name: row.get("name")?,
+            kind: row.get("kind")?,
+            status: row.get("status")?,
+            attempts: row.get("attempts")?,
+            detail: row.get("detail")?,
+            thread_id: row.get("thread_id")?,
+            environment_id: row.get("environment_id")?,
+            result_json: row.get("result_json")?,
+            said: row.get("said")?,
+            started_at: row.get("started_at")?,
+            ended_at: row.get("ended_at")?,
+            ahead: row.get("ahead")?,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct ReferenceRow {
+    pub(crate) kind: String,
+    pub(crate) key: String,
+    pub(crate) address_json: String,
+    pub(crate) title: String,
+    pub(crate) url: Option<String>,
+    pub(crate) state: Option<String>,
+    pub(crate) steps_json: String,
+    pub(crate) origin: String,
+}
+
+impl FromRow for ReferenceRow {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            kind: row.get("kind")?,
+            key: row.get("key")?,
+            address_json: row.get("address_json")?,
+            title: row.get("title")?,
+            url: row.get("url")?,
+            state: row.get("state")?,
+            steps_json: row.get("steps_json")?,
+            origin: row.get("origin")?,
+        })
+    }
+}
+
+/// An open question: a wait with a request and no signal yet.
+#[derive(Debug)]
+pub(crate) struct QuestionRow {
+    pub(crate) run_id: String,
+    pub(crate) name: String,
+    pub(crate) request_json: String,
+    pub(crate) opened_at: String,
+}
+
+impl FromRow for QuestionRow {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            run_id: row.get("run_id")?,
+            name: row.get("name")?,
+            request_json: row.get("request_json")?,
+            opened_at: row.get("opened_at")?,
+        })
+    }
+}
+
+/// Where a run is, for a list.
+#[derive(Debug)]
+pub(crate) struct ProgressRow {
+    pub(crate) run_id: String,
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) status: String,
+    pub(crate) started_at: String,
+    pub(crate) done: i64,
+    pub(crate) failed: i64,
+}
+
+impl FromRow for ProgressRow {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            run_id: row.get("run_id")?,
+            name: row.get("name")?,
+            kind: row.get("kind")?,
+            status: row.get("status")?,
+            started_at: row.get("started_at")?,
+            done: row.get("done")?,
+            failed: row.get("failed")?,
+        })
+    }
+}
+
+struct Thread(String, String, Option<String>);
+
+impl FromRow for Thread {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?, row.get(1)?, row.get(2)?))
+    }
+}
+
+fn json_ids(ids: &[String]) -> String {
+    let mut distinct: Vec<&String> = Vec::new();
+    for id in ids {
+        if !distinct.contains(&id) {
+            distinct.push(id);
+        }
+    }
+    talia_json::stringify(&distinct.iter().map(|id| id.as_str()).collect())
+}
+
+pub(crate) fn run(conn: &Connection, run_id: &str) -> Result<Option<RunRow>> {
+    conn.first(
+        &format!("SELECT {COLUMNS}, result_json FROM workflow_runs WHERE run_id = ?1"),
+        [run_id],
+    )
+}
+
+struct Value1(String);
+
+impl FromRow for Value1 {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self(row.get::<_, Option<String>>(0)?.unwrap_or_default()))
+    }
+}
+
+/// The run started under `key`, which names one run of the workflow.
+pub(crate) fn by_key(conn: &Connection, workflow: &str, key: &str) -> Result<Option<RunRow>> {
+    conn.first(
+        &format!(
+            "SELECT {COLUMNS}, result_json FROM workflow_runs \
+             WHERE workflow = ?1 AND idempotency_key = ?2 ORDER BY started_at LIMIT 1"
+        ),
+        [workflow, key],
+    )
+}
+
+/// Whether a run was started under `key`, or one that was and has been deleted.
+pub(crate) fn seen(conn: &Connection, workflow: &str, key: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM workflow_runs WHERE workflow = ?1 AND idempotency_key = ?2) \
+         OR EXISTS (SELECT 1 FROM workflow_opened_run_receipts \
+         WHERE workflow = ?1 AND idempotency_key = ?2)",
+        [workflow, key],
+        |row| row.get(0),
+    )
+    .map_err(Into::into)
+}
+
+/// Every run that has not ended.
+pub(crate) fn unfinished(conn: &Connection) -> Result<Vec<RunRow>> {
+    conn.all(
+        &format!(
+            "SELECT {COLUMNS}, result_json FROM workflow_runs WHERE ended_at IS NULL \
+             ORDER BY started_at, rowid"
+        ),
+        [],
+    )
+}
+
+/// The payload a run was started with, as it is kept.
+pub(crate) fn input(conn: &Connection, run_id: &str) -> Result<Option<String>> {
+    let held: Option<Value1> = conn.first(
+        "SELECT input_json FROM workflow_runs WHERE run_id = ?1",
+        [run_id],
+    )?;
+    Ok(held.map(|held| held.0))
+}
+
+pub(crate) fn step_status(conn: &Connection, run_id: &str, name: &str) -> Result<Option<String>> {
+    let held: Option<Value1> = conn.first(
+        "SELECT status FROM workflow_steps WHERE run_id = ?1 AND name = ?2",
+        [run_id, name],
+    )?;
+    Ok(held.map(|held| held.0))
+}
+
+/// A cancelled run whose cleanup is still to be done, with how many tries it
+/// had and when the last one failed.
+pub(crate) type ToEnd = (String, i64, Option<String>);
+
+struct Ending(ToEnd);
+
+impl FromRow for Ending {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self((row.get(0)?, row.get(1)?, row.get(2)?)))
+    }
+}
+
+/// The cancelled runs of `tags` whose step `step` has not completed in fewer
+/// than `tries` tries.
+pub(crate) fn to_end(
+    conn: &Connection,
+    step: &str,
+    tries: i64,
+    tags: &[String],
+) -> Result<Vec<ToEnd>> {
+    if tags.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found: Vec<Ending> = conn.all(
+        "SELECT r.run_id, COALESCE(s.attempts, 0), s.ended_at FROM workflow_runs r \
+         LEFT JOIN workflow_steps s ON s.run_id = r.run_id AND s.name = ?1 \
+         WHERE r.status = 'cancelled' AND r.engine_tag IN (SELECT value FROM json_each(?2)) \
+         AND (s.status IS NULL OR (s.status != 'completed' AND s.attempts < ?3))",
+        params![step, json_ids(tags), tries],
+    )?;
+    Ok(found.into_iter().map(|found| found.0).collect())
+}
+
+/// The newest runs: skipped ones are counted apart, and runs waiting on a
+/// person are listed however old, up to their own limit.
+pub(crate) fn newest(conn: &Connection) -> Result<Vec<RunRow>> {
+    let preview = format!("{COLUMNS}, {PREVIEW}, rowid AS start_order");
+    conn.all(
+        &format!(
+            "SELECT {COLUMNS}, result_json FROM (
+               SELECT * FROM (
+                 SELECT {preview} FROM workflow_runs
+                 WHERE NOT (status = 'skipped' AND parent_run_id IS NULL)
+                 ORDER BY started_at DESC, rowid DESC LIMIT 500
+               )
+               UNION ALL
+               SELECT * FROM (
+                 SELECT {preview} FROM workflow_runs
+                 WHERE status = 'skipped' AND parent_run_id IS NULL
+                 ORDER BY started_at DESC, rowid DESC LIMIT 500
+               )
+               UNION
+               SELECT * FROM (
+                 SELECT {preview} FROM workflow_runs
+                 WHERE status = 'paused' OR run_id IN ({OPEN_QUESTION_RUNS})
+                 ORDER BY started_at DESC, rowid DESC LIMIT {WAITING_LISTED}
+               )
+             ) ORDER BY started_at DESC, start_order DESC"
+        ),
+        [],
+    )
+}
+
+/// Those of `ids` that still wait on a person.
+pub(crate) fn waiting_among(conn: &Connection, ids: &[String]) -> Result<Vec<RunRow>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    conn.all(
+        &format!(
+            "SELECT {COLUMNS}, {PREVIEW} FROM workflow_runs
+             WHERE run_id IN (SELECT value FROM json_each(?1))
+               AND (status = 'paused' OR run_id IN ({OPEN_QUESTION_RUNS}))
+             ORDER BY started_at DESC, rowid DESC"
+        ),
+        [json_ids(ids)],
+    )
+}
+
+pub(crate) fn children(conn: &Connection, run_id: &str) -> Result<Vec<RunRow>> {
+    conn.all(
+        &format!("SELECT {COLUMNS}, {PREVIEW} FROM workflow_runs WHERE parent_run_id = ?1"),
+        [run_id],
+    )
+}
+
+/// Runs about something, by its web address or key (`about`), newest first.
+pub(crate) fn about(
+    conn: &Connection,
+    address: &str,
+    identity: Option<(&str, &str)>,
+    skipped: bool,
+) -> Result<Vec<RunRow>> {
+    let top = if skipped {
+        "status = 'skipped' AND parent_run_id IS NULL"
+    } else {
+        "NOT (status = 'skipped' AND parent_run_id IS NULL)"
+    };
+    let touched =
+        "SELECT run_id FROM workflow_run_references WHERE kind IN ('issue', 'pullRequest')";
+    let query = |matching: &str| {
+        format!(
+            "SELECT {COLUMNS}, result_json FROM workflow_runs
+             WHERE {top} AND {matching}
+             ORDER BY started_at DESC, rowid DESC LIMIT 500"
+        )
+    };
+    let mut rows: Vec<RunRow> = conn.all(
+        &query(&format!(
+            "(subject_url = ?1 OR subject_key = ?1 OR run_id IN ({touched} AND (url = ?1 OR key = ?1)))"
+        )),
+        [address],
+    )?;
+    if let Some((kind, key)) = identity {
+        rows.extend(conn.all::<RunRow>(
+            &query(&format!(
+                "((subject_kind = ?1 AND subject_key = ?2) OR run_id IN ({touched} AND kind = ?1 AND key = ?2))"
+            )),
+            params![kind, key],
+        )?);
+    }
+    Ok(rows)
+}
+
+pub(crate) fn steps(conn: &Connection, run_id: &str) -> Result<Vec<StepRow>> {
+    // A resumed run waiting to take back a held place is queued at that step
+    // again; places taken back together do not queue behind each other.
+    conn.all(
+        "SELECT s.name, s.kind,
+                CASE WHEN back.seq IS NULL THEN s.status ELSE 'running' END AS status,
+                s.attempts, s.detail, s.thread_id, s.environment_id, s.result_json, s.said,
+                s.started_at, CASE WHEN back.seq IS NULL THEN s.ended_at END AS ended_at,
+                CASE WHEN s.kind = 'queue' AND (s.status = 'running' OR back.seq IS NOT NULL) THEN (
+                  SELECT COUNT(*) FROM workflow_pool_places me
+                  JOIN workflow_pool_places other
+                    ON other.pool = me.pool
+                    AND ((other.state = 'returning' AND (me.state = 'queued'
+                      OR (me.state = 'returning' AND other.run_id != me.run_id
+                        AND (SELECT MIN(seq) FROM workflow_pool_places
+                             WHERE run_id = other.run_id AND state = 'returning')
+                          < (SELECT MIN(seq) FROM workflow_pool_places
+                             WHERE run_id = me.run_id AND state = 'returning'))))
+                      OR (other.state = 'queued' AND me.state = 'queued' AND other.seq < me.seq))
+                  JOIN workflow_runs r ON r.run_id = other.run_id AND r.status != 'paused'
+                  WHERE me.run_id = s.run_id AND me.name = s.name
+                ) END AS ahead
+         FROM workflow_steps s
+         LEFT JOIN workflow_pool_places back
+           ON s.kind = 'queue' AND back.run_id = s.run_id AND back.name = s.name
+           AND back.state IN ('returning', 'back')
+         WHERE s.run_id = ?1 ORDER BY s.started_at, s.rowid",
+        [run_id],
+    )
+}
+
+pub(crate) fn references(conn: &Connection, run_id: &str) -> Result<Vec<ReferenceRow>> {
+    conn.all(
+        "SELECT kind, key, address_json, title, url, state, steps_json, origin
+         FROM workflow_run_references WHERE run_id = ?1 ORDER BY rowid",
+        [run_id],
+    )
+}
+
+/// The open questions of `ids`, oldest first.
+pub(crate) fn questions_of(conn: &Connection, ids: &[String]) -> Result<Vec<QuestionRow>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    conn.all(
+        "SELECT run_id, name, request_json, opened_at FROM workflow_waits
+         WHERE run_id IN (SELECT value FROM json_each(?1))
+           AND request_json IS NOT NULL AND signalled_at IS NULL
+         ORDER BY opened_at, run_id, name",
+        [json_ids(ids)],
+    )
+}
+
+/// Every open question, oldest first.
+pub(crate) fn questions(conn: &Connection) -> Result<Vec<QuestionRow>> {
+    conn.all(
+        "SELECT run_id, name, request_json, opened_at FROM workflow_waits
+         WHERE request_json IS NOT NULL AND signalled_at IS NULL
+         ORDER BY opened_at, run_id, name",
+        [],
+    )
+}
+
+/// The newest agent thread of each run, with the environment it is in.
+pub(crate) fn latest_threads(
+    conn: &Connection,
+    ids: &[String],
+) -> Result<std::collections::HashMap<String, (String, Option<String>)>> {
+    if ids.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows: Vec<Thread> = conn.all(
+        "SELECT wanted.value AS run_id, step.thread_id, step.environment_id
+         FROM json_each(?1) AS wanted
+         JOIN workflow_steps AS step ON step.rowid = (
+           SELECT rowid FROM workflow_steps
+           WHERE run_id = wanted.value AND thread_id IS NOT NULL
+           ORDER BY started_at DESC, rowid DESC LIMIT 1
+         )",
+        [json_ids(ids)],
+    )?;
+    Ok(rows
+        .into_iter()
+        .map(|Thread(run, thread, environment)| (run, (thread, environment)))
+        .collect())
+}
+
+pub(crate) fn progress(conn: &Connection, ids: &[String]) -> Result<Vec<ProgressRow>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    conn.all(
+        "WITH counts AS (
+           SELECT run_id, SUM(status = 'completed') AS done, SUM(status = 'failed') AS failed
+           FROM workflow_steps
+           WHERE run_id IN (SELECT value FROM json_each(?1))
+             AND kind != 'queue'
+           GROUP BY run_id
+         )
+         SELECT s.run_id, s.name, s.kind, s.status, s.started_at, counts.done, counts.failed
+         FROM counts CROSS JOIN workflow_steps s
+         WHERE s.rowid = COALESCE(
+           -- With steps in parallel, one still running is the current one.
+           (SELECT rowid FROM workflow_steps
+             WHERE run_id = counts.run_id AND kind != 'queue' AND status = 'running'
+             ORDER BY started_at DESC, rowid DESC LIMIT 1),
+           (SELECT rowid FROM workflow_steps
+             WHERE run_id = counts.run_id AND kind != 'queue'
+             ORDER BY started_at DESC, rowid DESC LIMIT 1)
+         )",
+        [json_ids(ids)],
+    )
+}
+
+/// How many runs and questions wait on a person, listed or not.
+pub(crate) fn waiting_on_person(conn: &Connection) -> Result<(usize, usize)> {
+    let counted = conn.query_row(
+        &format!(
+            "SELECT
+               (SELECT COUNT(*) FROM workflow_runs
+                 WHERE status = 'paused' OR run_id IN ({OPEN_QUESTION_RUNS})),
+               (SELECT COUNT(*) FROM workflow_waits
+                 WHERE request_json IS NOT NULL AND signalled_at IS NULL)"
+        ),
+        [],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+    )?;
+    Ok((
+        usize::try_from(counted.0).unwrap_or_default(),
+        usize::try_from(counted.1).unwrap_or_default(),
+    ))
+}
+
+/// What waits on a person, what has not ended and what there ever was.
+pub(crate) fn counts(conn: &Connection) -> Result<(i64, i64, i64)> {
+    Ok(conn.query_row(
+        "SELECT
+           (SELECT COUNT(*) FROM workflow_waits
+             WHERE request_json IS NOT NULL AND signalled_at IS NULL)
+             + (SELECT COUNT(*) FROM workflow_runs WHERE status = 'paused'),
+           (SELECT COUNT(*) FROM workflow_runs WHERE ended_at IS NULL),
+           (SELECT COUNT(*) FROM workflow_runs)",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?)
+}
+
+/// Keeps cut results of ended runs, so that a list reads them once.
+pub(crate) fn keep_previews(conn: &Connection, previews: &[(String, String)]) -> Result<()> {
+    for (run_id, preview) in previews {
+        conn.run(
+            "INSERT INTO workflow_run_result_previews (run_id, preview_json)
+             SELECT run_id, ?2 FROM workflow_runs WHERE run_id = ?1 AND ended_at IS NOT NULL
+             ON CONFLICT (run_id) DO NOTHING",
+            params![run_id, preview],
+        )?;
+    }
+    Ok(())
+}

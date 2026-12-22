@@ -37,7 +37,7 @@ impl IssueTracker for Counting {
             ..Capabilities::default()
         }
     }
-    async fn viewer(&self, _: &str) -> Result<String, TrackerError> {
+    async fn viewer(&self, _: &str, _: &str) -> Result<String, TrackerError> {
         unreachable!()
     }
     async fn list(&self, _: ListQuery<'_>) -> Result<Page, TrackerError> {

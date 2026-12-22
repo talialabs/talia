@@ -430,7 +430,7 @@ impl IssueTracker for GitHubIssues {
         }
     }
 
-    async fn viewer(&self, host: &str) -> Result<String, TrackerError> {
+    async fn viewer(&self, _cwd: &str, host: &str) -> Result<String, TrackerError> {
         let context = Context::new(host, "getViewer");
         let asked = query!("IssueViewer", "issue_viewer");
         let data: Viewed = self.ask(&context, asked, json!({})).await?;

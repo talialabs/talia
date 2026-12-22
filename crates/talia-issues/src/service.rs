@@ -41,6 +41,7 @@ const DETAIL_CAPACITY: usize = 512;
 struct Served {
     project_id: String,
     title: String,
+    cwd: String,
     host: String,
     scope: String,
     /// The tracker account the scope is read with; `None` for a git host and a
@@ -52,6 +53,7 @@ struct Served {
 impl Served {
     fn at<'a>(&'a self, key: &'a str) -> At<'a> {
         At {
+            cwd: &self.cwd,
             host: &self.host,
             scope: &self.scope,
             key,
@@ -60,6 +62,7 @@ impl Served {
 
     fn scope(&self) -> Scope<'_> {
         Scope {
+            cwd: &self.cwd,
             host: &self.host,
             scope: &self.scope,
         }
@@ -221,6 +224,7 @@ impl IssueService {
             let serve = |host: &str, scope: &str, account: Option<&str>, api| Served {
                 project_id: project_id.to_owned(),
                 title: shell.title.as_str().to_owned(),
+                cwd: shell.workspace_root.as_str().to_owned(),
                 host: host.to_owned(),
                 scope: scope.to_owned(),
                 account: account.map(ToOwned::to_owned),
@@ -296,6 +300,7 @@ impl IssueService {
         let served = Served {
             project_id: project_id.to_owned(),
             title: shell.title.as_str().to_owned(),
+            cwd: shell.workspace_root.as_str().to_owned(),
             host: own.to_owned(),
             scope: trim(scope).to_owned(),
             account: None,
@@ -428,7 +433,7 @@ impl IssueService {
             reads.push(async move {
                 let viewer = match cell.filter(|_| involvement != IssueInvolvement::All) {
                     Some(cell) => cell
-                        .get_or_init(|| served.api.viewer(&served.host))
+                        .get_or_init(|| served.api.viewer(&served.cwd, &served.host))
                         .await
                         .clone()
                         .map(Some),
@@ -689,20 +694,34 @@ impl IssueService {
         page.await.map_err(|error| served.error("comments", &error))
     }
 
-    /// `issues.summaries`: no tracker here reads several issues at once.
+    /// `issues.summaries`.
     pub async fn summaries(&self, input: IssueSummariesInput) -> Result<Value, IssueError> {
         let host = input.host.flatten();
-        self.require(
-            input.project_id.as_str(),
-            input.tracker.as_str(),
-            host.as_ref().map(|h| h.as_str()),
-            input.scope.as_str(),
-        )
-        .await?;
-        Err(IssueError::unsupported(
-            "summaries",
-            "reading linked issues together",
-        ))
+        let (served, _) = self
+            .require(
+                input.project_id.as_str(),
+                input.tracker.as_str(),
+                host.as_ref().map(|h| h.as_str()),
+                input.scope.as_str(),
+            )
+            .await?;
+        if !served.api.reads_summaries() {
+            let what = "reading linked issues together";
+            return Err(IssueError::unsupported("summaries", what));
+        }
+        let keys: Vec<_> = input.keys.iter().map(|key| key.as_str()).collect();
+        let items = served.api.summaries(served.scope(), &keys).await;
+        let items = items.map_err(|error| served.error("summaries", &error))?;
+        let items = items.into_iter().map(|item| {
+            let mut entry = object([
+                ("tracker", json!(served.api.kind())),
+                ("host", json!(served.host)),
+                ("scope", json!(served.scope)),
+            ]);
+            entry.extend(item);
+            Value::Object(entry)
+        });
+        Ok(Value::Array(items.collect()))
     }
 
     /// `issues.templates`.

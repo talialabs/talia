@@ -1,0 +1,202 @@
+[
+ null,
+ {
+  "first": [],
+  "state": []
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "projectId": "c1",
+   "cwd": "$ROOT/made/cloned",
+   "remoteUrl": "file://$ROOT/source.git",
+   "repository": null
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "c1",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/cloned",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 21
+   }
+  ]
+ },
+ ".git\na.txt\nsub\nfirst\n",
+ [
+  {
+   "command": "project-clone-create:c1",
+   "type": "project.created",
+   "payload": {
+    "projectId": "c1",
+    "title": "c1",
+    "workspaceRoot": "$ROOT/made/cloned",
+    "defaultModelSelection": null,
+    "faviconPath": null,
+    "projectIcon": null,
+    "scripts": [],
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME"
+   }
+  },
+  {
+   "command": "project-clone-done:c1",
+   "type": "project.meta-updated",
+   "payload": {
+    "projectId": "c1",
+    "updatedAt": "$TIME"
+   }
+  }
+ ],
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlRepositoryError",
+     "provider": "unknown",
+     "operation": "cloneRepository",
+     "detail": "Destination path already exists and is not empty."
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "projectId": "c3",
+   "cwd": "$ROOT/made/empty",
+   "remoteUrl": "file://$ROOT/source.git",
+   "repository": null
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "c1",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/cloned",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 21
+   },
+   {
+    "projectId": "c3",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/empty",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 42
+   }
+  ]
+ },
+ [
+  {
+   "command": "project-clone-done:c3",
+   "type": "project.meta-updated",
+   "payload": {
+    "projectId": "c3",
+    "workspaceRoot": "$ROOT/made/empty/sub",
+    "trackedFolders": [],
+    "updatedAt": "$TIME"
+   }
+  }
+ ],
+ {
+  "_tag": "Success",
+  "value": {
+   "projectId": "c4",
+   "cwd": "$ROOT/made/plain",
+   "remoteUrl": "file://$ROOT/source.git",
+   "repository": null
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "c1",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/cloned",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 21
+   },
+   {
+    "projectId": "c3",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/empty",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 42
+   },
+   {
+    "projectId": "c4",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/plain",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 63
+   }
+  ]
+ },
+ [
+  {
+   "command": "project-clone-done:c4",
+   "type": "project.meta-updated",
+   "payload": {
+    "projectId": "c4",
+    "updatedAt": "$TIME"
+   }
+  }
+ ]
+]
