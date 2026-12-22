@@ -121,6 +121,8 @@ impl Look {
         let markdown = MarkdownStyle::from_kit(&kit)
             .body_font(BODY.lh(24.0))
             .link(link)
+            // Text in a list starts 20 in, as in the web app.
+            .list(20.0, 2.0)
             // The bar and the outline are drawn around it, in `rows.rs`.
             .code_block(panel, edge.alpha(0.0))
             .code_block_radius(0.0)

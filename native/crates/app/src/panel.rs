@@ -14,7 +14,6 @@ use crate::look::{Look, SMALL_MEDIUM};
 pub const FITS: f32 = 1280.0;
 /// The card's width, and the space around it.
 const CARD: f32 = 272.0;
-const LEFT: f32 = 8.0;
 const RIGHT: f32 = 12.0;
 /// The corner radius of the thread's panel, which this column covers so that the two read as one.
 const COVER: f32 = 12.0;
@@ -23,7 +22,7 @@ const COVER: f32 = 12.0;
 pub fn column(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     col()
-        .w(LEFT + CARD + RIGHT + 8.0)
+        .w(CARD + RIGHT + 8.0)
         .ml(-COVER)
         .h_full()
         .pr(8.0)
@@ -38,7 +37,6 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .min_h(0.0)
                 .corners([0.0, 12.0, 12.0, 0.0])
                 .fill(look.panel)
-                .pl(LEFT)
                 .pr(RIGHT)
                 .pt(12.0)
                 .child(card(look, main)),
