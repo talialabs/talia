@@ -12,8 +12,8 @@ use talia_contracts::{
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     CheckpointScopes, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    PolicyResolver, ProjectFolders, ReadError, Reads, ReceiptStatus, RecordFilter, ScratchFolders,
-    SettingsReader, WorktreeLaunches, cause,
+    PolicyResolver, ProjectClones, ProjectFolders, ReadError, Reads, ReceiptStatus, RecordFilter,
+    ScratchFolders, SettingsReader, WorktreeLaunches, cause,
 };
 use talia_model::*;
 use talia_prims::ids;
@@ -50,6 +50,8 @@ struct Inner {
     services: Services,
     /// The folders of threads without a project.
     scratch: OnceLock<Want<dyn ScratchFolders>>,
+    /// The projects whose repository is being cloned.
+    clones: OnceLock<Want<dyn ProjectClones>>,
     git: OnceLock<GitDriver>,
     /// Launches whose folder is being prepared.
     scheduled: Mutex<HashSet<CommandId>>,
@@ -62,6 +64,7 @@ impl Launcher {
         Self(Arc::new(Inner {
             services,
             scratch: OnceLock::new(),
+            clones: OnceLock::new(),
             git: OnceLock::new(),
             scheduled: Mutex::default(),
             tasks: TaskTracker::new(),
@@ -75,6 +78,27 @@ impl Launcher {
         // Only the first one given counts.
         let _ = self.0.scratch.set(scratch);
         self
+    }
+
+    /// Refuses a thread in a project that has no repository yet.
+    #[must_use]
+    pub fn with_clones(self, clones: Want<dyn ProjectClones>) -> Self {
+        // Only the first one given counts.
+        let _ = self.0.clones.set(clones);
+        self
+    }
+
+    /// `rejectCommandsDuringClone`, the first thing a launch is asked.
+    fn refuse_during_clone(&self, input: &LaunchInput) -> Result<(), LaunchError> {
+        let clones = self.0.clones.get().and_then(Want::get);
+        match clones.and_then(|clones| clones.refusal(&input.project_id)) {
+            Some(why) => Err(LaunchError::Operation {
+                command_id: input.command_id.clone(),
+                operation: "resolve-project",
+                cause: Underlying::Cloning(why),
+            }),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn scratch(&self) -> Option<&Arc<dyn ScratchFolders>> {
@@ -101,6 +125,7 @@ impl Launcher {
             .0
             .tasks
             .spawn(async move {
+                this.refuse_during_clone(&input)?;
                 let mut checked = this.checked_strategy(&input).await?;
                 checked.server = server;
                 this.intake(input, checked).await

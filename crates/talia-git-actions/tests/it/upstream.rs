@@ -243,11 +243,12 @@ async fn reading_leaves_no_trace() -> Result<()> {
     let server = Server::new().await?;
     server.sh(
         "git init -q repo && cd repo && echo a > a && git add -A && git commit -qm Start \
-         && echo b >> a && echo u > u && touch -d 2020-01-01 .git/index",
+         && echo b >> a && echo u > u && touch -t 202001010000 .git/index",
     )?;
     server.project("p", "repo", &json!([])).await?;
     // `add --intent-to-add` stores the empty blob, as it does upstream.
-    let state = "cd repo && sha256sum .git/index && stat -c %Y .git/index && git --no-optional-locks status \
+    let state = "cd repo && git hash-object .git/index && { stat -c %Y .git/index 2>/dev/null \
+                 || stat -f %m .git/index; } && git --no-optional-locks status \
                  --porcelain && find .git -type f ! -path '*/e6/9de29*' | sort && ls $TMPDIR";
     let before = server.sh(state)?;
     let cwd = format!("{}/repo", server.root);

@@ -1,5 +1,5 @@
-//! Launches into worktrees, compared with upstream's server: the cases
-//! `launch-*` of `talia-vcs/tests/upstream`. Compared are the answers, the
+//! Launches into worktrees and into projects being cloned, compared with
+//! upstream's server: the cases `launch-*` of `talia-vcs/tests/upstream`. Compared are the answers, the
 //! setup a client sees, the stored events of each launch and what git and the
 //! project's script left behind.
 
@@ -279,9 +279,12 @@ impl Play {
     }
 }
 
-/// How often a setup changed depends on how fast git is; a terminal's process
-/// is another each time.
+/// How often a setup or a clone changed depends on how fast git is; a
+/// terminal's process is another each time.
 fn without_counts(setup: &mut Value) {
+    if let Some(clones) = setup.as_array_mut() {
+        clones.iter_mut().for_each(without_counts);
+    }
     if let Some(setup) = setup.as_object_mut() {
         for name in ["sequence", "pid", "sessionGeneration"] {
             setup.remove(name);
@@ -404,6 +407,16 @@ async fn plays(name: &str) {
     let log = play.server.log.clone();
     play.server.stop().await;
     assert!(found.is_empty(), "{}\n{}", found.join("\n"), log.text());
+}
+
+#[tokio::test]
+async fn into_a_project_that_is_cloned() {
+    plays("launch-clone").await;
+}
+
+#[tokio::test]
+async fn into_a_project_whose_clone_fails_or_is_cancelled() {
+    plays("launch-clone-fails").await;
 }
 
 #[tokio::test]

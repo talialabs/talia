@@ -779,7 +779,8 @@ async function storageCleanup(walk) {
   await deleteNow.click();
   await settle(800);
   await page.getByRole("button", { name: /^Last run/ }).click();
-  await page.getByText(/^Has uncommitted changes/).waitFor();
+  // The step before may have left one too: in a walk of all steps, unlike in a part of it.
+  await page.getByText(/^Has uncommitted changes/).first().waitFor();
   await page.getByText(changed, { exact: true }).scrollIntoViewIfNeeded();
   await settle();
   await shoot("cleanup-kept");
@@ -791,7 +792,7 @@ async function storageCleanup(walk) {
   await settle();
   assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
   // The rule also runs by itself. If it did just before or after the click, the last run removed nothing.
-  const why = page.getByText("Thread was deleted", { exact: true });
+  const why = page.getByText("Thread was deleted", { exact: true }).first();
   if (await why.count()) await why.scrollIntoViewIfNeeded();
   await shoot("cleanup-removed");
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -1473,7 +1474,6 @@ const UNANSWERED = {
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
   "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
-  subscribeProjectClones: "nothing is ever cloning",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -2339,6 +2339,84 @@ async function pullRequestParts(walk) {
 }
 
 /**
+ * Clones a repository as a new project. The repository is the sandbox's own,
+ * reached through an "ssh" that answers only once it is let through, or fails:
+ * so there is time to cancel, and a reason to show.
+ */
+async function cloneProject({ page, origin, sandbox, settle, shoot }) {
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" });
+  const source = join(sandbox.dir, "to-clone");
+  mkdirSync(source);
+  git(source, "init", "--quiet");
+  writeFileSync(join(source, "cloned.txt"), "from afar\n");
+  git(source, "add", "-A");
+  git(source, "commit", "--quiet", "-m", "One");
+
+  // Named "ssh", so that git does not first try it out to learn what it is.
+  const over = join(sandbox.dir, "clone-over");
+  mkdirSync(over);
+  const [ssh, open, shut] = ["ssh", "open", "shut"].map((name) => join(over, name));
+  writeFileSync(
+    ssh,
+    `#!/bin/sh
+for last; do :; done
+if [ -e '${shut}' ]; then echo 'fatal: the door is shut' >&2; exit 128; fi
+[ -e '${open}' ] || exec sleep 600
+eval "exec $last"
+`,
+    { mode: 0o755 },
+  );
+  git(sandbox.dir, "config", "--global", "core.sshCommand", ssh);
+  // The step before may have left the app loading, which takes no keys yet.
+  await page.goto(origin);
+  await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+  await settle();
+
+  const clone = async (folder) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^Add project/ }).click();
+    await page.getByRole("option", { name: /^Git URL/ }).click();
+    const field = page.getByRole("dialog").getByRole("combobox");
+    await field.fill(`ssh://git@example.invalid${source}`);
+    await field.press("Enter");
+    await waitUntil(async () => !(await field.inputValue()).startsWith("ssh:"), "the folder is asked for");
+    await field.fill(join(sandbox.dir, folder));
+    await settle(1_500);
+    await field.press("ControlOrMeta+Enter");
+    await page.waitForURL(/\/draft\//);
+  };
+  const says = (text) => page.getByText(text).first();
+  const press = (name) => page.getByRole("button", { name, exact: true }).first().click();
+
+  await clone("cloned");
+  await says("Cloning cloned").waitFor();
+  await shoot("cloning");
+  await press("Cancel");
+  await says("Cancelled cloning cloned").waitFor();
+  assert.deepEqual(readdirSync(join(sandbox.dir, "cloned")), []);
+  await shoot("clone-cancelled");
+
+  writeFileSync(open, "");
+  await press("Retry");
+  await says("Cancelled cloning cloned").waitFor({ state: "hidden" });
+  await waitUntil(() => existsSync(join(sandbox.dir, "cloned", "cloned.txt")), "the clone is there");
+  await settle(1_500);
+  await shoot("cloned");
+
+  writeFileSync(shut, "");
+  await clone("refused");
+  await says("Failed to clone refused").waitFor();
+  await says("fatal: the door is shut").waitFor();
+  await settle(1_500);
+  await shoot("clone-failed");
+  await press("Remove project");
+  await says("Failed to clone refused").waitFor({ state: "hidden" });
+  await settle();
+  await shoot("clone-removed");
+  git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
+}
+
+/**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
  * narrow as a phone's, where the list of threads is not beside the conversation.
@@ -2392,6 +2470,8 @@ const STEPS = [
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  // Late: it leaves the app in a project of its own.
+  { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];
