@@ -11,8 +11,9 @@
 //   {"thread": id, "project", "worktree"} an idle thread, titled by its id
 // `$ROOT` stands for the case's folder everywhere and `$BASE` for the server's
 // base directory. `generatedAt` and `completionToken` read `some`, as they
-// differ each time.
+// differ each time, and a long string is its length and digest.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,6 +30,17 @@ const settled = (value) =>
   JSON.parse(
     JSON.stringify(value, (key, inner) =>
       (key === "generatedAt" || key === "completionToken") && typeof inner === "string" ? "some" : inner,
+    ),
+  );
+
+const LONG = 4_000;
+
+const short = (value) =>
+  JSON.parse(
+    JSON.stringify(value, (_, inner) =>
+      typeof inner === "string" && inner.length > LONG
+        ? `${inner.length} units, sha256 ${createHash("sha256").update(inner).digest("hex")}`
+        : inner,
     ),
   );
 
@@ -111,7 +123,7 @@ async function record(name) {
     }
     const recorded = replaced(replaced(answers, root, "$ROOT"), sandbox.base, "$BASE");
     const file = join(here, "expected", `${name}.json`);
-    writeFileSync(file, `${JSON.stringify(recorded, null, 1)}\n`);
+    writeFileSync(file, `${JSON.stringify(short(recorded), null, 1)}\n`);
     console.log(`${name}: ${answers.length} steps`);
   } finally {
     await client?.close();

@@ -5,8 +5,26 @@ use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::fixture::Server;
+
+/// As `record.mjs` shortens them.
+fn short(value: &mut Value) {
+    match value {
+        Value::String(text) if text.encode_utf16().count() > 4_000 => {
+            let digest: String = Sha256::digest(text.as_bytes())
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            let units = text.encode_utf16().count();
+            *value = format!("{units} units, sha256 {digest}").into();
+        }
+        Value::Object(fields) => fields.values_mut().for_each(short),
+        Value::Array(values) => values.iter_mut().for_each(short),
+        _ => {}
+    }
+}
 
 /// Without what differs for good reasons: times and tokens differ each time,
 /// the length of git's messages depends on the temporary paths, and causes hold
@@ -99,6 +117,7 @@ async fn play(name: &str) -> Result<()> {
                 .replace(&server.root, "$ROOT")
                 .replace(&server.base, "$BASE"),
         )?;
+        short(&mut actual);
         comparable(&mut actual);
         comparable(expected);
         if actual != *expected {
