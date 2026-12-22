@@ -43,7 +43,7 @@ use talia_contracts_rpc::{
     UsageSource, UsageSourceFingerprint, UsageSourceStatus, UsageSummaryInput,
 };
 use talia_kernel::{Env, SettingsReader};
-use talia_prims::{Clock, DateTimeUtc, Zone, js};
+use talia_prims::{Clock, DateTimeUtc, Zone, js, timeout};
 use tokio::sync::OnceCell;
 
 pub use prices::PriceSource;
@@ -300,6 +300,10 @@ fn volume(folder: &Path) -> String {
 /// meanwhile share one write (upstream's `PERSIST_DEBOUNCE_MS`).
 const SAVE_DELAY: Duration = Duration::from_secs(2);
 
+/// How long a server that stops waits for the last save. A first reading of
+/// many transcripts holds the library for longer, and saves nothing yet.
+const LAST_SAVE: Duration = Duration::from_secs(3);
+
 /// The saves of what was read: one a while after an answer, and one as the
 /// server stops.
 #[derive(Default)]
@@ -321,6 +325,11 @@ impl Saver {
         if let Err(error) = saved.await {
             tracing::warn!(%error, "what was read is not saved");
         }
+    }
+
+    /// The save of a server that stops.
+    async fn save_last(self: Arc<Self>, clock: &dyn Clock, state_dir: PathBuf) {
+        timeout(clock, LAST_SAVE, self.save(state_dir)).await;
     }
 
     fn save_later(self: &Arc<Self>, clock: &dyn Clock, state_dir: PathBuf) {
@@ -1269,8 +1278,9 @@ impl Feature for UsageFeature {
         app.on_stop(move || {
             let saver = Arc::clone(&stopping.saver);
             let state_dir = stopping.options.get().state_dir.clone();
+            let env = Arc::clone(stopping.env.get());
             async move {
-                saver.save(state_dir).await;
+                saver.save_last(&*env.clock, state_dir).await;
                 Ok(())
             }
         });
@@ -1288,8 +1298,33 @@ impl Feature for UsageFeature {
 
 #[cfg(test)]
 mod tests {
+    use talia_prims::ManualClock;
+
     use super::*;
     use crate::scan::{Saved, Transcript};
+
+    #[tokio::test]
+    async fn a_server_that_stops_does_not_wait_for_a_long_reading() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (saver, clock) = (Arc::new(Saver::default()), ManualClock::at(0));
+        let library = Arc::clone(&saver.library);
+        let (held, is_held) = std::sync::mpsc::channel();
+        let (end, ends) = std::sync::mpsc::channel::<()>();
+        let reading = std::thread::spawn(move || {
+            let _library = library.lock();
+            held.send(()).expect("told");
+            let _ = ends.recv();
+        });
+        is_held.recv().expect("held");
+        let last = tokio::spawn({
+            let (clock, state) = (clock.clone(), folder.path().to_owned());
+            async move { saver.save_last(&clock, state).await }
+        });
+        clock.advance(LAST_SAVE).await;
+        assert!(last.is_finished());
+        drop(end);
+        reading.join().expect("ended");
+    }
 
     /// Another request can hold the library for a whole cold scan, so a
     /// setting read before it was to be had is too old to delete by.
