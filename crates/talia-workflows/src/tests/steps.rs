@@ -79,7 +79,7 @@ impl World {
         for _ in 0..1000 {
             let found = self
                 .store
-                .read(move |conn| store::newest(conn))
+                .read(store::newest)
                 .await
                 .unwrap()
                 .into_iter()
