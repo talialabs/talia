@@ -1692,6 +1692,53 @@ pub trait TextGenerator: Send + Sync {
     /// The object the model answered with; whether it fits the schema is for
     /// the asker to check. The error is upstream's `TextGenerationError.detail`.
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+    /// As [`Self::ask`], by a model that may read the files and the history of
+    /// `question.cwd` and is given longer (`investigate`). `project` is the
+    /// folder the user's own relative paths resolve in. Only for drivers that
+    /// can be held to reading; the default is for those that cannot.
+    async fn investigate(
+        &self,
+        _question: &TextQuestion,
+        _project: &std::path::Path,
+    ) -> Result<serde_json::Value, String> {
+        Err("This agent cannot investigate a checkout read-only. Choose another review guide model, or source control writer model when none is set.".to_owned())
+    }
+}
+
+/// One review guide to be written from a checkout of the change.
+#[derive(Debug, Clone)]
+pub struct GuideQuestion {
+    pub project_id: String,
+    /// What [`ReviewGuideModel::chosen`] named.
+    pub selection: ModelSelection,
+    /// A checkout of the change.
+    pub cwd: PathBuf,
+    /// The project's folder.
+    pub project_cwd: PathBuf,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// What the model answered with; whether it fits the schema is for the asker
+/// to check.
+#[derive(Debug, Clone)]
+pub struct GuideAnswer {
+    pub value: serde_json::Value,
+    /// Who answered, as an error about the answer names it: `Claude`, `Codex`.
+    pub by: &'static str,
+}
+
+/// The models that write review guides of pull requests (`generateReviewGuide`
+/// of `TextGeneration.ts`). `talia-launch`.
+#[async_trait]
+pub trait ReviewGuideModel: Send + Sync {
+    /// The model the settings name for the guides of this project
+    /// (`resolveReviewGuideModelSelection`).
+    async fn chosen(&self, project_id: &str) -> Result<ModelSelection, String>;
+    /// Asks that model, or the one standing in for it. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn write(&self, question: GuideQuestion) -> Result<GuideAnswer, String>;
 }
 
 #[derive(Clone, Default)]

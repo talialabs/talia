@@ -3,7 +3,9 @@
 //! that somebody here can write with count.
 
 use serde_json::{Value, json};
-use talia_contracts::{ServerProviderAuthStatus, ServerProviderState, ServerSettings};
+use talia_contracts::{
+    ServerProviderAuthStatus, ServerProviderAvailability, ServerProviderState, ServerSettings,
+};
 use talia_kernel::ProviderSnapshot;
 use talia_model::ModelSelection;
 
@@ -146,6 +148,117 @@ fn has_own_model(instance: &Value, model: &Value) -> bool {
         let slug = own.as_str().or_else(|| own["slug"].as_str());
         slug.is_some_and(|slug| Some(slug.trim()) == model.as_str())
     })
+}
+
+/// The drivers that can be held to reading a checkout while they write
+/// (`investigatesCheckout`).
+const INVESTIGATORS: [&str; 2] = ["claudeAgent", "codex"];
+const NONE_INVESTIGATES: &str = "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues.";
+
+/// Whether an instance writes with a key of the user's own instead of an agent.
+fn is_text_generator(settings: &Value, id: &str) -> bool {
+    settings["textGenerators"].get(id).is_some()
+}
+
+/// The model set for review guides of `project`, else the one that writes for
+/// source control (`resolveReviewGuideModelSelection`).
+pub(crate) fn guide_model(
+    typed: &ServerSettings,
+    settings: &Value,
+    providers: &[ProviderSnapshot],
+    project: &str,
+    writes: &dyn Fn(&str) -> bool,
+) -> Result<ModelSelection, TitleError> {
+    const KEY: &str = "reviewGuideModelSelection";
+    let enabled =
+        |id: &str| talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id);
+    let set = settings["projectSettingsOverrides"][project].get(KEY);
+    let set = set.filter(|set| set.is_null() || set["instanceId"].as_str().is_some_and(enabled));
+    let listed = |id: &str| {
+        providers.iter().any(|it| {
+            it.instance_id.as_str() == id
+                && it.enabled
+                && is_available(it)
+                && writes_texts(it)
+                && it.investigates_checkout != Some(Some(false))
+        })
+    };
+    let own = set.or_else(|| settings.get(KEY)).filter(|own| {
+        let id = own["instanceId"].as_str();
+        id.is_some_and(|id| !is_text_generator(settings, id) && enabled(id) && listed(id))
+    });
+    let writer = match own {
+        Some(own) => Writer::new(&settings["providerInstances"], own.clone()),
+        None => {
+            let key = Some("sourceControlWriterModelSelection");
+            choose(typed, settings, project, key, writes)
+        }
+    };
+    Ok(writer?.selection)
+}
+
+fn is_available(provider: &ProviderSnapshot) -> bool {
+    provider.availability != Some(Some(ServerProviderAvailability::Unavailable))
+}
+
+fn writes_texts(provider: &ProviderSnapshot) -> bool {
+    provider.supports_text_generation != Some(Some(false))
+}
+
+/// Who writes a guide when `selection` is what is set (`TextGeneration.ts`, for
+/// `generateReviewGuide`). Not yet looked at: whether the account of an
+/// instance is used up.
+pub(crate) fn guide_writer(
+    typed: &ServerSettings,
+    settings: &Value,
+    providers: &[ProviderSnapshot],
+    project: &str,
+    selection: &ModelSelection,
+) -> Result<Writer, TitleError> {
+    let instances = &settings["providerInstances"];
+    let rejected = selection.instance_id.as_str();
+    let of = |id: &str| providers.iter().find(|it| it.instance_id.as_str() == id);
+    let investigates = |id: &str| INVESTIGATORS.contains(&driver_of(instances, id));
+    let selected = of(rejected);
+    let disabled = selected.is_some_and(|it| !it.enabled);
+    // A guide reaches an agent that cannot read only through a fallback.
+    let cannot =
+        is_text_generator(settings, rejected) || (selected.is_some() && !investigates(rejected));
+    let unusable = cannot
+        || disabled
+        || selected.is_some_and(|it| {
+            !writes_texts(it) || (has_failed(it) && (!it.installed || is_signed_out(it)))
+        });
+    let ready = |id: &str| {
+        id != rejected
+            && investigates(id)
+            && talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id)
+            && of(id).is_some_and(|it| {
+                it.enabled
+                    && it.installed
+                    && !is_signed_out(it)
+                    && !has_failed(it)
+                    && is_available(it)
+                    && writes_texts(it)
+            })
+    };
+    let preferred = settings.get("defaultModelSelection");
+    let stand_in = unusable
+        .then(|| fallback(instances, preferred, &ready))
+        .flatten();
+    if stand_in.is_none() {
+        if cannot {
+            return Err(TitleError(NONE_INVESTIGATES.to_owned()));
+        }
+        if disabled {
+            return Err(TitleError(NO_GENERATOR.to_owned()));
+        }
+    }
+    let chosen = match stand_in {
+        Some(chosen) => chosen,
+        None => serde_json::to_value(selection).map_err(|error| TitleError(error.to_string()))?,
+    };
+    Writer::new(instances, chosen)
 }
 
 #[cfg(test)]

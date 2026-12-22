@@ -22,6 +22,7 @@ mod forgejo_page;
 pub mod github;
 mod gitlab;
 mod gitlab_page;
+mod guides;
 mod http;
 mod linked;
 mod links;

@@ -1,6 +1,7 @@
 //! Everybody who can write a short text: Claude, and the drivers whose crates
 //! bring a generator of their own.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -94,6 +95,14 @@ pub(crate) fn invalid(question: &TextQuestion) -> TitleError {
 impl TextGenerator for Writers {
     fn writes(&self, driver: &str) -> bool {
         self.of(driver).is_some()
+    }
+
+    /// The asker has chosen who can: nobody stands in here.
+    async fn investigate(&self, question: &TextQuestion, project: &Path) -> Result<Value, String> {
+        match self.of(driver(question)) {
+            Some(generator) => generator.investigate(question, project).await,
+            None => Err(super::writer::NO_GENERATOR.to_owned()),
+        }
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
