@@ -10,6 +10,7 @@ use talia_kernel::{
     WorktreeRestore,
 };
 
+use crate::browser;
 use crate::lifecycle::{Cleanup, Settlement};
 use crate::manager::{Config, Terminals};
 use crate::port::Port;
@@ -53,6 +54,10 @@ impl Needs {
         let mut config = Config::new(logs, self.environment);
         config.server_version = crate::SERVER_VERSION.into();
         config.data_dir = Some(self.options.get().base_dir.clone());
+        config.browser = browser::write_command(self.options.get())
+            .inspect_err(|error| tracing::warn!(%error, "terminal BROWSER command unavailable"))
+            .ok()
+            .flatten();
         let home = config.home.clone();
         let path = config.base_env.get(std::ffi::OsStr::new("PATH"));
         let path = path.and_then(|path| path.to_str()).map(str::to_owned);
