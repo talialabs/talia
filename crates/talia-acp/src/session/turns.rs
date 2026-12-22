@@ -24,6 +24,7 @@ use super::emit::{Emit, record};
 use super::open::policy_of;
 use super::turn::{Ending, PendingSteer, Retry, Turn, native_turn};
 use super::updates::amended;
+use super::watch::Sent;
 use super::{Configured, Shared, State, Told, Undo, native_id};
 use crate::error::{AcpError, INTERNAL_ERROR};
 use crate::flavor::Queued;
@@ -77,6 +78,8 @@ struct Posted<A> {
 
 /// What a prompt's answer leaves to be done.
 enum Next {
+    /// The record says the turn failed.
+    Hidden,
     MayHold,
     /// The agent is waited for, in case it is shutting down.
     Grace,
@@ -251,7 +254,11 @@ impl State {
             turn: turn.id.clone(),
             run_ordinal: run,
             status,
-            disposition: Disposition::Reusable,
+            disposition: if turn.broken {
+                Disposition::Broken
+            } else {
+                Disposition::Reusable
+            },
             prompt_dropped: false,
             retained_requests: None,
         });
@@ -307,10 +314,15 @@ impl State {
         runtime: &Arc<Runtime>,
         turn: &ProviderTurnId,
         prompt: &Prompt,
+        sent: Sent,
+        now: i64,
+        steered: bool,
     ) -> Option<Posted<impl Future<Output = Result<Value, AcpError>> + Send + use<>>> {
         let running = self.turn.as_mut().filter(|running| &running.id == turn)?;
         running.prompts += 1;
         running.held.unsettle();
+        let sequence = running.prompts;
+        running.held.watched.sent(sequence, sent, now, steered);
         let handled = CancellationToken::new();
         let (id, answer) = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
         let earlier = running.newest.replace((id, handled.clone()));
@@ -638,6 +650,10 @@ impl Shared {
         if !wake {
             self.rewritten(|rewrite| rewrite.prompted());
         }
+        let sent = match &prompt {
+            Some(_) => self.before_prompt(&native, false).await,
+            None => Sent::default(),
+        };
         let started = self.update(|state, out, now| {
             if self.ended.is_cancelled() {
                 return None;
@@ -689,7 +705,8 @@ impl Shared {
                     if !apps_own {
                         state.drop_wake();
                     }
-                    Started::Prompted(state.post(&runtime, &id, prompt))
+                    let at = now.epoch_millis();
+                    Started::Prompted(state.post(&runtime, &id, prompt, sent, at, false))
                 }
                 None => self.replay(state, &native, out, now),
             };
@@ -833,12 +850,15 @@ impl Shared {
     ) {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
+        self.note_model(id).await;
+        let fault = self.outcome(id, sequence, reason).await;
         let next = self.update(|state, out, now| {
             let running = state.is_running(id);
             let kept = !matches!(reason, "cancelled" | "refusal" | "error");
             let live = state.runtime.as_ref().is_some_and(|live| !live.is_closed());
             let turn = state.turn.as_mut().filter(|_| running)?;
             turn.add_usage(answer.get("usage"));
+            turn.held.watched.answered(sequence);
             let session = turn.session.clone();
             let current = turn.prompts == sequence;
             let interrupted = turn.interrupted;
@@ -851,6 +871,9 @@ impl Shared {
             }
             if !current {
                 return None;
+            }
+            if fault.is_some() && !interrupted {
+                return Some(Next::Hidden);
             }
             let ending = if reason == "cancelled" {
                 Ending::Cancelled
@@ -900,6 +923,16 @@ impl Shared {
         });
         let next = match next {
             Some(Next::MayHold) => self.hold_or_finish(id, sequence).await,
+            Some(Next::Hidden) => {
+                if let Some(fault) = fault {
+                    let steers = self
+                        .adapter
+                        .flavor
+                        .steers_with_prompt(&runtime.initialized());
+                    self.hidden_failure(id, sequence, *fault, steers).await;
+                }
+                None
+            }
             next => next,
         };
         if next.is_none() {
@@ -967,12 +1000,32 @@ impl Shared {
         })
     }
 
+    /// Keeps what the agent's record says did the turn's work.
+    pub(super) async fn note_model(&self, id: &ProviderTurnId) {
+        let session = {
+            let state = self.lock();
+            let turn = state.turn.as_ref().filter(|turn| &turn.id == id);
+            turn.map(|turn| turn.session.clone())
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let Some(model) = self.adapter.flavor.executed_model(&session).await else {
+            return;
+        };
+        let mut state = self.lock();
+        if let Some(turn) = state.turn.as_mut().filter(|turn| &turn.id == id) {
+            turn.executed_model = Some(model);
+        }
+    }
+
     fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
         self.update(|state, out, now| {
-            let running = state.turn.as_ref().filter(|turn| &turn.id == id);
+            let running = state.turn.as_mut().filter(|turn| &turn.id == id);
             let Some(turn) = running.filter(|turn| turn.prompts == sequence) else {
                 return;
             };
+            turn.held.watched.answered(sequence);
             if !turn.interrupted {
                 tracing::warn!(%error, "an ACP prompt failed");
                 // An agent that answered may still finish what it started.
@@ -989,7 +1042,7 @@ impl Shared {
     }
 
     /// `steerWithPrompt`
-    async fn steer(self: &Arc<Self>, input: SteerTurn) -> Result<(), AdapterError> {
+    pub(super) async fn steer(self: &Arc<Self>, input: SteerTurn) -> Result<(), AdapterError> {
         let (driver, thread) = (&self.adapter.driver, &input.provider_thread.id);
         let id = &input.provider_turn_id;
         let runtime = self.runtime();
@@ -1053,6 +1106,7 @@ impl Shared {
         // The rewrite hears only of a message that is going out, and is told
         // outside the state's lock: so it is asked first, and again below.
         takes(&self.lock())?;
+        let sent = self.before_prompt(&native, true).await;
         self.rewritten(|rewrite| rewrite.prompted());
         let posted = self.update(|state, out, now| {
             takes(state)?;
@@ -1077,7 +1131,9 @@ impl Shared {
                     _ => {}
                 }
             });
-            state.post(runtime, id, &prompt).ok_or_else(inactive)
+            let at = now.epoch_millis();
+            let posted = state.post(runtime, id, &prompt, sent, at, true);
+            posted.ok_or_else(inactive)
         })?;
         self.follow(runtime, id.clone(), prompt, posted);
         Ok(())
@@ -1106,6 +1162,7 @@ impl Shared {
             return Ok(());
         };
         self.update(|state, out, now| state.cancel_requests(out, now));
+        self.note_model(id).await;
         let prompting = runtime.as_ref().is_some_and(|it| it.is_prompting());
         if !prompting {
             // A turn whose prompt is answered ends before the agent is told.

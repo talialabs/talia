@@ -45,6 +45,12 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `text.rs`: titles and other short texts, asked in a session of their own in an empty folder
   that may use no tool and is removed afterwards. Not for a profile with global hooks or MCP
   servers.
+- `outcome.rs`, `beside.rs`, with `talia-acp`'s `session/watch.rs`: a prompt that fails
+  behind `end_turn` fails as the session's log says, and is sent on once where the connection
+  dropped after the model had answered; one that says nothing for 15 minutes is given up, one
+  whose reply the log has complete 10 seconds after it ended is completed; a swarm worker or a
+  command of one that still runs holds the deadline. The finished turn names the model that
+  the transcript reports.
 - `storage.rs`: an `agy` that left with status 2 and logged a full disk or database says so.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
@@ -76,8 +82,6 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 An imported thread and undo have not been tried. The parent's inbox is read into memory whole;
 upstream reads it as a stream.
 
-Nor is there a watch for a silent `agy` or a note of a retry.
-
 As upstream, a record that cannot be read counts in different ways: a cut-off stop notice,
 transcript or roster keeps a child at work, but a cut-off subagent record or child's inbox
 drops that child, and one unreadable message in the parent's inbox drops every child that
@@ -99,6 +103,7 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 
 ## Checked by
 
-`tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
+`tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`; the watch itself by
+`tests/it/watch.rs`, after upstream's adapter cases), `parity/run`
 19 to 23, 33 to 36 and 59 (23 compares a worker's transcript, 59 a title), and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

@@ -3,13 +3,14 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use talia_acp::flavor::{
-    Card, ChildrenAtWork, ChildrenQuery, Flavor, Form, Outliving, Rewrite, Start, SteerBoundary,
-    SubagentReport, SubagentTranscript, TranscriptQuery,
+    BackgroundActivity, Card, ChildrenAtWork, ChildrenQuery, Flavor, Form, OutcomeCheck, Outliving,
+    Rewrite, Start, SteerBoundary, SubagentReport, SubagentTranscript, TranscriptQuery,
 };
 use talia_acp::js::{Object, object, text, trimmed};
 use talia_acp::mcp::own_tool;
@@ -24,10 +25,12 @@ use talia_model::*;
 use talia_prims::{Random, uuid};
 use talia_provider::{MCP_SERVER, OpenSession, RuntimePolicy};
 
+use crate::beside;
 use crate::catalog::{Catalog, DEFAULT_MODEL};
 use crate::launch::Instance;
 use crate::links::SIGN_IN;
 use crate::normalize::{self, Reports};
+use crate::outcome::{self, Watch};
 use crate::steer::ReplyBoundary;
 use crate::storage;
 use crate::subagents;
@@ -472,6 +475,44 @@ impl Flavor for Antigravity {
 
     fn failure_code(&self, error: &AcpError) -> Option<(&'static str, bool)> {
         storage::storage_full(error).then_some((storage::CODE, false))
+    }
+
+    fn inactivity_timeout(&self) -> Option<Duration> {
+        // Antigravity can leave a prompt open without updates.
+        Some(Duration::from_secs(15 * 60))
+    }
+
+    fn reply_verify_grace(&self) -> Option<Duration> {
+        Some(Duration::from_secs(10))
+    }
+
+    async fn watch_prompt(
+        &self,
+        native: &str,
+        turn: Option<&dyn OutcomeCheck>,
+    ) -> Option<Arc<dyn OutcomeCheck>> {
+        let profile = self.instance.profile.clone();
+        let native = native.to_owned();
+        let turn = turn.and_then(|turn| turn.as_any().downcast_ref::<Watch>());
+        let turn = turn.map(|turn| Arc::clone(&turn.log));
+        let read = move || outcome::watch(&profile, &native, turn.as_deref());
+        let log = tokio::task::spawn_blocking(read).await.ok()?;
+        Some(Arc::new(Watch { log: Arc::new(log) }))
+    }
+
+    async fn background_activity(&self, native: &str, since: i64) -> Option<BackgroundActivity> {
+        let profile = self.instance.profile.clone();
+        let native = native.to_owned();
+        let read = move || beside::background_activity(&profile, &native, since);
+        // A failed read reports none, so a silent prompt is still given up.
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
+    async fn executed_model(&self, native: &str) -> Option<String> {
+        let profile = self.instance.profile.clone();
+        let native = native.to_owned();
+        let read = move || beside::executed_model(&profile, &native);
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
     }
 
     fn awaits_background_tasks(&self) -> bool {

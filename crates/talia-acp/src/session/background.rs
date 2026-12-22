@@ -16,6 +16,7 @@ use talia_provider::{AdapterEvent, AwaitTasks, ContinuationDelivery, Continuatio
 use super::emit::Emit;
 use super::subagents::Subagent;
 use super::turn::{Ending, Turn, status_name};
+use super::watch::{Silent, Watched};
 use super::{Shared, State, native_id};
 use crate::flavor::{
     COMMAND_HOLD, ChildrenAtWork, ChildrenQuery, Flavor, Outliving, SharedFlavor, SubagentReport,
@@ -54,6 +55,8 @@ pub(crate) struct Held {
     quiet_since: i64,
     /// The commands that are no longer waited for; they run on.
     pub given_up: HashSet<String>,
+    /// The watch over a silent prompt.
+    pub watched: Watched,
 }
 
 impl Held {
@@ -148,6 +151,7 @@ struct Due {
     finalize: Option<(ProviderTurnId, u64)>,
     poll: bool,
     parked: bool,
+    silent: Silent,
 }
 
 /// `acpPostSettleWakeEvidence`
@@ -198,7 +202,7 @@ impl Turn {
     }
 
     /// Whether a call that is still waited for runs and `which` says so.
-    fn running_commands(&self, which: impl Fn(&ToolCall) -> bool) -> bool {
+    pub(super) fn running_commands(&self, which: impl Fn(&ToolCall) -> bool) -> bool {
         self.tools.values().any(|call| {
             status_name(call.status) == "running"
                 && !self.held.given_up.contains(&call.id)
@@ -277,6 +281,7 @@ impl State {
             return;
         }
         if let Some(turn) = self.turn.as_mut() {
+            turn.held.watched.progress(now);
             if flavor.reply_ends_with_usage() {
                 turn.held.reply_open = true;
             }
@@ -774,6 +779,7 @@ impl State {
             self.background.parked_at = None;
             due.parked = true;
         }
+        due.silent = self.silent(flavor, now);
         let holds = self.holds(flavor);
         let Some(turn) = self.turn.as_mut() else {
             return due;
@@ -834,7 +840,11 @@ impl State {
             let command = (turn.held.settled.is_some()
                 && turn.running_commands(|call| flavor.holds_as_command(call)))
             .then(|| turn.held.quiet_since.max(turn.held.heard) + hold_millis());
-            [turn.held.finalize_at, turn.held.poll_at, command]
+            let timeout = flavor.inactivity_timeout();
+            let timeout = timeout.map(|it| i64::try_from(it.as_millis()).unwrap_or(i64::MAX));
+            let watched = turn.held.watched.due(timeout);
+            let watched = watched.filter(|_| !turn.interrupted);
+            [turn.held.finalize_at, turn.held.poll_at, command, watched]
                 .into_iter()
                 .flatten()
                 .min()
@@ -1101,6 +1111,12 @@ impl Shared {
             self.watch_parked().await;
         }
         self.read_transcripts().await;
+        if let Some((id, sequence)) = due.silent.inactive {
+            self.retire_inactive(&id, sequence).await;
+        }
+        if let Some((id, sequence, activity)) = due.silent.unsettled {
+            self.retire_unsettled(&id, sequence, activity).await;
+        }
         if let Some((id, armed)) = due.finalize {
             self.finalize_held(&id, armed).await;
         }
@@ -1118,6 +1134,7 @@ impl Shared {
             return;
         };
         let pending = !reply_open && flavor.has_pending_reply(&session).await;
+        self.note_model(id).await;
         self.update(|state, out, now| {
             let holds = state.holds(flavor);
             let Some(turn) = state.turn.as_mut() else {

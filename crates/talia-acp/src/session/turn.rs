@@ -103,6 +103,10 @@ pub(crate) struct Turn {
     pub messages: Vec<Message>,
     /// The request the agent says it is making again.
     pub retry: Option<Retry>,
+    /// The native thread cannot take another turn.
+    pub broken: bool,
+    /// The model that did the work, by the agent's record.
+    pub executed_model: Option<String>,
 }
 
 #[derive(Clone)]
@@ -206,6 +210,8 @@ impl Turn {
             completed_step: None,
             messages: Vec::new(),
             retry: None,
+            broken: false,
+            executed_model: None,
         }
     }
 
@@ -632,6 +638,10 @@ impl Turn {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
             let subagents = !self.subagents.is_empty();
             turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
+            if let Some(model) = &self.executed_model {
+                turn["model"] = json!(model);
+                turn["turnTokenUsage"]["models"] = json!([model]);
+            }
         }
         turn
     }

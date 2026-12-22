@@ -77,6 +77,10 @@ impl State {
             .any(|known| known.as_deref() == Some(session));
         let at = now.epoch_millis();
         let works = flavor.works_after_prompt();
+        let kind = params
+            .get("update")
+            .and_then(|it| it["sessionUpdate"].as_str());
+        self.watch_update(session, kind, at);
         if self
             .turn
             .as_ref()
@@ -93,6 +97,7 @@ impl State {
                     Some(turn) if turn.session == session && !turn.interrupted => {
                         turn.held.reply_open = false;
                         turn.held.heard = at;
+                        self.watch_reply_end(flavor, at);
                         return Some(Follow::ReplyEnded {
                             session: session.to_owned(),
                             updates,

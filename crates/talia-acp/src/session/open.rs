@@ -70,6 +70,7 @@ pub(super) async fn open(
         open: false,
         runtime: None,
         restart: false,
+        launched: 0,
         active: None,
         loading: None,
         unprompted: None,
@@ -245,6 +246,7 @@ impl Shared {
             if !self.ended.is_cancelled() {
                 state.runtime = Some(runtime);
                 state.restart = false;
+                state.launched = self.adapter.host.env.clock.now_millis();
                 state.active = None;
                 state.unprompted = None;
                 state.configured = None;

@@ -3,6 +3,7 @@
 
 pub mod at_work;
 pub mod authorization;
+pub mod beside;
 mod bounds;
 pub mod catalog;
 pub mod edit;
@@ -14,6 +15,7 @@ pub mod links;
 pub mod managed;
 pub mod normalize;
 pub mod on_path;
+pub mod outcome;
 pub mod probe;
 mod profile_mcp;
 pub mod prompt;

@@ -127,6 +127,43 @@ pub trait Rewrite: Send {
     fn prompted(&mut self) {}
 }
 
+/// What the agent's record says became of a prompt (`AcpPromptOutcomeCheck`).
+#[derive(Debug, Clone)]
+pub enum PromptOutcome {
+    /// The reply is complete, though the prompt was never answered.
+    Completed,
+    Failed(Box<PromptFault>),
+}
+
+/// A turn that failed behind an answer that said nothing of it.
+#[derive(Debug, Clone)]
+pub struct PromptFault {
+    pub failure: ProviderFailure,
+    /// The native thread cannot take another turn.
+    pub broken: bool,
+    /// What to send to have the turn go on.
+    pub resume_with: Option<&'static str>,
+}
+
+/// Looks in the agent's record at what a prompt added to it.
+#[async_trait]
+pub trait OutcomeCheck: std::fmt::Debug + Send + Sync {
+    /// `now` is absent for a prompt that is given up long after it went
+    /// silent, where a time from now on means nothing.
+    async fn check(&self, stop_reason: &str, now: Option<i64>) -> Option<PromptOutcome>;
+    /// For the agent's check of a later prompt of the same turn.
+    fn as_any(&self) -> &dyn Any;
+}
+
+/// Work that goes on beside a silent prompt (`AcpPromptBackgroundActivity`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundActivity {
+    /// The prompt is not given up, though nothing is new.
+    pub holds_deadline: bool,
+    /// What is new among them since the last look puts the deadline off.
+    pub progress: Vec<String>,
+}
+
 /// How long a command is waited for in silence once the prompt is answered.
 pub const COMMAND_HOLD: Duration = Duration::from_secs(30 * 60);
 
@@ -319,6 +356,35 @@ pub trait Flavor: Send + Sync {
     /// (`hasPendingReply`).
     async fn has_pending_reply(&self, _native: &str) -> bool {
         false
+    }
+    /// A prompt of which nothing is heard this long is given up
+    /// (`promptInactivityTimeout`).
+    fn inactivity_timeout(&self) -> Option<Duration> {
+        None
+    }
+    /// How long after a reply ended an unanswered prompt is checked against
+    /// the record (`unsettledReplyVerifyGrace`).
+    fn reply_verify_grace(&self) -> Option<Duration> {
+        None
+    }
+    /// Takes down where the prompt that is about to be sent begins
+    /// (`watchPromptOutcome`). `turn` is the check of the turn's first prompt.
+    async fn watch_prompt(
+        &self,
+        _native: &str,
+        _turn: Option<&dyn OutcomeCheck>,
+    ) -> Option<Arc<dyn OutcomeCheck>> {
+        None
+    }
+    /// `readPromptBackgroundActivity`. `since` is when the agent's process
+    /// started.
+    async fn background_activity(&self, _native: &str, _since: i64) -> Option<BackgroundActivity> {
+        None
+    }
+    /// The model that did the turn's work, by the agent's record
+    /// (`executedModel`).
+    async fn executed_model(&self, _native: &str) -> Option<String> {
+        None
     }
     /// The `_meta` of a request that opens a session.
     fn session_meta(&self, _initialized: &Value) -> Option<Value> {

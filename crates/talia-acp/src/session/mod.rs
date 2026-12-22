@@ -17,6 +17,7 @@ mod transcripts;
 mod turn;
 mod turns;
 mod updates;
+mod watch;
 mod words;
 
 use std::collections::HashMap;
@@ -147,6 +148,8 @@ struct State {
     runtime: Option<Arc<Runtime>>,
     /// The next turn starts the agent anew.
     restart: bool,
+    /// When the agent's process was started.
+    launched: i64,
     /// The native session the agent has open.
     active: Option<String>,
     /// The one being reopened: what the agent repeats of it is its history.

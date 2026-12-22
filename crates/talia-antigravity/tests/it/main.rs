@@ -3,8 +3,10 @@
 #![allow(clippy::unwrap_used)]
 
 mod at_work;
+mod beside;
 mod feature;
 mod held;
+mod outcome;
 mod protocol;
 mod resolve;
 mod session;
@@ -15,3 +17,4 @@ mod storage;
 mod text;
 mod transcript;
 mod usage;
+mod watch;
