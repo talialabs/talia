@@ -23,7 +23,8 @@ pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step
         return;
     };
     if let Some(steer) = turn.steers.shift_remove(client_id) {
-        step.events.push(update(steer, SteerStatus::Completed, true));
+        step.events
+            .push(update(steer, SteerStatus::Completed, true));
         return;
     }
     // A prompt that carries steers the last turn did not read.
@@ -41,7 +42,8 @@ pub(super) fn recorded(turn: &mut Turn, client_id: Option<&str>, step: &mut Step
             run: turn.input.run_id.clone(),
             message: message.clone(),
         };
-        step.events.push(update(steer, SteerStatus::Completed, false));
+        step.events
+            .push(update(steer, SteerStatus::Completed, false));
     }
 }
 

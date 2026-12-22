@@ -112,7 +112,10 @@ impl Usage {
         sum.cached += grown.cached;
         sum.output += grown.output;
         sum.reasoning += grown.reasoning;
-        sum.created = sum.created.zip(grown.created).map(|(sum, grown)| sum + grown);
+        sum.created = sum
+            .created
+            .zip(grown.created)
+            .map(|(sum, grown)| sum + grown);
     }
 
     /// `completeCodexTurnTokenUsage`: `turnTokenUsage` of a finished turn.

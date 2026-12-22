@@ -5,11 +5,10 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ProviderFailureClass as Class;
+use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::*;
-use talia_provider::{
-    AdapterEvent, Disposition, FailureInput, RETRY_BUDGET, TerminalStatus, TurnFailure,
-    failure_item, provider_failure,
-};
+use talia_provider::failure::{FailureInput, RETRY_BUDGET, failure_item, provider_failure};
+use talia_provider::{AdapterEvent, Disposition, TerminalStatus, TurnFailure};
 
 use super::failure::{self, LatestFailure, Retry, retry_row};
 use super::turn::{Phase, Turn};
@@ -69,7 +68,11 @@ impl Events {
         step: &mut Step,
     ) {
         let id = native["id"].as_str().unwrap_or_default();
-        if self.orphans.get(thread).is_some_and(|orphan| orphan.turn == id) {
+        if self
+            .orphans
+            .get(thread)
+            .is_some_and(|orphan| orphan.turn == id)
+        {
             self.orphans.remove(thread);
         }
         let Some(turn) = self.active(id) else {
@@ -264,7 +267,8 @@ impl Events {
                 } else {
                     TerminalStatus::Interrupted { reason }
                 };
-                step.events.push(terminal(turn, status, ending.prompt_dropped));
+                step.events
+                    .push(terminal(turn, status, ending.prompt_dropped));
             }
         }
         self.leave(id, completed, step);
@@ -373,8 +377,11 @@ impl Events {
             let named = known.reset_at.take().flatten();
             known.reset_at = Some(named.or_else(|| failure::reset_at(known, snapshot, None)));
         }
-        let (failure, ordinal, id) =
-            (ended.failure.clone(), ended.item_ordinal, ended.item_id.clone());
+        let (failure, ordinal, id) = (
+            ended.failure.clone(),
+            ended.item_ordinal,
+            ended.item_id.clone(),
+        );
         let status = TerminalStatus::Failed(Box::new(ended));
         step.events.push(terminal(turn, status, false));
         if failure.class == Class::UsageLimit {

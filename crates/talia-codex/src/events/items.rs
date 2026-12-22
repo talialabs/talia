@@ -3,7 +3,9 @@
 
 use serde_json::{Value, json};
 use talia_claude_events::shared::{Kind, Report, notification};
+use talia_contracts::OrchestrationV2Notification;
 use talia_contracts::OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome;
+use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::*;
 use talia_prims::js;
 
@@ -82,7 +84,10 @@ fn show_image(turn: &mut Turn, item: &Value, completed: bool, now: Timestamp, st
     };
     let arguments = records::present([
         ("prompt", some(&item["revisedPrompt"])),
-        ("transparent_background", some(&item["transparentBackground"])),
+        (
+            "transparent_background",
+            some(&item["transparentBackground"]),
+        ),
     ]);
     let call = json!({
         "type": "dynamicToolCall",
@@ -114,10 +119,11 @@ fn some(value: &Value) -> Option<Value> {
 fn image_work(turn: &mut Turn, pending: bool, step: &mut Step) {
     if turn.images.pending != pending {
         turn.images.pending = pending;
-        step.events.push(talia_provider::AdapterEvent::BackgroundWorkUpdated {
-            turn: turn.id.clone(),
-            pending,
-        });
+        step.events
+            .push(talia_provider::AdapterEvent::BackgroundWorkUpdated {
+                turn: turn.id.clone(),
+                pending,
+            });
     }
 }
 
@@ -158,21 +164,21 @@ fn embed(path: &str) -> String {
 
 /// `projectGeneratedImages`: puts new pictures into the final answer, or into
 /// a message of their own.
-pub(super) fn project_images(
-    turn: &mut Turn,
-    now: Timestamp,
-    step: &mut Step,
-) {
+pub(super) fn project_images(turn: &mut Turn, now: Timestamp, step: &mut Step) {
     let Some(first) = turn.images.saved.keys().next().cloned() else {
         return;
     };
     let answer = turn.images.answer.clone();
-    let mut text = answer.as_ref().map(|it| it.text.clone()).unwrap_or_default();
+    let mut text = answer
+        .as_ref()
+        .map(|it| it.text.clone())
+        .unwrap_or_default();
     let before = text.clone();
     let saved = std::mem::take(&mut turn.images.saved);
     let mut shown: Vec<String> = Vec::new();
     for path in saved.into_values() {
-        let is_shown = before.contains(&format!("]({path}")) || before.contains(&format!("](<{path}"));
+        let is_shown =
+            before.contains(&format!("]({path}")) || before.contains(&format!("](<{path}"));
         if is_shown || shown.contains(&path) {
             continue;
         }
@@ -235,12 +241,7 @@ pub(super) fn end_commands(
     }
 }
 
-pub(super) fn end_searches(
-    turn: &mut Turn,
-    status: &'static str,
-    now: Timestamp,
-    step: &mut Step,
-) {
+pub(super) fn end_searches(turn: &mut Turn, status: &'static str, now: Timestamp, step: &mut Step) {
     for item in std::mem::take(&mut turn.searches).into_values() {
         show_search(turn, &item, Stage::ended(status, now), step);
     }
@@ -346,7 +347,10 @@ impl Events {
         };
         if let Some(retry) = turn.retry.take() {
             turn.recovered += 1;
-            step.row(retry_row(turn, &retry, TurnItemStatus::Completed, now), None);
+            step.row(
+                retry_row(turn, &retry, TurnItemStatus::Completed, now),
+                None,
+            );
         }
     }
 
@@ -377,9 +381,18 @@ impl Events {
             // Codex opens a text with an empty item, which proves nothing.
             "agentMessage" | "plan" if item["text"] == "" => {}
             "reasoning" if !has_text(&item["summary"]) && !has_text(&item["content"]) => {}
-            "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall"
-            | "collabAgentToolCall" | "webSearch" | "imageView" | "imageGeneration" | "sleep"
-            | "agentMessage" | "plan" | "reasoning" => self.recovered(turn_id, now, step),
+            "commandExecution"
+            | "fileChange"
+            | "mcpToolCall"
+            | "dynamicToolCall"
+            | "collabAgentToolCall"
+            | "webSearch"
+            | "imageView"
+            | "imageGeneration"
+            | "sleep"
+            | "agentMessage"
+            | "plan"
+            | "reasoning" => self.recovered(turn_id, now, step),
             _ => {}
         }
         let Some(turn) = self.active(turn_id) else {
@@ -394,7 +407,8 @@ impl Events {
                 let kinds: serde_json::Map<String, Value> = changes
                     .filter_map(|it| Some((it["path"].as_str()?.to_owned(), it["kind"].clone())))
                     .collect();
-                turn.change_kinds.insert(id.to_owned(), Value::Object(kinds));
+                turn.change_kinds
+                    .insert(id.to_owned(), Value::Object(kinds));
                 if is_unfinished(item) {
                     turn.file_changes.insert(id.to_owned(), item.clone());
                 }
@@ -628,7 +642,13 @@ impl Events {
             })
             .map(|(id, _)| id.clone())
             .collect();
-        end_commands(turn, "cancelled", now, |id| exited.iter().any(|it| it == id), &mut step);
+        end_commands(
+            turn,
+            "cancelled",
+            now,
+            |id| exited.iter().any(|it| it == id),
+            &mut step,
+        );
         for id in exited {
             turn.commands.shift_remove(&id);
             turn.unknown.insert(id);

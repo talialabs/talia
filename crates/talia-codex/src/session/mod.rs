@@ -1,0 +1,558 @@
+//! One session: `openSession` of `CodexAdapter.ts`. It owns one app-server,
+//! which serves every thread of the session.
+//!
+//! [`Shared`] holds the state behind one lock. Every change of it goes through
+//! [`Shared::update`], which sends the events in the order they arose and then
+//! does what they ask for.
+
+mod requests;
+mod runtime;
+mod stop;
+mod threads;
+mod turns;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::{Map, Value, json};
+use talia_codex_client::{Client, Handler, codes};
+use talia_contracts::McpStartupFailureSignIn;
+use talia_kernel::cause;
+use talia_model::*;
+use talia_prims::clock::timeout;
+use talia_provider::{
+    AdapterError, AdapterEvent, ContinuationRequest, OpenAdapterSession, OpenSession,
+};
+use tokio::sync::{Notify, mpsc, watch};
+use tokio_util::sync::CancellationToken;
+
+use self::requests::Waiting;
+use crate::adapter::{Adapter, DRIVER, capabilities, driver, protocol};
+use crate::events::{Action, Events, Step, record};
+use crate::params::{Compaction, Config};
+
+/// The version of the server upstream is pinned to.
+const SERVER_VERSION: &str = "0.1.17";
+const TEN_SECONDS: Duration = Duration::from_secs(10);
+const INITIALIZE: Duration = Duration::from_secs(30);
+/// An app-server that needs longer for an answer is given up.
+const DEADLINE: Duration = Duration::from_secs(2 * 60);
+
+/// Why something Codex was asked for did not happen.
+#[derive(Debug, thiserror::Error)]
+enum Failed {
+    #[error(transparent)]
+    Codex(#[from] talia_codex_client::Error),
+    #[error(transparent)]
+    Adapter(Box<AdapterError>),
+    #[error("Codex app-server was retired and accepts no new work.")]
+    Retired,
+    #[error("Codex app-server did not answer {0} within 2 minutes.")]
+    Unresponsive(&'static str),
+    #[error("Codex app-server did not answer initialize within 30 seconds.")]
+    Initialize,
+    #[error("Codex app-server did not answer {0} within 10 seconds.")]
+    Late(&'static str),
+}
+
+impl From<AdapterError> for Failed {
+    fn from(error: AdapterError) -> Self {
+        Self::Adapter(Box::new(error))
+    }
+}
+
+impl Failed {
+    /// What Codex said when it refused.
+    fn refusal(&self) -> Option<&talia_codex_client::RequestError> {
+        match self {
+            Self::Codex(error) => error.as_request(),
+            _ => None,
+        }
+    }
+
+    /// Unloading a thread ends what ran in it.
+    fn is_thread_not_found(&self) -> bool {
+        self.refusal().is_some_and(|error| {
+            error.code == codes::INVALID_REQUEST && error.message.starts_with("thread not found:")
+        })
+    }
+}
+
+struct State {
+    events: Events,
+    /// `None` once the session is closed.
+    out: Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>,
+    /// The app-server is being given up.
+    retired: bool,
+    /// The titles Codex knows its threads by.
+    titles: HashMap<String, String>,
+    /// Titles that wait for a resume.
+    waiting_titles: HashMap<String, String>,
+    /// The notes each thread was sent last.
+    context: HashMap<String, Map<String, Value>>,
+    /// Who waits for a person.
+    requests: HashMap<RuntimeRequestId, Waiting>,
+    /// What a person allowed for the rest of the session, by native thread and
+    /// for the mode it was allowed in.
+    allowed: HashMap<String, (RuntimeMode, Vec<&'static str>)>,
+}
+
+struct Shared {
+    adapter: Arc<Adapter>,
+    client: Client,
+    session: ProviderSession,
+    session_id: ProviderSessionId,
+    background_compaction: bool,
+    state: Mutex<State>,
+    /// The timer has to look again.
+    changed: Arc<Notify>,
+    /// Counts the changes of the state, for whoever waits for one.
+    revision: watch::Sender<u64>,
+    ended: CancellationToken,
+    late_compaction: std::sync::OnceLock<bool>,
+}
+
+pub(crate) async fn open(
+    adapter: Arc<Adapter>,
+    input: &OpenSession,
+) -> Result<OpenAdapterSession, AdapterError> {
+    let session_id = input.provider_session_id.clone();
+    let failed = |error: Failed| AdapterError::OpenSession {
+        driver: driver(),
+        session: session_id.clone(),
+        requires_sign_in: false,
+        cause: Some(cause(error)),
+    };
+    let now = adapter.host.env.now();
+    let cwd = match &input.runtime_policy.cwd {
+        Some(cwd) => cwd.clone(),
+        None => std::env::current_dir()
+            .unwrap_or_default()
+            .display()
+            .to_string(),
+    };
+    let session: ProviderSession = built(json!({
+        "id": input.provider_session_id,
+        "driver": DRIVER,
+        "providerInstanceId": adapter.id,
+        "status": "ready",
+        "cwd": cwd,
+        "model": input.model_selection.model,
+        "capabilities": capabilities(),
+        "createdAt": now,
+        "updatedAt": now,
+        "lastError": null,
+    }))?;
+    let marker = adapter.host.env.uuids.v4();
+    let command = adapter.instance.app_server(cwd.into(), marker);
+    let connection = (adapter.host.spawn)(&command).map_err(|error| failed(error.into()))?;
+
+    let (out, mut waiting) = mpsc::unbounded_channel();
+    // Upstream's queue has no limit; the forwarder gives the consumer its
+    // bounded stream without making anyone here wait.
+    let (sender, receiver) = mpsc::channel(256);
+    tokio::spawn(async move {
+        while let Some(event) = waiting.recv().await {
+            if sender.send(event).await.is_err() {
+                break;
+            }
+        }
+    });
+    let events = Events::new(
+        Arc::clone(&adapter.host.env.uuids),
+        adapter.instance.zone(),
+        session.clone(),
+    );
+    let shared = Arc::new_cyclic(|weak| Shared {
+        client: Client::open(connection, Arc::new(Listener(Weak::clone(weak)))),
+        session,
+        session_id: input.provider_session_id.clone(),
+        background_compaction: input.background_compaction,
+        state: Mutex::new(State {
+            events,
+            out: Some(out),
+            retired: false,
+            titles: HashMap::new(),
+            waiting_titles: HashMap::new(),
+            context: HashMap::new(),
+            requests: HashMap::new(),
+            allowed: HashMap::new(),
+        }),
+        changed: Arc::new(Notify::new()),
+        revision: watch::Sender::new(0),
+        ended: CancellationToken::new(),
+        late_compaction: std::sync::OnceLock::new(),
+        adapter,
+    });
+    // From here on the process ends with the session.
+    let runtime = runtime::CodexSession::new(Arc::clone(&shared));
+    tokio::spawn(timer(
+        Arc::downgrade(&shared),
+        Arc::clone(&shared.changed),
+        shared.ended.clone(),
+    ));
+    shared.initialize().await.map_err(failed)?;
+    Ok(OpenAdapterSession {
+        runtime: Arc::new(runtime),
+        events: receiver,
+    })
+}
+
+/// A record of the contract from its JSON.
+fn built<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, AdapterError> {
+    record(value).map_err(|error| AdapterError::Protocol {
+        driver: driver(),
+        detail: "Failed to build a provider record".to_owned(),
+        reason: None,
+        payload: None,
+        cause: Some(Arc::new(error)),
+    })
+}
+
+/// Lets time pass for the event translation: text it holds back, and retries
+/// that take too long.
+async fn timer(shared: Weak<Shared>, changed: Arc<Notify>, ended: CancellationToken) {
+    loop {
+        let sleep = {
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
+            let due = shared.lock().events.next_wakeup();
+            let clock = &shared.adapter.host.env.clock;
+            due.map(|due| {
+                let wait = due - clock.now_millis();
+                clock.sleep(Duration::from_millis(u64::try_from(wait).unwrap_or(0)))
+            })
+        };
+        let due = async {
+            match sleep {
+                Some(sleep) => sleep.await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = ended.cancelled() => return,
+            () = changed.notified() => {}
+            () = due => {
+                let Some(shared) = shared.upgrade() else { return };
+                shared.update(|state, now| state.events.tick(now));
+            }
+        }
+    }
+}
+
+/// What the app-server calls. It does not keep the session alive.
+struct Listener(Weak<Shared>);
+
+#[async_trait]
+impl Handler for Listener {
+    async fn notification(&self, method: &str, params: Value) {
+        if let Some(shared) = self.0.upgrade() {
+            shared.update(|state, now| state.events.notification(method, &params, now));
+        }
+    }
+
+    async fn request(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, talia_codex_client::Error> {
+        let Some(shared) = self.0.upgrade() else {
+            return Err(
+                talia_codex_client::RequestError::internal("The session is closed.").into(),
+            );
+        };
+        shared.asked(method, &params).await
+    }
+
+    async fn terminated(&self, error: &talia_codex_client::Error) {
+        if let Some(shared) = self.0.upgrade() {
+            shared.retire(cause(error.clone()));
+        }
+    }
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes the state, sends the events of it and does its actions.
+    fn update(self: &Arc<Self>, change: impl FnOnce(&mut State, Timestamp) -> Step) {
+        let actions = {
+            let mut state = self.lock();
+            let now = self.adapter.host.env.now();
+            let step = change(&mut state, now);
+            for event in step.events {
+                state.emit(event);
+            }
+            step.actions
+        };
+        self.changed.notify_one();
+        self.revision.send_modify(|revision| *revision += 1);
+        for action in actions {
+            self.act(action);
+        }
+    }
+
+    /// Waits until the state is as wanted; `false` when that took too long.
+    async fn until(&self, limit: Duration, wanted: impl Fn(&State) -> bool) -> bool {
+        let clock = &self.adapter.host.env.clock;
+        timeout(&**clock, limit, self.becomes(wanted))
+            .await
+            .is_some()
+    }
+
+    async fn becomes(&self, wanted: impl Fn(&State) -> bool) {
+        let mut revision = self.revision.subscribe();
+        while !wanted(&self.lock()) {
+            if revision.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    fn act(self: &Arc<Self>, action: Action) {
+        match action {
+            Action::Wake {
+                thread,
+                provider_thread,
+                detail,
+                notification,
+            } => self.adapter.host.continuations.offer(ContinuationRequest {
+                thread_id: thread,
+                provider_thread_id: provider_thread,
+                driver: self.adapter.driver.clone(),
+                detail: Some(detail),
+                notification,
+                retire: Arc::new(|| {}),
+            }),
+            Action::SettleCommands {
+                native_thread,
+                turn,
+            } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move { shared.settle_commands(&native_thread, &turn).await });
+            }
+            Action::ReadLimits { revision } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move {
+                    let read = shared
+                        .ask("account/rateLimits/read", Some(Value::Null))
+                        .await
+                        .inspect_err(|error| tracing::warn!(%error, "Codex named no limits"));
+                    let limits = read.ok().map(|mut read| {
+                        match read
+                            .pointer_mut("/rateLimitsByLimitId/codex")
+                            .map(Value::take)
+                        {
+                            Some(limits) if !limits.is_null() => limits,
+                            _ => read["rateLimits"].take(),
+                        }
+                    });
+                    shared.update(|state, now| {
+                        state.events.limits_read(revision, limits.as_ref(), now)
+                    });
+                });
+            }
+            Action::Limits(windows) => {
+                if let Some(reports) = &self.adapter.host.rate_limits {
+                    reports.rate_limit(&self.adapter.id, &Value::Array(windows));
+                }
+            }
+            Action::Interrupt {
+                native_thread,
+                turn,
+            } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move {
+                    let params = json!({ "threadId": native_thread, "turnId": turn });
+                    if let Err(error) = shared.ask("turn/interrupt", Some(params)).await {
+                        tracing::warn!(%error, "Codex did not interrupt a turn that was given up");
+                    }
+                });
+            }
+            Action::McpServer {
+                thread,
+                name,
+                failed,
+                provider_thread,
+            } => {
+                let Adapter { id, host, .. } = &*self.adapter;
+                match failed {
+                    None => host.mcp.started(&thread, id, &name),
+                    Some(needs_sign_in) => {
+                        let sign_in = needs_sign_in.then(|| McpStartupFailureSignIn {
+                            thread_id: thread.clone(),
+                            provider_thread_id: provider_thread,
+                        });
+                        host.mcp.failed_to_start(&thread, id, &name, sign_in);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `retireAppServer`: the end of the stream makes the server open a new
+    /// session for the next turn.
+    fn retire(&self, why: talia_kernel::Cause) {
+        let mut state = self.lock();
+        state.retired = true;
+        if let Some(out) = state.out.take() {
+            let _ = out.send(Err(AdapterError::EventStream {
+                driver: driver(),
+                session: self.session_id.clone(),
+                detached_thread: None,
+                raised_by_server: false,
+                cause: Some(why),
+            }));
+        }
+        state.requests.clear();
+        drop(state);
+        self.revision.send_modify(|revision| *revision += 1);
+    }
+
+    /// `rejectIfRetired`.
+    fn check_retired(&self) -> Result<(), Failed> {
+        if self.lock().retired {
+            return Err(Failed::Retired);
+        }
+        Ok(())
+    }
+
+    /// A request with the deadline of the app-server. Whether Codex did what it
+    /// does not answer for is unknown, so it fails and the app-server goes.
+    async fn request(&self, method: &'static str, params: Value) -> Result<Value, Failed> {
+        let clock = &self.adapter.host.env.clock;
+        let answer = self.client.request(method, Some(params));
+        match timeout(&**clock, DEADLINE, answer).await {
+            Some(answer) => Ok(answer?),
+            None => {
+                self.retire(cause(Failed::Unresponsive(method)));
+                Err(Failed::Unresponsive(method))
+            }
+        }
+    }
+
+    /// A request that may take ten seconds and changes nothing else.
+    async fn ask(&self, method: &'static str, params: Option<Value>) -> Result<Value, Failed> {
+        let clock = &self.adapter.host.env.clock;
+        let answer = self.client.request(method, params);
+        match timeout(&**clock, TEN_SECONDS, answer).await {
+            Some(answer) => Ok(answer?),
+            None => Err(Failed::Late(method)),
+        }
+    }
+
+    async fn initialize(&self) -> Result<(), Failed> {
+        let params = json!({
+            "clientInfo": {
+                "name": "T3 Code",
+                "title": "T3 Code",
+                "version": SERVER_VERSION,
+            },
+            "capabilities": {
+                "experimentalApi": true,
+                "optOutNotificationMethods": ["turn/diff/updated"],
+                "extensions": {
+                    "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] },
+                },
+            },
+        });
+        let clock = &self.adapter.host.env.clock;
+        let answer = self.client.request("initialize", Some(params));
+        let Some(answer) = timeout(&**clock, INITIALIZE, answer).await else {
+            return Err(Failed::Initialize);
+        };
+        let agent = match answer {
+            Ok(answer) => answer["userAgent"].as_str().unwrap_or_default().to_owned(),
+            Err(error)
+                if error.as_request().is_some_and(|error| {
+                    error.code == codes::INVALID_REQUEST && error.message == "Already initialized"
+                }) =>
+            {
+                String::new()
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let _ = self.late_compaction.set(takes_threshold(&agent));
+        self.client.notify("initialized", None)?;
+        Ok(())
+    }
+
+    fn compaction(&self) -> Compaction {
+        Compaction {
+            background: self.background_compaction,
+            late: self.late_compaction.get().copied().unwrap_or(false),
+        }
+    }
+
+    /// `config/read`. `None` when Codex cannot say.
+    async fn config(&self, cwd: Option<&str>, always_cwd: bool) -> Result<Option<Config>, Failed> {
+        let mut params = json!({ "includeLayers": false });
+        if cwd.is_some() || always_cwd {
+            params["cwd"] = json!(cwd);
+        }
+        match self.request("config/read", params).await {
+            Ok(answer) => Ok(Some(Config::read(&answer))),
+            Err(error @ Failed::Unresponsive(_)) => Err(error),
+            Err(error) => {
+                tracing::debug!(%error, "Codex did not read its config");
+                Ok(None)
+            }
+        }
+    }
+
+    /// Ends the stream of events. The app-server is closed by the caller.
+    fn end(&self) {
+        self.ended.cancel();
+        let mut state = self.lock();
+        state.out = None;
+        state.retired = true;
+        // Dropping who waits ends the waits.
+        state.requests.clear();
+        drop(state);
+        self.revision.send_modify(|revision| *revision += 1);
+    }
+}
+
+/// `supportsCompactionThreshold`: 0.163 and later. Its first prereleases still
+/// take only a boolean.
+fn takes_threshold(user_agent: &str) -> bool {
+    regex!(VERSION, r"/(\d+)\.(\d+)\.\d+(-\S+)?");
+    VERSION.captures(user_agent).is_some_and(|version| {
+        let number = |index| {
+            version
+                .get(index)
+                .and_then(|it| it.as_str().parse::<u64>().ok())
+        };
+        let (major, minor) = (number(1).unwrap_or(0), number(2).unwrap_or(0));
+        major > 0 || minor > 163 || (minor == 163 && version.get(3).is_none())
+    })
+}
+
+impl State {
+    fn emit(&self, event: AdapterEvent) {
+        if let Some(out) = &self.out {
+            // Nobody listens any more: the session is being dropped.
+            let _ = out.send(Ok(event));
+        }
+    }
+}
+
+/// The id Codex knows a thread by (`getNativeThreadId`).
+fn native_id(thread: &ProviderThread) -> Option<&str> {
+    let native = thread.native_thread_ref.as_ref()?;
+    native.native_id.as_ref().map(|id| id.as_str())
+}
+
+fn required_native_id(thread: &ProviderThread) -> Result<&str, AdapterError> {
+    native_id(thread).ok_or_else(|| {
+        protocol(format!(
+            "Provider thread {} is missing a native Codex thread id.",
+            thread.id
+        ))
+    })
+}

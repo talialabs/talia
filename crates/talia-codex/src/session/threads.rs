@@ -1,0 +1,220 @@
+//! Threads: a new one, one that goes on, and their titles.
+
+use std::sync::Arc;
+
+use serde_json::{Map, Value, json};
+use talia_model::*;
+use talia_provider::{EnsureThread, McpSession, ResumeThread};
+
+use super::{Failed, Shared, built, required_native_id};
+use crate::adapter::{DRIVER, driver, protocol};
+use crate::events::{Step, time_of};
+use crate::params::{self, Config, ThreadParams, load_permissions, thread_params};
+
+const IN_USE: &str = "This conversation is open in another Codex client, such as the Codex app, the Codex CLI, or an IDE extension. Codex lets one client write to a conversation at a time. Quit that client, then send your message again.";
+
+impl Failed {
+    /// Codex lets one app-server write to a thread, for as long as the thread
+    /// is loaded there.
+    pub(super) fn thread_in_use(&self) -> Option<String> {
+        let is_it = self.refusal().is_some_and(|error| {
+            error.code == talia_codex_client::codes::INVALID_REQUEST
+                && error.message.contains("already has an active writer")
+        });
+        is_it.then(|| IN_USE.to_owned())
+    }
+
+    fn is_archived(&self) -> bool {
+        regex!(
+            ARCHIVED,
+            r"(?i)(?-u:\b)session \S+ is archived(?-u:\b)|(?-u:\b)codex unarchive(?-u:\b)"
+        );
+        self.refusal()
+            .is_some_and(|error| ARCHIVED.is_match(&error.message))
+    }
+}
+
+impl Shared {
+    /// `mcpSessions.read`.
+    pub(super) fn mcp(&self, thread: Option<&ThreadId>) -> Option<Arc<McpSession>> {
+        self.adapter.host.mcp.read(thread?)
+    }
+
+    /// `ensureThread`.
+    pub(super) async fn new_thread(
+        self: &Arc<Self>,
+        input: &EnsureThread,
+    ) -> Result<ProviderThread, Failed> {
+        self.check_retired()?;
+        let mcp = self.mcp(Some(&input.thread_id));
+        let policy = &input.runtime_policy;
+        let config = self.config(policy.cwd.as_deref(), false).await?;
+        let selection = &input.model_selection;
+        let effort = params::effort(&self.adapter.models(), selection);
+        let mut params = thread_params(&ThreadParams {
+            thread: Some(&input.thread_id),
+            mcp: mcp.as_deref(),
+            config: config.as_ref(),
+            model: Some(selection.model.as_str()),
+            policy: Some(policy),
+            effort: effort.as_deref(),
+            compaction: self.compaction(),
+        });
+        let source = if derive::is_delegated_task_thread(&input.thread_id) {
+            "subagent"
+        } else {
+            "user"
+        };
+        params.insert("threadSource".into(), json!(source));
+        let answer = self.request("thread/start", Value::Object(params)).await?;
+        let native = &answer["thread"];
+        let Some(id) = native["id"].as_str() else {
+            return Err(protocol("Codex started a thread without an id").into());
+        };
+        self.update(|state, now| state.events.startup.belongs(id, &input.thread_id, now));
+        Ok(self.record_of(json!(input.thread_id), native)?)
+    }
+
+    /// `providerThreadFromCodexThread`.
+    fn record_of(
+        &self,
+        app_thread: Value,
+        native: &Value,
+    ) -> Result<ProviderThread, talia_provider::AdapterError> {
+        let now = self.adapter.host.env.now();
+        let id = native["id"].as_str().unwrap_or_default();
+        built(json!({
+            "id": derive::provider_thread(&driver(), None, id),
+            "driver": DRIVER,
+            "providerInstanceId": self.adapter.id,
+            "providerSessionId": self.session_id,
+            "appThreadId": app_thread,
+            "ownerNodeId": null,
+            "nativeThreadRef": { "driver": DRIVER, "nativeId": id, "strength": "strong" },
+            "nativeConversationHeadRef": null,
+            "status": "idle",
+            "firstRunOrdinal": null,
+            "lastRunOrdinal": null,
+            "handoffIds": [],
+            "forkedFrom": null,
+            "createdAt": time_of(&native["createdAt"], now),
+            "updatedAt": time_of(&native["updatedAt"], now),
+        }))
+    }
+
+    /// `resumeThread`.
+    pub(super) async fn resume(
+        self: &Arc<Self>,
+        input: &ResumeThread,
+    ) -> Result<ProviderThread, Failed> {
+        self.check_retired()?;
+        let native = required_native_id(&input.provider_thread)?;
+        let app_thread = input
+            .thread_id
+            .as_ref()
+            .or(input.provider_thread.app_thread_id.as_ref());
+        if let Some(thread) = app_thread {
+            self.update(|state, now| state.events.startup.belongs(native, thread, now));
+        }
+        let policy = input.runtime_policy.as_ref();
+        let cwd = policy.and_then(|policy| policy.cwd.as_deref());
+        let config: Option<Config> = self.config(cwd, false).await?;
+        let mcp = self.mcp(app_thread);
+        let selection = input.model_selection.as_ref();
+        let effort = selection.and_then(|it| params::effort(&self.adapter.models(), it));
+        let mut params: Map<String, Value> = thread_params(&ThreadParams {
+            thread: app_thread,
+            mcp: mcp.as_deref(),
+            config: config.as_ref(),
+            model: selection.map(|selection| selection.model.as_str()),
+            policy,
+            effort: effort.as_deref(),
+            compaction: self.compaction(),
+        });
+        params.insert("threadId".into(), json!(native));
+        params.insert("excludeTurns".into(), json!(true));
+        if let (Some(_), Some(policy)) = (&input.restart_continuation_run, policy) {
+            params.extend(load_permissions(policy));
+        }
+        if let Some(thread) = app_thread {
+            self.update(|state, now| state.events.startup.resuming(thread, now));
+        }
+        let resumed = self.load(native, &params).await;
+        if let Some(thread) = app_thread {
+            self.update(|state, now| state.events.startup.resumed(thread, now));
+        }
+        self.send_waiting_titles().await;
+        let answer = resumed?;
+        let native = &answer["thread"];
+        let mut thread = input.provider_thread.clone();
+        thread.provider_session_id = Some(self.session_id.clone());
+        thread.provider_instance_id = self.adapter.id.clone();
+        thread.status = built(json!("idle"))?;
+        thread.native_thread_ref = built(json!({
+            "driver": DRIVER,
+            "nativeId": native["id"],
+            "strength": "strong",
+        }))?;
+        thread.updated_at = time_of(&native["updatedAt"], self.adapter.host.env.now());
+        Ok(thread)
+    }
+
+    async fn load(&self, native: &str, params: &Map<String, Value>) -> Result<Value, Failed> {
+        let params = Value::Object(params.clone());
+        let resumed = self.request("thread/resume", params.clone()).await;
+        match resumed {
+            Err(error) if error.is_archived() => {
+                let thread = json!({ "threadId": native });
+                self.request("thread/unarchive", thread).await?;
+                self.request("thread/resume", params).await
+            }
+            resumed => resumed,
+        }
+    }
+
+    /// `applyThreadName`. Codex ignores a title it is sent during a resume.
+    pub(super) async fn retitle(self: &Arc<Self>, native: &str, title: &str) {
+        {
+            let mut state = self.lock();
+            state.waiting_titles.remove(native);
+            if state.titles.get(native).is_some_and(|known| known == title) {
+                return;
+            }
+            state.titles.remove(native);
+            if state.events.startup.is_resuming() {
+                state
+                    .waiting_titles
+                    .insert(native.to_owned(), title.to_owned());
+                return;
+            }
+        }
+        let params = json!({ "threadId": native, "name": title });
+        if self.ask("thread/name/set", Some(params)).await.is_ok() {
+            let mut state = self.lock();
+            state.titles.insert(native.to_owned(), title.to_owned());
+        }
+    }
+
+    async fn send_waiting_titles(self: &Arc<Self>) {
+        let waiting = {
+            let mut state = self.lock();
+            if state.events.startup.is_resuming() {
+                return;
+            }
+            std::mem::take(&mut state.waiting_titles)
+        };
+        for (native, title) in waiting {
+            self.retitle(&native, &title).await;
+        }
+    }
+
+    /// A thread that reaches its first turn without `ensureThread`.
+    pub(super) fn adopt(self: &Arc<Self>, native: &str, thread: &ThreadId) {
+        self.update(|state, now| {
+            if state.events.startup.is_known(native) {
+                return Step::default();
+            }
+            state.events.startup.belongs(native, thread, now)
+        });
+    }
+}

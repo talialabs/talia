@@ -354,7 +354,10 @@ fn browser_name(value: &Value) -> Option<String> {
 }
 
 fn first_url(value: &Value, keys: [&str; 2]) -> Option<String> {
-    let found = keys.iter().map(|key| &value[*key]).find(|url| !url.is_null())?;
+    let found = keys
+        .iter()
+        .map(|key| &value[*key])
+        .find(|url| !url.is_null())?;
     image_url(found)
 }
 
@@ -482,8 +485,8 @@ fn integration(item: &Value, metadata: &Value, logo: Option<Value>) -> Map<Strin
     {
         return shown;
     }
-    let title = label(&app["actionName"])
-        .or_else(|| server.as_ref().and(tool.as_deref()).and_then(words));
+    let title =
+        label(&app["actionName"]).or_else(|| server.as_ref().and(tool.as_deref()).and_then(words));
     if let Some(title) = title {
         shown.insert("title".into(), json!(title));
     }

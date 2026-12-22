@@ -19,6 +19,7 @@ macro_rules! regex {
 }
 
 mod adapter;
+mod approvals;
 mod events;
 mod feature;
 mod host;

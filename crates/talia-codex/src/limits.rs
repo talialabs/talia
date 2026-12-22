@@ -131,7 +131,10 @@ pub fn exhausted(snapshot: Option<&Value>, now: Option<Timestamp>) -> Option<Exh
     }
     let mut latest: Option<String> = None;
     for window in windows {
-        if window["usedPercent"].as_f64().is_none_or(|used| used < 100.0) {
+        if window["usedPercent"]
+            .as_f64()
+            .is_none_or(|used| used < 100.0)
+        {
             continue;
         }
         // Every used-up window has to open again first.
@@ -142,7 +145,10 @@ pub fn exhausted(snapshot: Option<&Value>, now: Option<Timestamp>) -> Option<Exh
         if now.is_some_and(|now| millis(at) <= Some(now.epoch_millis())) {
             continue;
         }
-        if latest.as_deref().is_none_or(|latest| millis(at) > millis(latest)) {
+        if latest
+            .as_deref()
+            .is_none_or(|latest| millis(at) > millis(latest))
+        {
             latest = Some(at.to_owned());
         }
     }

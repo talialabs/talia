@@ -11,6 +11,7 @@ mod finish;
 mod items;
 mod messages;
 mod records;
+mod requests;
 mod startup;
 mod steers;
 mod text;
@@ -25,6 +26,7 @@ use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2Notification;
+use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::*;
 use talia_prims::UuidSource;
 use talia_prims::datetime::Zone;
@@ -38,8 +40,9 @@ use self::usage::Usage;
 use crate::adapter::DRIVER;
 use crate::limits;
 
-pub(crate) use self::finish::Ending;
-pub(crate) use self::startup::Startup;
+pub(crate) use self::finish::StopTarget;
+pub(crate) use self::requests::Approval;
+use self::startup::Startup;
 pub(crate) use self::turn::PendingSteer;
 
 /// How often a text that is being written is sent on.
@@ -83,7 +86,11 @@ pub(crate) struct Step {
 }
 
 impl Step {
-    fn push<T: DeserializeOwned>(&mut self, value: Value, event: impl FnOnce(Box<T>) -> AdapterEvent) {
+    fn push<T: DeserializeOwned>(
+        &mut self,
+        value: Value,
+        event: impl FnOnce(Box<T>) -> AdapterEvent,
+    ) {
         match record(value) {
             Ok(value) => self.events.push(event(Box::new(value))),
             // Codex sent something the schema has no place for.
@@ -133,7 +140,6 @@ impl Step {
             session_scoped: false,
         });
     }
-
 }
 
 /// A record of the contract from its JSON. A key left out here is left out
@@ -259,7 +265,8 @@ impl Events {
             }
             "model/rerouted" => {
                 if let Some(model) = params["toModel"].as_str() {
-                    self.rerouted_turns.insert(turn.to_owned(), model.to_owned());
+                    self.rerouted_turns
+                        .insert(turn.to_owned(), model.to_owned());
                 }
                 self.rerouted_threads.insert(thread.to_owned());
                 self.reports_model(thread, &params["toModel"]);
@@ -324,12 +331,7 @@ impl Events {
 
     /// The answer to `turn/start`: `turn/started` may have come before it, and
     /// a turn without a start time waits in Codex's queue.
-    pub fn turn_accepted(
-        &mut self,
-        native_thread: &str,
-        turn: &Value,
-        now: Timestamp,
-    ) -> Step {
+    pub fn turn_accepted(&mut self, native_thread: &str, turn: &Value, now: Timestamp) -> Step {
         let mut step = Step::default();
         if self.pending.contains_key(native_thread) {
             let queued = turn["startedAt"].is_null();
@@ -394,7 +396,10 @@ impl Events {
         step: &mut Step,
     ) {
         let usage = &params["tokenUsage"];
-        self.usage.entry(thread.to_owned()).or_default().report(turn, usage);
+        self.usage
+            .entry(thread.to_owned())
+            .or_default()
+            .report(turn, usage);
         let Some(turn) = self.active(turn) else {
             return;
         };
@@ -497,7 +502,10 @@ impl Events {
         step: &mut Step,
     ) {
         let run = &params["run"];
-        let Some(turn) = self.active(turn).filter(|turn| turn.native_thread == thread) else {
+        let Some(turn) = self
+            .active(turn)
+            .filter(|turn| turn.native_thread == thread)
+        else {
             return;
         };
         let text = |kind: &str| {
@@ -514,7 +522,10 @@ impl Events {
             Some(source) => format!(" ({source})"),
             None => String::new(),
         };
-        let name = format!("{} hook{source}", run["eventName"].as_str().unwrap_or_default());
+        let name = format!(
+            "{} hook{source}",
+            run["eventName"].as_str().unwrap_or_default()
+        );
         let warning = text("warning");
         if !warning.is_empty() {
             let count = turn.positions.len();
@@ -564,7 +575,7 @@ impl Events {
 }
 
 /// `codexTimestamp`: seconds, or now when Codex named no time.
-fn time_of(seconds: &Value, now: Timestamp) -> Timestamp {
+pub(crate) fn time_of(seconds: &Value, now: Timestamp) -> Timestamp {
     // Whole milliseconds, as JavaScript's `Date` has them.
     #[allow(clippy::cast_possible_truncation)]
     let millis = seconds.as_f64().map(|seconds| (seconds * 1000.0) as i64);
@@ -580,9 +591,6 @@ fn time_of_millis(millis: &Value, now: Timestamp) -> Timestamp {
 
 /// `terminalOutputPlainText`.
 fn plain_text(text: &str) -> std::borrow::Cow<'_, str> {
-    regex!(
-        ESCAPES,
-        r"\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]+[0-~]|[78=>])"
-    );
+    regex!(ESCAPES, r"\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]+[0-~]|[78=>])");
     ESCAPES.replace_all(text, "")
 }

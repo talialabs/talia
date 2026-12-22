@@ -15,9 +15,8 @@ pub(super) fn show(turn: &mut Turn, id: &str, status: &str, now: Timestamp, step
     let running = status == "running";
     let mut counts: Option<(u64, u64)> = None;
     if running {
-        let known = { turn.provider_thread.context_usage.as_ref() }
-            .and_then(Option::as_ref)
-            .map(|usage| usage.used_tokens);
+        let known = turn.provider_thread.context_usage.as_ref();
+        let known = known.map(|usage| usage.used_tokens);
         turn.compactions.insert(id.to_owned(), latest.or(known));
     } else {
         // Codex reports the new size just before the end of the compaction.

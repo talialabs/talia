@@ -6,10 +6,11 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde_json::Value;
 use talia_contracts::OrchestrationV2ProviderFailureClass as Class;
+use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::*;
 use talia_prims::datetime::Zone;
 use talia_prims::js;
-use talia_provider::{FailureInput, FailurePlace, provider_failure, retry_item};
+use talia_provider::failure::{FailureInput, FailurePlace, provider_failure, retry_item};
 
 use super::turn::Turn;
 use crate::adapter::driver;
@@ -231,10 +232,7 @@ pub(super) fn failure_item_id(turn: &Turn) -> Option<TurnItemId> {
 
 /// The non-blank text, or nothing.
 pub(super) fn text_of(value: &Value) -> Option<&str> {
-    value
-        .as_str()
-        .map(js::trim)
-        .filter(|text| !text.is_empty())
+    value.as_str().map(js::trim).filter(|text| !text.is_empty())
 }
 
 /// An `error` notification without another attempt.
@@ -270,7 +268,9 @@ pub(super) fn retry(
     let code = code_of(info);
     let message = error["message"].as_str().unwrap_or_default();
     let progress = progress(message);
-    let before = previous.as_ref().map_or(0, |it| u64::from(it.retry.attempt));
+    let before = previous
+        .as_ref()
+        .map_or(0, |it| u64::from(it.retry.attempt));
     let attempt = progress.map_or(before + 1, |(attempt, _)| attempt);
     let transport =
         code.is_some_and(|code| code.starts_with("http") || code.starts_with("responseStream"));

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use talia_claude::instructions::workspace_instructions;
 use talia_claude::mcp::{offered, variables};
-use talia_contracts::McpServerTransport;
+use talia_contracts::{McpServerTransport, ProviderOptionSelectionValue as Chosen};
 use talia_model::*;
 use talia_prims::js;
 use talia_provider::{MCP_SERVER, McpCapability, McpSession, RuntimePolicy, StartTurn};
@@ -64,7 +64,9 @@ impl Config {
                 .collect(),
             servers: servers.iter().map(|(name, _)| (*name).clone()).collect(),
             default_compact_limit: config["model_auto_compact_token_limit"].is_null(),
-            summary: config["model_reasoning_summary"].as_str().map(str::to_owned),
+            summary: config["model_reasoning_summary"]
+                .as_str()
+                .map(str::to_owned),
         }
     }
 }
@@ -155,7 +157,9 @@ pub fn thread_params(input: &ThreadParams<'_>) -> Map<String, Value> {
         }
         let skills = &mcp.tools.disabled_skills;
         if !skills.is_empty() {
-            let off = skills.iter().map(|name| json!({ "name": name, "enabled": false }));
+            let off = skills
+                .iter()
+                .map(|name| json!({ "name": name, "enabled": false }));
             config["skills"] = json!({ "config": off.collect::<Vec<_>>() });
         }
     }
@@ -280,19 +284,19 @@ pub fn load_permissions(policy: &RuntimePolicy) -> Map<String, Value> {
 }
 
 /// The text of an option of the selection.
-pub fn option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a Value> {
+fn option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a Chosen> {
     { selection.options.as_ref() }
         .into_iter()
-        .flatten()
+        .flat_map(|options| options.iter())
         .find(|option| option.id.as_str() == id)
         .map(|option| &option.value)
 }
 
 fn text_option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a str> {
-    option(selection, id)?
-        .as_str()
-        .map(js::trim)
-        .filter(|text| !text.is_empty())
+    match option(selection, id)? {
+        Chosen::TrimmedNonEmptyString(text) => Some(js::trim(text)).filter(|text| !text.is_empty()),
+        Chosen::Bool(_) => None,
+    }
 }
 
 /// The value a model's own option has when nobody chose one.
@@ -318,8 +322,9 @@ pub fn effort(models: &[Value], selection: &ModelSelection) -> Option<String> {
 
 /// `getCodexServiceTierOptionValue`.
 pub fn service_tier(selection: &ModelSelection) -> Option<&str> {
-    text_option(selection, "serviceTier")
-        .or_else(|| (option(selection, "fastMode") == Some(&json!(true))).then_some("fast"))
+    text_option(selection, "serviceTier").or_else(|| {
+        matches!(option(selection, "fastMode"), Some(Chosen::Bool(true))).then_some("fast")
+    })
 }
 
 fn application(text: &str) -> Value {
@@ -344,7 +349,11 @@ fn runtime_text(model: &str, effort: Option<&str>, feedback: Option<&str>) -> St
     let mut text = TEXTS
         .runtime
         .replacen(", as MODEL", &model.unwrap_or_default(), 1)
-        .replacen(" with EFFORT reasoning effort", &effort.unwrap_or_default(), 1);
+        .replacen(
+            " with EFFORT reasoning effort",
+            &effort.unwrap_or_default(),
+            1,
+        );
     let feedback = feedback.and_then(|mode| TEXTS.feedback.get(mode)?.as_str());
     if let Some(feedback) = feedback.filter(|text| !text.is_empty()) {
         text.push('\n');

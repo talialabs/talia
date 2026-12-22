@@ -106,7 +106,10 @@ impl Events {
         };
         let is_final = turn.final_answers.contains(&update.item) && !update.discarded;
         if is_final {
-            let tagged = turn.phases.get(&update.item).is_some_and(|it| it == "final_answer");
+            let tagged = turn
+                .phases
+                .get(&update.item)
+                .is_some_and(|it| it == "final_answer");
             let seen = !turn.final_texts.is_empty();
             let duplicate = update.completed
                 && seen

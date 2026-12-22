@@ -44,7 +44,7 @@ impl Startup {
     pub fn session(&self) -> ProviderSession {
         let mut session = self.session.clone();
         if let Some((phase, thread)) = &self.shown {
-            session.startup_phase = Some((*phase).to_owned().into());
+            session.startup_phase = (*phase).try_into().ok();
             session.startup_phase_thread_id = Some(thread.clone());
         }
         session
@@ -90,6 +90,10 @@ impl Startup {
     /// Whether a resume runs, which holds back a new title.
     pub fn is_resuming(&self) -> bool {
         !self.resuming.is_empty()
+    }
+
+    pub fn is_known(&self, native: &str) -> bool {
+        self.app_threads.contains_key(native)
     }
 
     /// The thread of the app a native thread is.
