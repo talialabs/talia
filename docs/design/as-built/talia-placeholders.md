@@ -1,8 +1,7 @@
 # talia-placeholders
 
 `PlaceholdersFeature` answers, empty or disabled, what the web app calls while
-it loads and no feature answers yet, and takes the app's browser traces
-(`POST /api/observability/v1/traces`, dropped). A feature that registers one of
+it loads and no feature answers yet. A feature that registers one of
 these methods replaces the answer without touching this crate. Streams that are
 not listed stay open and silent through `talia-app`.
 

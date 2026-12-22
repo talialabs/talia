@@ -256,3 +256,38 @@ async fn a_select_offers_its_options_to_the_viewer() -> anyhow::Result<()> {
     }
     server.stop().await
 }
+
+#[tokio::test]
+async fn what_a_copy_key_copies_goes_to_the_viewer() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}copy")).await?;
+    server
+        .until(|tab| title(tab) == "copy" && tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+
+    for (key, code, modifiers) in [("c", "KeyC", 2), ("r", "KeyR", 0), ("c", "KeyC", 4)] {
+        for action in ["down", "up"] {
+            viewer
+                .send(json!({
+                    "type": "key", "action": action, "key": key, "code": code,
+                    "modifiers": modifiers,
+                }))
+                .await?;
+        }
+    }
+    for copied in ["copy me", "replaced"] {
+        viewer
+            .until_said(|said| said["type"] == "clipboard" && said["text"] == copied)
+            .await?;
+    }
+    server.stop().await
+}
