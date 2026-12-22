@@ -1851,6 +1851,19 @@ async function webhookTask(walk) {
   await page.goto(origin);
 }
 
+/** Voice settings with nothing installed: the model to download, and no error. */
+async function voiceSettings(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/voice`);
+  await settle();
+  await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
+  // Off comes first; this machine is the only environment.
+  await page.getByRole("option").nth(1).click();
+  await page.getByText("Parakeet Unified English 0.6B · 697 MB · Not downloaded").waitFor();
+  await settle();
+  await shoot("voice-settings");
+}
+
 const SETTINGS = [
   "general", "appearance", "keybindings", "chat", "threads", "diffs", "projects", "providers",
   "tools", "secrets", "source-control", "worktrees", "storage", "scheduled-tasks", "browser",
@@ -3620,6 +3633,7 @@ const STEPS = [
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
+  { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];
