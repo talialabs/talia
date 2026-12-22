@@ -21,5 +21,7 @@ pub mod wire;
 pub use error::{Error, Result};
 pub use item::Item;
 pub use projection::{Projection, VisibleItem};
-pub use read::{DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window};
+pub use read::{
+    DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window, thread_records,
+};
 pub use response::{Response, WireOptions, bounded_snapshot, full_snapshot};

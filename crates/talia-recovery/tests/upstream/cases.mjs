@@ -709,7 +709,11 @@ const killed = {
     send: [one, two],
     prepare: delegated([
       records(({ item }) => [
-        item("stop", "run_interrupt_request", { status: "completed", completedAt: time }),
+        item("stop", "run_interrupt_request", {
+          status: "completed",
+          completedAt: time,
+          message: "Stop",
+        }),
       ]),
     ]),
   },

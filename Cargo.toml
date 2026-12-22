@@ -98,8 +98,10 @@ todo = "warn"
 unimplemented = "warn"
 unwrap_used = "warn"
 
+# No line tables: a third of every test program, and a dozen worktrees build side by side. A panic still
+# names its file and line; set CARGO_PROFILE_DEV_DEBUG=line-tables-only for a full backtrace.
 [profile.dev]
-debug = "line-tables-only"
+debug = false
 
 # No debug info for dependencies: keeps target directories small, and several
 # worktrees of this repository are built side by side.

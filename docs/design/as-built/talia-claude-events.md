@@ -62,10 +62,8 @@ What the process side has to do besides the calls in `lib.rs`:
   ignores that on the event itself, but not inside its records.
 - Upstream leaves out `pendingBackgroundTasks`, `contextUsage` and `goal` of a
   provider thread and `extensionStatuses` of a session until it has something to
-  say, on the wire and in the store. `talia-contracts` always writes them (their
-  default), as it reads `optional(X).pipe(withDecodingDefault)` as a field that
-  is always there. The comparison accepts that default for now (`is_default` in
-  `tests/it/replay.rs`); take it out when the contracts are corrected.
+  say. `talia-contracts` does the same now (`Defaulted`), so the allowance for
+  the written defaults in `tests/it/replay.rs` (`is_default`) can be taken out.
 - `createOnly` on a subagent's thread means that the subagent was known before,
   not that the thread is new.
 - After a process ends, the session shows `launch` until the next one opens.
