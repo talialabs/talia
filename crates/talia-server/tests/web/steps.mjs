@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
-import { PAGE, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
+import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -1487,6 +1487,87 @@ const IMPORTED = [
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];
 
+/**
+ * What a pull request page asks for one part at a time: the rest of a thread,
+ * the lines around a hunk and the names for a mention.
+ */
+async function pullRequestParts(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-parts");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  // One hunk in the middle of a file, with a thread on its changed line.
+  const whole = (changed) => `${Array.from({ length: 30 }, (_, at) => (at === 20 ? changed : `line ${at + 1}`)).join("\n")}\n`;
+  const diff =
+    "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n" +
+    "@@ -20,3 +20,3 @@\n line 20\n-before\n+after\n line 22\n";
+  const [base, head, merged] = ["a", "b", "c"].map((digit) => digit.repeat(40));
+  const threads = structuredClone(replies("activity").get("ReviewThreads"));
+  const found = threads.data.repository.pullRequest.reviewThreads;
+  const [first] = found.nodes;
+  const comments = { totalCount: 4, pageInfo: { hasNextPage: true, endCursor: "m2" }, nodes: first.comments.nodes.slice(0, 1) };
+  found.nodes = [{ ...first, path: "src/a.rs", line: 21, isResolved: false, isOutdated: false, comments }];
+  found.totalCount = 1;
+  const next = structuredClone(replies("parts", "the next comments").get("ReviewThreadComments"));
+  next.data.node.comments.pageInfo = { hasNextPage: false, endCursor: null };
+  next.data.node.comments.nodes = [{ ...next.data.node.comments.nodes[0], body: "Remark NEXT" }];
+  const authors = replies("parts", "authors matching").get("RepositoryAuthors");
+  const fake = await servePage(socket, (name, body, { path, accept }) => {
+    if (name === "ReviewThreads") return threads;
+    if (name === "ReviewThreadComments") return next;
+    if (name === "RepositoryAuthors") return authors;
+    if (name === "GET /repos/Acme/App/pulls/7") {
+      return accept.endsWith(".diff") ? diff : { base: { sha: base }, head: { sha: head } };
+    }
+    if (name.startsWith("GET /repos/Acme/App/compare/")) return { merge_base_commit: { sha: merged } };
+    if (name === "GET /repos/Acme/App/contents/src/a.rs") {
+      return whole(path.endsWith(merged) ? "before" : "after");
+    }
+    return undefined;
+  });
+  try {
+    await walk.restart();
+    const from = walk.calls.list.length;
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    const tab = (name) => page.getByRole("tab", { name }).or(page.getByRole("button", { name, exact: true })).first();
+    await tab("Code").click();
+    // A file opens folded.
+    await page.getByText("src/a.rs", { exact: true }).first().click();
+    await page.getByRole("button", { name: "Load more comments" }).click();
+    await page.getByText("Remark NEXT", { exact: true }).waitFor();
+    await settle();
+    await shoot("pull-request-more-comments");
+    await page.locator("[data-expand-button]").first().click();
+    await page.getByText("line 1", { exact: true }).first().waitFor();
+    await settle();
+    await shoot("pull-request-expanded");
+    await tab("Summary").click();
+    await page.getByRole("button", { name: "Comment on pull request" }).click();
+    await page.getByPlaceholder("Leave a comment").pressSequentially("@oct");
+    await page.getByText("Octo Cat").first().waitFor();
+    await settle();
+    await shoot("pull-request-mention");
+    const calls = walk.calls.list.slice(from).filter(({ method }) => method.startsWith("pullRequests."));
+    for (const wanted of ["threadComments", "diffFileContents", "filterOptions", "changeBreakdown"]) {
+      assert.ok(calls.some(({ method, status }) => method === `pullRequests.${wanted}` && status === "ok"), `${wanted} is answered`);
+    }
+    const refused = calls
+      .filter(({ status }) => status === "FAILS" || status === "missing")
+      .filter(({ payload }) => !JSON.stringify(payload).includes("acme/walk"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(refused, [], "every call of the page is answered");
+  } finally {
+    fake.close();
+  }
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -1521,6 +1602,7 @@ const STEPS = [
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
+  { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
