@@ -20,6 +20,12 @@ What a user does with git in the web app, beside following the branch.
   digest of the thread's messages and the models that ran, title and body from the model, and the
   link to the thread (`pull_request.rs`, `template.rs`, `thread_context.rs`). GitHub itself is
   asked through the kernel's `PullRequestCreation`, which `talia-pull-requests` provides.
+- `git.resolvePullRequest` and `git.preparePullRequestThread` (`prepare.rs`): "Check out", "Fix
+  in a thread" and the dialog behind the composer's branch list. A pull request opens in the
+  project's folder or in a worktree; one from a fork gets a remote and a branch of its own, one
+  that has ended starts at its last commit. GitHub is asked through the kernel's
+  `PullRequestCheckout` (`talia-pull-requests`), the git commands are in
+  `talia-git/src/change_requests.rs`, new worktrees and setup scripts come from `GitActionHost`.
 - Without a forge login the change request actions answer as upstream does: `gh` installed or
   not for GitHub, no provider for other hosts. A commit and push happen first, as upstream.
 - Proof: `tests/upstream/record.sh` runs upstream's server on the cases in `cases/` and records
@@ -30,13 +36,36 @@ What a user does with git in the web app, beside following the branch.
 - Pull requests are compared against a fake GitHub (`upstream/github.mjs`, `it/github.rs`):
   results, the requests that change or decide something, and the questions to the model. The
   server's own status lookups are left out, as they are made when it pleases.
-- The browser walk opens one in the web app (`a pull request from the git menu`): the server is
-  led to the fake GitHub by a `gh` that names a socket in `http_unix_socket`, which
+- The browser walk opens one in the web app (`a pull request from the git menu`) and works on
+  somebody else's (`a pull request as a thread`): the server is led to the fake GitHub by a `gh` that names a socket in `http_unix_socket`, which
   `talia-pull-requests` honours for TLS hosts, as upstream's client does.
+
+## What opening a pull request does to what is there
+
+As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two points.
+
+- In the folder: with changes to tracked files nothing happens. The branch is switched to, or
+  made, and only ever fast-forwarded. One that has diverged is an error and keeps its commits,
+  but the folder is on it then. While a run works in the folder it is refused.
+- In a worktree: a branch that is checked out nowhere gets a new one. A branch that has a
+  worktree is opened there; that worktree moves only when it is clean and either goes forward or
+  loses nothing but a head that was published (kept at `refs/t3code/pre-refresh`).
+  A branch that is checked out in the project's folder is an error.
+- A checkout that could not be brought to the pull request's head opens all the same, with
+  `isOnPullRequestHead: false`; the page then warns that its code may differ.
+- **Not as upstream:** a worktree that `ImportedWork` names, or one below the home of the server
+  that the data came from, is opened but neither moved nor set up again, and its branch's
+  upstream is left alone. That server may be running with an agent in there, and this one
+  cannot see it: moving the files would change the code under that agent. If the worktree is
+  behind, the page gives the warning above. A folder that both servers have as a project is
+  switched only when nothing at all is uncommitted (upstream lets new files be). What is left:
+  a clean folder is switched even while the other server's agent reads or is about to write in
+  it, and a worktree that the other server made outside its home after the import is not known.
+- **Not as upstream:** a client that leaves does not stop a checkout that has begun.
 
 ## Missing
 
-- `git.resolvePullRequest`, `git.preparePullRequestThread`, `sourceControl.publishRepository`.
+- `sourceControl.publishRepository`.
   (Lookup, clone and discovery are `talia-pull-requests`'.)
 - Pull requests on forges other than GitHub.
 - A forked thread's digest lacks what it inherited from the thread it came from.
@@ -61,4 +90,7 @@ What a user does with git in the web app, beside following the branch.
   that follows it.
 - The RPC server aborts a stream's task when the client leaves, so the action runs in a task of
   its own: that is what lets a commit that is interrupted put the index back.
+- The web app drops a pick from the branch list, with the menu closed and nothing said, while
+  `vcs.listRefs` is unanswered (`isInitialBranchesLoadPending`). The walk waits for it.
+- A host that upstream does not know but `gh` has a login for is GitHub to it, not to talia.
 - Upstream disables credential prompts only for the background fetch, not for the push.

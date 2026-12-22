@@ -3,6 +3,7 @@
 
 mod actions;
 mod cache;
+mod change_requests;
 mod checkpoints;
 mod core;
 mod diffs;
@@ -26,6 +27,7 @@ pub use actions::{
     ChangeRequestBase, CommitContext, CommitOptions, Committed, GitProgress, ProgressSink,
     Published, PushTarget, Pushed, PushedStatus, RangeContext, Stage,
 };
+pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
     CheckpointRange, DiffFormat, Restore, checkpoint_ref, turn_start_ref,
@@ -52,6 +54,6 @@ pub use status::{
 };
 pub use vcs::{Done, GIT_INDEX_LOCKED_DETAIL, GitSettings, Invoke};
 pub use worktrees::{
-    BaseCommit, NewWorktree, RemoteBranch, RemoveWorktree, Worktree, WorktreeEvent,
+    BaseCommit, InWorktree, NewWorktree, RemoteBranch, RemoveWorktree, Worktree, WorktreeEvent,
     WorktreeProgress, WorktreeSettings, WorktreeStart, worktrees_directory,
 };

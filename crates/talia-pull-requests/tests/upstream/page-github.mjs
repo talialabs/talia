@@ -1,6 +1,7 @@
 // A GitHub for the browser step of the pull requests page: it answers what the
 // page's reads and writes ask with the replies recorded here, by the name of the
-// request, whatever its variables. `asked` notes every request.
+// request, whatever its variables. `asked` notes every request. `more` answers
+// first, with a reply or `undefined`.
 
 import { readFileSync } from "node:fs";
 import http from "node:http";
@@ -24,7 +25,7 @@ export const PAGE = {
   check: "lint it",
 };
 
-export async function servePage(socket) {
+export async function servePage(socket, more = () => undefined) {
   const known = new Map([...replies("list"), ...replies("activity"), ...replies("detail"), ...replies("diff")]);
   const asked = [];
   // The files ticked so far, so that reading them again agrees with the writes.
@@ -33,6 +34,8 @@ export async function servePage(socket) {
   const answer = (method, path, body) => {
     const name = body?.operationName ?? `${method} ${path.split("?")[0]}`;
     asked.push(name);
+    const own = more(name, body);
+    if (own !== undefined) return own;
     if (name === "PullRequestFilesViewed") {
       return data({ repository: { pullRequest: { files: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [...ticked].map((file) => ({ path: file, viewerViewedState: "VIEWED" })) } } } });
     }

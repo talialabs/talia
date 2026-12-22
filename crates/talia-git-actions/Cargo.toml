@@ -29,6 +29,7 @@ tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 unicode-segmentation.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
@@ -39,7 +40,6 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-reads = { path = "../talia-reads" }
-url.workspace = true
 tempfile.workspace = true
 
 [[test]]

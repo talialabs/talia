@@ -99,11 +99,20 @@ fn sorted(value: &Value) -> Value {
 }
 
 /// The repository a pull request's head is in: the fork it came from, if any.
-fn head_repository(pull: &Value) -> &str {
-    pull["fork"]
-        .as_str()
-        .or_else(|| pull["repo"].as_str())
-        .unwrap_or_default()
+/// `None` for a fork that was deleted.
+fn head_repository(pull: &Value) -> Option<&str> {
+    pull.get("fork").unwrap_or(&pull["repo"]).as_str()
+}
+
+fn sha(pull: &Value) -> Value {
+    match pull["sha"].as_str() {
+        Some(sha) => sha.into(),
+        None => "0".repeat(40).into(),
+    }
+}
+
+fn when(happened: bool) -> Value {
+    happened.then_some(UPDATED).into()
 }
 
 fn url(pull: &Value) -> String {
@@ -117,22 +126,26 @@ fn state_of(pull: &Value) -> &str {
 
 fn node(pull: &Value) -> Value {
     let head = head_repository(pull);
-    let (owner, name) = head.split_once('/').unwrap_or_default();
+    let state = state_of(pull);
+    let (owner, name) = head
+        .and_then(|head| head.split_once('/'))
+        .unwrap_or_default();
     json!({
         "number": pull["number"],
         "title": pull["title"],
         "url": url(pull),
         "baseRefName": pull["base"],
         "headRefName": pull["head"],
-        "headRefOid": "0".repeat(40),
-        "state": state_of(pull),
+        "headRefOid": sha(pull),
+        "state": state,
         "isDraft": false,
-        "mergedAt": null,
-        "closedAt": null,
+        "mergedAt": when(state == "MERGED"),
+        "closedAt": when(state != "OPEN"),
         "updatedAt": UPDATED,
         "isCrossRepository": pull.get("fork").is_some(),
-        "headRepository": { "name": name, "nameWithOwner": head },
-        "headRepositoryOwner": { "__typename": "Organization", "login": owner },
+        "headRepository": head.map(|head| json!({ "name": name, "nameWithOwner": head })),
+        "headRepositoryOwner":
+            head.map(|_| json!({ "__typename": "Organization", "login": owner })),
     })
 }
 
@@ -147,20 +160,21 @@ fn repository(repo: &str) -> Value {
 
 fn rest(pull: &Value) -> Value {
     let repo = pull["repo"].as_str().unwrap_or_default();
+    let state = state_of(pull);
     json!({
         "number": pull["number"],
         "title": pull["title"],
         "html_url": url(pull),
-        "state": state_of(pull).to_lowercase(),
+        "state": if state == "OPEN" { "open" } else { "closed" },
         "draft": false,
-        "merged_at": null,
-        "closed_at": null,
+        "merged_at": when(state == "MERGED"),
+        "closed_at": when(state != "OPEN"),
         "updated_at": UPDATED,
         "base": { "ref": pull["base"], "repo": repository(repo) },
         "head": {
             "ref": pull["head"],
-            "sha": "0".repeat(40),
-            "repo": repository(head_repository(pull)),
+            "sha": sha(pull),
+            "repo": head_repository(pull).map(repository),
         },
     })
 }
@@ -246,6 +260,27 @@ fn reply(root: &Path, method: &str, path: &str, body: Option<Value>) -> Result<R
             );
         }
         return Ok(found(200, json!({ "data": data })));
+    }
+    if asked == "graphql PullRequestByNumber" {
+        let wanted = &body["variables"];
+        let text = |name: &str| wanted[name].as_str().unwrap_or_default();
+        let repo = format!("{}/{}", text("owner"), text("name"));
+        let of_number =
+            |pull: &&Value| pull["repo"] == repo.as_str() && pull["number"] == wanted["number"];
+        if let Some(pull) = pulls.iter().find(of_number) {
+            let data = json!({ "repository": { "pullRequest": node(pull) } });
+            return Ok(found(200, json!({ "data": data })));
+        }
+        let error = json!({
+            "type": "NOT_FOUND",
+            "path": ["repository", "pullRequest"],
+            "message": format!(
+                "Could not resolve to a PullRequest with the number of {}.",
+                wanted["number"]
+            ),
+        });
+        let data = json!({ "repository": { "pullRequest": null } });
+        return Ok(found(200, json!({ "data": data, "errors": [error] })));
     }
     let parts: Vec<&str> = route.split('/').collect();
     let (repo, listing) = match parts.as_slice() {

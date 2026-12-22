@@ -16,6 +16,7 @@ mod submodules;
 pub(crate) use remote::{fetch_failure_detail, is_ref_lock_failure, parse_remote_ref};
 
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -91,6 +92,27 @@ pub enum WorktreeEvent<'a> {
 }
 
 pub type WorktreeProgress = Arc<dyn Fn(WorktreeEvent<'_>) + Send + Sync>;
+
+/// Something to do in a new worktree once it is checked out, before its
+/// submodules are filled and while no other creation can take its branch.
+pub type InWorktree<'a> =
+    Box<dyn FnOnce(PathBuf) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> + Send + 'a>;
+
+/// What the commands that make a branch are called in errors.
+pub(crate) struct BranchOperations {
+    pub create: &'static str,
+    pub resolve: &'static str,
+    pub track: &'static str,
+    /// The detail when git gives no reason of its own.
+    pub fallback: &'static str,
+}
+
+const NEW_BRANCH: BranchOperations = BranchOperations {
+    create: "GitVcsDriver.createWorktree.createBranch",
+    resolve: "GitVcsDriver.createWorktree.createBranch.resolveStartPoint",
+    track: "GitVcsDriver.createWorktree.createBranch.track",
+    fallback: "git branch failed",
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worktree {
@@ -268,31 +290,43 @@ impl GitDriver {
 
     /// `git branch`, then tracking for a remote start point with a write that
     /// can retry.
-    async fn create_branch_at(&self, cwd: &Path, branch: &str, start: &str) -> Result<()> {
+    pub(crate) async fn create_branch_at(
+        &self,
+        operations: &BranchOperations,
+        cwd: &Path,
+        branch: &str,
+        start: &str,
+    ) -> Result<()> {
         let start = if start == "-" {
             "@{-1}".to_owned()
         } else {
             self.qualify_branch(cwd, start).await?
         };
         let exec = Exec::new(
-            "GitVcsDriver.createWorktree.createBranch",
+            operations.create,
             cwd,
             ["branch", "--no-track", "--", branch, &start],
         )
         .stable()
-        .fallback("git branch failed");
+        .fallback(operations.fallback);
         self.run_git(exec).await?;
         Ok(())
     }
 
-    async fn track_start_point(&self, cwd: &Path, branch: &str, start: &str) -> Result<()> {
+    pub(crate) async fn track_start_point(
+        &self,
+        operations: &BranchOperations,
+        cwd: &Path,
+        branch: &str,
+        start: &str,
+    ) -> Result<()> {
         let start = if start == "-" {
             "@{-1}".to_owned()
         } else {
             self.qualify_branch(cwd, start).await?
         };
         let exec = Exec::new(
-            "GitVcsDriver.createWorktree.createBranch.resolveStartPoint",
+            operations.resolve,
             cwd,
             ["rev-parse", "--symbolic-full-name", &start],
         )
@@ -308,13 +342,9 @@ impl GitDriver {
         let upstream = format!("--set-upstream-to={start_ref}");
         let written = self
             .retry_config_locked(|| {
-                Exec::new(
-                    "GitVcsDriver.createWorktree.createBranch.track",
-                    cwd,
-                    ["branch", &upstream, "--", branch],
-                )
-                .stable()
-                .writes_shared_config()
+                Exec::new(operations.track, cwd, ["branch", &upstream, "--", branch])
+                    .stable()
+                    .writes_shared_config()
             })
             .await;
         match written {
@@ -492,8 +522,20 @@ impl GitDriver {
         settings: &WorktreeSettings,
         progress: Option<&WorktreeProgress>,
     ) -> Result<Worktree> {
+        self.create_worktree_and(request, settings, progress, None)
+            .await
+    }
+
+    /// The same, with something to do in it as soon as it is there.
+    pub async fn create_worktree_and(
+        &self,
+        request: &NewWorktree,
+        settings: &WorktreeSettings,
+        progress: Option<&WorktreeProgress>,
+        then: Option<InWorktree<'_>>,
+    ) -> Result<Worktree> {
         let done = self
-            .create_worktree_inner(request, settings, progress)
+            .create_worktree_inner(request, settings, progress, then)
             .await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
@@ -504,6 +546,7 @@ impl GitDriver {
         request: &NewWorktree,
         settings: &WorktreeSettings,
         progress: Option<&WorktreeProgress>,
+        then: Option<InWorktree<'_>>,
     ) -> Result<Worktree> {
         const OPERATION: &str = "GitVcsDriver.createWorktree";
         let cwd = request.cwd.as_path();
@@ -577,6 +620,9 @@ impl GitDriver {
             progress,
         };
         let result = self.check_out(checkout, &mut made).await;
+        if let (Ok(path), Some(then)) = (&result, then) {
+            then(path.clone()).await;
+        }
         // Cleanup runs even when the creation was cancelled.
         let cleanup = self.with_cancel(CancellationToken::new());
         if let (Err(error), Some(branch)) = (&result, new_branch)
@@ -654,10 +700,10 @@ impl GitDriver {
         } = checkout;
         let cwd = request.cwd.as_path();
         if let Some(branch) = new_branch {
-            self.create_branch_at(cwd, branch, &request.ref_name)
+            self.create_branch_at(&NEW_BRANCH, cwd, branch, &request.ref_name)
                 .await?;
             made.branch = true;
-            self.track_start_point(cwd, branch, &request.ref_name)
+            self.track_start_point(&NEW_BRANCH, cwd, branch, &request.ref_name)
                 .await?;
             if let Some(progress) = progress {
                 progress(WorktreeEvent::BranchCreated);

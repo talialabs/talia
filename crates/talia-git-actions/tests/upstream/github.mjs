@@ -1,9 +1,10 @@
 // A GitHub of our own for the cases that have one, and the `gh` that leads a
 // server to it. The state is $ROOT/github.json, so that a step can change it:
 //   {"default": branch,
-//    "pulls": [{number, repo, title, head, base, state, fork}],
+//    "pulls": [{number, repo, title, head, base, state, fork, sha}],
 //    "refuse": {"<request>": {status, body, headers}}}
-// where <request> is "METHOD /path" or "graphql <operationName>". Every request
+// where <request> is "METHOD /path" or "graphql <operationName>", and a `fork`
+// of null is one that was deleted. Every request
 // is noted in $ROOT/github-log. The Rust side of the same is tests/it/github.rs.
 import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -20,21 +21,25 @@ const sorted = (value) =>
 
 const url = (pull) => `https://github.com/${pull.repo}/pull/${pull.number}`;
 
-const node = (pull) => ({
+const isMerged = (pull) => pull.state === "MERGED";
+const sha = (pull) => pull.sha ?? "0".repeat(40);
+
+/** A pull request of the state as GraphQL has it. */
+export const node = (pull) => ({
   number: pull.number,
   title: pull.title,
   url: url(pull),
   baseRefName: pull.base,
   headRefName: pull.head,
-  headRefOid: "0".repeat(40),
+  headRefOid: sha(pull),
   state: pull.state ?? "OPEN",
   isDraft: false,
-  mergedAt: null,
-  closedAt: null,
+  mergedAt: isMerged(pull) ? UPDATED : null,
+  closedAt: (pull.state ?? "OPEN") === "OPEN" ? null : UPDATED,
   updatedAt: UPDATED,
   isCrossRepository: pull.fork !== undefined,
-  headRepository: { name: headRepo(pull).split("/")[1], nameWithOwner: headRepo(pull) },
-  headRepositoryOwner: { __typename: "Organization", login: headRepo(pull).split("/")[0] },
+  headRepository: pull.fork === null ? null : { name: headRepo(pull).split("/")[1], nameWithOwner: headRepo(pull) },
+  headRepositoryOwner: pull.fork === null ? null : { __typename: "Organization", login: headRepo(pull).split("/")[0] },
 });
 
 /** The repository a pull request's head is in: the fork it came from, if any. */
@@ -50,13 +55,13 @@ const rest = (pull) => ({
   number: pull.number,
   title: pull.title,
   html_url: url(pull),
-  state: (pull.state ?? "OPEN").toLowerCase(),
+  state: (pull.state ?? "OPEN") === "OPEN" ? "open" : "closed",
   draft: false,
-  merged_at: null,
-  closed_at: null,
+  merged_at: isMerged(pull) ? UPDATED : null,
+  closed_at: (pull.state ?? "OPEN") === "OPEN" ? null : UPDATED,
   updated_at: UPDATED,
   base: { ref: pull.base, repo: repository(pull.repo) },
-  head: { ref: pull.head, sha: "0".repeat(40), repo: repository(headRepo(pull)) },
+  head: { ref: pull.head, sha: sha(pull), repo: pull.fork === null ? null : repository(headRepo(pull)) },
 });
 
 function answer(root, method, path, body) {
@@ -89,6 +94,14 @@ function answer(root, method, path, body) {
       data[`${alias}_repository`] = { pullRequests: { nodes: found.map(node) } };
     }
     return [200, { data }, {}];
+  }
+  if (asked === "graphql PullRequestByNumber") {
+    const { owner, name, number } = body.variables;
+    const found = pulls.find((pull) => pull.repo === `${owner}/${name}` && pull.number === number);
+    if (found) return [200, { data: { repository: { pullRequest: node(found) } } }, {}];
+    const message = `Could not resolve to a PullRequest with the number of ${number}.`;
+    const errors = [{ type: "NOT_FOUND", path: ["repository", "pullRequest"], message }];
+    return [200, { data: { repository: { pullRequest: null } }, errors }, {}];
   }
   const [, owner, name, tail] = /^\/repos\/([^/]+)\/([^/?]+)(\/pulls)?(?:\?.*)?$/.exec(path) ?? [];
   if (owner === undefined) return [404, { message: "Not Found" }, {}];

@@ -10,11 +10,13 @@ use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts::DateTimeUtc;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    Dispatcher, Env, PullRequestCreation, Reads, SettingsReader, SourceControlModel,
+    Dispatcher, Env, ImportedWork, PullRequestCheckout, PullRequestCreation, Reads, SettingsReader,
+    SourceControlModel,
 };
 use talia_store::Store;
 use talia_vcs::GitActionHost;
 
+use crate::prepare::PullRequestThreads;
 use crate::review::Review;
 use crate::stacked::StackedActions;
 use crate::workspaces::Workspaces;
@@ -195,6 +197,27 @@ impl Feature for GitActionsFeature {
             diff_file_contents
         );
         read!(app, services, "review.getBranchCommits", branch_commits);
+        let threads = PullRequestThreads {
+            services: services.clone(),
+            host: app.wants::<dyn GitActionHost>(),
+            checkout: app.wants::<dyn PullRequestCheckout>(),
+            imported: app.wants::<dyn ImportedWork>(),
+        };
+        let resolving = threads.clone();
+        app.unary("git.resolvePullRequest", move |request: RpcRequest| {
+            let threads = resolving.clone();
+            async move {
+                let input = decode(request.payload)?;
+                threads.resolve(input, request.cancelled).await
+            }
+        });
+        app.unary(
+            "git.preparePullRequestThread",
+            move |request: RpcRequest| {
+                let threads = threads.clone();
+                async move { threads.prepare(decode(request.payload)?).await }
+            },
+        );
         let actions = StackedActions {
             services,
             host: app.wants::<dyn GitActionHost>(),

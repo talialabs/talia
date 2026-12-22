@@ -16,7 +16,7 @@ use crate::repository::Locator;
 const STAKES: &str = crate::github::ACCESS_HINT_STAKES;
 
 /// What a repository GitHub does not show is called.
-fn unreadable(locator: &Locator) -> String {
+pub(super) fn unreadable(locator: &Locator) -> String {
     format!(
         "GitHub could not find the repository {} on {}, or the credential cannot see it.",
         locator.name_with_owner(),
@@ -37,7 +37,7 @@ fn reset(retry_at: Option<i64>) -> String {
 }
 
 /// `fromGitHubApiError` as the provider's error.
-fn failure(
+pub(super) fn failure(
     operation: &'static str,
     reference: Option<&str>,
     not_found: &str,
@@ -109,7 +109,11 @@ fn failure(
 }
 
 /// A failure of our own, before anything was asked.
-fn nowhere(operation: &'static str, reference: Option<&str>, host: &str) -> ForgeFailure {
+pub(super) fn nowhere(
+    operation: &'static str,
+    reference: Option<&str>,
+    host: &str,
+) -> ForgeFailure {
     ForgeFailure {
         operation,
         reference: reference.map(str::to_owned),
@@ -136,7 +140,7 @@ fn context_of(head: &PublishedHead) -> HeadContext {
 
 impl BranchLookup {
     /// The forge and repository requests about `head` go to.
-    async fn destination(
+    pub(super) async fn destination(
         &self,
         cwd: &str,
         repo: &Repo<'_>,

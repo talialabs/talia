@@ -14,7 +14,8 @@
 //   {"project": id, "folder", "tracked"}  a project in $ROOT/folder
 //   {"thread": id, "project", "worktree"} an idle thread, titled by its id
 //   {"set": patch}                        server.updateSettings
-// A case with `"github": true` has a `gh` that leads to github.mjs.
+// A case with `"github": true` has a `gh` that leads to github.mjs. `"vcs": true`
+// is for talia's side, which then has the part that makes worktrees.
 // What a model is asked is kept in $ROOT/asked, the schema and then the prompt;
 // it answers with $ROOT/answer when there is one.
 // `$ROOT` stands for the case's folder everywhere and `$BASE` for the server's

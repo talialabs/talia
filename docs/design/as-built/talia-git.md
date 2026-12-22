@@ -16,6 +16,7 @@ with its whole process group.
 | Checkpoints | the driver's `checkpoints`, `checkpointing/Diffs.ts` | `capture_checkpoint`, `restore_checkpoint`, `diff_checkpoints`, `list_authored_paths`, `delete_checkpoint_refs`, `checkpoint_ref` |
 | Worktrees | `createWorktree`, `vcs/worktreeRemoval.ts` | `create_worktree`, `remove_worktree`, `prune_worktrees`, `list_worktree_paths` |
 | Base refs, branches | `GitVcsDriverCore.ts` | `resolve_worktree_base_remote`, `fetch_worktree_base_commit`, `resolve_remote_tracking_commit`, `rename_branch`, `delete_local_branch` |
+| Branches of pull requests | `GitVcsDriverCore.ts`, `git/GitManager.ts` | `change_requests.rs`: fetches into a branch or as a commit, `ensure_remote`, `set_branch_upstream`, `refresh_checked_out_branch` (only what loses nothing) |
 | Branch names | `packages/shared/src/git.ts` | functions in `naming.rs` |
 | Status | `statusDetails*`, `saveIndexRefresh`, the upstream fetch | `status_details`, `status_details_local`, `status_details_remote`, `current_branch`; timings for the broadcaster in `refresh` |
 | Refs | `listRefs`, `readRefSnapshot` | `list_refs`, `status_refresh_refs`, `ref_snapshot`, `refs_digest`, `invalidate_refs`, `refs_generation` |

@@ -1,0 +1,109 @@
+[
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "1",
+     "reason": "unauthenticated",
+     "detail": "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
+     "cause": {
+      "name": "GitHubNotSignedInError",
+      "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "feat/one",
+     "reason": "unauthenticated",
+     "detail": "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
+     "cause": {
+      "name": "GitHubNotSignedInError",
+      "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "https://github.com/acme/named/pull/1",
+     "reason": "unauthenticated",
+     "detail": "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
+     "cause": {
+      "name": "GitHubNotSignedInError",
+      "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "1",
+     "reason": "unauthenticated",
+     "detail": "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
+     "cause": {
+      "name": "GitHubNotSignedInError",
+      "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+     }
+    }
+   }
+  ]
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/named.git\n$ROOT/named  09ba5b9 [main]\n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "1",
+     "reason": "unauthenticated",
+     "detail": "No GitHub credential for github.com: run `gh auth login --hostname github.com`.",
+     "cause": {
+      "name": "GitHubNotSignedInError",
+      "message": "No GitHub credential for github.com: run `gh auth login --hostname github.com`."
+     }
+    }
+   }
+  ]
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/named.git\n$ROOT/named  09ba5b9 [main]\n"
+]

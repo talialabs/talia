@@ -31,9 +31,10 @@ use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
-    CheckoutPullRequest, Env, EventSink, ForgeFailure, OpenPullRequest, OrchestrationRegistry,
-    ProjectFolders, PublishedHead, PullRequestCreation, PullRequestMerge, PullRequestReference,
-    PullRequestSummary, SettingsReader, SettlementPullRequests,
+    CheckoutPullRequest, CloneUrls, Env, EventSink, ForgeFailure, NamedPullRequest,
+    OpenPullRequest, OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestCheckout,
+    PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary,
+    SettingsReader, SettlementPullRequests,
 };
 
 use crate::branch::BranchLookup;
@@ -269,6 +270,42 @@ impl PullRequestCreation for Shared {
         branches
             .create_pull_request(cwd, head, base, title, body)
             .await
+    }
+}
+
+#[async_trait]
+impl PullRequestCheckout for Shared {
+    async fn pull_request(
+        &self,
+        cwd: &str,
+        reference: &str,
+    ) -> Result<NamedPullRequest, ForgeFailure> {
+        self.0.branches.pull_request(cwd, reference).await
+    }
+
+    async fn check_out(&self, cwd: &str, reference: &str) -> Result<(), ForgeFailure> {
+        self.0.branches.check_out(cwd, reference).await
+    }
+
+    async fn clone_urls(
+        &self,
+        cwd: &str,
+        host: &str,
+        repository: &str,
+    ) -> Result<CloneUrls, ForgeFailure> {
+        self.0.branches.clone_urls(cwd, host, repository).await
+    }
+
+    async fn remote_url(&self, cwd: &str, remote: &str) -> Option<String> {
+        self.0.branches.remote_url(cwd, remote).await
+    }
+
+    fn repository_key(&self, url: &str) -> String {
+        self.0.branches.repository_key(url)
+    }
+
+    fn is_ssh(&self, url: &str) -> bool {
+        self.0.branches.is_ssh(url)
     }
 }
 
@@ -602,6 +639,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
+        app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.

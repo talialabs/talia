@@ -23,7 +23,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
 
 use crate::change_request::{ChangeRequests, Forge};
-use crate::errors;
+use crate::checkout::checkout_root;
 use crate::failed::{Failed, manager, unwritten};
 use crate::feature::{Shared, decode};
 use crate::pull_request::Opening;
@@ -168,39 +168,8 @@ impl Action {
         done
     }
 
-    /// The top folder of the checkout, without symlinks.
-    async fn checkout_root(&self) -> Result<String, RpcError> {
-        let cwd = self.input.cwd.as_str();
-        const FALLBACK: &str = "Failed to resolve the VCS driver for this Git workflow.";
-        let refused =
-            |detail: String, cause: Value| manager(WORKFLOW, cwd, detail, None, Some(cause)).error;
-        match self.git.detect_repository(&self.cwd).await {
-            Ok(Some(repository)) => {
-                let root = repository.root_path;
-                let real = tokio::fs::canonicalize(&root).await.unwrap_or(root);
-                Ok(real.to_string_lossy().into_owned())
-            }
-            Ok(None) => {
-                let message = format!(
-                    "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No \
-                     supported VCS repository was detected at {cwd}."
-                );
-                let cause = errors::defect("VcsUnsupportedOperationError", message);
-                Err(refused(FALLBACK.to_owned(), cause))
-            }
-            Err(error) if error.is_cancelled() => Err(RpcError::Interrupted),
-            Err(error) => {
-                let detail = match &error {
-                    talia_git::Error::RepositoryDetection { detail, .. } => detail.clone(),
-                    _ => FALLBACK.to_owned(),
-                };
-                Err(refused(detail, errors::defect(error.tag(), error)))
-            }
-        }
-    }
-
     async fn in_checkout(&self) -> Result<(), RpcError> {
-        let root = self.checkout_root().await?;
+        let root = checkout_root(&self.git, WORKFLOW, self.input.cwd.as_str()).await?;
         // No branch switch or pull until the action is over.
         let _lease = match &self.host {
             Some(host) => Some(tokio::select! {

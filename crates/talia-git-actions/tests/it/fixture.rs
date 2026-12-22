@@ -25,6 +25,7 @@ use talia_prims::SystemClock;
 use talia_pull_requests::PullRequestsFeature;
 use talia_reads::ReadsFeature;
 use talia_store::{Options, Query, StateDir, Store};
+use talia_vcs::VcsFeature;
 
 use crate::github::{self, GitHub};
 
@@ -137,21 +138,22 @@ impl Server {
 
     /// With `others` beside this crate's feature.
     pub async fn with(others: &[&dyn Feature]) -> Result<Self> {
-        Self::build(others, false, false).await
+        Self::build(others, false, false, false).await
     }
 
     /// As the recordings have it, with the scripted model, and `gh` signed in
     /// to a GitHub of our own when the case has one.
-    pub async fn scripted(has_gh: bool) -> Result<Self> {
-        Self::build(&[], true, has_gh).await
+    /// `vcs` adds what looks after checkouts, for the cases that need worktrees.
+    pub async fn scripted(has_gh: bool, vcs: bool) -> Result<Self> {
+        Self::build(&[], true, has_gh, vcs).await
     }
 
     /// The same, signed in to a GitHub of our own, with `others` beside it.
     pub async fn with_github(others: &[&dyn Feature]) -> Result<Self> {
-        Self::build(others, true, true).await
+        Self::build(others, true, true, false).await
     }
 
-    async fn build(others: &[&dyn Feature], model: bool, has_gh: bool) -> Result<Self> {
+    async fn build(others: &[&dyn Feature], model: bool, has_gh: bool, vcs: bool) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, project, scratch] =
@@ -214,6 +216,10 @@ impl Server {
             PullRequestsFeature::new(environment.clone()).with_endpoints(github.endpoints());
         let mut features: Vec<&dyn Feature> = vec![&around, &actions, &ReadsFeature, &requests];
         features.extend(others);
+        let checkouts = VcsFeature::new(environment.clone());
+        if vcs {
+            features.push(&checkouts);
+        }
         let app = assemble(&features)?;
         let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
