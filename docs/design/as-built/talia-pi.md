@@ -34,6 +34,9 @@ and fork), and the walk step "a thread of Pi".
   command of Pi's bash has a group of its own, so every `pi` carries a mark in
   its environment (that of `talia-claude-cli`), and what still carries it is
   killed once that `pi` is gone, as upstream stops its systemd scope.
+- Unlike upstream, that also ends what `systemd-run --user --scope` starts from
+  Pi's bash, and a daemon an extension detaches during the inventory probe.
+  Leftovers get KILL at once, not TERM and then KILL after 10 s.
 - `launch.rs` refuses launch arguments that would undo what a session needs, and
   drops inherited MCP variables before it sets this session's.
 - `session/native.rs` writes upstream's extension under the state folder and
