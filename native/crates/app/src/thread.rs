@@ -87,7 +87,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .w_full()
         .max_w(COLUMN + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
-        .pb(24.0)
+        .pb(16.0)
         // One selection across messages, as on a page.
         .selection_group(true)
         .growth(GrowthSpec::default())
@@ -146,6 +146,10 @@ fn estimate(row: &Row) -> f32 {
             Kind::User { text, .. } => lines(text, 75) * 22.0 + 68.0,
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
             _ => 32.0,
+        },
+        Row::Answer(item) => match &item.kind {
+            Kind::Assistant { text, .. } => lines(text, 95) * 26.0 + 50.0,
+            _ => 44.0,
         },
         _ => 44.0,
     }
