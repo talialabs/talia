@@ -82,7 +82,7 @@ impl Tools for Recorded {
     }
 }
 
-fn projects(recorded: &Value) -> Projects {
+pub(crate) fn projects(recorded: &Value) -> Projects {
     let listed = recorded["projects"].as_array().unwrap().iter();
     let listed = listed.map(|project| {
         let id = project["id"].as_str().unwrap();

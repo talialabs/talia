@@ -562,10 +562,7 @@ impl IssueTracker for Azure {
             "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = {}",
             quoted(&at.project)
         );
-        let mut names: Vec<&String> = closed.iter().collect();
-        // Upstream names them as the types did; the order says nothing.
-        names.sort();
-        let names: Vec<String> = names.into_iter().map(|name| quoted(name)).collect();
+        let names: Vec<String> = closed.iter().map(|name| quoted(name)).collect();
         let names = names.join(", ");
         match asked.state {
             IssueListState::Open => query += &format!(" AND [System.State] NOT IN ({names})"),

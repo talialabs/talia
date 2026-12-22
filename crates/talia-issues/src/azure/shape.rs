@@ -14,8 +14,9 @@ use serde_json::{Map, Value, json};
 use talia_prims::js::{decode_uri_component, encode_uri_component, trim};
 use url::Url;
 
-/// Lower-cased names of the states a project treats as finished.
-pub(super) type Closed = HashSet<String>;
+/// Lower-cased names of the states a project treats as finished, in the order
+/// the types name them.
+pub(super) type Closed = IndexSet<String>;
 
 /// The finished states of Azure's stock processes, for a project whose types
 /// report none.
@@ -724,10 +725,10 @@ pub(super) fn assignees(members: &[Member]) -> Vec<Value> {
             continue;
         }
         found.push(json!({
-            "id": login,
             "login": login,
             "name": filled(identity.display_name.as_deref()),
             "avatarUrl": filled(identity.image_url.as_deref()),
+            "id": login,
         }));
     }
     found
