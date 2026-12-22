@@ -245,6 +245,8 @@ const wait = (label: string, args: Record<string, unknown>) =>
 const list = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_list", label, arguments: args }) as const;
 
+const configure = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_configure", label, arguments: args }) as const;
 const capabilities = (label: string, args: Record<string, unknown>) =>
   ({ tool: "orchestrator_capabilities", label, arguments: args }) as const;
 const organize = (label: string, args: Record<string, unknown>) =>
@@ -380,6 +382,14 @@ const calls = [
   organize("unarchive", { action: "unarchive", threadId: "t-done" }),
   organize("a thread that is not there", { action: "pin", threadId: "t-none" }),
   organize("a provider's subagent", { action: "archive", threadId: "t-native" }),
+  configure("what the calling thread runs with", {}),
+  configure("another thread's", { threadId: "t-failed" }),
+  configure("a new model and effort", {
+    threadId: "t-failed",
+    modelSelection: { instanceId: "codex", model: "gpt-5.5", options: { reasoningEffort: "low" } },
+  }),
+  configure("what it runs with now", { threadId: "t-failed" }),
+  configure("a thread that is not there", { threadId: "t-none" }),
   organize("settle the calling thread", { action: "settle" }),
   capabilities("what may be delegated to", {}),
   capabilities("a search for models", { search: "BIG 1" }),

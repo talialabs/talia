@@ -118,6 +118,14 @@ impl GitDriver {
         driver
     }
 
+    /// The driver for work that may not run the repository's own code: git
+    /// starts none of its hooks (upstream `RepositoryHooks` `none`).
+    pub fn without_hooks(&self) -> Self {
+        let mut driver = self.clone();
+        driver.vcs = driver.vcs.without_hooks();
+        driver
+    }
+
     /// One git command as upstream's `VcsProcess.run` runs it, for a feature
     /// whose git use is its own.
     pub async fn run(&self, invoke: Invoke<'_>) -> Result<Done> {

@@ -170,6 +170,8 @@ impl Feature for Stack {
         talia_engine::EngineFeature.register(app);
         talia_cmd_message::CmdMessage.register(app);
         talia_cmd_thread::CmdThread.register(app);
+        // What plans a change of model.
+        talia_cmd_fork::CmdFork.register(app);
         app.provides::<dyn ProviderSnapshots>(Arc::clone(&self.providers) as _);
         app.provides::<dyn ServerLaunches>(Arc::clone(&self.launches) as _);
         CmdDelegation.register(app);
