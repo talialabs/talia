@@ -430,6 +430,8 @@ impl ProviderStatus for Status {
             skills: Value::Array(skills),
             slash_commands: machine["slashCommands"].clone(),
             pending: false,
+            models: None,
+            models_pending: false,
         })
     }
 }
