@@ -1,0 +1,778 @@
+//! Signing a provider in again: the "Account" card of the settings' providers, the dialog with the
+//! steps, the question before signing out, and the notice over the message field.
+
+use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
+use talia_native_client::sign_in::{self, Account, Auth, Step, Subject};
+
+use crate::app::settings::Page;
+use crate::app::{App, Main, Screen};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+
+pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
+    text(words.into())
+        .font(SMALL.lh(18.0))
+        .color(look.muted)
+        .wrap()
+}
+
+pub(crate) fn strong(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(TITLE).color(look.text).wrap()
+}
+
+pub(crate) fn alert(look: &Look, words: &str) -> El {
+    text(words.to_owned())
+        .role("alert")
+        .font(SMALL.lh(18.0))
+        .color(look.failed)
+        .wrap()
+}
+
+pub(crate) fn button(
+    look: &Look,
+    key: &str,
+    label: &str,
+    variant: ButtonVariant,
+    off: bool,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    Button::new(label)
+        .variant(variant)
+        .disabled(off)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        })
+        .build(&look.kit)
+        .key(key.to_owned())
+}
+
+fn framed(look: &Look) -> El {
+    col()
+        .padding(16.0)
+        .gap(10.0)
+        .radius(12.0)
+        .border(1.0, look.line)
+        .fill(look.raised)
+}
+
+/// The "Account" card of one provider, with what can be done about its sign-in.
+pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
+    let subject = main.sign_in_subject(id).filter(Subject::has_account)?;
+    let account = Account {
+        subject: &subject,
+        auth: main.auth(id),
+    };
+    let off = main.sign_in_stopped();
+    let mut buttons = Vec::new();
+    let docs = subject
+        .documentation
+        .clone()
+        .filter(|_| account.needs_setup_elsewhere());
+    if let Some(docs) = docs {
+        buttons.push(open_button("account-docs", "Open docs", look, docs, false));
+    } else if account.active() && account.auth.is_some_and(|auth| auth.flow.is_some()) {
+        let instance = id.to_owned();
+        buttons.push(button(
+            look,
+            "account-continue",
+            "Continue sign-in",
+            ButtonVariant::Neutral,
+            off,
+            move |main| main.open_sign_in(&instance, true),
+        ));
+        buttons.push(button(
+            look,
+            "account-cancel",
+            "Cancel",
+            ButtonVariant::Ghost,
+            off,
+            |main| main.cancel_sign_in(false),
+        ));
+    } else if account.offers_sign_in() {
+        let instance = id.to_owned();
+        buttons.push(button(
+            look,
+            "account-sign-in",
+            account.start_label(),
+            ButtonVariant::Neutral,
+            off || !account.can_start(),
+            move |main| main.open_sign_in(&instance, false),
+        ));
+    }
+    if account.can_sign_out() {
+        let instance = id.to_owned();
+        buttons.push(button(
+            look,
+            "account-sign-out",
+            "Sign out",
+            ButtonVariant::Ghost,
+            off || account.auth.is_none(),
+            move |main| main.ask_sign_out(&instance),
+        ));
+    }
+    let problem = main
+        .sign_in_dialog()
+        .is_none()
+        .then(|| main.sign_in_problem())
+        .flatten();
+    Some(
+        framed(look)
+            .key("account")
+            .child(
+                row()
+                    .gap(12.0)
+                    .items_center()
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(strong(look, "Account"))
+                            .child(words(look, account.description(&main.environment))),
+                    )
+                    .children(buttons),
+            )
+            .children(problem.map(|problem| alert(look, problem))),
+    )
+}
+
+/// A button that opens a page in the system's browser.
+fn open_button(key: &str, label: &str, look: &Look, link: String, off: bool) -> El {
+    Button::new(label)
+        .variant(ButtonVariant::Neutral)
+        .disabled(off)
+        .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &link))
+        .build(&look.kit)
+        .key(key.to_owned())
+}
+
+const NOT_OPENED: &str =
+    "Could not open the sign-in page. Copy the link and open it in your browser.";
+
+/// Opens the sign-in page. A provider that asks for consent first is told, and the page opens
+/// once the server has taken that.
+fn open(app: &mut App, tx: &mut Tx, link: &str) {
+    let Some(main) = app.main_mut() else { return };
+    if !sign_in::is_web_address(link) {
+        main.sign_in_failed_to("This sign-in link is not a web address, so it was not opened.");
+    } else if main.sign_in_asks_consent() {
+        main.accept_sign_in_page(Some(link.to_owned()));
+    } else {
+        launch(app, tx, link);
+    }
+}
+
+/// Hands the page to the system and says so if that does not work. The link holds secrets of the
+/// attempt, so Rune keeps it out of its logs.
+fn launch(app: &mut App, tx: &mut Tx, link: &str) {
+    let asked = tx.open_url_redacted_then(link, |app: &mut App, result, _| {
+        if let (Err(_), Some(main)) = (result, app.main_mut()) {
+            main.sign_in_failed_to(NOT_OPENED);
+        }
+    });
+    if let (Err(_), Some(main)) = (asked, app.main_mut()) {
+        main.sign_in_failed_to(NOT_OPENED);
+    }
+}
+
+/// Opens the page that waited for the server, if one does. True when it did something.
+pub(crate) fn open_waiting(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(link) = app.main_mut().and_then(Main::take_page_to_open) else {
+        return false;
+    };
+    launch(app, tx, &link);
+    true
+}
+
+/// "Open browser" and "Copy link".
+fn link_actions(look: &Look, main: &Main, link: &str, filled: bool) -> El {
+    let off = main.sign_in_stopped();
+    let opened = link.to_owned();
+    let copied = link.to_owned();
+    let variant = if filled {
+        ButtonVariant::Neutral
+    } else {
+        ButtonVariant::Contrast
+    };
+    row()
+        .gap(8.0)
+        .child(
+            Button::new("Open browser")
+                .variant(variant)
+                .disabled(off)
+                .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &opened))
+                .build(&look.kit)
+                .key("sign-in-open"),
+        )
+        .child(
+            Button::new("Copy link")
+                .variant(ButtonVariant::Neutral)
+                .disabled(off)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    tx.copy(copied.clone());
+                    if let Some(main) = app.main_mut() {
+                        main.accept_sign_in_page(None);
+                    }
+                })
+                .build(&look.kit)
+                .key("sign-in-copy"),
+        )
+}
+
+fn code_step(look: &Look, main: &Main, subject: &Subject) -> El {
+    let off = main.sign_in_stopped();
+    let claude = subject.driver == "claudeAgent";
+    let label = if claude {
+        "Paste the code"
+    } else {
+        "If the final localhost page does not load, paste its full URL here."
+    };
+    let edit = main.sign_in_code();
+    let empty = edit.text.trim().is_empty();
+    let mut field = TextInput::new(edit).label(label).placeholder(if claude {
+        ""
+    } else {
+        "http://127.0.0.1:..."
+    });
+    if main.code_is_masked() {
+        field = field.secure();
+    }
+    let field = field
+        .width(None)
+        .disabled(off)
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Main(main) => main.sign_in_code_mut(),
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.send_sign_in_code();
+            }
+        })
+        .build(&look.kit)
+        .key("sign-in-code");
+    col()
+        .gap(6.0)
+        .pt(10.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+        .child(words(look, label))
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(col().grow(1.0).min_w(0.0).child(field))
+                .child(button(
+                    look,
+                    "sign-in-continue",
+                    "Continue",
+                    ButtonVariant::Neutral,
+                    off || empty,
+                    Main::send_sign_in_code,
+                )),
+        )
+}
+
+fn credentials_step(
+    look: &Look,
+    main: &Main,
+    auth: &Auth,
+    fields: &[sign_in::Field],
+    body: El,
+) -> El {
+    let off = main.sign_in_stopped();
+    let link = auth.link.as_deref();
+    let typed = main
+        .sign_in_fields()
+        .iter()
+        .any(|edit| !edit.text.is_empty());
+    let message = auth.message.clone();
+    let body = match link {
+        Some(link) => body
+            .child(strong(look, "Finish signing in in your browser."))
+            .child(words(
+                look,
+                message.unwrap_or_else(|| {
+                    "Approve access in your browser, then return here to continue.".to_owned()
+                }),
+            ))
+            .child(link_actions(look, main, link, typed)),
+        None => body.child(words(
+            look,
+            message.unwrap_or_else(|| "Enter your credentials below.".to_owned()),
+        )),
+    };
+    let inputs =
+        fields
+            .iter()
+            .zip(main.sign_in_fields())
+            .enumerate()
+            .map(|(index, (field, edit))| {
+                let mut input = TextInput::new(edit).label(field.label.clone());
+                if field.secret {
+                    input = input.secure();
+                }
+                let input = input
+                    .width(None)
+                    .disabled(off)
+                    .on_submit(|app: &mut App, _: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.send_credentials();
+                        }
+                    })
+                    .on_edit(move |app: &mut App| match &mut app.screen {
+                        Screen::Main(main) => match main.sign_in_field_mut(index) {
+                            Some(edit) => edit,
+                            None => &mut app.nowhere,
+                        },
+                        Screen::Pairing(_) => &mut app.nowhere,
+                    })
+                    .build(&look.kit)
+                    .key(format!("sign-in-field-{index}"));
+                col()
+                    .gap(4.0)
+                    .child(
+                        text(field.label.clone())
+                            .font(SMALL_MEDIUM)
+                            .color(look.text),
+                    )
+                    .child(input)
+            });
+    body.children(inputs)
+        .child(row().justify_end().child(button(
+            look,
+            "sign-in-connect",
+            "Connect",
+            ButtonVariant::Contrast,
+            off,
+            Main::send_credentials,
+        )))
+}
+
+/// What the dialog shows between its heading and its buttons.
+fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>) -> El {
+    let off = main.sign_in_stopped();
+    let auth = account.auth;
+    let active = account.active();
+    if main.sign_in_done(account) {
+        return framed(look).child(
+            row()
+                .gap(12.0)
+                .items_center()
+                .child(icon(&icons::CHECK, 16.0).color(look.done))
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(strong(look, "Signed in.").role("status"))
+                        .child(words(look, format!("Connected on {}.", main.environment))),
+                ),
+        );
+    }
+    let waits = main.sign_in_pending() && !active;
+    match auth {
+        Some(auth)
+            if active
+                && !matches!(
+                    auth.phase,
+                    sign_in::Phase::Starting | sign_in::Phase::Verifying
+                ) =>
+        {
+            let body = framed(look);
+            match (&auth.step, auth.link.as_deref()) {
+                (Some(Step::Terminal), link) => body
+                    .child(words(
+                        look,
+                        "This sign-in needs a terminal, which this app does not have yet. \
+                         Cancel it and sign in from the web app.",
+                    ))
+                    .children(link.map(|link| link_actions(look, main, link, false))),
+                (Some(Step::Credentials { fields, .. }), _) => {
+                    credentials_step(look, main, auth, fields, body)
+                }
+                (Some(Step::DeviceCode { code }), link) => {
+                    let copied = code.clone();
+                    body.child(words(
+                        look,
+                        "Enter this code in your browser to finish signing in.",
+                    ))
+                    .child(
+                        row()
+                            .gap(12.0)
+                            .px(12.0)
+                            .py(8.0)
+                            .radius(8.0)
+                            .fill(look.code)
+                            .items_center()
+                            .child(
+                                text(code.clone())
+                                    .key("sign-in-user-code")
+                                    .font(TITLE)
+                                    .color(look.title)
+                                    .grow(1.0),
+                            )
+                            .child(
+                                Button::new("Copy code")
+                                    .variant(ButtonVariant::Neutral)
+                                    .disabled(off)
+                                    .on_press(move |_: &mut App, tx: &mut Tx| {
+                                        tx.copy(copied.clone());
+                                    })
+                                    .build(&look.kit)
+                                    .key("sign-in-copy-code"),
+                            ),
+                    )
+                    .children(link.map(|link| link_actions(look, main, link, false)))
+                }
+                (_, Some(link)) => body
+                    .child(strong(look, "Finish signing in in your browser."))
+                    .child(words(
+                        look,
+                        "Approve access in your browser, then return here to continue.",
+                    ))
+                    .child(link_actions(look, main, link, false))
+                    .children(
+                        auth.takes_code()
+                            .then(|| code_step(look, main, account.subject)),
+                    ),
+                (_, None) => body.child(words(look, account.description(&main.environment))),
+            }
+        }
+        _ if waits || active => {
+            let verifying = auth.is_some_and(|auth| auth.phase == sign_in::Phase::Verifying);
+            let title = if verifying {
+                account.checking()
+            } else {
+                account.connecting()
+            };
+            framed(look)
+                .key("sign-in-working")
+                .role("status")
+                .child(strong(look, title))
+                .children(
+                    auth.filter(|_| active)
+                        .and_then(|auth| auth.message.clone())
+                        .map(|message| words(look, message)),
+                )
+        }
+        _ => framed(look)
+            .child(strong(look, "Account"))
+            .child(words(look, account.description(&main.environment)).role("status"))
+            .children(method_picker(look, main, layer, auth, off)),
+    }
+}
+
+fn method_picker(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    auth: Option<&Auth>,
+    off: bool,
+) -> Option<El> {
+    let methods = auth?.methods.as_ref().filter(|methods| methods.len() > 1)?;
+    let options: Vec<SelectOption> = std::iter::once(SelectOption::new("", "Provider default"))
+        .chain(
+            methods
+                .iter()
+                .map(|method| SelectOption::new(method.id.clone(), method.name.clone())),
+        )
+        .collect();
+    let current = main
+        .sign_in_method()
+        .filter(|id| methods.iter().any(|method| method.id == *id))
+        .unwrap_or("");
+    let select = Select::options("sign-in-method", options)
+        .label("Sign-in method")
+        .current(Some(current))
+        .disabled(off)
+        .open(main.methods_open())
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_methods();
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut()
+                && main.methods_open()
+            {
+                main.toggle_methods();
+            }
+        })
+        .on_choose(|app: &mut App, id, _| {
+            if let Some(main) = app.main_mut() {
+                main.choose_method(id);
+            }
+        })
+        .build(&look.kit, layer);
+    Some(
+        col()
+            .gap(4.0)
+            .child(text("Sign-in method").font(SMALL_MEDIUM).color(look.text))
+            .child(select),
+    )
+}
+
+/// A dialog in the middle of the window, over a shade.
+pub(crate) fn over_window(
+    look: &Look,
+    name: &str,
+    width: f32,
+    close: fn(&mut Main),
+    content: El,
+) -> El {
+    let card = col()
+        .key(name.to_owned())
+        .role("dialog")
+        .label(name.to_owned())
+        .w(width)
+        .padding(20.0)
+        .gap(14.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(true, move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                close(main);
+            }
+        })
+        .child(content);
+    col()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .items_center()
+        .justify_center()
+        .fill(Color::BLACK.alpha(0.35))
+        .hit()
+        .child(card)
+}
+
+fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+    let Some(dialog) = main.sign_in_dialog() else {
+        return Vec::new();
+    };
+    let Some(subject) = main.sign_in_subject(&dialog.instance) else {
+        return Vec::new();
+    };
+    let account = Account {
+        subject: &subject,
+        auth: main.auth(&dialog.instance),
+    };
+    let off = main.sign_in_stopped();
+    let active = account.active();
+    let done = main.sign_in_done(&account);
+    let mut layer = Vec::new();
+    let body = steps(look, main, &mut layer, &account);
+    let has_flow = account.auth.is_some_and(|auth| auth.flow.is_some());
+    let leading = (active && has_flow).then(|| {
+        button(
+            look,
+            "sign-in-cancel",
+            "Cancel sign-in",
+            ButtonVariant::Ghost,
+            off,
+            |main| main.cancel_sign_in(true),
+        )
+    });
+    let mut trailing = Vec::new();
+    if done {
+        trailing.push(button(
+            look,
+            "sign-in-done",
+            "Done",
+            ButtonVariant::Contrast,
+            false,
+            Main::close_sign_in,
+        ));
+    } else if active {
+        trailing.push(button(
+            look,
+            "sign-in-close",
+            "Close",
+            ButtonVariant::Neutral,
+            false,
+            Main::close_sign_in,
+        ));
+    } else {
+        trailing.push(button(
+            look,
+            "sign-in-close",
+            "Cancel",
+            ButtonVariant::Neutral,
+            false,
+            Main::close_sign_in,
+        ));
+        let docs = subject
+            .documentation
+            .clone()
+            .filter(|_| account.needs_setup_elsewhere());
+        if let Some(docs) = docs {
+            trailing.push(open_button("sign-in-docs", "Open docs", look, docs, false));
+        } else if account.offers_sign_in() {
+            trailing.push(button(
+                look,
+                "sign-in-start",
+                account.start_label(),
+                ButtonVariant::Contrast,
+                off || !account.can_start(),
+                Main::start_sign_in,
+            ));
+        }
+    }
+    let content = col()
+        .gap(14.0)
+        .child(
+            col()
+                .gap(4.0)
+                .child(
+                    text(account.title())
+                        .role("heading")
+                        .font(TITLE)
+                        .color(look.title)
+                        .wrap(),
+                )
+                .child(words(look, account.subtitle(&main.environment))),
+        )
+        .child(body)
+        .children(main.sign_in_problem().map(|problem| alert(look, problem)))
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .children(leading)
+                .child(el().grow(1.0))
+                .children(trailing),
+        );
+    let width = 440.0_f32.min(window.0 - 32.0);
+    let mut all = vec![over_window(
+        look,
+        "sign-in",
+        width,
+        Main::close_sign_in,
+        content,
+    )];
+    all.append(&mut layer);
+    all
+}
+
+fn sign_out_question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    let id = main.signing_out()?;
+    let subject = main.sign_in_subject(id)?;
+    let content = col()
+        .gap(14.0)
+        .child(words(
+            look,
+            sign_in::sign_out_question(&subject.name, &main.environment),
+        ))
+        .child(
+            row()
+                .gap(8.0)
+                .justify_end()
+                .child(button(
+                    look,
+                    "sign-out-no",
+                    "Cancel",
+                    ButtonVariant::Neutral,
+                    false,
+                    |main| main.answer_sign_out(false),
+                ))
+                .child(button(
+                    look,
+                    "sign-out-yes",
+                    "Sign out",
+                    ButtonVariant::Danger,
+                    false,
+                    |main| main.answer_sign_out(true),
+                )),
+        );
+    Some(over_window(
+        look,
+        "sign-out",
+        400.0_f32.min(window.0 - 32.0),
+        |main| main.answer_sign_out(false),
+        content,
+    ))
+}
+
+/// What lies over the settings page: the sign-in's dialog or the question before signing out.
+pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+    let mut all = sign_in_dialog(look, main, window);
+    all.extend(sign_out_question(look, main, window));
+    all
+}
+
+/// "Claude is not signed in on devbox", above the message field, with the way to sign in.
+pub fn notice(look: &Look, main: &Main) -> Option<El> {
+    let notice = main.signed_out_notice()?;
+    let action = match notice.set_up {
+        Some(label) => {
+            let instance = notice.instance.clone();
+            button(
+                look,
+                "signed-out-set-up",
+                &label,
+                ButtonVariant::Contrast,
+                false,
+                move |main| {
+                    main.open_settings(Page::Providers);
+                    main.show_provider(&instance);
+                },
+            )
+        }
+        None => {
+            let instance = notice.instance.clone();
+            button(
+                look,
+                "signed-out-refresh",
+                "Refresh",
+                ButtonVariant::Ghost,
+                false,
+                move |main| main.refresh_provider(&instance),
+            )
+        }
+    };
+    let key = notice.key.clone();
+    let dismiss = el()
+        .key("signed-out-dismiss")
+        .role("button")
+        .focusable(true)
+        .label("Dismiss the signed-out notice")
+        .size(22.0, 22.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.dismiss_signed_out(&key);
+            }
+        });
+    Some(
+        row()
+            .key("signed-out")
+            .role("status")
+            .label(notice.title.clone())
+            .px(14.0)
+            .py(8.0)
+            .gap(10.0)
+            .items_center()
+            .child(icon(&icons::INFO, 14.0).color(look.waiting))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(
+                        text(notice.title)
+                            .font(TINY_MEDIUM)
+                            .color(look.title)
+                            .wrap(),
+                    )
+                    .child(text(notice.words).font(TINY).color(look.muted).wrap()),
+            )
+            .child(action)
+            .child(dismiss),
+    )
+}

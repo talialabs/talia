@@ -49,26 +49,35 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
 - An account is read only when the user allowed it (`usageAccess`); the others
   are in `accessRequests`, for which the page asks.
 
+- A Codex request whose rollout says no speed gets the one of its turn in the
+  server's own history (`speeds.rs`, upstream's query), and keeps it.
+- An answer that says all there is may be given again within `maxStaleMs`, while
+  the question, the settings, the prices and the read transcripts are the same.
+- OpenCode's read databases are saved in `userdata/usage-opencode-cache-v1.json`,
+  laid out as upstream's, and answer a `provisional` request.
+- `physicalSourceId` (`physical.rs`) is given by a server the desktop app
+  started (`T3CODE_DESKTOP_HOST_SCOPE`) for folders on a Windows drive in WSL.
+- `talia import` copies upstream's saved files and price list.
+
 ## Proof
 
 `tests/oracle/regenerate.sh` records what upstream's real server answers for a
 made-up home, price list and settings in ten windows and filters, and over four
 restarts with deleted transcripts and a retention, with the files it saved;
-`tests/it/main.rs` compares, with 1e-9 for sums whose order differs.
+`tests/it/main.rs` compares, with 1e-9 for sums whose order differs. It also
+records Codex's speeds from turns written into upstream's database, and upstream's
+names for folders of a made-up Windows drive.
 
 ## Missing
 
 - Cursor's usage (an account call, not files) is neither read nor asked about.
 - Upstream does not wait for Muse's answer: it says `refreshing` and finds out
   in the background.
-- OpenCode's databases are not saved: a `provisional` request reads them, and
-  a changed one is read whole again; upstream keeps each row it parsed.
-- A Codex request written before its thread's speed was known keeps the normal
-  price; upstream looks the speed up in its own history of turns.
 - Upstream also keeps the daily answers on disk, to answer before it has read
-  the saved scan, and reuses an answer for `maxStaleMs`. Here neither is done.
-- `physicalSourceId` is not given: only a WSL server that the desktop app
-  started has one.
-- `talia import` does not copy upstream's saved scan.
+  the saved scan. Here the saved scan is read first.
+- Upstream reuses a walk of one folder within `maxStaleMs` for another window;
+  here only a whole answer is reused. A changed OpenCode database is read whole
+  again, where upstream keeps each row it parsed.
+- Two requests that ask the same at once both read.
 - Only version 21 of upstream's scan file is read. Its older files (v4 to v20)
   are ignored: their totals are read from the transcripts that are still there.

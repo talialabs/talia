@@ -11,7 +11,7 @@ use talia_native_client::requests::Reply;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, attachments, choose, icons, limits, mentions};
+use crate::{ask, attachments, choose, icons, keys, limits, mentions};
 
 pub const FIELD: &str = "message";
 
@@ -59,6 +59,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
         .children(crate::failed::strip(look, main))
+        .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(queue(look, main))
         .children(attachments::view(look, main))
@@ -123,7 +124,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let pasted = match &event.key {
-        Key::Text(typed) if typed.eq_ignore_ascii_case("v") => (app.clipboard)(),
+        _ if keys::letter(event) == Some('v') => (app.clipboard)(),
         Key::Enter => {
             let running = app.main().is_some_and(Main::is_running);
             if let Some(main) = app.main_mut().filter(|_| running) {
@@ -233,7 +234,7 @@ fn placeholder(main: &Main) -> &'static str {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
         None if main.is_running() => "Add to what it is doing",
-        None => "Ask anything",
+        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
     }
 }
 
@@ -289,6 +290,7 @@ fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool
     el().key(key)
         .role("button")
         .label(name)
+        .aria_disabled(!on)
         .size(32.0, 32.0)
         .radius(10.0)
         .center()

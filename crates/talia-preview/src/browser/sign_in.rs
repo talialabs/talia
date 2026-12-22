@@ -55,23 +55,18 @@ pub(crate) struct Paused(Mutex<VecDeque<(String, String)>>);
 
 impl Tab {
     /// Has Chromium hold each document's request, which is what it takes to
-    /// be asked for credentials.
-    pub(super) async fn hear_sign_in(&self) -> Result<(), CdpError> {
-        let documents = json!({
-            "patterns": [{ "urlPattern": "*", "resourceType": "Document", "requestStage": "Request" }],
-            "handleAuthRequests": true,
-        });
+    /// be asked for credentials. A session has one `Fetch.enable`, so what
+    /// `also` holds is said here.
+    pub(super) async fn hear_sign_in(&self, also: Option<Value>) -> Result<(), CdpError> {
+        let request =
+            json!({ "urlPattern": "*", "resourceType": "Document", "requestStage": "Request" });
+        let patterns: Vec<Value> = also.into_iter().chain([request]).collect();
+        let documents = json!({ "patterns": patterns, "handleAuthRequests": true });
         self.call("Fetch.enable", documents).await.map(drop)
     }
 
     fn paused(&self) -> std::sync::MutexGuard<'_, VecDeque<(String, String)>> {
         self.paused.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Sent at once; the answer says nothing, and may be that the request has
-    /// been given up.
-    fn tell(&self, method: &str, params: Value) {
-        drop(self.browser.connection.send(&self.session, method, params));
     }
 
     /// `Fetch.requestPaused`: it goes on as it is.

@@ -4,7 +4,10 @@
 //! gives the row made up here, so that the message field, its pictures, its draft and its lists
 //! work for it as for every other thread.
 
-use rune::Tx;
+pub mod menu;
+mod setup;
+
+use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -23,13 +26,14 @@ use crate::thread::SCROLL;
 #[derive(Default)]
 pub struct State {
     drafts: Vec<Draft>,
-    /// The answer of `server.getConfig`, for what a new thread starts with.
-    config: Value,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
     visits: Visits,
     /// The window is not the one the user is at.
     away: bool,
+    setup: Option<setup::Watch>,
+    row_menu: Option<(String, PointerPress)>,
+    rename: Option<menu::Rename>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +56,8 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// A new worktree is made for it, which the server tells about as it goes.
+    prepares: bool,
 }
 
 struct Launching {
@@ -125,6 +131,11 @@ impl State {
         self.drafts.iter_mut().find(|draft| draft.row.id == id)
     }
 
+    fn prepares(&self, id: &str) -> bool {
+        self.find(id)
+            .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
     /// The row of a thread the list does not have.
     pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
         self.find(id).map(|draft| &draft.row)
@@ -190,6 +201,11 @@ impl Main {
             .retain(|draft| draft.stage != Stage::Started || shell.thread(&draft.row.id).is_none());
     }
 
+    /// What was being written for a project that is gone.
+    pub(super) fn drop_drafts_of(&mut self, project: &str) {
+        { &mut self.threads.drafts }.retain(|draft| draft.row.project_id != project);
+    }
+
     /// A new thread in the project of the open one, else of the newest, else the first there is.
     pub fn new_thread(&mut self) {
         let shell = &self.view.shell;
@@ -199,9 +215,7 @@ impl Main {
             .or_else(|| shell.projects.first().map(|project| project.id.clone()));
         match project {
             Some(project) => self.new_thread_in(&project),
-            None => {
-                self.notice = Some("Add a project first, in the web app.".into());
-            }
+            None => self.open_add_project(),
         }
     }
 
@@ -225,17 +239,17 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                prepares: false,
             };
             draft.aim(
                 &project,
-                &self.threads.config,
+                self.server_config().value(),
                 self.has_threads(&project.id),
             );
             self.threads.drafts.push(draft);
             id
         });
         self.open_thread(&id);
-        self.ask_config();
         self.ask_refs(&id);
     }
 
@@ -258,7 +272,7 @@ impl Main {
             return;
         }
         let has_threads = self.has_threads(&project.id);
-        let config = &self.threads.config;
+        let config = self.settings.config().value();
         if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
             (draft.base, draft.mode, draft.refs) = (None, None, None);
             draft.aim(&project, config, has_threads);
@@ -277,27 +291,22 @@ impl Main {
         threads.any(|row| row.project_id == project)
     }
 
-    fn ask_config(&mut self) {
-        let call = Call::read("server.getConfig", json!({}));
-        self.call(call, |main, answer| {
-            // Without it a new thread starts with the built-in values.
-            let Ok(config) = answer else { return };
-            main.threads.config = config;
-            let drafts: Vec<(String, String)> = { main.threads.drafts.iter() }
-                .filter(|draft| draft.stage == Stage::Writing)
-                .map(|draft| (draft.row.id.clone(), draft.row.project_id.clone()))
-                .collect();
-            for (id, project) in drafts {
-                let Some(project) = main.project(&project) else {
-                    continue;
-                };
-                let has_threads = main.has_threads(&project.id);
-                let config = &main.threads.config;
-                if let Some(draft) = main.threads.drafts.iter_mut().find(|one| one.row.id == id) {
-                    draft.aim(&project, config, has_threads);
-                }
+    /// What the settings say changed: the threads being written start with it.
+    pub(super) fn aim_drafts(&mut self) {
+        let drafts: Vec<(String, String)> = { self.threads.drafts.iter() }
+            .filter(|draft| draft.stage == Stage::Writing)
+            .map(|draft| (draft.row.id.clone(), draft.row.project_id.clone()))
+            .collect();
+        for (id, project) in drafts {
+            let Some(project) = self.project(&project) else {
+                continue;
+            };
+            let has_threads = self.has_threads(&project.id);
+            let config = self.settings.config().value();
+            if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
+                draft.aim(&project, config, has_threads);
             }
-        });
+        }
     }
 
     fn ask_refs(&mut self, id: &str) {
@@ -390,7 +399,9 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
+            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
         }
+        self.watch_setup();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
