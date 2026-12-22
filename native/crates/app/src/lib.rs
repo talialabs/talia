@@ -184,6 +184,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
+        .children(forks_view::toolbar(look, main, cx))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))

@@ -383,6 +383,8 @@ pub struct TurnItem {
     pub node_id: Option<String>,
     pub ordinal: i64,
     pub status: String,
+    /// The message an item of a message is the row of.
+    pub message_id: Option<String>,
     pub title: Option<String>,
     /// `declined` for a call the user refused.
     pub tool_non_execution_kind: Option<String>,

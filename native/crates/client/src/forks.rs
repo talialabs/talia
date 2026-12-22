@@ -1,5 +1,7 @@
 //! Forking a thread, and quoting a selection into a reply: the requests, and what their answers mean.
 
+pub mod quote;
+
 use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;

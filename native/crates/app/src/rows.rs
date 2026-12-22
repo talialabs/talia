@@ -5,10 +5,11 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
-use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, PillStyle, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use rune_kit::markdown::CodeFrame;
 use talia_native_client::attached::{self, Attached};
+use talia_native_client::forks::quote;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -221,6 +222,9 @@ fn item_row(item: &Item, shown: &Shown) -> El {
 
 fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<String, Loaded>) -> El {
     // What was sent without words shows alone, without a bubble around it.
+    // A quoted answer is a link in the message and a chip here.
+    let (words, chips) = quote::shown(words);
+    let chip = PillStyle::new().bg(look.hover).fg(look.text);
     let bubble = (!words.trim().is_empty()).then(|| {
         col()
             .role("article")
@@ -231,7 +235,8 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
             .radius(14.0)
             .fill(look.bubble)
             .child(
-                text(words)
+                text(words.as_str())
+                    .pills(chips.into_iter().map(|range| (range, chip)))
                     .font(BODY.lh(22.0))
                     .color(look.text)
                     .wrap_anywhere()

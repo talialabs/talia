@@ -84,6 +84,8 @@ pub enum Status {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub id: String,
+    /// The id of its message, for what was said.
+    pub message: Option<String>,
     pub run: Option<String>,
     pub status: Status,
     pub started: Option<Millis>,
@@ -489,6 +491,7 @@ impl Entry {
             item: kind.map(|kind| {
                 Arc::new(Item {
                     id: item.id,
+                    message: item.message_id,
                     run: wire.run.clone(),
                     status: Status::read(&wire.status),
                     started: optional(item.started_at.as_ref()),

@@ -328,6 +328,7 @@ impl App {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         let origin = session.origin.clone();
+        let environment_id = session.environment_id.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -338,6 +339,7 @@ impl App {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
+                main.forks.environment = environment_id;
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }

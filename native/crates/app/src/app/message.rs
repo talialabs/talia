@@ -6,6 +6,7 @@ impl Main {
     /// What the button beside the field does: the next question, or the message.
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
+        let text = self.give_quotes_back(thread, text);
         if self.thread_id() != Some(thread) {
             self.drafts.insert(thread.to_owned(), text);
         } else if self.draft.text.is_empty() {
@@ -32,8 +33,9 @@ impl Main {
             return;
         };
         let attached = !self.pictures().is_empty() || !self.files().is_empty();
+        let quoting = !self.quotes().is_empty();
         // A message waits until the server has its files.
-        if text.is_empty() && !attached || !self.files_ready() {
+        if text.is_empty() && !attached && !quoting || !self.files_ready() {
             return;
         }
         if self.new_draft().is_some() {
@@ -44,6 +46,7 @@ impl Main {
         self.draft.replace_text("");
         self.notice = None;
         tx.scroll_to_bottom(SCROLL);
+        let text = self.take_quotes(&thread, text);
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()

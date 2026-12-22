@@ -4,6 +4,7 @@
 use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::forks::quote;
 use talia_native_client::thread::Queued;
 
 use talia_native_client::requests::Reply;
@@ -62,6 +63,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(queue(look, main))
+        .children(crate::forks_view::quotes(look, main))
         .children(attachments::view(look, main))
         .children(ask::panel(look, main))
         .children(notice)
@@ -175,7 +177,8 @@ fn queued(look: &Look, one: &Queued, running: bool) -> El {
                 }
             })
     };
-    let words = one.text.lines().next().unwrap_or_default();
+    let (said, _) = quote::shown(&one.text);
+    let words = said.lines().next().unwrap_or_default();
     let words = match (words, one.attachments) {
         ("", pictures) => format!("{pictures} pictures"),
         (words, _) => words.to_owned(),
@@ -246,7 +249,8 @@ fn takes_text(main: &Main) -> bool {
 
 fn action(look: &Look, main: &Main) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
-    let attached = !main.pictures().is_empty() || !main.files().is_empty();
+    let attached =
+        !main.pictures().is_empty() || !main.files().is_empty() || !main.quotes().is_empty();
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && !has_text {

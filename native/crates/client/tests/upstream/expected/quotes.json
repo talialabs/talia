@@ -1,0 +1,1146 @@
+{
+ "selectors": [
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 0,
+   "to": 50,
+   "selector": {
+    "text": "The signal waits for two readings below the limit.",
+    "start": 0,
+    "end": 50,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "The",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": " signal waits for two readings b"
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "signal",
+    "start": 4,
+    "end": 10,
+    "prefix": "The ",
+    "suffix": " waits for two readings below th"
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": " sign",
+    "start": 3,
+    "end": 8,
+    "prefix": "The",
+    "suffix": "al waits for two readings below "
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "igna",
+    "start": 5,
+    "end": 9,
+    "prefix": "The s",
+    "suffix": "l waits for two readings below t"
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 31,
+   "to": 33,
+   "selector": {
+    "text": "gs",
+    "start": 31,
+    "end": 33,
+    "prefix": "The signal waits for two readin",
+    "suffix": " below the limit."
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 33,
+   "to": 35,
+   "selector": {
+    "text": " b",
+    "start": 33,
+    "end": 35,
+    "prefix": "he signal waits for two readings",
+    "suffix": "elow the limit."
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "e sign",
+    "start": 2,
+    "end": 8,
+    "prefix": "Th",
+    "suffix": "al waits for two readings below "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 0,
+   "to": 23,
+   "selector": {
+    "text": "One.\n\nTwo  three\tfour.\n",
+    "start": 0,
+    "end": 21,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "One",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": ". Two three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "\n\nTwo ",
+    "start": 4,
+    "end": 9,
+    "prefix": "One.",
+    "suffix": "three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": ".\n\nTw",
+    "start": 3,
+    "end": 7,
+    "prefix": "One",
+    "suffix": "o three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "\nTwo",
+    "start": 4,
+    "end": 8,
+    "prefix": "One.",
+    "suffix": " three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "e.\n\nTw",
+    "start": 2,
+    "end": 7,
+    "prefix": "On",
+    "suffix": "o three four. "
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 0,
+   "to": 10,
+   "selector": {
+    "text": "  padded  ",
+    "start": 0,
+    "end": 8,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "  p",
+    "start": 0,
+    "end": 2,
+    "prefix": "",
+    "suffix": "added "
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "dded  ",
+    "start": 3,
+    "end": 8,
+    "prefix": " pa",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": "added",
+    "start": 2,
+    "end": 7,
+    "prefix": " p",
+    "suffix": " "
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "ded ",
+    "start": 4,
+    "end": 8,
+    "prefix": " pad",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "padded",
+    "start": 1,
+    "end": 7,
+    "prefix": " ",
+    "suffix": " "
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 0,
+   "to": 43,
+   "selector": {
+    "text": "nur ein　Leer﻿zeichen und ein  keines",
+    "start": 0,
+    "end": 37,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "nur",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": " ein Leer zeichen und ein  kein"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 5,
+   "to": 13,
+   "selector": {
+    "text": "ein　Le",
+    "start": 4,
+    "end": 10,
+    "prefix": "nur ",
+    "suffix": "er zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 3,
+   "to": 11,
+   "selector": {
+    "text": " ein　",
+    "start": 3,
+    "end": 8,
+    "prefix": "nur",
+    "suffix": "Leer zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 6,
+   "to": 12,
+   "selector": {
+    "text": "in　L",
+    "start": 5,
+    "end": 9,
+    "prefix": "nur e",
+    "suffix": "eer zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 37,
+   "to": 39,
+   "selector": {
+    "text": "ke",
+    "start": 31,
+    "end": 33,
+    "prefix": "nur ein Leer zeichen und ein  ",
+    "suffix": "ines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 39,
+   "to": 41,
+   "selector": {
+    "text": "in",
+    "start": 33,
+    "end": 35,
+    "prefix": "ur ein Leer zeichen und ein  ke",
+    "suffix": "es"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 2,
+   "to": 11,
+   "selector": {
+    "text": "r ein　",
+    "start": 2,
+    "end": 8,
+    "prefix": "nu",
+    "suffix": "Leer zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 0,
+   "to": 72,
+   "selector": {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+    "start": 0,
+    "end": 68,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "aaa",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "aaaaaa",
+    "start": 4,
+    "end": 10,
+    "prefix": "aaaa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaa😀bc😀ddddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": "aaaaa",
+    "start": 3,
+    "end": 8,
+    "prefix": "aaa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "aaaa",
+    "start": 5,
+    "end": 9,
+    "prefix": "aaaaa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaa😀bc😀dddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 31,
+   "to": 35,
+   "selector": {
+    "text": "😀",
+    "start": 31,
+    "end": 33,
+    "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "suffix": "bc😀dddddddddddddddddddddddddddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 35,
+   "to": 37,
+   "selector": {
+    "text": "bc",
+    "start": 33,
+    "end": 35,
+    "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+    "suffix": "😀dddddddddddddddddddddddddddddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "aaaaaa",
+    "start": 2,
+    "end": 8,
+    "prefix": "aa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddd"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 0,
+   "to": 323,
+   "selector": {
+    "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "start": 0,
+    "end": 163,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 0,
+   "to": 8,
+   "selector": {
+    "text": "😀😀",
+    "start": 0,
+    "end": 4,
+    "prefix": "",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 8,
+   "to": 20,
+   "selector": {
+    "text": "😀😀😀",
+    "start": 4,
+    "end": 10,
+    "prefix": "😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 8,
+   "to": 16,
+   "selector": {
+    "text": "😀😀",
+    "start": 4,
+    "end": 8,
+    "prefix": "😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 12,
+   "to": 20,
+   "selector": {
+    "text": "😀😀",
+    "start": 6,
+    "end": 10,
+    "prefix": "😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 64,
+   "to": 68,
+   "selector": {
+    "text": "😀",
+    "start": 32,
+    "end": 34,
+    "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 68,
+   "to": 72,
+   "selector": {
+    "text": "😀",
+    "start": 34,
+    "end": 36,
+    "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 160,
+   "to": 163,
+   "selector": {
+    "text": " x ",
+    "start": 80,
+    "end": 83,
+    "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 4,
+   "to": 16,
+   "selector": {
+    "text": "😀😀😀",
+    "start": 2,
+    "end": 8,
+    "prefix": "😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 0,
+   "to": 82,
+   "selector": {
+    "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+    "start": 0,
+    "end": 68,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 0,
+   "to": 9,
+   "selector": {
+    "text": "線性代",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": "數的考試 (part 2) & [more] + 100% ~ "
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 12,
+   "to": 24,
+   "selector": {
+    "text": "的考試 (p",
+    "start": 4,
+    "end": 10,
+    "prefix": "線性代數",
+    "suffix": "art 2) & [more] + 100% ~ done! '"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 9,
+   "to": 22,
+   "selector": {
+    "text": "數的考試 ",
+    "start": 3,
+    "end": 8,
+    "prefix": "線性代",
+    "suffix": "(part 2) & [more] + 100% ~ done!"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 15,
+   "to": 23,
+   "selector": {
+    "text": "考試 (",
+    "start": 5,
+    "end": 9,
+    "prefix": "線性代數的",
+    "suffix": "part 2) & [more] + 100% ~ done! "
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 45,
+   "to": 47,
+   "selector": {
+    "text": "% ",
+    "start": 31,
+    "end": 33,
+    "prefix": "線性代數的考試 (part 2) & [more] + 100",
+    "suffix": "~ done! 'quoted' *bold* a=b?c#d/"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 47,
+   "to": 49,
+   "selector": {
+    "text": "~ ",
+    "start": 33,
+    "end": 35,
+    "prefix": "性代數的考試 (part 2) & [more] + 100% ",
+    "suffix": "done! 'quoted' *bold* a=b?c#d/e\\"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 6,
+   "to": 22,
+   "selector": {
+    "text": "代數的考試 ",
+    "start": 2,
+    "end": 8,
+    "prefix": "線性",
+    "suffix": "(part 2) & [more] + 100% ~ done!"
+   }
+  }
+ ],
+ "links": [
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  }
+ ]
+}

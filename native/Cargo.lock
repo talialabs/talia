@@ -2599,6 +2599,7 @@ dependencies = [
  "hyper-util",
  "jiff",
  "rcgen",
+ "rune-markdown",
  "rustls",
  "rustls-platform-verifier",
  "serde",

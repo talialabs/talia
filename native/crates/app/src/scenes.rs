@@ -330,6 +330,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
 pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     Arc::new(Item {
         id: id.into(),
+        message: None,
         run: Some(run.into()),
         status,
         started: Some(NOW - 80_000),
