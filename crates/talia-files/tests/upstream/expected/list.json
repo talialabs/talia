@@ -1,0 +1,2777 @@
+[
+ {
+  "name": "everything",
+  "payload": {
+   "cwd": "<root>/find"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".env.example",
+      "kind": "file"
+     },
+     {
+      "path": ".github",
+      "kind": "directory"
+     },
+     {
+      "path": ".github/workflows",
+      "kind": "directory"
+     },
+     {
+      "path": ".github/workflows/ci.yml",
+      "kind": "file"
+     },
+     {
+      "path": ".gitignore",
+      "kind": "file"
+     },
+     {
+      "path": ".gitmodules",
+      "kind": "file"
+     },
+     {
+      "path": ".ignore",
+      "kind": "file"
+     },
+     {
+      "path": ".vscode",
+      "kind": "directory"
+     },
+     {
+      "path": ".vscode/settings.json",
+      "kind": "file"
+     },
+     {
+      "path": "a",
+      "kind": "directory"
+     },
+     {
+      "path": "a/b",
+      "kind": "directory"
+     },
+     {
+      "path": "a/b/c",
+      "kind": "directory"
+     },
+     {
+      "path": "a/b/c/d",
+      "kind": "directory"
+     },
+     {
+      "path": "a/b/c/d/e",
+      "kind": "directory"
+     },
+     {
+      "path": "a/b/c/d/e/f",
+      "kind": "directory"
+     },
+     {
+      "path": "a/b/c/d/e/f/deep.txt",
+      "kind": "file"
+     },
+     {
+      "path": "app.log",
+      "kind": "file"
+     },
+     {
+      "path": "apps",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/auth",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/auth/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/git/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/project/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/provider/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/workspace/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/env-link",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/public/apple-touch-icon.png",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public/favicon.svg",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/shared",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/components",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/components/Button.test.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Button.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ButtonGroup.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatHeader.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatView.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Composer.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/DiffPanel.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Icon.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Popover.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SettingsDialog.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Sidebar.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SidebarItem.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Terminal.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ThreadList.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Tooltip.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/hooks/useChat.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useHotkeys.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useMediaQuery.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useSettings.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useTheme.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/lib/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/search.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/time.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/utils.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/main.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes/__root.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes/app/[id]",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes/app/[id]/page.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/{slug}.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/settings.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/thread.$threadId.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "assets",
+      "kind": "directory"
+     },
+     {
+      "path": "assets/anim.gif",
+      "kind": "file"
+     },
+     {
+      "path": "assets/favicon.ico",
+      "kind": "file"
+     },
+     {
+      "path": "assets/hero.JPG",
+      "kind": "file"
+     },
+     {
+      "path": "assets/Icon.PNG",
+      "kind": "file"
+     },
+     {
+      "path": "assets/icons",
+      "kind": "directory"
+     },
+     {
+      "path": "assets/icons/app.icns",
+      "kind": "file"
+     },
+     {
+      "path": "assets/logo.svg",
+      "kind": "file"
+     },
+     {
+      "path": "assets/not-an-image.pngx",
+      "kind": "file"
+     },
+     {
+      "path": "assets/photo.jpeg",
+      "kind": "file"
+     },
+     {
+      "path": "assets/png.ts",
+      "kind": "file"
+     },
+     {
+      "path": "assets/shot.webp",
+      "kind": "file"
+     },
+     {
+      "path": "Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/core",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/core/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core/src",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/core/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core/src/main.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core/src/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/files/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/files/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/main.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/search",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/files/src/search/index.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/search/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/git/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/git/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/main.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "dist",
+      "kind": "directory"
+     },
+     {
+      "path": "dist-link",
+      "kind": "directory"
+     },
+     {
+      "path": "dist/keep.js",
+      "kind": "file"
+     },
+     {
+      "path": "docs",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/a{b}.txt",
+      "kind": "file"
+     },
+     {
+      "path": "docs/café.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/design",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/design/interfaces.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/design/plan.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/My Notes.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/naïve.ts",
+      "kind": "file"
+     },
+     {
+      "path": "docs/README.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/upstream",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/upstream/ws.md",
+      "kind": "file"
+     },
+     {
+      "path": "empty",
+      "kind": "directory"
+     },
+     {
+      "path": "link-to-web",
+      "kind": "directory"
+     },
+     {
+      "path": "loop",
+      "kind": "directory"
+     },
+     {
+      "path": "package.json",
+      "kind": "file"
+     },
+     {
+      "path": "packages",
+      "kind": "directory"
+     },
+     {
+      "path": "packages/contracts",
+      "kind": "directory"
+     },
+     {
+      "path": "packages/contracts/src",
+      "kind": "directory"
+     },
+     {
+      "path": "packages/contracts/src/filesystem.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/project.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/server.ts",
+      "kind": "file"
+     },
+     {
+      "path": "readme-link.md",
+      "kind": "file"
+     },
+     {
+      "path": "README.md",
+      "kind": "file"
+     },
+     {
+      "path": "tsconfig.json",
+      "kind": "file"
+     },
+     {
+      "path": "UPPER",
+      "kind": "directory"
+     },
+     {
+      "path": "UPPER/CASE",
+      "kind": "directory"
+     },
+     {
+      "path": "UPPER/CASE/README.MD",
+      "kind": "file"
+     },
+     {
+      "path": "vendor",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/clone",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/clone/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/dropped-link",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/kept.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/sub/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/lib.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a subfolder of the repository",
+  "payload": {
+   "cwd": "<root>/find/apps/web"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "public",
+      "kind": "directory"
+     },
+     {
+      "path": "public/apple-touch-icon.png",
+      "kind": "file"
+     },
+     {
+      "path": "public/favicon.svg",
+      "kind": "file"
+     },
+     {
+      "path": "src",
+      "kind": "directory"
+     },
+     {
+      "path": "src/components",
+      "kind": "directory"
+     },
+     {
+      "path": "src/components/Button.test.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/Button.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/ButtonGroup.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/ChatHeader.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/ChatView.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/Composer.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/DiffPanel.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/Icon.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/Popover.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/SettingsDialog.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/Sidebar.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/SidebarItem.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/Terminal.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/ThreadList.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/components/Tooltip.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/hooks",
+      "kind": "directory"
+     },
+     {
+      "path": "src/hooks/useChat.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hooks/useHotkeys.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hooks/useMediaQuery.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hooks/useSettings.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/hooks/useTheme.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/lib",
+      "kind": "directory"
+     },
+     {
+      "path": "src/lib/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/lib/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/lib/search.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/lib/time.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/lib/utils.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/main.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/routes",
+      "kind": "directory"
+     },
+     {
+      "path": "src/routes/__root.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/routes/app",
+      "kind": "directory"
+     },
+     {
+      "path": "src/routes/app/[id]",
+      "kind": "directory"
+     },
+     {
+      "path": "src/routes/app/[id]/page.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/routes/app/{slug}.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/routes/settings.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/routes/thread.$threadId.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "src/stores",
+      "kind": "directory"
+     },
+     {
+      "path": "src/stores/chatStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/stores/chatStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/stores/terminalStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/stores/terminalStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/stores/uiStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "src/stores/uiStore.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a plain folder",
+  "payload": {
+   "cwd": "<root>/plain"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "alpha-link.txt",
+      "kind": "file"
+     },
+     {
+      "path": "alpha.txt",
+      "kind": "file"
+     },
+     {
+      "path": "beta",
+      "kind": "directory"
+     },
+     {
+      "path": "beta-link",
+      "kind": "directory"
+     },
+     {
+      "path": "beta/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "beta/gamma.md",
+      "kind": "file"
+     },
+     {
+      "path": "Makefile",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder ",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": ""
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".env",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".env.example",
+      "kind": "file"
+     },
+     {
+      "path": ".env.local",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".github",
+      "kind": "directory"
+     },
+     {
+      "path": ".gitignore",
+      "kind": "file"
+     },
+     {
+      "path": ".gitmodules",
+      "kind": "file"
+     },
+     {
+      "path": ".ignore",
+      "kind": "file"
+     },
+     {
+      "path": ".vscode",
+      "kind": "directory"
+     },
+     {
+      "path": ".worktrees",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "README.md",
+      "kind": "file"
+     },
+     {
+      "path": "UPPER",
+      "kind": "directory"
+     },
+     {
+      "path": "a",
+      "kind": "directory"
+     },
+     {
+      "path": "app.log",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "apps",
+      "kind": "directory"
+     },
+     {
+      "path": "assets",
+      "kind": "directory"
+     },
+     {
+      "path": "big",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "build",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "crates",
+      "kind": "directory"
+     },
+     {
+      "path": "dist",
+      "kind": "directory"
+     },
+     {
+      "path": "dist-link",
+      "kind": "directory"
+     },
+     {
+      "path": "docs",
+      "kind": "directory"
+     },
+     {
+      "path": "empty",
+      "kind": "directory"
+     },
+     {
+      "path": "excluded-by-info.txt",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "ignored.log",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "link-to-web",
+      "kind": "directory"
+     },
+     {
+      "path": "node_modules",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "outside-link",
+      "kind": "directory"
+     },
+     {
+      "path": "package.json",
+      "kind": "file"
+     },
+     {
+      "path": "packages",
+      "kind": "directory"
+     },
+     {
+      "path": "readme-link.md",
+      "kind": "file"
+     },
+     {
+      "path": "secret.txt",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "tmp-1",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "tsconfig.json",
+      "kind": "file"
+     },
+     {
+      "path": "vendor",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/server",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps/web",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/web"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/web/debug.log",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "apps/web/env-link",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/shared",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps/web/src/routes",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/web/src/routes"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/web/src/routes/__root.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/settings.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/thread.$threadId.tsx",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps/web/src/routes/app",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/web/src/routes/app"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/web/src/routes/app/[id]",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes/app/{slug}.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps/web/src/routes/app/[id]",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/web/src/routes/app/[id]"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/web/src/routes/app/[id]/page.tsx",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder docs",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "docs"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "docs/My Notes.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/README.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/a{b}.txt",
+      "kind": "file"
+     },
+     {
+      "path": "docs/café.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/design",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/naïve.ts",
+      "kind": "file"
+     },
+     {
+      "path": "docs/private",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/upstream",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder docs/private",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "docs/private"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "docs/private/notes.md",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder dist",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "dist"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "dist/bundle.js",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "dist/keep.js",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder node_modules",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "node_modules"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "node_modules/react",
+      "kind": "directory",
+      "ignored": true
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder node_modules/react",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "node_modules/react"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "node_modules/react/index.js",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "node_modules/react/package.json",
+      "kind": "file",
+      "ignored": true
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder big",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "big"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": {
+     "sha256": "caa372cb6b0b1e1bc9d80dfc36308015e623fb23a70124d06c8e82b1a1d458fb",
+     "items": 1100
+    },
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder vendor",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "vendor"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "vendor/clone",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/sub",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder vendor/clone",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "vendor/clone"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "vendor/clone/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/dropped-link",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/dropped.ts",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "vendor/clone/kept.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder vendor/sub",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "vendor/sub"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "vendor/sub/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/lib.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/made.tmp",
+      "kind": "file",
+      "ignored": true
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder .worktrees",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": ".worktrees"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".worktrees/feat",
+      "kind": "directory",
+      "ignored": true
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder .worktrees/feat",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": ".worktrees/feat"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".worktrees/feat/.env.example",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/.github",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/.gitignore",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/.gitmodules",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/.ignore",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/.vscode",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/Cargo.toml",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/README.md",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/UPPER",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/a",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/apps",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/assets",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/crates",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/dist",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/dist-link",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/docs",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/link-to-web",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/notes",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/package.json",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/packages",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/readme-link.md",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/tsconfig.json",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": ".worktrees/feat/vendor",
+      "kind": "directory",
+      "ignored": true
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder link-to-web",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "link-to-web"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "link-to-web/debug.log",
+      "kind": "file"
+     },
+     {
+      "path": "link-to-web/env-link",
+      "kind": "file"
+     },
+     {
+      "path": "link-to-web/public",
+      "kind": "directory"
+     },
+     {
+      "path": "link-to-web/shared",
+      "kind": "directory"
+     },
+     {
+      "path": "link-to-web/src",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder link-to-web/src",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "link-to-web/src"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "link-to-web/src/components",
+      "kind": "directory"
+     },
+     {
+      "path": "link-to-web/src/hooks",
+      "kind": "directory"
+     },
+     {
+      "path": "link-to-web/src/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "link-to-web/src/lib",
+      "kind": "directory"
+     },
+     {
+      "path": "link-to-web/src/main.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "link-to-web/src/routes",
+      "kind": "directory"
+     },
+     {
+      "path": "link-to-web/src/stores",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps/web/shared",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/web/shared"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/web/shared/core",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/shared/files",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/shared/git",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder outside-link",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "outside-link"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder loop",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "loop"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "loop/.env",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/.env.example",
+      "kind": "file"
+     },
+     {
+      "path": "loop/.env.local",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/.github",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "loop/.gitmodules",
+      "kind": "file"
+     },
+     {
+      "path": "loop/.ignore",
+      "kind": "file"
+     },
+     {
+      "path": "loop/.vscode",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/.worktrees",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "loop/README.md",
+      "kind": "file"
+     },
+     {
+      "path": "loop/UPPER",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/a",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/app.log",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/apps",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/assets",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/big",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/build",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/crates",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/dist",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/dist-link",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/docs",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/empty",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/excluded-by-info.txt",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/ignored.log",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/link-to-web",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/node_modules",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/outside-link",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/package.json",
+      "kind": "file"
+     },
+     {
+      "path": "loop/packages",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/readme-link.md",
+      "kind": "file"
+     },
+     {
+      "path": "loop/secret.txt",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/tmp-1",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/tsconfig.json",
+      "kind": "file"
+     },
+     {
+      "path": "loop/vendor",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder loop/loop",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "loop/loop"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "loop/loop/.env",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/.env.example",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/.env.local",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/.github",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/.gitmodules",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/.ignore",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/.vscode",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/.worktrees",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/README.md",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/UPPER",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/a",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/app.log",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/apps",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/assets",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/big",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/build",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/crates",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/dist",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/dist-link",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/docs",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/empty",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/excluded-by-info.txt",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/ignored.log",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/link-to-web",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/node_modules",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/outside-link",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/package.json",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/packages",
+      "kind": "directory"
+     },
+     {
+      "path": "loop/loop/readme-link.md",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/secret.txt",
+      "kind": "file",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/tmp-1",
+      "kind": "directory",
+      "ignored": true
+     },
+     {
+      "path": "loop/loop/tsconfig.json",
+      "kind": "file"
+     },
+     {
+      "path": "loop/loop/vendor",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder dist-link",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "dist-link"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "dist-link/bundle.js",
+      "kind": "file"
+     },
+     {
+      "path": "dist-link/keep.js",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder empty",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "empty"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder ./apps",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "./apps"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/server",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps/",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/server",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "folder apps/../docs",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/../docs"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "docs/My Notes.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/README.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/a{b}.txt",
+      "kind": "file"
+     },
+     {
+      "path": "docs/café.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/design",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/naïve.ts",
+      "kind": "file"
+     },
+     {
+      "path": "docs/private",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/upstream",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "refused .git",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": ".git"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find/.git' while browsing '.git' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find/.git' while browsing '.git' from '<root>/find'.",
+       "cause": {
+        "name": "Error",
+        "message": "Directory must not be a network share or inside .git."
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused apps/../.git",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "apps/../.git"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find/.git' while browsing 'apps/../.git' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find/.git' while browsing 'apps/../.git' from '<root>/find'.",
+       "cause": {
+        "name": "Error",
+        "message": "Directory must not be a network share or inside .git."
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused vendor/clone/.git",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "vendor/clone/.git"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find/vendor/clone/.git' while browsing 'vendor/clone/.git' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find/vendor/clone/.git' while browsing 'vendor/clone/.git' from '<root>/find'.",
+       "cause": {
+        "name": "Error",
+        "message": "Directory must not be a network share or inside .git."
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused missing",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "missing"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find/missing' while browsing 'missing' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find/missing' while browsing 'missing' from '<root>/find'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/find/missing'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused README.md",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "README.md"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find/README.md' while browsing 'README.md' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find/README.md' while browsing 'README.md' from '<root>/find'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, scandir '<root>/find/README.md'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused README.md/x",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "README.md/x"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find/README.md/x' while browsing 'README.md/x' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find/README.md/x' while browsing 'README.md/x' from '<root>/find'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, realpath '<root>/find/README.md/x'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused broken-link",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "broken-link"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find/broken-link' while browsing 'broken-link' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find/broken-link' while browsing 'broken-link' from '<root>/find'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/find/broken-link'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused ..",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": ".."
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>' while browsing '..' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>' while browsing '..' from '<root>/find'.",
+       "cause": {
+        "name": "WorkspacePathOutsideRootError",
+        "message": "Workspace file path must be relative to the project root: .."
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused ../plain",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "../plain"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/plain' while browsing '../plain' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/plain' while browsing '../plain' from '<root>/find'.",
+       "cause": {
+        "name": "WorkspacePathOutsideRootError",
+        "message": "Workspace file path must be relative to the project root: ../plain"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused /etc",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "/etc"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '/etc' while browsing '/etc' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '/etc' while browsing '/etc' from '<root>/find'.",
+       "cause": {
+        "name": "WorkspacePathOutsideRootError",
+        "message": "Workspace file path must be relative to the project root: /etc"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "refused .",
+  "payload": {
+   "cwd": "<root>/find",
+   "directoryPath": "."
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/find",
+      "failure": "directory_list_failed",
+      "normalizedCwd": "<root>/find",
+      "detail": "Failed to read workspace directory '<root>/find' while browsing '.' from '<root>/find'.",
+      "message": "Failed to list workspace entries in '<root>/find'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/find' while browsing '.' from '<root>/find'.",
+       "cause": {
+        "name": "WorkspacePathOutsideRootError",
+        "message": "Workspace file path must be relative to the project root: ."
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a plain folder's own",
+  "payload": {
+   "cwd": "<root>/plain",
+   "directoryPath": ""
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".hidden",
+      "kind": "directory"
+     },
+     {
+      "path": ".ignore",
+      "kind": "file"
+     },
+     {
+      "path": "Makefile",
+      "kind": "file"
+     },
+     {
+      "path": "alpha-link.txt",
+      "kind": "file"
+     },
+     {
+      "path": "alpha.txt",
+      "kind": "file"
+     },
+     {
+      "path": "beta",
+      "kind": "directory"
+     },
+     {
+      "path": "beta-link",
+      "kind": "directory"
+     },
+     {
+      "path": "node_modules",
+      "kind": "directory"
+     },
+     {
+      "path": "skipped",
+      "kind": "directory"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a plain link",
+  "payload": {
+   "cwd": "<root>/plain",
+   "directoryPath": "beta-link"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "beta-link/delta.ts",
+      "kind": "file"
+     },
+     {
+      "path": "beta-link/gamma.md",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a missing folder",
+  "payload": {
+   "cwd": "<root>/nowhere"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/nowhere",
+      "failure": "workspace_root_not_found",
+      "normalizedCwd": "<root>/nowhere",
+      "message": "Failed to list workspace entries in '<root>/nowhere'.",
+      "cause": {
+       "name": "WorkspaceRootNotExistsError",
+       "message": "Workspace root does not exist: <root>/nowhere"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a missing folder, one of its own",
+  "payload": {
+   "cwd": "<root>/nowhere",
+   "directoryPath": "x"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/nowhere",
+      "failure": "workspace_root_not_found",
+      "normalizedCwd": "<root>/nowhere",
+      "message": "Failed to list workspace entries in '<root>/nowhere'.",
+      "cause": {
+       "name": "WorkspaceRootNotExistsError",
+       "message": "Workspace root does not exist: <root>/nowhere"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a file as the folder",
+  "payload": {
+   "cwd": "<root>/plain/alpha.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/plain/alpha.txt",
+      "failure": "workspace_root_not_directory",
+      "normalizedCwd": "<root>/plain/alpha.txt",
+      "message": "Failed to list workspace entries in '<root>/plain/alpha.txt'.",
+      "cause": {
+       "name": "WorkspaceRootNotDirectoryError",
+       "message": "Workspace root is not a directory: <root>/plain/alpha.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder below a file",
+  "payload": {
+   "cwd": "<root>/plain/alpha.txt/x"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/plain/alpha.txt/x",
+      "failure": "workspace_root_stat_failed",
+      "normalizedCwd": "<root>/plain/alpha.txt/x",
+      "detail": "validate-existing",
+      "message": "Failed to list workspace entries in '<root>/plain/alpha.txt/x'.",
+      "cause": {
+       "name": "WorkspaceRootStatFailedError",
+       "message": "Failed to stat workspace root '<root>/plain/alpha.txt/x' during 'validate-existing'.",
+       "cause": {
+        "name": "PlatformError",
+        "message": "BadResource: FileSystem.stat (<root>/plain/alpha.txt/x)",
+        "cause": {
+         "name": "Error",
+         "message": "ENOTDIR: not a directory, stat '<root>/plain/alpha.txt/x'"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+]
