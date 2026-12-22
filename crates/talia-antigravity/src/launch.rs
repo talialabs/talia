@@ -18,7 +18,7 @@ use talia_claude_cli::{Command, Env};
 use talia_prims::Clock;
 use talia_prims::js::trim;
 
-use crate::managed::{self, Probed, Runtimes};
+use crate::managed::{self, Lease, Probed, Runtimes};
 
 /// Folder below the profile; `agy` joins it to `--gemini-dir`.
 const APP_DATA: &str = "antigravity-acp";
@@ -327,17 +327,25 @@ impl Instance {
     }
 
     /// Prepares the profile and says how to start the agent. Reads and writes
-    /// files. `log`: the name of the agent's own log, in the profile.
+    /// files. `log`: the name of the agent's own log, in the profile. A release
+    /// of the server's own stays while the lease is kept: keep it until the
+    /// agent runs.
     pub fn command(
         &self,
         cwd: &Path,
         extra: &[(String, String)],
         log: Option<&str>,
-    ) -> Result<Command, String> {
+    ) -> Result<(Command, Option<Lease>), String> {
         if let Some(issue) = self.issue() {
             return Err(issue.to_owned());
         }
-        let program = self.executable()?;
+        let (program, lease) = {
+            let runtimes = self.runtime.as_ref().map(|runtime| &runtime.runtimes);
+            let _gate = runtimes.map(|runtimes| runtimes.gate());
+            let program = self.executable()?;
+            let lease = runtimes.and_then(|runtimes| runtimes.lease(&program));
+            (program, lease)
+        };
         self.prepare().map_err(|error| {
             tracing::warn!(%error, "could not prepare Antigravity's profile");
             "The Antigravity profile directory could not be created.".to_owned()
@@ -356,12 +364,13 @@ impl Instance {
             args.push("--log-file".to_owned());
             args.push(logs.join(log).display().to_string());
         }
-        Ok(Command {
+        let command = Command {
             program: program.display().to_string(),
             args,
             env: self.environment(extra),
             cwd: Some(cwd.to_owned()),
-        })
+        };
+        Ok((command, lease))
     }
 
     /// `agy --version`

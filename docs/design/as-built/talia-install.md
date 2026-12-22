@@ -19,13 +19,15 @@ The code that fetches, runs and removes is kept in few files:
 - `run.rs`: all that is run: `tar`, to look into the archive and take the one
   program out of it, and the program itself, asked over ACP who it is.
 - `tree.rs`: all that is removed, moved or made read-only, and the lock folder
-  that two servers on one home share.
+  that two servers on one home share. A lock that another server took for stale
+  is noticed before each step and left alone.
 - `antigravity.rs`: the order of the steps. `release.rs`: which release there is.
   `state.rs`: what the settings page is told. `service.rs`: the four calls.
 
 `talia-antigravity` reads the runtime (`managed.rs`), uses it where no `agy` on
-`PATH` serves (`on_path.rs` asks each, as upstream), holds it while a session runs
-from it, and says `canInstall`.
+`PATH` serves (`on_path.rs` asks each, as upstream), leases a release from the
+moment it is chosen until its process ends, and says `canInstall`. Old releases go
+when a new one is activated and as the server starts.
 
 A release is accepted on its SHA-512, its size, the listing of its archive and
 what the program says of itself, as upstream. Upstream checks no signature, and
