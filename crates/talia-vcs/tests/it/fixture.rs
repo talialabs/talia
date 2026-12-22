@@ -143,15 +143,17 @@ impl Server {
         })
     }
 
-    /// A project in `$ROOT/<folder>`.
-    pub async fn project(&self, id: &'static str, folder: &str) -> Result<()> {
+    /// A project in `$ROOT/<folder>`, titled by its id.
+    pub async fn project(&self, id: &str, folder: &str, tracked: &Value) -> Result<()> {
+        let (id, tracked) = (id.to_owned(), tracked.to_string());
         let root = format!("{}/{folder}", self.root);
         let made = self.store.write(move |tx| {
             tx.run(
                 "INSERT INTO projection_projects
-                   (project_id, title, workspace_root, scripts_json, created_at, updated_at)
-                 VALUES (?1, ?1, ?2, '[]', 'x', 'x')",
-                [id, &root],
+                   (project_id, title, workspace_root, scripts_json, tracked_folders_json,
+                    created_at, updated_at)
+                 VALUES (?1, ?1, ?2, '[]', ?3, 'x', 'x')",
+                [id, root, tracked],
             )
         });
         made.await
@@ -159,22 +161,23 @@ impl Server {
             .map(drop)
     }
 
-    /// A thread with one run. Its title is its id.
+    /// A thread with one run, titled by its id.
     pub async fn thread(
         &self,
-        id: &'static str,
-        project: &'static str,
-        worktree: Option<String>,
-        run: &'static str,
+        id: &str,
+        project: &str,
+        worktree: Option<&str>,
+        run: &str,
     ) -> Result<()> {
         let payload = json!({ "title": id, "projectId": project, "worktreePath": worktree });
+        let [id, project, run] = [id, project, run].map(str::to_owned);
         let made = self.store.write(move |tx| {
             tx.run(
                 "INSERT INTO orchestration_v2_projection_threads
                    (thread_id, project_id, title, default_provider, runtime_mode,
                     interaction_mode, created_at, updated_at, payload_json)
                  VALUES (?1, ?2, ?1, 'claudeAgent', 'full-access', 'default', 'x', 'x', ?3)",
-                [id, project, &payload.to_string()],
+                [&id, &project, &payload.to_string()],
             )?;
             tx.run(
                 "INSERT INTO orchestration_v2_projection_runs

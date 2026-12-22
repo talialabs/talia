@@ -468,6 +468,13 @@ impl SessionRuntime for DeliverySession {
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         self.session.steer_turn(input).await
     }
+    async fn native_turn_kept(
+        &self,
+        thread: &ProviderThread,
+        native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        self.session.native_turn_kept(thread, native_turn_id).await
+    }
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
         self.session.interrupt_turn(input).await
     }

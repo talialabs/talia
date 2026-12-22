@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_claude_cli::transcripts::TranscriptState;
 use talia_claude_events::TurnError;
 use talia_kernel::cause;
@@ -36,13 +36,16 @@ fn stored_title(title: &str) -> Option<&str> {
 }
 
 impl Shared {
-    /// Closes the CLI and the stream of events.
+    /// Ends the stream of events and closes the CLI.
     fn end(&self) {
         self.ended.cancel();
         let live = {
             let mut state = self.lock();
-            // Dropping the answers' senders ends the questions.
-            state.requests.clear();
+            // Upstream stops reading the CLI first, so the end of it is no news:
+            // a turn that runs is left as it is.
+            // Questions are closed, because nothing would read an answer.
+            state.cancel_requests(self.adapter.host.env.now());
+            state.out = None;
             state.mark_stopping()
         };
         if let Some((_, query, _)) = live {
@@ -140,8 +143,31 @@ impl Shared {
         }
     }
 
+    /// `makeProviderThread`, with a session id nobody used.
+    pub(super) fn new_thread(&self, app_thread: Value) -> Value {
+        let native = self.adapter.host.env.uuids.v4();
+        let now = self.adapter.host.env.now();
+        json!({
+            "id": derive::provider_thread(&driver(), None, &native),
+            "driver": DRIVER,
+            "providerInstanceId": self.adapter.id,
+            "providerSessionId": self.session_id,
+            "appThreadId": app_thread,
+            "ownerNodeId": null,
+            "nativeThreadRef": { "driver": DRIVER, "nativeId": native, "strength": "strong" },
+            "nativeConversationHeadRef": null,
+            "status": "idle",
+            "firstRunOrdinal": null,
+            "lastRunOrdinal": null,
+            "handoffIds": [],
+            "forkedFrom": null,
+            "createdAt": now,
+            "updatedAt": now,
+        })
+    }
+
     /// `closeLiveQueryForNativeThread`.
-    async fn close_live(&self) {
+    pub(super) async fn close_live(&self) {
         let live = self.lock().mark_stopping();
         if let Some((_, query, closed)) = live {
             query.close();
@@ -174,32 +200,15 @@ impl SessionRuntime for ClaudeSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,
+            apply_model_selection: true,
+            apply_thread_title: true,
             background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
-        let session = &self.0;
-        let native = session.adapter.host.env.uuids.v4();
-        let now = session.adapter.host.env.now();
-        let mut thread = json!({
-            "id": derive::provider_thread(&driver(), None, &native),
-            "driver": DRIVER,
-            "providerInstanceId": session.adapter.id,
-            "providerSessionId": session.session_id,
-            "appThreadId": input.thread_id,
-            "ownerNodeId": null,
-            "nativeThreadRef": { "driver": DRIVER, "nativeId": native, "strength": "strong" },
-            "nativeConversationHeadRef": null,
-            "status": "idle",
-            "firstRunOrdinal": null,
-            "lastRunOrdinal": null,
-            "handoffIds": [],
-            "forkedFrom": null,
-            "createdAt": now,
-            "updatedAt": now,
-        });
+        let mut thread = self.0.new_thread(json!(input.thread_id));
         if let Some(title) = &input.title {
             thread["nativeMetadata"] = json!({ "title": stored_title(title) });
         }
@@ -232,6 +241,24 @@ impl SessionRuntime for ClaudeSession {
             thread: input.provider_thread.id,
             turn: input.provider_turn_id,
         })
+    }
+
+    async fn apply_model_selection(
+        &self,
+        thread: &ProviderThread,
+        selection: ModelSelection,
+    ) -> Result<(), AdapterError> {
+        self.0.select(thread, &selection).await;
+        Ok(())
+    }
+
+    async fn apply_thread_title(
+        &self,
+        thread: &ProviderThread,
+        title: String,
+    ) -> Result<(), AdapterError> {
+        self.0.retitle(thread, &title).await;
+        Ok(())
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
@@ -270,15 +297,12 @@ impl SessionRuntime for ClaudeSession {
     }
 
     async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
-        let checkpoint = match input.target {
-            RollbackTarget::ThreadStart { checkpoint }
-            | RollbackTarget::Turn { checkpoint, .. } => checkpoint,
-        };
-        Err(AdapterError::RollbackThread {
+        let rolled_back = self.0.roll_back(&input).await;
+        rolled_back.map_err(|error| AdapterError::RollbackThread {
             driver: driver(),
             thread: input.provider_thread.id,
-            checkpoint: Some(checkpoint),
-            cause: Some(cause("Rolling back a Claude thread is not supported yet.")),
+            checkpoint: None,
+            cause: Some(error),
         })
     }
 
@@ -313,6 +337,5 @@ impl SessionRuntime for ClaudeSession {
             let clock = &self.0.adapter.host.env.clock;
             talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
         }
-        self.0.lock().out = None;
     }
 }

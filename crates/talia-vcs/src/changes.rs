@@ -146,6 +146,7 @@ impl Services {
         &self,
         input: VcsRemoveWorktreeInput,
     ) -> Result<Value, RpcError> {
+        self.refuse_used_worktree(&input.cwd, &input.path).await?;
         let request = RemoveWorktree {
             cwd: input.cwd.as_str().into(),
             path: input.path.as_str().into(),

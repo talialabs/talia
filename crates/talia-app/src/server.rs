@@ -38,6 +38,24 @@ pub trait ConfigPart: Send + Sync {
     fn events(&self, _session: &ClientSession, _input: &Value) -> BoxStream<'static, Value> {
         Box::pin(futures_util::stream::empty())
     }
+    /// For a client that asked for a compact form (`ws.ts:798-923`): what this
+    /// part changes in the messages of one stream just before they are sent.
+    fn compactor(
+        &self,
+        _session: &ClientSession,
+        _input: &Value,
+    ) -> Option<Box<dyn ConfigCompactor>> {
+        None
+    }
+}
+
+/// See [`ConfigPart::compactor`].
+pub trait ConfigCompactor: Send {
+    /// Rewrites the `config` of a snapshot. True when it is no longer a
+    /// `ServerConfig` and has to go out as a `compactSnapshot`.
+    fn snapshot(&mut self, config: &mut Map<String, Value>) -> bool;
+    /// Rewrites a later event.
+    fn event(&mut self, event: Value) -> Value;
 }
 
 /// Fields that never change, such as what a feature can do.

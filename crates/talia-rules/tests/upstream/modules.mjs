@@ -93,3 +93,4 @@ export const errors = await upstream("packages/shared/src/orchestrationV2ThreadE
 export const composer = await upstream("packages/shared/src/composerTrigger.ts");
 export const model = await upstream("packages/shared/src/model.ts");
 export const subagents = await upstream("packages/provider-core/src/server/subagentProjection.ts");
+export const notifications = await upstream("packages/provider-core/src/server/notification.ts");

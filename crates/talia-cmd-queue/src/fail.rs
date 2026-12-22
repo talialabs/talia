@@ -15,7 +15,6 @@ use talia_provider::KnownFailure;
 use talia_rules as rules;
 
 use crate::Queue;
-use crate::commit::as_shown;
 
 /// The text of an error that was written for the user (`curatedCauseMessages`).
 /// Any other text may hold an agent's output, so it only goes to the log.
@@ -107,7 +106,7 @@ impl Queue {
             item.updated_at = now;
             let message = records.messages.iter().find(|m| m.id == item.message_id);
             let item = match message {
-                Some(message) => as_shown(item, message),
+                Some(message) => rules::notification_turn_item(item, message, &[]),
                 None => TurnItem::UserMessage(Box::new(item)),
             };
             events.push(draft(EventBody::TurnItemUpdated(Box::new(item))));

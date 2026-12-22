@@ -736,6 +736,10 @@
 {"read":"threadRecords","threadId":"thread:main","fields":["turnItems","messages"],"filter":{"archiveWorkOnly":true},"expect":{"thread":0,"turnItems":[30,32,33,36,37,39,42,43,46,47,48,49,52,55,56,57,58,59,60,62,151],"messages":[26,144,35,145,38,41,45,51,146,61,147,148,63]}},
 {"read":"threadRecords","threadId":"thread:main","fields":["subagents"],"filter":{"subagentIds":["sub:again","sub:settled"]},"expect":{"thread":0,"subagents":[135,137]}},
 {"read":"threadRecords","threadId":"thread:main","fields":["subagents"],"filter":{"subagentRunIds":["run:6"]},"expect":{"thread":0,"subagents":[136,138]}},
+{"read":"threadRecords","threadId":"thread:main","fields":["subagents"],"filter":{"subagentChildThreadIds":["thread:child1","thread:child3"]},"expect":{"thread":0,"subagents":[135,136,137]}},
+{"read":"threadRecords","threadId":"thread:main","fields":["subagents"],"filter":{"subagentChildThreadIds":[]},"expect":{"thread":0,"subagents":[]}},
+{"read":"threadRecords","threadId":"thread:main","fields":["runs"],"filter":{"delegatedDeliveriesOnly":true},"expect":{"thread":0,"runs":[5]}},
+{"read":"threadRecords","threadId":"thread:main","fields":["runs"],"filter":{"delegatedDeliveriesOnly":true,"runIds":["run:1","run:5"]},"expect":{"thread":0,"runs":[5]}},
 {"read":"threadRecords","threadId":"thread:main","fields":["subagents"],"filter":{"subagentStatuses":["completed"]},"expect":{"thread":0,"subagents":[135,136,137]}},
 {"read":"threadRecords","threadId":"thread:main","fields":["subagents"],"filter":{"omitSettledSubagents":true},"expect":{"thread":0,"subagents":[135,136,138]}},
 {"read":"threadRecords","threadId":"thread:main","fields":["subagents"],"filter":{"omitSettledSubagents":{"except":["sub:settled"]}},"expect":{"thread":0,"subagents":[135,136,137,138]}},
@@ -765,5 +769,6 @@
 {"read":"effectIsUnsettled","threadId":"thread:main","effectId":"effect:checkpoint.capture:run:other","expect":false},
 {"read":"commandHasUnsettledEffects","threadId":"thread:main","commandId":"command:effect:checkpoint.capture:run:other","expect":false},
 {"read":"effectIsUnsettled","threadId":"thread:main","effectId":"effect:none","expect":false},
-{"read":"commandHasUnsettledEffects","threadId":"thread:main","commandId":"command:effect:none","expect":false}
+{"read":"commandHasUnsettledEffects","threadId":"thread:main","commandId":"command:effect:none","expect":false},
+{"read":"folderUsers","threadId":"thread:none","expect":[{"id":"thread:empty","projectId":"project:reads","worktreePath":null,"parentThreadId":null,"isSubagent":false,"folders":[]},{"id":"thread:main","projectId":"project:reads","worktreePath":null,"parentThreadId":null,"isSubagent":false,"folders":["<workspace>","<workspace>","<workspace>","<workspace>"]},{"id":"thread:other","projectId":"project:reads","worktreePath":null,"parentThreadId":null,"isSubagent":false,"folders":["<workspace>","<workspace>"]},{"id":"thread:history","projectId":"project:reads","worktreePath":null,"parentThreadId":null,"isSubagent":false,"folders":[]}]}
 ]}

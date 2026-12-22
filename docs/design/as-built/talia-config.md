@@ -16,7 +16,9 @@ It needs `ServerOptions`, `Env` and `Environment` (from `talia-web`).
 
 ## Missing
 
-- The compact snapshot and `snapshotUnchanged`: a full snapshot is always valid.
+- `snapshotUnchanged` and `modelCapabilityProfiles`: a full snapshot is always
+  valid. A part compacts its own fields through `ConfigPart::compactor` (the
+  sparse settings and the overrides-only keybindings, by `talia-settings`).
 - Editor, file manager, remote-open and direct endpoint discovery (empty lists).
 - Environment themes, usage limits and host pressure events.
 - `lastEventLoopStall`, and the `legacyThreadMigration` lifecycle event.

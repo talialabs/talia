@@ -6,6 +6,7 @@
 //!
 //! - [`starter`](Starter): the order of a start.
 //! - `load`: which native thread the turn runs in.
+//! - `dropped`: stopped turns that the agent did not keep.
 //! - `checks`: what is refused before that.
 //! - `context`, `prompt`, `notes`: what is sent.
 //! - `handoff`, `history`: what the agent missed of earlier turns.
@@ -26,6 +27,7 @@ mod checks;
 mod context;
 mod controls;
 mod delivery;
+mod dropped;
 mod effects;
 mod failure;
 mod handoff;

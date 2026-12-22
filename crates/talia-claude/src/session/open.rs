@@ -20,7 +20,7 @@ use crate::catalog::Selection;
 use crate::launch::{self, LaunchError};
 use crate::lookup::{adopt_task_list, task_list_id};
 use crate::policy::{PolicyKey, QueryPolicy, permission_mode, query_policy};
-use crate::prompt::{Budget, Draft, compose, resume_message, with_effort};
+use crate::prompt::{Budget, Draft, PromptError, compose, resume_message, with_effort};
 use crate::query_options;
 use crate::settings::{Availability, ClaudeSettings, Instance, sdk_settings, set, var};
 
@@ -124,7 +124,16 @@ impl Shared {
         };
 
         let ready = self.process_for(input, &native, policy, selection).await?;
-        self.apply_title(&ready, input).await;
+        // The turn has a selection of its own.
+        self.with_live(ready.process, |live| live.pending_selection = None);
+        let title = input.app_thread.title.as_str();
+        // A session of before a restart left it on the thread.
+        let recorded = input.provider_thread.native_metadata.as_ref();
+        let recorded = recorded.and_then(|metadata| metadata.title.as_ref()?.as_ref());
+        let known = self.lock().events.applied_title(&ready.native).is_some();
+        if known || recorded.is_none_or(|recorded| recorded.as_str() != title) {
+            self.apply_title(&ready.query, &ready.native, title).await;
+        }
         let window = {
             let instance = Arc::clone(&self.adapter.instance);
             let selection = input.model_selection.clone();
@@ -268,29 +277,7 @@ impl Shared {
             })
         })
         .await?
-        .map_err(cause)
-    }
-
-    /// `applySessionTitle`. A title that did not take is tried again next turn.
-    async fn apply_title(self: &Arc<Self>, ready: &Ready, input: &StartTurn) {
-        let (query, native) = (&ready.query, ready.native.as_str());
-        let title = input.app_thread.title.as_str();
-        // A session of before a restart left it on the thread.
-        let recorded = input.provider_thread.native_metadata.as_ref();
-        let recorded = recorded.and_then(|metadata| metadata.title.as_ref()?.as_ref());
-        let applied = {
-            let state = self.lock();
-            let applied = state.events.applied_title(native);
-            applied.or(recorded.map(|title| title.as_str())) == Some(title)
-        };
-        if applied {
-            return;
-        }
-        let clock = &self.adapter.host.env.clock;
-        let answer =
-            talia_prims::clock::timeout(&**clock, TEN_SECONDS, query.rename_session(title)).await;
-        let applied = matches!(answer, Some(Ok(()))).then_some(title);
-        self.update(|state, now| state.events.title_applied(native, applied, now));
+        .map_err(prompt_error)
     }
 
     /// `openQuery`: the running CLI where it can take the turn, a new one
@@ -401,6 +388,7 @@ impl Shared {
                 policy,
                 key,
                 selection,
+                pending_selection: None,
                 launch_settings: reads.launch_settings,
                 cwd,
                 prompt_suggestions: suggestions,
@@ -421,7 +409,7 @@ impl Shared {
         tokio::spawn(Arc::clone(self).pump(ready.process, query, messages, closed));
         if !resume {
             // The new session was started with the title.
-            self.update(|state, now| state.events.title_applied(native, Some(&title), now));
+            self.lock().events.title_applied(native, Some(&title));
         }
         Ok(ready)
     }
@@ -447,33 +435,19 @@ impl Shared {
                 live.opened_mode.clone(),
             )
         };
-        let set = |change: &dyn Fn(&mut Live)| {
-            let mut state = self.lock();
-            if let Some(live) = state.live.as_mut().filter(|live| live.process == process) {
-                change(live);
-            }
-        };
         if current.query_identity != selection.query_identity {
             let same_model = current.api_model_id == selection.api_model_id;
             let mode_fits = opened_mode == policy.permission_mode.as_str();
             if !current.can_become(selection) || !(same_model || mode_fits) {
                 return Ok(None);
             }
-            // A failed change leaves the model unknown, so it is set again.
-            let changed = async {
-                if current.query_identity.is_empty() || !same_model {
-                    query.set_model(Some(&selection.api_model_id)).await?;
-                }
-                query.apply_flag_settings(selection.live_settings()).await
-            };
+            // Claude Code refuses some changes, such as to a model the
+            // organization does not allow. A new CLI settles it.
+            let changed = self.apply_selection(process, &query, &current, selection);
             if let Err(error) = changed.await {
-                // Claude Code refuses some changes, such as to a model the
-                // organization does not allow. A new CLI settles it.
                 tracing::warn!(%error, "Claude refused the new model selection");
-                set(&|live| live.selection.query_identity.clear());
                 return Ok(None);
             }
-            set(&|live| live.selection = selection.clone());
         }
         // A plan that was not approved leaves Claude in plan mode. Other modes
         // may be a restriction, which has to stay.
@@ -493,7 +467,7 @@ impl Shared {
                 }
                 Err(error) => return Err(cause(error)),
             };
-            set(&|live| live.mode.clone_from(&now));
+            self.with_live(process, |live| live.mode = now);
         }
         let state = self.lock();
         let live = state.live.as_ref();
@@ -641,6 +615,20 @@ fn set_default(env: &mut Env, name: &str, value: &str) {
 
 fn mode_named(mode: &str) -> Option<PermissionMode> {
     serde_json::from_value(mode.into()).ok()
+}
+
+pub(super) fn prompt_error(error: PromptError) -> Cause {
+    let reason = match error {
+        PromptError::Unreadable { .. } => Some("attachment_unreadable"),
+        PromptError::ImageType(_) | PromptError::Id(_) => None,
+    };
+    cause(AdapterError::Protocol {
+        driver: driver(),
+        detail: error.to_string(),
+        reason,
+        payload: None,
+        cause: None,
+    })
 }
 
 pub(super) fn turn_error(error: TurnError) -> AdapterError {

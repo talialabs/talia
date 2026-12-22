@@ -1,7 +1,8 @@
-//! Edits of `settings.json` made beside the server (`startWatcher`,
-//! `serverSettings.ts:1703-1770`). Upstream watches the directory and waits
-//! 100 ms for a burst of events to end; talia looks at the file every 100 ms
-//! and reads it once it has stopped changing.
+//! Edits of `settings.json` and `keybindings.json` made beside the server
+//! (upstream's `startWatcher`s). Upstream watches the directory and waits
+//! 100 ms for a burst of events to end; talia has no file watcher among its
+//! dependencies, so one task looks at both files every two seconds, and reads
+//! one once it has stopped changing for 100 ms.
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -11,9 +12,13 @@ use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
+use crate::keybindings::Keybindings;
 use crate::service::SettingsService;
 
-const EVERY: Duration = Duration::from_millis(100);
+/// Between two looks: a server on a laptop should not wake it up more often.
+const EVERY: Duration = Duration::from_secs(2);
+/// How long a changed file has to stay as it is to be read.
+const SETTLED: Duration = Duration::from_millis(100);
 
 /// What tells one version of the file from the next, through a link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,27 +40,67 @@ pub(crate) fn fingerprint(path: &Path) -> Option<Fingerprint> {
     })
 }
 
-/// Reloads the settings after each change of the file since `seen`, until
-/// `shutdown`.
+/// One file as it was last read.
+pub(crate) struct Watched {
+    seen: Option<Fingerprint>,
+}
+
+impl Watched {
+    /// To be taken before the file is read, so that no later edit goes
+    /// unnoticed.
+    pub(crate) fn new(path: &Path) -> Self {
+        Self {
+            seen: fingerprint(path),
+        }
+    }
+
+    /// Whether the file changed since it was seen. Waits for a file that is
+    /// still being written.
+    async fn changed(&mut self, path: &Path) -> bool {
+        let mut now = fingerprint(path);
+        if now == self.seen {
+            return false;
+        }
+        loop {
+            tokio::time::sleep(SETTLED).await;
+            let again = fingerprint(path);
+            if again == now {
+                break;
+            }
+            now = again;
+        }
+        self.seen = now;
+        true
+    }
+}
+
+/// Has each file read again after it changes, until `shutdown`.
 pub(crate) async fn watch(
-    service: Arc<SettingsService>,
-    mut seen: Option<Fingerprint>,
+    settings: Arc<SettingsService>,
+    mut settings_file: Watched,
+    keybindings: Arc<Keybindings>,
+    mut keybindings_file: Watched,
     shutdown: CancellationToken,
 ) {
-    let mut unsettled = seen;
-    loop {
-        tokio::select! {
-            () = shutdown.cancelled() => return,
-            () = tokio::time::sleep(EVERY) => {}
-        }
-        let now = fingerprint(service.path());
-        // A file still being written is left for the next look.
-        if now != seen && now == unsettled {
-            seen = now;
-            if let Err(error) = service.revalidate().await {
+    let look = async {
+        loop {
+            tokio::time::sleep(EVERY).await;
+            if keybindings_file.changed(keybindings.path()).await {
+                let changed = keybindings.clone();
+                if let Err(error) = tokio::task::spawn_blocking(move || changed.revalidate()).await
+                {
+                    tracing::warn!(%error, "failed to read changed keybindings");
+                }
+            }
+            if settings_file.changed(settings.path()).await
+                && let Err(error) = settings.revalidate().await
+            {
                 tracing::warn!(%error, "failed to read changed settings");
             }
         }
-        unsettled = now;
+    };
+    tokio::select! {
+        () = shutdown.cancelled() => {}
+        () = look => {}
     }
 }

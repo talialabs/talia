@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use futures_util::stream::{self, BoxStream, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
-    App, ClientSession, ConfigPart, ConfigParts, Feature, Registry, RpcRequest, ServerOptions,
-    WelcomeTargets,
+    App, ClientSession, ConfigCompactor, ConfigPart, ConfigParts, Feature, Registry, RpcRequest,
+    ServerOptions, WelcomeTargets,
 };
 use talia_config::{ConfigFeature, Host};
 use talia_kernel::{Env, SettingsReader};
@@ -95,6 +95,23 @@ impl ConfigPart for Part {
             .boxed(),
             None => stream::empty().boxed(),
         }
+    }
+    fn compactor(&self, _: &ClientSession, input: &Value) -> Option<Box<dyn ConfigCompactor>> {
+        (input["sparseSettings"] == true).then(|| Box::new(Mark) as Box<dyn ConfigCompactor>)
+    }
+}
+
+/// Stands for a part whose client asked for a compact form.
+struct Mark;
+
+impl ConfigCompactor for Mark {
+    fn snapshot(&mut self, config: &mut Map<String, Value>) -> bool {
+        config.insert("marked".to_owned(), json!(true));
+        true
+    }
+    fn event(&mut self, mut event: Value) -> Value {
+        event["marked"] = json!(true);
+        event
     }
 }
 
@@ -204,8 +221,12 @@ impl talia_app::RpcSink for Sink {
 
 impl Server {
     fn subscribe(&self, method: &str) -> Subscription {
+        self.subscribe_with(method, json!({}))
+    }
+
+    fn subscribe_with(&self, method: &str, input: Value) -> Subscription {
         let (sender, items) = mpsc::unbounded_channel();
-        let request = RpcRequest::local(method, json!({}));
+        let request = RpcRequest::local(method, input);
         let stop = request.cancelled.clone();
         let rpc = self.app.rpc.clone();
         tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });
@@ -259,6 +280,21 @@ async fn upstreams_own_config_passes_through_unchanged() {
     let ours: Vec<&String> = ours.as_object().expect("an object").keys().collect();
     let theirs: Vec<&String> = theirs.as_object().expect("an object").keys().collect();
     assert_eq!(ours, theirs);
+}
+
+#[tokio::test]
+async fn a_part_compacts_the_snapshot_and_the_events() {
+    let server = server(Map::new());
+    let input = json!({ "sparseSettings": true });
+    let mut subscription = server.subscribe_with("subscribeServerConfig", input);
+    let snapshot = subscription.next().await;
+    assert_eq!(snapshot["type"], "compactSnapshot");
+    assert_eq!(snapshot["config"]["marked"], true);
+
+    let statuses =
+        json!({ "version": 1, "type": "providerStatuses", "payload": { "providers": [] } });
+    server.events.send(statuses).expect("listening");
+    assert_eq!(subscription.next().await["marked"], true);
 }
 
 #[tokio::test]
