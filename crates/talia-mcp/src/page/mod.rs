@@ -1,9 +1,11 @@
 //! What `html_render` does to a page before it is stored (`HtmlRender.ts`):
 //! the file is read under upstream's rules, viewport heights are refused, the
 //! theme bootstrap goes in first and local images are written into the page.
+//! [`theme`] is the colours it is then drawn with.
 
 mod files;
 mod markup;
+pub(crate) mod theme;
 
 pub(crate) use files::Internal;
 

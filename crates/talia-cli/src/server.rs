@@ -21,7 +21,7 @@ use crate::failure::Failure;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Running {
     version: u8,
-    pid: i32,
+    pub pid: i32,
     pub origin: String,
     // What `pair` tells another device. A server writes all three; a command
     // that only needs the origin does without them.
