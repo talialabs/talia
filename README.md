@@ -2,11 +2,11 @@
 
 # talia
 
-A server for coding agents, written in Rust. The web app of [T3 Code](https://t3.codes) runs on it unchanged. In development; the code is on the [`rewrite`](../../tree/rewrite) branch.
+A server for coding agents, written in Rust. The web app of [T3 Code](https://t3.codes) runs on it unchanged. In development: `main` gets the code after each full check, the newest is on [`rewrite`](../../tree/rewrite).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
-  <img src="progress/calls-light.svg" width="760" alt="114 of 281 calls work on talia, over time">
+  <img src="progress/calls-light.svg" width="760" alt="127 of 281 calls work on talia, over time">
 </picture>
 
 <picture>
@@ -23,5 +23,5 @@ Calls differ in size and importance, and a few won’t be built, so this isn’t
 
 <sub>Measured on 22 December with invented data: 3,000 threads, a 930 MB database. One run each on a busy machine, so differences below 2× mean nothing. T3 Code’s server ran from its sources, which makes its start slower than the installed app’s. talia does less so far.</sub>
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 09:55 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 114/33/1897/779/ -->
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:02 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 127/13/1897/812/ -->
