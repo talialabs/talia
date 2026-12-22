@@ -19,6 +19,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_thread_configure` | reads, and changes the model and its options; refuses a change of provider |
 | `t3_thread_search`, `t3_thread_update`, `t3_thread_interrupt` | work, here and in linked environments |
 | `t3_project_list` | works, here and in linked environments; a default model of a switched-off provider is not dropped |
+| `t3_project_read`, `_create`, `_update`, `_delete`, `_clone` | work, here and in linked environments (`talia-projects` answers them as `ProjectActions`, `talia-pull-requests` clones) |
 | `t3_environment_links`, `t3_environment_link`, `t3_environment_unlink` | work; `talia-peers` answers them (`LinkedEnvironments`) |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `t3_workflow_stop` | works, here and in linked environments; `talia-claude` answers it (`ClaudeWorkflows`) |
@@ -28,6 +29,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
+| `t3_workflow` | lists, reads, starts, resumes, cancels, hooks, the key-value store; signals and questions are not built. `talia-workflows` answers it (`WorkflowRuns`); only clients from outside are listed it |
 | `t3_submit_output`, `outputSchema` of `t3_thread_send` and `t3_thread_launch` | work; the checks are `talia-run-output` |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `orchestrator_capabilities` | works; `talia-cmd-delegation` answers it (`DelegatedTasks::capabilities`) |
@@ -195,13 +197,18 @@ answers a permission. Compared with upstream's answers
 (`tests/upstream/TaliaMcpPending.test.ts`), and run through a whole server in
 talia-server's `first_turn/agent_tools.rs`.
 
+## Workflow runs
+
+`tools/workflows.rs` is upstream's `toolkits/workflows`; the runs are `talia-workflows`' (`agent.rs`). Reading a list, a run, the questions or the store needs no more than the sign-in. Everything that changes something, and `hooks`, whose paths hold the secret token that starts a run, needs a linked, working caller with full-access/default access (`Calling::broadest_access`). The catalogue's non-blank check covers only tools a thread is listed, so this tool checks its own texts.
+
+`it::threads` compares five callers' calls with upstream's answers over a stand-in for the engine (`wire/workflow-*.json`); the queries are tested in `talia-workflows`. Not compared with upstream: what a real engine's runs look like through this tool, and the filters and paging of `list`. `signal` and `withdraw` check their arguments and then refuse, saying nothing was done.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
 - `t3_thread_send_attachments`; uploads only for a move (`t3_attachment_prepare_upload`/`_discard`).
-- The project tools beyond the list, themes; preview, devices, issues; watching pull requests and review guides.
+- Themes; preview, devices, issues; watching pull requests and review guides.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - MCP apps of Codex sessions.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
@@ -220,7 +227,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Handover: porting the missing agent tools (`feat/agent-tools-2`)
 
-The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
+The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; ~~`t3_workflow`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
 
 ### How a tool is added
 

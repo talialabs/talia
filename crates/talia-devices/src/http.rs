@@ -1,21 +1,32 @@
-//! Plain requests to a device hub or a gateway: whole bodies, bounded.
+//! Requests to a device hub or a gateway: whole bodies, bounded, and the
+//! proxy's streamed ones.
 
 use std::sync::{Arc, OnceLock};
 
-use http_body_util::{BodyExt as _, Full, Limited};
-use hyper::body::Bytes;
-use hyper::{Method, Request};
+use axum::body::Body;
+use http_body_util::{BodyExt as _, Limited};
+use hyper::body::{Bytes, Incoming};
+use hyper::{Method, Request, Response};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type Plain = Client<HttpConnector, Body>;
+type Tls = Client<HttpsConnector<HttpConnector>, Body>;
 
 const MAX_BODY: usize = 64 * 1024 * 1024;
 
+/// The two clients: a hub and a daemon on this machine are spoken to in the
+/// clear, so a machine without root certificates still has its devices.
 #[derive(Clone, Default)]
-pub struct Http(Arc<OnceLock<Option<Pool>>>);
+pub struct Http(Arc<Pools>);
+
+#[derive(Default)]
+struct Pools {
+    plain: OnceLock<Plain>,
+    tls: OnceLock<Option<Tls>>,
+}
 
 #[derive(Debug)]
 pub struct Reply {
@@ -38,24 +49,37 @@ pub struct HttpError(pub String);
     deprecated,
     reason = "ring: aws-lc-rs is a C library that takes minutes to build"
 )]
-fn connect() -> Option<Pool> {
+fn secure() -> Option<Tls> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
         .with_provider_and_native_roots(provider)
         .map_err(|error| tracing::warn!(%error, "no TLS for device hosts"))
         .ok()?
-        .https_or_http()
+        .https_only()
         .enable_http1()
         .build();
     Some(Client::builder(TokioExecutor::new()).build(connector))
 }
 
 impl Http {
-    fn pool(&self) -> Result<&Pool, HttpError> {
-        self.0
-            .get_or_init(connect)
-            .as_ref()
-            .ok_or_else(|| HttpError("no HTTP client".to_owned()))
+    async fn request(&self, request: Request<Body>) -> Result<Response<Incoming>, HttpError> {
+        let answer = if request.uri().scheme_str() == Some("https") {
+            let tls = self.0.tls.get_or_init(secure).as_ref();
+            let tls = tls.ok_or_else(|| HttpError("no TLS for device hosts".to_owned()))?;
+            tls.request(request)
+        } else {
+            let plain = || Client::builder(TokioExecutor::new()).build_http();
+            self.0.plain.get_or_init(plain).request(request)
+        };
+        answer.await.map_err(|error| HttpError(error.to_string()))
+    }
+
+    /// Sends a request as it is and streams the answer.
+    pub(crate) async fn forward(
+        &self,
+        request: Request<Body>,
+    ) -> Result<Response<Incoming>, HttpError> {
+        self.request(request).await
     }
 
     pub async fn send(
@@ -70,13 +94,9 @@ impl Http {
             request = request.header(*name, *value);
         }
         let request = request
-            .body(Full::new(Bytes::from(body.unwrap_or_default())))
+            .body(Body::from(body.unwrap_or_default()))
             .map_err(|error| HttpError(error.to_string()))?;
-        let response = self
-            .pool()?
-            .request(request)
-            .await
-            .map_err(|error| HttpError(error.to_string()))?;
+        let response = self.request(request).await?;
         let status = response.status().as_u16();
         let body = Limited::new(response.into_body(), MAX_BODY)
             .collect()

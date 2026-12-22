@@ -2,16 +2,20 @@
 //! (`HandoffGit.test.ts`).
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use talia_git::SubmoduleMode;
+use talia_git::{GitDriver, GitSettings, SubmoduleMode};
 use talia_kernel::KeyedLocks;
+use talia_kernel::testing::CountingUuids;
 use tokio_util::sync::CancellationToken;
 
-use super::{HANDOFF, World, write};
+use super::{HANDOFF, World, environment, stuck_git, write};
 use crate::git::Applied;
 use crate::git::apply::{ApplyRequest, apply_in};
 use crate::git::pack::Package;
+use crate::git::run::Repo;
 use crate::receive::Bundle;
 use crate::refusal::Refusal;
 
@@ -285,5 +289,309 @@ async fn an_lfs_file_inside_a_submodule_does_not_move() {
     assert_eq!(
         refused(world.pack(Vec::new()).await),
         "Thread moves do not support Git LFS files inside submodules."
+    );
+}
+
+/// A move that failed left nothing behind.
+async fn refused_without_a_trace(
+    world: &World,
+    package: &Package,
+    submodules: Option<SubmoduleMode>,
+    fenced: bool,
+) -> String {
+    let before = world.refs_there();
+    let message = refused(world.apply_as(package, submodules, fenced).await);
+    assert_eq!(world.refs_there(), before);
+    assert!(!world.worktree().exists());
+    message
+}
+
+#[tokio::test]
+async fn a_submodule_address_cannot_be_a_folder_of_this_machine() {
+    let world = World::new();
+    world.moved_pins();
+    let package = world.pack(Vec::new()).await.unwrap();
+    // Only the user's own configuration allowed folders.
+    fs::remove_file(world.dir.path().join(".gitconfig")).unwrap();
+
+    let message = refused_without_a_trace(&world, &package, None, false).await;
+    assert!(
+        message.starts_with("Submodule module at commit "),
+        "{message}"
+    );
+}
+
+/// Two gitlinks whose `.gitmodules` was written by hand.
+fn declare(world: &World, modules: [(&str, &str, &std::path::Path); 2]) {
+    let source = &world.source;
+    let mut written = String::new();
+    for (name, path, url) in modules {
+        let url = url.to_str().unwrap();
+        written += &format!("[submodule \"{name}\"]\n\tpath = {path}\n\turl = {url}\n");
+        let commit = world.git(source, &["rev-parse", "HEAD"]);
+        let gitlink = format!("160000,{commit},{path}");
+        world.git(source, &["update-index", "--add", "--cacheinfo", &gitlink]);
+        fs::create_dir_all(source.join(path)).unwrap();
+    }
+    write(source, ".gitmodules", &written);
+    world.git(source, &["add", ".gitmodules"]);
+    world.git(source, &["commit", "--quiet", "-m", "Declare two"]);
+}
+
+#[tokio::test]
+async fn names_whose_git_directories_would_overlap_are_refused_before_any_clone() {
+    let world = World::new();
+    let nowhere = std::path::Path::new("/nowhere");
+    declare(
+        &world,
+        [("foo", "dir-a", nowhere), ("foo/hooks", "dir-b", nowhere)],
+    );
+    let package = world.pack(Vec::new()).await.unwrap();
+
+    assert_eq!(
+        refused_without_a_trace(&world, &package, None, false).await,
+        "Submodules dir-a and dir-b have overlapping Git metadata names (foo and foo/hooks)."
+    );
+}
+
+#[tokio::test]
+async fn sibling_names_and_dotted_paths_are_taken() {
+    let world = World::new();
+    world.allow_folders();
+    let (lib, _) = world.library("lib");
+    let url = lib.to_str().unwrap();
+    world.git(&world.source, &["switch", "--quiet", "-c", "feature/move"]);
+    for (name, path) in [("deps/objects", "..vendor"), ("deps/library", "library")] {
+        let args = ["submodule", "add", "--quiet", "--name", name, url, path];
+        world.git(&world.source, &args);
+    }
+    let package = world.pack(Vec::new()).await.unwrap();
+
+    let applied = world.apply_as(&package, None, false).await.unwrap();
+    let folder = PathBuf::from(&applied.worktree_path);
+    assert!(folder.join("..vendor/lib.txt").exists());
+    assert!(folder.join("library/lib.txt").exists());
+}
+
+#[tokio::test]
+async fn a_relative_address_is_one_of_the_remote_here_and_no_hook_runs() {
+    let world = World::new();
+    world.allow_folders();
+    world.library("rel");
+    world.git(&world.source, &["switch", "--quiet", "-c", "feature/move"]);
+    let add = ["submodule", "add", "--quiet", "../rel.git", "rel"];
+    world.git(&world.source, &add);
+    let package = world.pack(Vec::new()).await.unwrap();
+
+    // Hooks of this user: from their hooks folder and from their template.
+    let marker = world.dir.path().join("hook-ran");
+    let hooks = world.dir.path().join("template/hooks");
+    for name in ["post-checkout", "reference-transaction"] {
+        let script = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
+        write(&hooks, name, &script);
+        let executable = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(hooks.join(name), executable).unwrap();
+    }
+    let config = format!(
+        "[protocol \"file\"]\n\tallow = always\n[core]\n\thooksPath = {}\n[init]\n\ttemplateDir = {}\n",
+        hooks.display(),
+        world.dir.path().join("template").display()
+    );
+    write(world.dir.path(), ".gitconfig", &config);
+
+    let applied = world.apply_as(&package, None, false).await.unwrap();
+    let folder = PathBuf::from(&applied.worktree_path);
+    assert!(folder.join("rel/lib.txt").exists());
+    assert!(!marker.exists(), "a hook ran");
+}
+
+#[tokio::test]
+async fn a_program_of_the_users_own_configuration_is_not_looked_for_among_sent_files() {
+    let world = World::new();
+    world.git(&world.source, &["switch", "--quiet", "-c", "feature/move"]);
+    let ran = world.dir.path().join("ran");
+    let script = format!("#!/bin/sh\ntouch '{}'\nexit 1\n", ran.display());
+    write(&world.source, "tool", &script);
+    let executable = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(world.source.join("tool"), executable).unwrap();
+    let remote = std::path::Path::new("git@example.invalid:lib.git");
+    declare(&world, [("a", "a", remote), ("b", "b", remote)]);
+    let package = world.pack(Vec::new()).await.unwrap();
+    let config = "[core]\n\tsshCommand = ./tool\n";
+    write(world.dir.path(), ".gitconfig", config);
+
+    let message = refused_without_a_trace(&world, &package, None, false).await;
+    assert!(message.starts_with("Submodule a at commit "), "{message}");
+    assert!(!ran.exists(), "a sent file ran");
+}
+
+#[tokio::test]
+async fn a_limited_link_takes_no_nested_one_from_a_commit_it_changed() {
+    let world = World::new();
+    world.allow_folders();
+    let (inner, _) = world.library("inner");
+    let (outer, seed) = world.library("outer");
+    let source = &world.source;
+    world.add_module(source, &outer, "module");
+    world.commit(source, "Add the submodule");
+    world.git(source, &["push", "--quiet", "origin", "main"]);
+    world.git(&world.there, &["pull", "--quiet", "origin", "main"]);
+
+    // The same address under another name must not take that one's override.
+    let kept = fs::read_to_string(source.join(".gitmodules")).unwrap();
+    let renamed = kept.replace("[submodule \"module\"]", "[submodule \"private\"]");
+    write(source, ".gitmodules", &renamed);
+    let other = inner.to_str().unwrap();
+    world.git(&world.there, &["config", "submodule.private.url", other]);
+    let package = world.pack(Vec::new()).await.unwrap();
+    let applied = world.apply_as(&package, None, true).await.unwrap();
+    let folder = PathBuf::from(&applied.worktree_path);
+    let origin = world.git(&folder.join("module"), &["remote", "get-url", "origin"]);
+    assert_eq!(origin, outer.to_str().unwrap());
+    let remove = ["worktree", "remove", "--force", &applied.worktree_path];
+    world.git(&world.there, &remove);
+    write(source, ".gitmodules", &kept);
+
+    // The submodule moves on to a commit that brings one of its own.
+    world.add_module(&seed, &inner, "nested");
+    world.commit(&seed, "Add a nested one");
+    world.git(&seed, &["push", "--quiet", "origin", "main"]);
+    let module = source.join("module");
+    world.git(&module, &["pull", "--quiet", "origin", "main"]);
+    let update = ["submodule", "update", "--init", "--recursive", "--quiet"];
+    world.git(source, &[&["-C", "module"][..], &update[..]].concat());
+    let package = world.pack(Vec::new()).await.unwrap();
+
+    assert_eq!(
+        refused(world.apply_as(&package, None, true).await),
+        "Submodule module/nested comes from a changed submodule commit, which requires a full-access link."
+    );
+}
+
+#[tokio::test]
+async fn update_none_skips_a_submodule_nested_or_not_and_the_local_configuration_decides() {
+    let world = World::new();
+    world.allow_folders();
+    let (optional, _) = world.library("optional");
+    let (nested, _) = world.library("nested");
+    let (outer, seed) = world.library("outer");
+    world.add_module(&seed, &nested, "nested-opt");
+    let none = "submodule.nested-opt.update";
+    world.git(&seed, &["config", "-f", ".gitmodules", none, "none"]);
+    world.commit(&seed, "Add an opt-in nested one");
+    world.git(&seed, &["push", "--quiet", "origin", "main"]);
+    let source = &world.source;
+    world.add_module(source, &optional, "vendor/opt");
+    let none = "submodule.vendor/opt.update";
+    world.git(source, &["config", "-f", ".gitmodules", none, "none"]);
+    world.add_module(source, &outer, "outer");
+    world.commit(source, "Add both");
+    world.git(source, &["push", "--quiet", "origin", "main"]);
+    world.git(&world.there, &["pull", "--quiet", "origin", "main"]);
+    world.git(source, &["switch", "--quiet", "-c", "feature/move"]);
+    let deinit = [
+        "submodule",
+        "deinit",
+        "--force",
+        "--quiet",
+        "--",
+        "vendor/opt",
+    ];
+    world.git(source, &deinit);
+    let package = world.pack(Vec::new()).await.unwrap();
+
+    let applied = world.apply_as(&package, None, false).await.unwrap();
+    let folder = PathBuf::from(&applied.worktree_path);
+    let cloned = |at: &str| folder.join(at).join(".git").exists();
+    assert!(!cloned("vendor/opt") && cloned("outer") && !cloned("outer/nested-opt"));
+    let remove = ["worktree", "remove", "--force", &applied.worktree_path];
+    world.git(&world.there, &remove);
+
+    let included = world.dir.path().join("included.config");
+    let included = included.to_str().unwrap();
+    let there = &world.there;
+    world.git(
+        there,
+        &["config", "-f", included, "submodule.outer.update", "none"],
+    );
+    world.git(there, &["config", "include.path", included]);
+    world.git(
+        there,
+        &["config", "submodule.vendor/opt.update", "checkout"],
+    );
+    let applied = world.apply_as(&package, None, false).await.unwrap();
+    let folder = PathBuf::from(&applied.worktree_path);
+    let cloned = |at: &str| folder.join(at).join(".git").exists();
+    assert!(cloned("vendor/opt") && !cloned("outer"));
+}
+
+/// A move whose clone never ends, ended by `end`, which is told when the clone
+/// was reached.
+async fn stuck_in_a_clone(end: fn(&CancellationToken)) -> (World, String) {
+    let world = World::new();
+    world.moved_pins();
+    let package = world.pack(Vec::new()).await.unwrap();
+    let before = world.refs_there();
+    let (program, reached) = stuck_git(world.dir.path(), "clone");
+    let mut settings = GitSettings::new(environment(world.dir.path()));
+    settings.program = program;
+    let ids = Arc::new(CountingUuids::default());
+    let stuck = Repo::new(GitDriver::new(settings, ids).without_hooks());
+    let stop = CancellationToken::new();
+    let sent = Bundle {
+        attachment_id: "pending-bundle".to_owned(),
+        branch: package.branch.clone(),
+        tip: package.tip.clone(),
+        snapshot: package.snapshot.clone(),
+    };
+    let file = world.dir.path().join("sent.bundle");
+    fs::write(&file, &package.bytes).unwrap();
+    let request = ApplyRequest {
+        repo_root: world.there.to_str().unwrap(),
+        handoff_id: HANDOFF,
+        bundle_path: &file,
+        bundle: &sent,
+        extras: &[],
+        submodules: None,
+        fenced: false,
+        stop: &stop,
+    };
+    let folder = world.worktree();
+    let locks = KeyedLocks::default();
+    let ending = stop.clone();
+    let ended = async move {
+        // Reading a pipe waits for its writer.
+        let read = tokio::task::spawn_blocking(move || fs::read(reached).unwrap());
+        read.await.unwrap();
+        end(&ending);
+    };
+    let apply = apply_in(&stuck, &locks, &request, |_| Ok(folder));
+    let (applied, ()) = tokio::join!(apply, ended);
+    let message = refused(applied);
+    assert_eq!(world.refs_there(), before);
+    assert!(!world.worktree().exists());
+    (world, message)
+}
+
+#[tokio::test]
+async fn a_stop_during_a_clone_takes_everything_back() {
+    let (_world, message) = stuck_in_a_clone(CancellationToken::cancel).await;
+    assert_eq!(message, "This environment is stopping.");
+}
+
+#[tokio::test]
+async fn submodules_that_take_too_long_are_given_up_on() {
+    // The clock stands, and then jumps past the limit.
+    let jump = |_: &CancellationToken| {
+        tokio::task::spawn(async {
+            tokio::time::pause();
+            tokio::time::advance(std::time::Duration::from_secs(121)).await;
+            tokio::time::resume();
+        });
+    };
+    let (_world, message) = stuck_in_a_clone(jump).await;
+    assert_eq!(
+        message,
+        "Checking out submodule module took too long. Check network speed or repository access on this machine, then move again."
     );
 }

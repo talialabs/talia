@@ -1,0 +1,508 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "environmentId": "environment-talia-mcp",
+  "client": "link-full-access",
+  "workflows": {
+    "runs": [
+      {
+        "runId": "wf:3",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf:3",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "runId": "wf:2",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf:2",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "runId": "wf:1",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf:1",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "detail": {
+      "run": {
+        "runId": "wf",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "references": [],
+      "questions": [],
+      "steps": [
+        {
+          "name": "fetch",
+          "kind": "step",
+          "status": "completed",
+          "attempts": 1,
+          "detail": null,
+          "threadId": null,
+          "environmentId": null,
+          "result": 3,
+          "said": null,
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "endedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    "questions": [
+      {
+        "runId": "wf:1",
+        "name": "go",
+        "request": {
+          "title": "Go?",
+          "choices": [
+            "yes"
+          ]
+        },
+        "kind": "release",
+        "askedAt": "2026-01-01T00:00:00.000Z",
+        "thread": null
+      },
+      {
+        "runId": "wf:2",
+        "name": "why",
+        "request": "Why?",
+        "askedAt": "2026-01-01T00:00:00.000Z",
+        "thread": null
+      }
+    ],
+    "hooks": [
+      {
+        "workflow": "nightly",
+        "name": "push",
+        "path": "/api/hooks/wf-nightly.push/x"
+      }
+    ]
+  },
+  "providers": [
+    {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "ready",
+      "auth": {
+        "status": "authenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "models": [
+        {
+          "slug": "gpt-5.4",
+          "name": "GPT-5.4",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "type": "select",
+                "id": "reasoningEffort",
+                "label": "Reasoning",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "slashCommands": [],
+      "skills": []
+    },
+    {
+      "instanceId": "opencode",
+      "driver": "opencode",
+      "displayName": "Open Code",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "error",
+      "message": "It did not answer.",
+      "auth": {
+        "status": "unauthenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "supportedRuntimeModes": [
+        "approval-required",
+        "full-access"
+      ],
+      "models": [
+        {
+          "slug": "big-old",
+          "name": "Big Old",
+          "isCustom": false,
+          "isLegacy": true,
+          "capabilities": null
+        },
+        {
+          "slug": "big-0",
+          "name": "big-0",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-1",
+          "name": "big-1",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-2",
+          "name": "big-2",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-3",
+          "name": "big-3",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-4",
+          "name": "big-4",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-5",
+          "name": "big-5",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-6",
+          "name": "big-6",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-7",
+          "name": "big-7",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-8",
+          "name": "big-8",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-9",
+          "name": "big-9",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-10",
+          "name": "big-10",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "mine",
+          "name": "My Model",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "type": "boolean",
+                "id": "fast",
+                "label": "Fast",
+                "currentValue": true
+              },
+              {
+                "type": "select",
+                "id": "effort",
+                "label": "Effort",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High",
+                    "isDefault": true
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "slashCommands": [],
+      "skills": []
+    }
+  ],
+  "seed": [],
+  "projects": [
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:one', 'Project one', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:two', 'Project two', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')"
+  ],
+  "calls": [
+    {
+      "tool": "t3_workflow",
+      "label": "start",
+      "arguments": {
+        "action": "start",
+        "workflow": "nightly",
+        "idempotencyKey": "one"
+      },
+      "launched": [
+        [
+          "start",
+          "nightly",
+          {},
+          "one"
+        ],
+        [
+          "get",
+          "wf:started"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:started\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:started\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:started",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:started",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "hooks",
+      "arguments": {
+        "action": "hooks"
+      },
+      "launched": [
+        [
+          "hooks"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"hooks\":[{\"workflow\":\"nightly\",\"name\":\"push\",\"path\":\"/api/hooks/wf-nightly.push/x\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "hooks": [
+            {
+              "workflow": "nightly",
+              "name": "push",
+              "path": "/api/hooks/wf-nightly.push/x"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "keep a value",
+      "arguments": {
+        "action": "store_set",
+        "key": "flags/on",
+        "value": true
+      },
+      "launched": [
+        [
+          "store",
+          "flags/on",
+          true
+        ],
+        [
+          "stored",
+          "flags/on"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"entries\":[{\"key\":\"flags/ona\",\"value\":1}]}"
+          }
+        ],
+        "structuredContent": {
+          "entries": [
+            {
+              "key": "flags/ona",
+              "value": 1
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "cancel",
+      "arguments": {
+        "action": "cancel",
+        "runId": "wf:1"
+      },
+      "launched": [
+        [
+          "cancel",
+          "wf:1",
+          null
+        ],
+        [
+          "get",
+          "wf:1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:1",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:1",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    }
+  ]
+}

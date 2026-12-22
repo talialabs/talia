@@ -206,6 +206,9 @@ get("sign in callback without a sign in", "/api/voice/cloud/openrouter/callback"
 get("status without a login", "/api/voice/status", { anonymous: true });
 get("status read only", "/api/voice/status", { readOnly: true });
 post("acceleration read only", "/api/voice/acceleration", json({ acceleration: "cpu" }), { readOnly: true });
+post("prepare, operate only", "/api/voice/models/prepare", null, { operateOnly: true });
+post("prepare local, operate only", "/api/voice/synthesis/local/prepare", json({ model: "" }), { operateOnly: true });
+post("unload, operate only", "/api/voice/models/unload", null, { operateOnly: true });
 
 const { cloudSteps } = await import("./record-cloud.mjs").then((module) =>
   module.cloud({ json, binary, upload, OPTIONS, SILENCE, SYNTHESIS }),
@@ -214,10 +217,11 @@ const { cloudSteps } = await import("./record-cloud.mjs").then((module) =>
 const environment = await ready();
 const token = issue();
 const readOnly = issue("--scope", "orchestration:read");
+const operateOnly = issue("--scope", "orchestration:operate");
 
 const run = async (step) => {
   const headers = {};
-  if (!step.anonymous) headers.authorization = `Bearer ${step.readOnly ? readOnly : token}`;
+  if (!step.anonymous) headers.authorization = `Bearer ${step.readOnly ? readOnly : step.operateOnly ? operateOnly : token}`;
   if (step.type) headers["content-type"] = step.type;
   const response = await fetch(`${origin}${step.path}`, {
     method: step.method,

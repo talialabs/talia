@@ -6,4 +6,6 @@ mod losses;
 mod neighbours;
 mod restore;
 mod scan;
+mod task_losses;
+mod tasks;
 mod upstream;

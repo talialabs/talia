@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
+use axum::http::Method;
 use axum::http::request::Parts;
-use axum::http::{Method, header};
 use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
 use serde::Deserialize;
@@ -15,17 +15,14 @@ use talia_prims::js;
 
 use super::{Answered, Call, Refusal, Speech, ok, require, route};
 use crate::catalog::{self, Model};
-use crate::platform;
 use crate::status;
 use crate::upload;
-
-/// The most a recording may be, as upstream takes it.
-const UPLOAD_LIMIT: usize = 1 << 30;
 
 impl Speech {
     fn status(&self) -> Answered {
         let settings = self.settings.get().current();
-        ok(&status::status(&settings, &self.store()).map_err(Refusal::internal)?)
+        let status = status::status(&settings, &self.store(), self.unsupported_reason());
+        ok(&status.map_err(Refusal::internal)?)
     }
 
     fn models(&self, session: &ClientSession, benchmarks: bool) -> Answered {
@@ -141,15 +138,20 @@ async fn link(speech: Arc<Speech>, call: Call) -> Answered {
 
 /// Loads the model ahead of a recording. There is nothing to load it into.
 async fn prepare(speech: Arc<Speech>, call: Call) -> Answered {
-    speech.writer(&call.parts).await?;
-    Err(Refusal::Invalid(match speech.installed() {
-        None if platform::dictation_supported() => "invalid_command",
-        _ => "speech_unavailable",
-    }))
+    speech.operator(&call.parts).await?;
+    Err(Refusal::Invalid(
+        match (speech.unsupported_reason(), speech.installed()) {
+            (None, None) => "invalid_command",
+            _ => "speech_unavailable",
+        },
+    ))
 }
 
 async fn unload(speech: Arc<Speech>, call: Call) -> Answered {
     speech.writer(&call.parts).await?;
+    if speech.unsupported_reason().is_some() {
+        return Err(Refusal::Invalid("speech_unavailable"));
+    }
     Ok(().into_response())
 }
 
@@ -193,15 +195,9 @@ async fn unload_timeout(speech: Arc<Speech>, call: Call) -> Answered {
 /// there is no engine to run it.
 async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
     speech.operator(&call.parts).await?;
-    let length = call.parts.headers.get(header::CONTENT_LENGTH);
-    let announced = length.and_then(|value| value.to_str().ok()?.parse::<u64>().ok());
-    let invalid = || Refusal::Invalid("invalid_audio");
-    if announced.is_some_and(|length| length > UPLOAD_LIMIT as u64) {
-        return Err(invalid());
-    }
-    let body = call.bytes(UPLOAD_LIMIT).await.ok_or_else(invalid)?;
-    upload::decode(&body).ok_or_else(invalid)?;
-    if !platform::dictation_supported() {
+    let body = call.recording().await?;
+    upload::decode(&body).ok_or(Refusal::Invalid("invalid_audio"))?;
+    if speech.unsupported_reason().is_some() {
         return Err(Refusal::Invalid("speech_unavailable"));
     }
     Err(Refusal::Invalid(match speech.installed() {

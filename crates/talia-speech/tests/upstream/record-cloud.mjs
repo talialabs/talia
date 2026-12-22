@@ -101,6 +101,13 @@ export function cloud({ json, binary, upload, OPTIONS, SYNTHESIS }) {
     { [ELEVENLABS]: text("ok") },
   );
   transcribe("elevenlabs plain", "elevenlabs", {}, SAMPLES, { [ELEVENLABS]: text("ok") });
+  transcribe(
+    "elevenlabs with runs of spaces",
+    "elevenlabs",
+    { speechCustomWords: [{ term: "one  two  three  four  five", aliases: [] }] },
+    SAMPLES,
+    { [ELEVENLABS]: text("ok") },
+  );
   transcribe("openai m4a", "openai", {}, M4A, { [OPENAI]: text("m4a") }, 0x40000000);
   transcribe("openrouter m4a", "openrouter", {}, M4A, { [OPENROUTER]: text("m4a") }, 0x40000000, WHISPER);
   transcribe("openai false m4a", "openai", {}, new Uint8Array(32), {}, 0x40000000);
