@@ -199,6 +199,12 @@ pub trait Flavor: Send + Sync {
     async fn outliving_subagents(&self, _native: &str) -> Vec<Outliving> {
         Vec::new()
     }
+    /// Whether the agent says by itself when it works
+    /// (`followAgentWorkState`), which only version 2 of the protocol does. No
+    /// message of the user is then shown in a turn.
+    fn follows_work_state(&self) -> bool {
+        false
+    }
     /// Whether the agent goes on after its prompt is answered: it waits for
     /// commands and subagents, and replies by itself
     /// (`deferFinalizeForBackgroundWork`, `enablePostSettleContinuation`).

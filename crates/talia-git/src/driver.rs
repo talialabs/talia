@@ -10,7 +10,7 @@ use tokio::sync::{OnceCell, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use crate::core::KeyedLocks;
-use crate::error::{Error, Result};
+use crate::error::{Error, GitCommandError, Result};
 use crate::refs::RefsState;
 use crate::review::ReviewState;
 use crate::status::StatusState;
@@ -39,6 +39,75 @@ pub struct Remote {
     pub url: String,
     pub push_url: Option<String>,
     pub is_primary: bool,
+}
+
+/// A hook Git's configuration defines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfiguredHook {
+    pub name: String,
+    /// Whether a push would run it.
+    pub runs_on_push: bool,
+}
+
+/// The hooks a `git config --null` listing of `hook.*` defines; `None` when it
+/// cannot be read.
+fn configured(listing: &str) -> Option<Vec<ConfiguredHook>> {
+    #[derive(Default)]
+    struct Section<'a> {
+        name: &'a str,
+        command: bool,
+        events: Vec<&'a str>,
+        off: bool,
+    }
+    let mut sections: Vec<Section<'_>> = Vec::new();
+    // One `key\nvalue` per record, or the key alone for a valueless one.
+    for record in listing.split('\0').filter(|record| !record.is_empty()) {
+        let (key, value) = match record.split_once('\n') {
+            Some((key, value)) => (key, Some(value)),
+            None => (record, None),
+        };
+        let (name, what) = key.strip_prefix("hook.")?.rsplit_once('.')?;
+        if name.is_empty() {
+            return None;
+        }
+        let found = sections.iter().position(|section| section.name == name);
+        let at = found.unwrap_or_else(|| {
+            sections.push(Section {
+                name,
+                ..Section::default()
+            });
+            sections.len() - 1
+        });
+        let section = &mut sections[at];
+        match what {
+            "command" => section.command = value.is_some_and(|value| !value.is_empty()),
+            // Only the values Git surely reads as false turn a hook off here.
+            "enabled" => {
+                let value = value.unwrap_or("true").to_ascii_lowercase();
+                section.off = matches!(value.as_str(), "false" | "no" | "off" | "0" | "");
+            }
+            "event" => match value {
+                // An empty value clears the events before it.
+                Some("") => section.events.clear(),
+                // One without a value is taken as any event.
+                value => section.events.push(value.unwrap_or("pre-push")),
+            },
+            _ => return None,
+        }
+    }
+    let hooks = sections
+        .into_iter()
+        // `hook.<event>.enabled` alone switches an event, not a hook.
+        .filter(|section| section.command || !section.events.is_empty())
+        .map(|section| ConfiguredHook {
+            name: section.name.to_owned(),
+            runs_on_push: !section.off
+                && section
+                    .events
+                    .iter()
+                    .any(|event| matches!(*event, "pre-push" | "reference-transaction")),
+        });
+    Some(hooks.collect())
 }
 
 /// Upstream's `VcsDriver` for git. Clones share the concurrency limit.
@@ -124,6 +193,48 @@ impl GitDriver {
         let mut driver = self.clone();
         driver.vcs = driver.vcs.without_hooks();
         driver
+    }
+
+    /// The hooks Git's configuration defines, from all of its files and
+    /// whatever they include (upstream `readConfiguredHooks`). Git 2.54 runs
+    /// them whatever `core.hooksPath` says.
+    pub async fn configured_hooks(&self, cwd: &Path) -> Result<Vec<ConfiguredHook>> {
+        const OPERATION: &str = "GitVcsDriver.configuredHooks";
+        let args = [
+            "config",
+            "--null",
+            "--get-regexp",
+            "^hook\\..+\\.(command|event|enabled)$",
+        ];
+        let mut invoke = Invoke::new(OPERATION, cwd, args);
+        invoke.allow_non_zero_exit = true;
+        // `git config` alone reads only the file `GIT_CONFIG` names, and a push
+        // reads all of them.
+        let mut driver = self.clone();
+        driver.vcs = driver.vcs.without_variable("GIT_CONFIG");
+        let listed = driver.vcs.run(invoke).await?;
+        // Git exits 1 when no key matches.
+        if listed.exit_code == 1 && listed.stdout.is_empty() {
+            return Ok(Vec::new());
+        }
+        let unread = || {
+            let detail = "Could not read the hooks in Git's configuration.";
+            GitCommandError::new(OPERATION, "git config", cwd, detail)
+        };
+        if listed.exit_code != 0 || listed.stdout_truncated {
+            return Err(unread().into());
+        }
+        Ok(configured(&listed.stdout).ok_or_else(unread)?)
+    }
+
+    /// [`Self::without_hooks`], with the hooks Git's configuration defines off
+    /// too.
+    pub async fn without_hooks_of(&self, cwd: &Path) -> Result<Self> {
+        let hooks = self.configured_hooks(cwd).await?;
+        let mut driver = self.without_hooks();
+        let names = hooks.iter().map(|hook| hook.name.as_str());
+        driver.vcs = driver.vcs.without_configured_hooks(names);
+        Ok(driver)
     }
 
     /// One git command as upstream's `VcsProcess.run` runs it, for a feature

@@ -2,6 +2,9 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod binaries;
+mod catalog;
 mod configuration;
+mod install;
 mod status;
 mod text;

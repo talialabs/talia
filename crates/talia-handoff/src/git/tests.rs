@@ -14,6 +14,8 @@ use talia_kernel::testing::CountingUuids;
 use talia_model::Thread;
 use tokio_util::sync::CancellationToken;
 
+mod submodules;
+
 use super::apply::{ApplyRequest, apply_in};
 use super::pack::{PackRequest, Package, pack_from};
 use super::run::Repo;
@@ -174,6 +176,8 @@ impl World {
             bundle_path: &file,
             bundle: sent,
             extras,
+            submodules: None,
+            fenced: false,
             stop: &CancellationToken::new(),
         };
         let folder = self.worktree();
@@ -440,6 +444,8 @@ async fn a_stop_in_the_middle_takes_everything_back_and_a_retry_works() {
         bundle_path: &file,
         bundle: &sent,
         extras: &[],
+        submodules: None,
+        fenced: false,
         stop: &stop,
     };
     let folder = world.worktree();

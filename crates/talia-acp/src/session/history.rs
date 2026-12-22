@@ -51,6 +51,21 @@ impl History {
         });
     }
 
+    /// Puts a whole message of version 2 in the place of what its id said.
+    pub fn replace(&mut self, role: &'static str, id: &str, text: &str, at: Timestamp) {
+        self.paused = false;
+        let known = |entry: &&mut Entry| entry.role == role && entry.id.as_deref() == Some(id);
+        match self.entries.iter_mut().find(known) {
+            Some(entry) => text.clone_into(&mut entry.text),
+            None => self.entries.push(Entry {
+                role,
+                id: Some(id.to_owned()),
+                text: text.to_owned(),
+                at,
+            }),
+        }
+    }
+
     /// The messages, oldest first.
     pub fn messages(&self, names: &Names, session: &str, thread: &ThreadId) -> Vec<Message> {
         let mut messages = Vec::new();

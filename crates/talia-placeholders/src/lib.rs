@@ -115,16 +115,6 @@ fn no_history_import() -> RpcError {
     )
 }
 
-/// `server.searchAcpRegistry`, which "Add provider" asks as it opens. The app
-/// shows the message where the agents of the registry would be.
-fn no_registry() -> RpcError {
-    RpcError::Fail(json!({
-        "_tag": "AcpRegistryOperationError",
-        "reason": "registry_unavailable",
-        "message": "The ACP Registry is not built into this server yet.",
-    }))
-}
-
 /// The web app posts its traces whether or not anything collects them.
 async fn drop_traces() -> impl axum::response::IntoResponse {
     (
@@ -159,7 +149,6 @@ impl Feature for PlaceholdersFeature {
             "provider.install.subscribe",
             per_instance(move |instance| installation(&settings, instance)),
         );
-        app.placeholder("server.searchAcpRegistry", refuse(no_registry));
         app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }
