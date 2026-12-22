@@ -13,6 +13,7 @@ pub mod client;
 pub mod commands;
 pub mod connection;
 pub mod http;
+pub mod limits;
 pub mod model_names;
 pub mod output;
 pub mod pairing;
