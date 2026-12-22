@@ -15,14 +15,17 @@ mod send;
 mod service;
 mod sql;
 mod timing;
+mod webhook;
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};
-use talia_kernel::{Cause, OrchestrationRegistry as _, ScheduledTaskTools, ThreadTasks};
+use talia_kernel::{
+    Cause, OrchestrationRegistry as _, ScheduledTaskTools, TaskHooks, ThreadTasks,
+};
 use talia_model::{ProjectId, ThreadId};
-use talia_prims::Zone;
+use talia_prims::{SystemRandom, Zone};
 
 pub use error::TaskError;
 pub use run::Ran;
@@ -80,11 +83,14 @@ impl Feature for SchedulesFeature {
             outbox: app.wants(),
             worktrees: app.wants(),
             ceiling: app.wants(),
+            secrets: app.wants(),
+            random: Arc::new(SystemRandom),
         };
         let schedules = Schedules::new(ports, self.zone.clone());
         app.provides::<dyn ThreadTasks>(Arc::new(schedules.clone()));
         rpc::register(app, &schedules);
         app.provides::<dyn ScheduledTaskTools>(Arc::new(schedules.clone()));
+        app.provides::<dyn TaskHooks>(Arc::new(schedules.clone()));
         app.effect(
             "scheduled-tasks.cleanup",
             Arc::new(cleanup::Cleanup(schedules.clone())),

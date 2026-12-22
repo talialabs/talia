@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::FutureExt as _;
@@ -36,6 +37,7 @@ const MISSED: &str = "Missed a scheduled run because the server was not running 
 pub(crate) enum Trigger {
     Scheduled,
     Manual,
+    Webhook,
 }
 
 impl Trigger {
@@ -43,6 +45,29 @@ impl Trigger {
         match self {
             Self::Scheduled => "scheduled",
             Self::Manual => "manual",
+            Self::Webhook => "webhook",
+        }
+    }
+}
+
+/// The webhook delivery a run is for.
+#[derive(Debug)]
+pub(crate) struct Delivery {
+    pub id: String,
+    pub prompt: String,
+    /// Set once the prompt has reached a thread, whatever is recorded of it.
+    pub dispatched: AtomicBool,
+    /// Set once the run's held delivery is marked as running.
+    held: AtomicBool,
+}
+
+impl Delivery {
+    pub(crate) fn new(id: String, prompt: String) -> Self {
+        Self {
+            id,
+            prompt,
+            dispatched: AtomicBool::new(false),
+            held: AtomicBool::new(false),
         }
     }
 }
@@ -54,6 +79,8 @@ pub struct Ran {
     /// The thread that took the prompt.
     pub thread_id: Option<ThreadId>,
     pub dispatch_failed: bool,
+    /// Why a webhook delivery was not run.
+    pub(crate) skipped: Option<String>,
 }
 
 impl Ran {
@@ -63,6 +90,14 @@ impl Ran {
             task,
             thread_id: None,
             dispatch_failed: false,
+            skipped: None,
+        }
+    }
+
+    fn skipped(task: ScheduledTask, why: &str) -> Self {
+        Self {
+            skipped: Some(why.to_owned()),
+            ..Self::not(task)
         }
     }
 }
@@ -97,6 +132,9 @@ impl Schedules {
             clock.sleep(POLL).await;
             if let Err(error) = self.tick().await {
                 tracing::warn!(%error, "could not run the due scheduled tasks");
+            }
+            if let Err(error) = self.send_held().await {
+                tracing::warn!(%error, "could not send the held webhook deliveries");
             }
         }
     }
@@ -137,7 +175,7 @@ impl Schedules {
                 let id = task.id.clone();
                 let done = match slot {
                     Some(slot) => this
-                        .run_task(task, Trigger::Scheduled, Some(slot))
+                        .run_task(task, Trigger::Scheduled, Some(slot), None)
                         .await
                         .map(drop),
                     None => {
@@ -165,28 +203,30 @@ impl Schedules {
             ));
         }
         let this = self.clone();
-        let run = self.spawn(async move { this.run_task(task, Trigger::Manual, None).await });
+        let run =
+            self.spawn(async move { this.run_task(task, Trigger::Manual, None, None).await });
         match run.await {
             Ok(Some(ran)) => ran,
             _ => Err(TaskError::of(task_id, "Could not run schedule task.")),
         }
     }
 
-    async fn run_task(
+    pub(crate) async fn run_task(
         &self,
         task: ScheduledTask,
         trigger: Trigger,
         slot: Option<DateTimeUtc>,
+        delivery: Option<&Delivery>,
     ) -> Result<Ran, TaskError> {
         let started = self.now();
         let id = task.id.to_string();
         let Some(_reservation) = self.reserve(&id) else {
             return match trigger {
-                Trigger::Manual => Err(TaskError::of(&id, "Schedule task is already running.")),
                 Trigger::Scheduled => Ok(Ran::not(task)),
+                _ => Err(TaskError::of(&id, "Schedule task is already running.")),
             };
         };
-        let run = AssertUnwindSafe(self.run_reserved(&task, trigger, slot, started))
+        let run = AssertUnwindSafe(self.run_reserved(&task, trigger, slot, started, delivery))
             .catch_unwind()
             .await;
         let failure = match run {
@@ -194,7 +234,7 @@ impl Schedules {
             Ok(Err(error)) => error,
             Err(_) => TaskError::of(&id, "Could not run schedule task."),
         };
-        self.release(&task, started, &failure.message, trigger)
+        self.release(&task, started, &failure.message, trigger, delivery)
             .await;
         Err(failure)
     }
@@ -205,18 +245,37 @@ impl Schedules {
         trigger: Trigger,
         slot: Option<DateTimeUtc>,
         started: DateTimeUtc,
+        delivery: Option<&Delivery>,
     ) -> Result<Ran, TaskError> {
         let id = task.id.to_string();
         let scheduled = trigger == Trigger::Scheduled;
         // Read again: a task deleted, paused or postponed since the poll must
         // not run.
-        let Some((active, pending)) = self.find_with_pending(&id).await? else {
+        let Some((mut active, pending)) = self.find_with_pending(&id).await? else {
+            if delivery.is_some() {
+                let why = "The task was deleted before this delivery ran.";
+                return Ok(Ran::skipped(task.clone(), why));
+            }
             return if scheduled {
                 Ok(Ran::not(task.clone()))
             } else {
                 Err(TaskError::not_found(&id))
             };
         };
+        if let Some(delivery) = delivery {
+            let held = delivery.id.clone();
+            let completed = self
+                .ports()
+                .store
+                .get()
+                .read(move |conn| Ok::<_, Failure>(sql::delivery_completed(conn, &held)?))
+                .await
+                .map_err(|error| error.told(Some(&id), "Could not load schedule task."))?;
+            if completed {
+                active.last_run_status = ScheduledTaskRunStatus::Succeeded;
+                return Ok(Ran::not(active));
+            }
+        }
         if scheduled {
             let due = active
                 .next_run_at
@@ -270,7 +329,24 @@ impl Schedules {
         if (bound.is_some() || gate.is_some()) && self.edited(&active).await? {
             return Ok(Ran::not(active));
         }
-        self.dispatch_run(task, &active, trigger, started).await
+        // A pause, a change of trigger or a task made again under the id
+        // rejects what was queued.
+        if delivery.is_some() {
+            let why = if active.created_at != task.created_at {
+                Some("The task was replaced before this delivery ran.")
+            } else if !matches!(active.schedule, ScheduledTaskSchedule::Webhook(_)) {
+                Some("The task's trigger changed before this delivery ran.")
+            } else if !active.enabled {
+                Some("The task was paused before this delivery ran.")
+            } else {
+                None
+            };
+            if let Some(why) = why {
+                return Ok(Ran::skipped(active, why));
+            }
+        }
+        self.dispatch_run(task, &active, trigger, started, delivery)
+            .await
     }
 
     async fn find_with_pending(
@@ -470,24 +546,41 @@ impl Schedules {
         active: &ScheduledTask,
         trigger: Trigger,
         started: DateTimeUtc,
+        delivery: Option<&Delivery>,
     ) -> Result<Ran, TaskError> {
         let id = active.id.to_string();
         let started_at = started.format_iso();
         let (marked, stamp) = (id.clone(), started_at.clone());
-        self.ports()
+        let held = delivery.map(|delivery| delivery.id.clone());
+        let persisted = self
+            .ports()
             .store
             .get()
-            .write(move |tx| sql::mark_running(tx, &marked, &stamp))
+            .write(move |tx| {
+                sql::mark_running(tx, &marked, &stamp, held.as_deref())?;
+                // Recovery must tell this delivery from the windows that wait.
+                Ok::<_, Failure>(match &held {
+                    Some(held) => sql::hold_running(tx, held)?,
+                    None => false,
+                })
+            })
             .await
             .map_err(|error| error.told(Some(&id), "Could not mark schedule task as running."))?;
+        if let Some(delivery) = delivery {
+            delivery.held.store(persisted, Ordering::Relaxed);
+        }
         self.notify();
 
-        let fire_key = format!("{id}:{}:{}", started.millis(), trigger.word());
+        let fire_key = match delivery {
+            Some(delivery) => format!("{id}:{}:{}", trigger.word(), delivery.id),
+            None => format!("{id}:{}:{}", started.millis(), trigger.word()),
+        };
+        let prompt_text = delivery.map_or_else(|| active.prompt.as_str(), |d| d.prompt.as_str());
         let command_id = format!("scheduled-task:{fire_key}");
         let message_id = format!("scheduled-task-message:{fire_key}");
         let sent = match &active.thread_id {
             None => self
-                .start_thread(active, &command_id, &message_id)
+                .start_thread(active, prompt_text, &command_id, &message_id)
                 .await
                 .map(|thread_id| (thread_id, false)),
             // The stored model only seeds new threads: a bound run follows the
@@ -497,7 +590,7 @@ impl Schedules {
                     command_id: &command_id,
                     message_id: &message_id,
                     task_id: &id,
-                    text: active.prompt.as_str(),
+                    text: prompt_text,
                     steers: effective_send_mode(active) == ScheduledTaskSendMode::Auto,
                     fresh_context: thread_mode(active) == ScheduledTaskThreadMode::FreshSession,
                     created_by: json!(active.created_by),
@@ -509,16 +602,41 @@ impl Schedules {
             }
         };
 
-        let recorded = self
-            .record(task, active, trigger, started, &message_id, sent)
-            .await?;
-        Ok(recorded)
+        // A lost reply can hide a command that was accepted; a delivery asks, so
+        // that its sender's retry does not run it again.
+        let sent = match (sent, delivery) {
+            (Err(refused), Some(_)) => {
+                let command = command_id.clone();
+                let accepted = self
+                    .ports()
+                    .store
+                    .get()
+                    .read(move |conn| Ok::<_, Failure>(sql::accepted_thread(conn, &command)?))
+                    .await;
+                match accepted {
+                    Ok(Some(thread)) => ThreadId::new(thread)
+                        .map(|thread| (thread, false))
+                        .map_err(|_| refused),
+                    _ => Err(refused),
+                }
+            }
+            (sent, _) => sent,
+        };
+        if let Some(delivery) = delivery
+            && sent.is_ok()
+        {
+            delivery.dispatched.store(true, Ordering::Relaxed);
+        }
+
+        self.record(task, active, trigger, started, &message_id, sent, delivery)
+            .await
     }
 
     /// The first turn of a thread of its own, in the task's kind of folder.
     async fn start_thread(
         &self,
         task: &ScheduledTask,
+        prompt: &str,
         command_id: &str,
         message_id: &str,
     ) -> Result<ThreadId, Refused> {
@@ -535,7 +653,7 @@ impl Schedules {
             "workspaceStrategy": strategy,
             "initialMessage": {
                 "messageId": message_id,
-                "text": task.prompt,
+                "text": prompt,
                 "attachments": [],
             },
             "creationSource": task.creation_source,
@@ -597,6 +715,7 @@ impl Schedules {
         started: DateTimeUtc,
         message_id: &str,
         sent: Result<(ThreadId, bool), Refused>,
+        delivery: Option<&Delivery>,
     ) -> Result<Ran, TaskError> {
         let completed_at = self.now();
         let zone = self.zone().clone();
@@ -611,6 +730,7 @@ impl Schedules {
         let succeeded = sent.is_some();
         let queued = sent.is_some_and(|(_, queued)| queued);
         let (row_id, thread) = (id.clone(), thread_id.clone());
+        let held = delivery.map(|delivery| delivery.id.clone());
         let (recorded, written) = self
             .ports()
             .store
@@ -654,6 +774,11 @@ impl Schedules {
                 let Some(current) = current else {
                     return Ok::<_, Failure>((completed, false));
                 };
+                if let Some(held) = &held
+                    && sql::hold_ended(tx, held, succeeded)? == Some(false)
+                {
+                    return Ok((current, false));
+                }
                 let written = sql::mark_completed(
                     tx,
                     &Completion {
@@ -685,6 +810,7 @@ impl Schedules {
             task: recorded,
             thread_id,
             dispatch_failed: !succeeded,
+            skipped: None,
         })
     }
 
@@ -695,10 +821,12 @@ impl Schedules {
         started: DateTimeUtc,
         message: &str,
         trigger: Trigger,
+        delivery: Option<&Delivery>,
     ) {
         let now = self.now();
         let zone = self.zone().clone();
         let (task, message) = (task.clone(), message.to_owned());
+        let held = delivery.map(|delivery| delivery.id.clone());
         let released = self
             .ports()
             .store
@@ -725,6 +853,7 @@ impl Schedules {
                     id,
                     &message,
                     &sql::direct_command_ids(id, started.millis()),
+                    held.as_deref(),
                     next.as_deref(),
                     &now.format_iso(),
                 )?;

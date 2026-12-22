@@ -15,6 +15,8 @@ use axum::routing::{MethodRouter, any};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
+use talia_app::Want;
+use talia_kernel::{HookRequest, TaskHooks};
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _};
 
@@ -248,8 +250,51 @@ fn read_headers(headers: &HeaderMap) -> Map<String, Value> {
     read
 }
 
+/// The headers as upstream's server hands them on: each name once, the values
+/// of a repeated one joined, except where only the first counts. Bytes are read
+/// as Latin-1. No cookies, which senders do not use.
+fn received_headers(headers: &HeaderMap) -> Vec<(String, String)> {
+    const FIRST_ONLY: [&str; 17] = [
+        "age",
+        "authorization",
+        "content-length",
+        "content-type",
+        "etag",
+        "expires",
+        "from",
+        "host",
+        "if-modified-since",
+        "if-unmodified-since",
+        "last-modified",
+        "location",
+        "max-forwards",
+        "proxy-authorization",
+        "referer",
+        "retry-after",
+        "server",
+    ];
+    headers
+        .keys()
+        .filter(|name| *name != header::COOKIE && *name != header::SET_COOKIE)
+        .map(|name| {
+            let mut values = headers
+                .get_all(name)
+                .iter()
+                .map(|value| value.as_bytes().iter().map(|&b| char::from(b)).collect());
+            let name = name.as_str();
+            let value = if FIRST_ONLY.contains(&name) || name == "user-agent" {
+                values.next().unwrap_or_default()
+            } else {
+                values.collect::<Vec<String>>().join(", ")
+            };
+            (name.to_owned(), value)
+        })
+        .collect()
+}
+
 async fn received(
     service: Arc<Service>,
+    tasks: Want<dyn TaskHooks>,
     hook_id: String,
     token: String,
     request: Request<Body>,
@@ -284,7 +329,21 @@ async fn received(
         return error(too_large, "body_too_large_or_unreadable", "body_too_large");
     };
     if !hook_id.starts_with(PREFIX) {
-        return error(StatusCode::NOT_FOUND, "hook_not_found", "not_found");
+        let Some(tasks) = tasks.get() else {
+            return error(StatusCode::NOT_FOUND, "hook_not_found", "not_found");
+        };
+        let told = tasks
+            .deliver(HookRequest {
+                hook_id,
+                token,
+                method: parts.method.to_string(),
+                query: parts.uri.query().unwrap_or_default().to_owned(),
+                headers: received_headers(&parts.headers),
+                body: body.to_vec(),
+            })
+            .await;
+        let status = StatusCode::from_u16(told.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        return answer(status, &told.body, told.outcome);
     }
     let request = json!({
         "method": parts.method.as_str(),
@@ -321,10 +380,11 @@ async fn received(
     }
 }
 
-pub(crate) fn route(service: Arc<Service>) -> MethodRouter {
+/// Every hook of the server: a workflow's here, any other a scheduled task's.
+pub(crate) fn route(service: Arc<Service>, tasks: Want<dyn TaskHooks>) -> MethodRouter {
     any(
         move |Path((hook_id, token)): Path<(String, String)>, request: Request| {
-            received(service, hook_id, token, request)
+            received(service, tasks, hook_id, token, request)
         },
     )
 }

@@ -10,15 +10,17 @@ use talia_contracts_rpc::{
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
     OrchestrationV2ThreadLaunchWorkspaceStrategyRoot as Root, RuntimeMode, ScheduledTask,
     ScheduledTaskRunStatus, ScheduledTaskSchedule, ScheduledTaskSendMode, ScheduledTaskThreadMode,
-    ScheduledTaskUpsertInput, ScheduledTaskUpsertSchedule,
+    ScheduledTaskUpsertInput, ScheduledTaskUpsertSchedule, ScheduledTaskWebhookDelivery,
+    ScheduledTaskWebhookDeliverySummary,
 };
 use talia_kernel::{
     CommandIntake, Dispatcher, Env, EventSink, ManagedCeiling, Outbox, ProjectFolders, Reads,
-    ServerLaunches, SettingsReader, WorktreeLaunches,
+    SecretRefs, ServerLaunches, SettingsReader, WorktreeLaunches,
 };
 use talia_model::{ProjectId, ThreadId};
-use talia_prims::{DateTimeUtc, Zone};
+use talia_prims::{DateTimeUtc, Random, Zone};
 use talia_store::rusqlite::params;
+use serde_json::{Map, Value, json};
 use talia_store::{Query as _, Store};
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
@@ -26,9 +28,11 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::error::{Failure, TaskError};
-use crate::rows::{self, Kept, Written};
+use crate::rows::{self, Kept, Webhook, Written};
 use crate::schedule::is_same_schedule;
 use crate::timing::{next_run_at, require_future_once};
+use crate::webhook::limits::Limits;
+use crate::webhook::{log, verify};
 
 /// What the tasks need of the rest of the server.
 #[derive(Clone)]
@@ -45,6 +49,10 @@ pub struct Ports {
     pub outbox: Want<dyn Outbox>,
     pub worktrees: Want<dyn WorktreeLaunches>,
     pub ceiling: Want<dyn ManagedCeiling>,
+    /// Where a webhook's signing secret comes from when an agent saves one.
+    pub secrets: Want<dyn SecretRefs>,
+    /// Webhook tokens and the frames of request values are drawn from it.
+    pub random: Arc<dyn Random>,
 }
 
 /// The scheduled tasks of one server. Clones share them.
@@ -60,6 +68,8 @@ struct Inner {
     busy: Mutex<HashSet<String>>,
     /// What follows each task's last run to its end.
     watches: Mutex<HashMap<String, AbortHandle>>,
+    /// What is counted of the webhooks.
+    limits: Mutex<Limits>,
     background: TaskTracker,
     stop: CancellationToken,
 }
@@ -75,8 +85,6 @@ pub struct TaskList {
     pub time_zone: String,
 }
 
-const WEBHOOKS_UNBUILT: &str = "Webhook triggers are not built yet.";
-
 impl Schedules {
     #[must_use]
     pub fn new(ports: Ports, zone: Zone) -> Self {
@@ -86,6 +94,7 @@ impl Schedules {
             changes: watch::Sender::new(()),
             busy: Mutex::default(),
             watches: Mutex::default(),
+            limits: Mutex::default(),
             background: TaskTracker::new(),
             stop: CancellationToken::new(),
         }))
@@ -97,6 +106,10 @@ impl Schedules {
 
     pub(crate) fn zone(&self) -> &Zone {
         &self.0.zone
+    }
+
+    pub(crate) fn limits(&self) -> MutexGuard<'_, Limits> {
+        locked(&self.0.limits)
     }
 
     /// Marks the task as running; `None` when it already is.
@@ -192,12 +205,6 @@ impl Schedules {
         mut input: ScheduledTaskUpsertInput,
     ) -> Result<ScheduledTask, TaskError> {
         let given_id = input.id.clone().flatten().map(|id| id.to_string());
-        if matches!(input.schedule, ScheduledTaskUpsertSchedule::Webhook(_)) {
-            return Err(TaskError {
-                message: WEBHOOKS_UNBUILT.to_owned(),
-                task_id: given_id,
-            });
-        }
         let command_id = input.command_id.clone().flatten();
         let id = match (given_id, &command_id) {
             (Some(id), _) => id,
@@ -230,13 +237,17 @@ impl Schedules {
         let now = self.now();
         let zone = self.0.zone.clone();
         let denial = self.mode_denial(input.runtime_mode);
+        let webhook = self.webhook_of(&input, &id, denial.as_deref()).await?;
         let task_id = id.clone();
         let saved = self
             .0
             .ports
             .store
             .get()
-            .write(move |tx| save_in(tx, &task_id, &input, initial.as_ref(), denial, now, &zone))
+            .write(move |tx| {
+                let initial = initial.as_ref();
+                save_in(tx, &task_id, &input, initial, denial, webhook, now, &zone)
+            })
             .await
             .map_err(|error| error.told(Some(&id), "Could not save schedule task."))?;
         self.notify();
@@ -342,9 +353,6 @@ impl Schedules {
                 if task.enabled == enabled {
                     return Ok::<_, Failure>((task, false));
                 }
-                if enabled && matches!(task.schedule, ScheduledTaskSchedule::Webhook(_)) {
-                    return Err(TaskError::of(&id, WEBHOOKS_UNBUILT).into());
-                }
                 if enabled
                     && task.thread_id.is_none()
                     && let Some(denial) = this.mode_denial(task.runtime_mode)
@@ -385,8 +393,154 @@ impl Schedules {
             .write(move |tx| Ok::<_, Failure>(rows::delete(tx, &id)?))
             .await
             .map_err(|error| error.told(Some(task_id), "Could not delete schedule task."))?;
+        self.limits().forget(task_id);
         self.notify();
         Ok(())
+    }
+
+    /// The token and secret a save writes. A `secretRef` is used up here.
+    async fn webhook_of(
+        &self,
+        input: &ScheduledTaskUpsertInput,
+        id: &str,
+        denial: Option<&str>,
+    ) -> Result<Webhook, TaskError> {
+        let ScheduledTaskUpsertSchedule::Webhook(schedule) = &input.schedule else {
+            return Ok(Webhook {
+                secret_changed: true,
+                ..Webhook::default()
+            });
+        };
+        let owned = id.to_owned();
+        let row = self
+            .0
+            .ports
+            .store
+            .get()
+            .read(move |conn| Ok::<_, Failure>(rows::get(conn, &owned)?))
+            .await
+            .map_err(|error| error.told(Some(id), "Could not load schedule task."))?;
+        let existing = row.as_ref().map(rows::TaskRow::webhook_credentials);
+        let token = existing
+            .and_then(|(token, _)| token.map(str::to_owned))
+            .unwrap_or_else(|| verify::new_token(self.0.ports.random.as_ref()));
+        let stored = existing.and_then(|(_, secret)| secret.map(str::to_owned));
+        let signature = schedule.signature.as_ref().and_then(Option::as_ref);
+        let reference = signature.and_then(|signature| signature.secret_ref.as_ref()?.as_ref());
+        // A reference, when given, is the only source: a secret sent beside it
+        // must not replace what a repeated save stored.
+        let provided = match reference {
+            Some(reference) => {
+                // Refused before the reference is used up.
+                if let Some(denial) = denial
+                    && input.enabled
+                    && input.thread_id.clone().flatten().is_none()
+                {
+                    return Err(TaskError::of(id, denial));
+                }
+                let taken = match self.0.ports.secrets.get() {
+                    Some(secrets) => {
+                        let reference = serde_json::to_value(reference)
+                            .ok()
+                            .and_then(|value| value.as_str().map(str::to_owned))
+                            .unwrap_or_default();
+                        secrets.consume_secret(&reference, &input.project_id).await
+                    }
+                    None => Err("This server takes no secretRef.".to_owned()),
+                };
+                // A repeat of a save that used it keeps what that one stored.
+                let repeated = input.command_id.clone().flatten().is_some() && stored.is_some();
+                match taken {
+                    Ok(secret) => Some(secret.reveal().to_owned()),
+                    Err(_) if repeated => None,
+                    Err(message) => return Err(TaskError::of(id, message)),
+                }
+            }
+            None => signature
+                .and_then(|signature| signature.secret.as_ref()?.as_ref())
+                .map(|secret| secret.as_str().to_owned()),
+        };
+        let secret_changed = signature.is_none() || provided.is_some() || row.is_none();
+        let secret = signature.and_then(|_| provided.or(stored));
+        if signature.is_some() && secret.is_none() {
+            let message = "A webhook signature check needs a signing secret.";
+            return Err(TaskError::of(id, message));
+        }
+        Ok(Webhook {
+            token: Some(token),
+            secret,
+            secret_changed,
+        })
+    }
+
+    /// Gives a webhook task a new URL; the old one stops working.
+    pub async fn rotate_webhook_token(&self, task_id: &str) -> Result<ScheduledTask, TaskError> {
+        let Some(task) = self.find(task_id).await? else {
+            return Err(TaskError::not_found(task_id));
+        };
+        if !matches!(task.schedule, ScheduledTaskSchedule::Webhook(_)) {
+            return Err(TaskError::of(task_id, "Only webhook tasks have a URL token."));
+        }
+        let token = verify::new_token(self.0.ports.random.as_ref());
+        let stamp = self.now().format_iso();
+        let (id, created_at) = (task_id.to_owned(), task.created_at.clone());
+        let updated = self
+            .0
+            .ports
+            .store
+            .get()
+            .write(move |tx| {
+                // Matching the creation time keeps a rotation off a task made
+                // again under the same id since it was read.
+                let updated: Option<Written> = tx.first(
+                    "UPDATE scheduled_tasks SET webhook_token = ?1, updated_at = ?2
+                     WHERE task_id = ?3 AND created_at = ?4 RETURNING task_id",
+                    params![token, stamp, id, created_at],
+                )?;
+                Ok::<_, Failure>(updated.is_some())
+            })
+            .await
+            .map_err(|error| error.told(Some(task_id), "Could not rotate webhook token."))?;
+        if !updated {
+            return Err(TaskError::of(task_id, "Schedule task was deleted or replaced."));
+        }
+        self.notify();
+        self.find(task_id)
+            .await?
+            .ok_or_else(|| TaskError::not_found(task_id))
+    }
+
+    /// The requests a task's URL received, newest first.
+    pub async fn webhook_deliveries(
+        &self,
+        task_id: &str,
+        any_outcome: bool,
+    ) -> Result<Vec<ScheduledTaskWebhookDeliverySummary>, TaskError> {
+        let id = task_id.to_owned();
+        self.0
+            .ports
+            .store
+            .get()
+            .read(move |conn| log::list(conn, &id, any_outcome))
+            .await
+            .map_err(|error| error.told(Some(task_id), "Could not list webhook deliveries."))
+    }
+
+    /// One request with its headers, body and rendered prompt.
+    pub async fn webhook_delivery(
+        &self,
+        task_id: &str,
+        delivery_id: &str,
+        any_outcome: bool,
+    ) -> Result<ScheduledTaskWebhookDelivery, TaskError> {
+        let (id, delivery) = (task_id.to_owned(), delivery_id.to_owned());
+        self.0
+            .ports
+            .store
+            .get()
+            .read(move |conn| log::get(conn, &id, &delivery, any_outcome))
+            .await
+            .map_err(|error| error.told(Some(task_id), "Could not load webhook delivery."))
     }
 
     /// Moves the tasks of these threads to the project they now belong to
@@ -446,6 +600,7 @@ fn save_in(
     input: &ScheduledTaskUpsertInput,
     initial: Option<&ScheduledTask>,
     denial: Option<String>,
+    webhook: Webhook,
     now: DateTimeUtc,
     zone: &Zone,
 ) -> Result<ScheduledTask, Failure> {
@@ -500,7 +655,7 @@ fn save_in(
     {
         return Err(TaskError::of(id, denial).into());
     }
-    let schedule = stored_schedule(&input.schedule, zone, id)?;
+    let schedule = stored_schedule(&input.schedule, existing.as_ref(), zone, id)?;
     let unchanged = existing.as_ref().filter(|task| {
         task.enabled == enabled && is_same_schedule(&task.schedule, &schedule, zone)
     });
@@ -577,6 +732,7 @@ fn save_in(
             .then(|| existing.as_ref().and_then(|task| task.thread_id.as_ref()))
             .flatten()
             .map(|id| id.as_str()),
+        webhook,
     };
     if !rows::save(conn, &task, require_existing, &kept)? {
         return Err(TaskError::not_found(id).into());
@@ -584,9 +740,12 @@ fn save_in(
     Ok(rows::find(conn, id)?.unwrap_or(task))
 }
 
-/// The schedule as it is stored: a one-time task's time in UTC.
+/// The schedule as it is stored: a one-time task's time in UTC, and a
+/// webhook's without its secret. A save that leaves out the dedupe or the
+/// filters keeps them, for clients that predate them.
 fn stored_schedule(
     asked: &ScheduledTaskUpsertSchedule,
+    existing: Option<&ScheduledTask>,
     zone: &Zone,
     id: &str,
 ) -> Result<ScheduledTaskSchedule, TaskError> {
@@ -595,6 +754,39 @@ fn stored_schedule(
     if let ScheduledTaskUpsertSchedule::ScheduledTaskScheduleOnce(once) = asked {
         let at = DateTimeUtc::parse_in(&once.run_at, zone).ok_or_else(invalid)?;
         value["runAt"] = at.format_iso().into();
+    }
+    if let ScheduledTaskUpsertSchedule::Webhook(_) = asked {
+        let kept = match existing.map(|task| &task.schedule) {
+            Some(schedule @ ScheduledTaskSchedule::Webhook(_)) => {
+                serde_json::to_value(schedule).map_err(|_| invalid())?
+            }
+            _ => Value::Null,
+        };
+        let mut stored = Map::new();
+        stored.insert("type".into(), "webhook".into());
+        let signature = match &value["signature"] {
+            Value::Object(signature) => {
+                let header = signature.get("header").and_then(Value::as_str);
+                json!({
+                    "header": header.unwrap_or_default().to_lowercase(),
+                    "encoding": signature.get("encoding"),
+                    "prefix": signature.get("prefix"),
+                })
+            }
+            _ => Value::Null,
+        };
+        stored.insert("signature".into(), signature);
+        let age = value.get("maxDeliveryAgeMinutes").cloned();
+        stored.insert("maxDeliveryAgeMinutes".into(), age.unwrap_or(Value::Null));
+        if let Some(dedupe) = value.get("dedupe").or_else(|| kept.get("dedupe")) {
+            stored.insert("dedupe".into(), dedupe.clone());
+        }
+        if let Some(filters) = value.get("filters").or_else(|| kept.get("filters"))
+            && filters.as_array().is_some_and(|list| !list.is_empty())
+        {
+            stored.insert("filters".into(), filters.clone());
+        }
+        value = stored.into();
     }
     serde_json::from_value(value).map_err(|_| invalid())
 }
