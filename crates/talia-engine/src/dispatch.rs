@@ -193,6 +193,7 @@ impl Inner {
             services.commands.get(),
         );
         cx.mode_limit = options.mode_limit;
+        cx.cascade.clone_from(&held.cascade);
         // `nested` finds the handler, or refuses a command nobody has built.
         match contained(cx.nested(command)).await {
             Ok(decided) => decided.map_err(Stopped::Refused)?,

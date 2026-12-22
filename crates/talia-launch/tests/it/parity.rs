@@ -8,7 +8,7 @@ use std::process::Command as Process;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::{Need, ServerOptions, Want};
 use talia_kernel::{Cause, Env, ProjectFolders, SettingsReader};
 use talia_launch::{Launcher, Services};
@@ -54,6 +54,60 @@ struct Scenario {
     replay: Arc<Replay>,
     ids: Arc<Ids>,
     launcher: Launcher,
+    attachments: PathBuf,
+}
+
+fn listing(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The ids upstream drew for its copies of this launch's uploads: from the
+/// message it sent, or else from the files it left.
+fn claim_ids(step: &Value, before: &[String]) -> Vec<String> {
+    let pending = step["launch"]["initialMessage"]["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|a| {
+            let id = a["id"].as_str().unwrap();
+            id.starts_with("pending-") && id.len() >= "pending-".len() + 36
+        })
+        .count();
+    if pending == 0 {
+        return Vec::new();
+    }
+    let uuid = |id: &str| id["thread-web-".len()..][..36].to_owned();
+    let dispatches = step["dispatches"].as_array().unwrap();
+    let sent = dispatches.iter().find_map(|dispatch| {
+        let command = &dispatch["command"];
+        command["initialMessage"]["attachments"]
+            .as_array()
+            .or_else(|| command["attachments"].as_array())
+    });
+    let mut drawn: Vec<String> = match sent {
+        Some(sent) => sent
+            .iter()
+            .map(|a| uuid(a["id"].as_str().unwrap()))
+            .collect(),
+        None => step["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap())
+            .filter(|name| name.starts_with("thread-web-") && !before.iter().any(|b| b == name))
+            .map(uuid)
+            .collect(),
+    };
+    // A claim that fails leaves no trace of its ids.
+    while drawn.len() < pending {
+        drawn.push(format!("00000000-0000-4000-8000-{:012}", drawn.len()));
+    }
+    drawn
 }
 
 fn last_part(id: &Value) -> String {
@@ -102,14 +156,21 @@ async fn run(scenario: &Value) {
         policy: Want::absent(),
         scopes: Want::absent(),
     };
+    let attachments = root.path().join("state").join("attachments");
+    std::fs::create_dir_all(&attachments).unwrap();
     let scenario_state = Scenario {
         replay,
         ids,
         launcher: Launcher::new(services),
+        attachments,
     };
     let mut launched = HashSet::new();
     for (index, step) in steps.iter().enumerate() {
         let at = format!("{name}, step {index}");
+        if let Some(file) = step["upload"]["file"].as_str() {
+            let text = step["upload"]["text"].as_str().unwrap();
+            std::fs::write(scenario_state.attachments.join(file), text).unwrap();
+        }
         for dispatch in step["setup"].as_array().into_iter().flatten() {
             scenario_state.replay.apply(dispatch).await;
         }
@@ -124,6 +185,7 @@ async fn check(state: &Scenario, step: &Value, launched: &mut HashSet<String>, a
         replay,
         ids,
         launcher,
+        attachments,
     } = state;
     let launch = &step["launch"];
     let dispatches = step["dispatches"].as_array().unwrap();
@@ -132,16 +194,16 @@ async fn check(state: &Scenario, step: &Value, launched: &mut HashSet<String>, a
     // The ids upstream drew for this launch: the thread's on the first attempt,
     // the message's on every one.
     let first = launched.insert(launch["commandId"].as_str().unwrap().to_owned());
+    let mut drawn = claim_ids(step, &listing(attachments));
     if let Some(claim) = dispatches.first().map(|dispatch| &dispatch["command"]) {
-        let mut drawn = Vec::new();
         if first && launch.get("threadId").is_none() {
             drawn.push(last_part(&claim["threadId"]));
         }
         if launch["initialMessage"].is_object() && launch["initialMessage"]["messageId"].is_null() {
             drawn.push(last_part(&claim["initialMessage"]["messageId"]));
         }
-        *lock(&ids.0) = drawn.into();
     }
+    *lock(&ids.0) = drawn.into();
 
     let input = parse(launch);
     let answer = launcher.launch(input).await;
@@ -173,6 +235,7 @@ async fn check(state: &Scenario, step: &Value, launched: &mut HashSet<String>, a
     replay.open.send_replace(false);
     assert_eq!(*lock(&replay.failures), Vec::<String>::new(), "{at}");
     assert_eq!(lock(&replay.recorded).len(), 0, "{at}: commands not sent");
+    assert_eq!(json!(listing(attachments)), step["attachments"], "{at}");
 }
 
 /// The first place two answers differ.

@@ -17,7 +17,9 @@ service (the descriptor). It needs `ServerOptions` and `Env`, and uses
 
 ## Missing
 
-- Other asset kinds (workspace files, favicons, source control media): a defect.
+- Project favicons are not looked for: every project gets upstream's answer for
+  one without, and the app draws initials.
+- Other asset kinds (workspace files, source control media): a defect.
 - Uploads over 50 MiB: refused, as talia cannot tell a direct connection.
 - Text extraction from documents, the MCP app and escape scripts in served HTML.
 - Compression of files over 16 MiB.
