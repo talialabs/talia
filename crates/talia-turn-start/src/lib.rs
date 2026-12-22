@@ -10,6 +10,7 @@
 //!   its parent.
 //! - `dropped`: stopped turns that the agent did not keep.
 //! - `checks`: what is refused before that.
+//! - `compacted`: the move onto a copy compacted in the background.
 //! - `worktree`: brings back a folder that is gone.
 //! - `context`, `prompt`, `notes`: what is sent.
 //! - `handoff`, `history`: what the agent missed of earlier turns.
@@ -27,6 +28,7 @@
 )]
 
 mod checks;
+mod compacted;
 mod context;
 mod controls;
 mod delivery;
@@ -49,8 +51,9 @@ use std::sync::Arc;
 use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
     ContextHandoffs, Env, EventSink, FolderLeases, OrchestrationRegistry, PolicyResolver, Reads,
-    RunExecutor, Sessions, SignInGate, TurnStarter, WorktreeRestore,
+    RunExecutor, Sessions, SettingsReader, SignInGate, TurnStarter, WorktreeRestore,
 };
+use talia_provider::BackgroundCompactions;
 
 pub use effects::{RestartTurn, StartTurnEffect};
 pub use starter::Starter;
@@ -72,6 +75,9 @@ pub struct Services {
     pub leases: Want<dyn FolderLeases>,
     /// Without it nobody signs out by typing `/logout`.
     pub sign_ins: Want<dyn SignInGate>,
+    /// Without it no run starts on a copy compacted in the background.
+    pub compactions: Want<BackgroundCompactions>,
+    pub settings: Want<dyn SettingsReader>,
 }
 
 /// Provides [`TurnStarter`] and handles the two effects that start turns.
@@ -94,6 +100,8 @@ impl Feature for TurnStartFeature {
             worktrees: app.wants::<dyn WorktreeRestore>(),
             leases: app.wants::<dyn FolderLeases>(),
             sign_ins: app.wants::<dyn SignInGate>(),
+            compactions: app.wants::<BackgroundCompactions>(),
+            settings: app.wants::<dyn SettingsReader>(),
         };
         let starter = Arc::new(Starter::new(services.clone()));
         app.provides::<dyn TurnStarter>(starter.clone());

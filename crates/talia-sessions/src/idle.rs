@@ -207,14 +207,18 @@ impl Inner {
                 let thread_id = idle.thread_id.clone();
                 (id.clone(), thread_id, idle.generation)
             });
-            let found = (entry.pinned_since, threads.collect::<Vec<_>>());
+            let found = (
+                entry.pinned_since,
+                threads.collect::<Vec<_>>(),
+                entry.holds_compaction(),
+            );
             entry.is_idle(timer).then_some(found)
         });
-        let Some((pinned_since, threads)) = idle.flatten() else {
+        let Some((pinned_since, threads, compacting)) = idle.flatten() else {
             return Checked::Done;
         };
         let works = live.runtime.has_background_work(None).await;
-        let mut pending = works;
+        let mut pending = works || compacting;
         for (_, thread_id, _) in &threads {
             // Closed now, the thread of a finished task would never be archived.
             pending = pending || self.awaits_delivery(thread_id).await;
