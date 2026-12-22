@@ -53,7 +53,9 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
     if (ms <= endMs + MINUTE) return ms >= startMs - MINUTE ? "now" : "earlier";
     const ahead = ms - startMs;
     if (ahead >= 2 * DAY) return `now+${Math.round(ahead / DAY)}d`;
-    return `now+${Math.round(ahead / MINUTE)}m`;
+    // Rounded down: counted from the run's start, a time made later in the run is that much further
+    // ahead, and rounding to the nearest minute told a slow run from a fast one after half a minute.
+    return `now+${Math.floor(ahead / MINUTE)}m`;
   };
 
   const string = (input, depth = 0) => {

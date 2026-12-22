@@ -1,0 +1,223 @@
+//! A real talia server in a temporary home, with the repository's scripted `claude`. The programs
+//! are built by the server's own workspace: `scripts/server-programs`.
+#![expect(
+    clippy::missing_panics_doc,
+    reason = "a test fails here with what the server said"
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use futures_util::{SinkExt as _, StreamExt as _};
+use serde_json::{Value, json};
+use talia_native_client::pairing::Pairing;
+use talia_native_client::rpc::{Conversation, Message, socket_url};
+use talia_native_client::{Session, http};
+use tempfile::TempDir;
+use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
+use tokio::net::TcpStream;
+use tokio::process::{Child, Command};
+use tokio_tungstenite::tungstenite::Message as Frame;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+
+/// Nothing in a test takes this long; one that waits longer has failed.
+pub const PATIENCE: Duration = Duration::from_secs(30);
+
+pub const PROJECT: &str = "project-test";
+
+/// A home folder and what is in it. Removed when dropped.
+pub struct Home(TempDir);
+
+impl Default for Home {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Home {
+    #[must_use]
+    pub fn new() -> Self {
+        let home = Self(tempfile::tempdir().expect("a temporary folder"));
+        for name in ["home", "project", "base/userdata"] {
+            std::fs::create_dir_all(home.path().join(name)).expect("a folder");
+        }
+        let settings = json!({"providerInstances": {"claudeAgent": {
+            "driver": "claudeAgent", "enabled": true,
+            "config": {"binaryPath": program("fake-claude").display().to_string()},
+        }}});
+        let path = home.path().join("base/userdata/settings.json");
+        std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
+        home
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+/// `TALIA_SERVER_PROGRAMS` names another folder than the debug build of this checkout.
+fn program(name: &str) -> PathBuf {
+    let folder = std::env::var_os("TALIA_SERVER_PROGRAMS").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/debug"),
+        PathBuf::from,
+    );
+    let program = folder.join(name);
+    assert!(
+        program.exists(),
+        "{} is missing: run native/scripts/server-programs",
+        program.display()
+    );
+    program
+}
+
+pub struct Server {
+    child: Child,
+    pub origin: String,
+    /// The printed way in, which works once.
+    pub pairing_url: String,
+}
+
+impl Server {
+    /// `port` 0 takes a free one.
+    pub async fn start(home: &Home, port: u16) -> Self {
+        let errors = home.path().join("server.log");
+        let log = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(&errors)
+            .expect("a log");
+        let mut child = Command::new(program("talia"))
+            // Nothing of the shell: it may belong to an agent of a live server.
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", home.path().join("home"))
+            .arg("serve")
+            .arg(format!("--port={port}"))
+            .arg("--base-dir")
+            .arg(home.path().join("base"))
+            .arg(home.path().join("project"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(log)
+            .kill_on_drop(true)
+            .spawn()
+            .expect("the server starts");
+        let mut lines = BufReader::new(child.stdout.take().expect("a pipe")).lines();
+        let printed = async {
+            while let Some(line) = lines.next_line().await.expect("text") {
+                if let Some(url) = line.strip_prefix("Pairing URL: ") {
+                    return Some(url.to_owned());
+                }
+            }
+            None
+        };
+        let printed = tokio::time::timeout(PATIENCE, printed).await.ok().flatten();
+        let Some(pairing_url) = printed else {
+            let log = std::fs::read_to_string(errors).unwrap_or_default();
+            panic!("the server did not get ready:\n{log}");
+        };
+        // Whatever it prints later must find a reader.
+        tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
+        let origin = Pairing::parse(&pairing_url).expect("a pairing link").origin;
+        Self {
+            child,
+            origin,
+            pairing_url,
+        }
+    }
+
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        let port = self.origin.rsplit(':').next();
+        port.and_then(|port| port.parse().ok()).expect("a port")
+    }
+
+    /// Without a chance to put anything in order.
+    pub async fn kill(mut self) {
+        self.child.kill().await.expect("it ran");
+    }
+
+    /// Signs in with the printed link.
+    pub async fn pair(&self) -> Session {
+        let pairing = Pairing::parse(&self.pairing_url).expect("a pairing link");
+        http::pair(&pairing).await.expect("a session")
+    }
+
+    /// Another way in, after the printed one is used.
+    pub async fn new_pairing_url(&self, session: &Session) -> String {
+        let host = self.origin.strip_prefix("http://").expect("an origin");
+        let request = format!(
+            "POST /api/auth/pairing-token HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\
+             Authorization: Bearer {}\r\nContent-Type: application/json\r\n\
+             Content-Length: 2\r\n\r\n{{}}",
+            session.token
+        );
+        let mut socket = TcpStream::connect(host).await.expect("the server listens");
+        let sent = socket.write_all(request.as_bytes()).await;
+        sent.expect("it reads");
+        let mut answer = String::new();
+        let read = socket.read_to_string(&mut answer).await;
+        read.expect("text");
+        let (_, body) = answer.split_once("\r\n\r\n").expect("an answer");
+        let body = talia_json::parse(body).expect("JSON");
+        let code = body["credential"].as_str().expect("a code");
+        format!("{}/pair#token={code}", self.origin)
+    }
+
+    pub async fn create_project(&self, home: &Home, session: &Session) {
+        let project = json!({
+            "type": "project.create", "commandId": "command-project",
+            "projectId": PROJECT, "title": "Lighthouse",
+            "workspaceRoot": home.path().join("project").display().to_string(),
+        });
+        call(session, "projects.mutate", &project).await;
+    }
+
+    /// An empty thread in the project.
+    pub async fn create_thread(&self, session: &Session, id: &str, title: &str) {
+        let thread = json!({
+            "type": "thread.create", "createdBy": "user", "creationSource": "web",
+            "commandId": format!("command-{id}"), "threadId": id, "projectId": PROJECT,
+            "title": title,
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "branch": null, "worktreePath": null,
+        });
+        call(session, "orchestration.dispatchCommand", &thread).await;
+    }
+}
+
+/// One call on a socket of its own.
+///
+/// # Panics
+/// When the server refuses it.
+pub async fn call(session: &Session, method: &str, payload: &Value) {
+    let mut request = socket_url(&session.origin)
+        .into_client_request()
+        .expect("a request");
+    let bearer = format!("Bearer {}", session.token);
+    let bearer = bearer.parse().expect("a header");
+    request.headers_mut().insert("authorization", bearer);
+    let opened = tokio_tungstenite::connect_async(request).await;
+    let (mut socket, _) = opened.expect("a socket");
+    let mut conversation = Conversation::new(None);
+    let (id, text) = conversation.request(method, payload);
+    socket.send(Frame::text(text)).await.expect("it reads");
+    let answer = async {
+        while let Some(Ok(frame)) = socket.next().await {
+            let Frame::Text(text) = frame else { continue };
+            let received = conversation.receive(&text).expect("a frame");
+            match received.message {
+                Some(Message::Exit(of, result)) if of == id => return result,
+                Some(Message::Defect(reason)) => panic!("{method}: {reason}"),
+                _ => {}
+            }
+        }
+        panic!("{method}: the socket ended");
+    };
+    let answer = tokio::time::timeout(PATIENCE, answer).await;
+    let result = answer.unwrap_or_else(|_| panic!("{method}: no answer"));
+    result.unwrap_or_else(|refusal| panic!("{method}: {refusal:?}"));
+}
