@@ -21,6 +21,7 @@ use talia_native_client::wire::ContextUsage;
 use talia_native_client::{View, wire};
 
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::settings_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -32,6 +33,11 @@ pub type Scene = fn(&mut App);
 pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
+    ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("limits-low", |app| settings_scenes::limits(app, false, 86)),
+    ("limits-low-dark", |app| {
+        settings_scenes::limits(app, true, 86)
+    }),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -361,7 +367,7 @@ fn work(run: &str) -> Vec<Arc<Item>> {
     ]
 }
 
-fn tools(app: &mut App, dark: bool) {
+pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));

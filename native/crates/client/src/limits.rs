@@ -147,10 +147,7 @@ impl Reading {
             .map(|account| Quota {
                 instance: text(account, "providerInstanceId"),
                 label: text(account, "label"),
-                windows: list(account, "windows")
-                    .iter()
-                    .filter_map(window)
-                    .collect(),
+                windows: list(account, "windows").iter().filter_map(window).collect(),
             });
         Self {
             accounts: accounts.collect(),
@@ -469,7 +466,9 @@ fn tile(candidate: &Candidate<'_>, now: Millis) -> Tile {
         Some(format!("{}: {left}% left", window.label)),
         candidate.account_label.map(str::to_owned),
         runs_out_text.clone(),
-        pace_words.filter(|_| runs_out_text.is_none()).map(str::to_owned),
+        pace_words
+            .filter(|_| runs_out_text.is_none())
+            .map(str::to_owned),
         reset,
     ];
     let spoken: Vec<String> = spoken.into_iter().flatten().collect();
@@ -489,7 +488,9 @@ fn tile(candidate: &Candidate<'_>, now: Millis) -> Tile {
 
 /// `Fable` of `Weekly · Fable`.
 fn model_of(label: &str) -> Option<&str> {
-    let start = label.get(..6).filter(|word| word.eq_ignore_ascii_case("weekly"))?;
+    let start = label
+        .get(..6)
+        .filter(|word| word.eq_ignore_ascii_case("weekly"))?;
     let rest = label[start.len()..].trim_start().strip_prefix('·')?;
     let rest = rest.trim_start();
     (!rest.is_empty()).then_some(rest)
@@ -646,7 +647,10 @@ fn logins<'a>(reading: &'a Reading, driver: &str) -> Vec<&'a Account> {
     for account in usable {
         let same = logins.iter_mut().find(|other| {
             !account.email.trim().is_empty()
-                && other.email.trim().eq_ignore_ascii_case(account.email.trim())
+                && other
+                    .email
+                    .trim()
+                    .eq_ignore_ascii_case(account.email.trim())
                 && other.workspace == account.workspace
         });
         match same {
@@ -765,7 +769,10 @@ fn pooled(accounts: &[&Account], now: Millis) -> Vec<Window> {
                 used += window.used * weight;
                 total += weight;
             }
-            let resets = pool.members.iter().filter_map(|(_, window)| window.resets_at);
+            let resets = pool
+                .members
+                .iter()
+                .filter_map(|(_, window)| window.resets_at);
             Window {
                 id: first.id.clone(),
                 kind: first.kind,
@@ -920,7 +927,10 @@ mod tests {
         };
         let one = json!({"providers": [account("a", "a@x", 90)]});
         let reading = Reading::read(&one);
-        assert_eq!(low(&reading, "a", None, NOW).map(|low| left(&low.window)), Some(10));
+        assert_eq!(
+            low(&reading, "a", None, NOW).map(|low| left(&low.window)),
+            Some(10)
+        );
         // The second login has room, so together they are not low.
         let two = json!({"providers": [account("a", "a@x", 90), account("b", "b@x", 0)]});
         let reading = Reading::read(&two);
@@ -933,13 +943,16 @@ mod tests {
 
     #[test]
     fn upstreams_own_code_says_the_same() {
-        let recorded: Value = serde_json::from_str(include_str!("../tests/upstream/expected/limits.json"))
-            .expect("recorded answers");
+        let recorded: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/limits.json"))
+                .expect("recorded answers");
         let now = recorded["now"].as_i64().expect("a time");
         for one in recorded["answers"].as_array().expect("cases") {
             let name = one["name"].as_str().expect("a name");
             let reading = Reading::read(&one["config"]);
-            let instance = one["config"]["providers"][0]["instanceId"].as_str().expect("an id");
+            let instance = one["config"]["providers"][0]["instanceId"]
+                .as_str()
+                .expect("an id");
             let model = one["model"].as_str();
             for (key, open) in [("card", false), ("open", true)] {
                 let ours = said(&card(&reading, instance, model, open, now));

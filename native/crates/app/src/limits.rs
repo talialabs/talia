@@ -6,8 +6,8 @@ use talia_native_client::limits::{self, Card, Group, Low, Tile, Tone};
 use talia_native_client::time::Millis;
 
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::icons;
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The rows of the card, or none before the server has said what its providers are.
 pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
@@ -95,8 +95,11 @@ fn group(look: &Look, group: &Group, first: bool) -> El {
             row()
                 .pl(4.0)
                 .gap(14.0)
-                .children(line.into_iter().map(|one| tile(look, one).grow(1.0).basis(0.0)))
-                .children(half.then(|| el().grow(1.0).basis(0.0)))
+                .children(
+                    line.into_iter()
+                        .map(|one| tile(look, one).grow(1.0).flex_basis(0.0)),
+                )
+                .children(half.then(|| el().grow(1.0).flex_basis(0.0)))
         }))
 }
 

@@ -1,15 +1,16 @@
 //! The card at the right of an open thread, as the web app's "Thread details": where it runs, which
 //! checkout and branch, the lines changed there, the project's actions, and how full the agent's
-//! context is. The web app's other row, usage limits, comes with what it shows.
+//! context is, with the provider's limits above that.
 
 use rune::{Color, El, Icon, Shadow, col, el, icon, row, text};
+use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{actions, choose, icons};
+use crate::{actions, choose, icons, limits};
 
 /// The window has to be this wide for the conversation and the card side by side.
 pub const FITS: f32 = 1280.0;
@@ -40,11 +41,11 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .fill(look.panel)
                 .pr(RIGHT)
                 .pt(12.0)
-                .child(card(look, main)),
+                .child(card(look, main, app.now)),
         )
 }
 
-fn card(look: &Look, main: &Main) -> El {
+fn card(look: &Look, main: &Main, now: Millis) -> El {
     let dark = look.kit.dark;
     let soft = |y, blur, alpha: f32| Shadow {
         y,
@@ -90,6 +91,7 @@ fn card(look: &Look, main: &Main) -> El {
                 )
                 .children(actions::rows(look, main)),
         )
+        .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, context)))
         .on_key(choose::key)
 }

@@ -124,9 +124,7 @@ pub const DEFAULT_ACCESS: &str = "full-access";
 /// What the server picks by itself: the default model of the first healthy provider of the first
 /// kind, else of the first that is on (`resolveProjectDefaultProviderModelSelection`).
 fn automatic(config: &Value) -> Option<ModelSelection> {
-    let on = |one: &&Value| {
-        one["enabled"] == json!(true) && one["availability"] != "unavailable"
-    };
+    let on = |one: &&Value| one["enabled"] == json!(true) && one["availability"] != "unavailable";
     let providers = list(config, "providers");
     let healthy = |one: &&Value| on(one) && one["status"] == "ready";
     let first = providers.first().map(|one| one["driver"].clone());
@@ -170,9 +168,7 @@ pub fn defaults(config: &Config) -> Defaults {
             .as_str()
             .unwrap_or(DEFAULT_ACCESS)
             .to_owned(),
-        workspace: settings["defaultThreadEnvMode"]
-            .as_str()
-            .map(str::to_owned),
+        workspace: settings["defaultThreadEnvMode"].as_str().map(str::to_owned),
     }
 }
 
@@ -282,7 +278,10 @@ fn provider(value: &Value) -> Provider {
     };
     let authenticated = headline == "Authenticated";
     let detail = if authenticated {
-        label.into_iter().chain(detail).reduce(|a, b| format!("{a}. {b}"))
+        label
+            .into_iter()
+            .chain(detail)
+            .reduce(|a, b| format!("{a}. {b}"))
     } else {
         detail
     };
@@ -374,7 +373,10 @@ mod tests {
         let defaults = defaults(&config());
         assert_eq!(defaults.model, None);
         let picked = defaults.effective.expect("a model");
-        assert_eq!((picked.instance_id.as_str(), picked.model.as_str()), ("claudeAgent", "opus"));
+        assert_eq!(
+            (picked.instance_id.as_str(), picked.model.as_str()),
+            ("claudeAgent", "opus")
+        );
         assert_eq!(defaults.access, "auto");
     }
 
@@ -393,8 +395,14 @@ mod tests {
     fn switching_off_sends_the_entry_and_frees_the_title_writer() {
         let payload = enable(&config(), "codex", "codex", false);
         assert_eq!(payload["providerInstanceMutation"]["operation"], "upsert");
-        assert_eq!(payload["providerInstanceMutation"]["instance"]["enabled"], false);
-        assert_eq!(payload["patch"]["textGenerationModelSelection"]["model"], "gpt-6-luna");
+        assert_eq!(
+            payload["providerInstanceMutation"]["instance"]["enabled"],
+            false
+        );
+        assert_eq!(
+            payload["patch"]["textGenerationModelSelection"]["model"],
+            "gpt-6-luna"
+        );
         let payload = enable(&config(), "claudeAgent", "claudeAgent", true);
         assert_eq!(payload["patch"], json!({}));
     }
