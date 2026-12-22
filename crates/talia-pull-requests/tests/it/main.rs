@@ -23,3 +23,4 @@ mod stats;
 mod summary;
 mod talk;
 mod viewed;
+mod watch;

@@ -45,7 +45,18 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
   `PullRequestSyncReactor` to refresh the links of threads from it.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - A manual refresh of one pull request forgets every held answer, not that one's alone.
-- No Enterprise variant of the core query, no watching of a pull request, no other forge.
+- No Enterprise variant of the core query, no other forge.
+
+## Watching (`watch/`)
+
+`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
+
+Not as upstream:
+
+- News is at most two minutes late: upstream also follows GitHub's change feed where the account has one.
+- Review remarks are read up to the ten pages the conversation read takes; upstream goes on by cursor.
+- A read that is in flight when the watch is stopped is refused when it is recorded, not ordered against the stop.
+- The life of a watch is not logged.
 
 ## What surprised
 

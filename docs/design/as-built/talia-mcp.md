@@ -133,7 +133,8 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
 - `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; a request opened on another branch than the default says so in `note`.
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
-- `ci_rerun` does not yet reopen a watch's finished checks (`thread.pull-request-watch.checks-reopen`): that comes with the watch.
+- `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
+- `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
 - Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
 
 The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
@@ -195,7 +196,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
 - `t3_thread_send_attachments`; uploads only for a move (`t3_attachment_prepare_upload`/`_discard`).
-- The project tools beyond the list, themes; preview, devices, issues; watching pull requests and review guides.
+- The project tools beyond the list, themes; preview, devices, issues; review guides.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.

@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::http::Method;
@@ -12,8 +13,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{
-    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, RpcSink, ServerOptions,
-    Streaming, Unary, Want,
+    EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink,
+    ServerOptions, Streaming, Unary, Want,
 };
 use talia_auth::SessionCheck;
 use talia_contracts_rpc::{
@@ -36,11 +37,11 @@ use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
-    CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Env, EventFilter, EventSink,
-    ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
-    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
-    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, SettingsReader,
-    SettlementPullRequests, cause,
+    CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
+    EventSink, ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
+    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
+    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
+    SettingsReader, SettlementPullRequests, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -52,7 +53,8 @@ use crate::github::{EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings,
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::settlement::Settlement;
-use crate::summary::Summaries;
+use crate::summary::{ReadFailure, Summaries};
+use crate::watch::{self, Fingerprint, WatchHost, Watcher};
 
 /// The server's client for GitHub, which what else asks GitHub goes through,
 /// so that it shares the login, the quota and the pauses.
@@ -64,6 +66,78 @@ impl GitHubClient for Shared {
     fn github(&self) -> &GitHub {
         &self.0.github
     }
+}
+
+#[async_trait]
+impl WatchHost for Shared {
+    async fn detail(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.fresh_detail(reference).await
+    }
+
+    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.fresh_activity(reference).await
+    }
+
+    async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure> {
+        let page = self.0.listing.thread_comments(input).await;
+        page.map_err(|error| ReadFailure::of_wire(&error))
+    }
+
+    async fn fingerprint(&self, reference: &Value) -> Result<Option<Fingerprint>, ReadFailure> {
+        self.0.listing.watch_fingerprint(reference).await
+    }
+
+    async fn invalidate(&self, reference: &Value) {
+        let named = serde_json::from_value::<PullRequestRef>(reference.clone()).ok();
+        self.0.summaries.invalidate(named.as_ref());
+        self.0.listing.forget_detail(reference).await;
+    }
+}
+
+/// Starts reading watched pull requests: at once, then every two minutes, until
+/// the server stops.
+fn watch_pull_requests(app: &mut Registry, services: &Shared) {
+    let watcher = Arc::new(OnceLock::new());
+    app.reactor(Arc::new(watch::Follow(Arc::clone(&watcher))));
+    let services = services.clone();
+    let store = app.needs::<Store>();
+    let env = app.needs::<Env>();
+    let dispatcher = app.wants::<dyn Dispatcher>();
+    app.on_start(Phase::Background, move |stopping| {
+        let (services, store, env) = (services.clone(), store.clone(), env.clone());
+        let (watcher, dispatcher) = (Arc::clone(&watcher), dispatcher.clone());
+        async move {
+            let Some(dispatcher) = dispatcher.get() else {
+                return Ok(());
+            };
+            let env = Env::clone(env.get());
+            let watcher = watcher.get_or_init(|| {
+                Arc::new(Watcher::new(
+                    Arc::new(services),
+                    Arc::new(watch::StoreThreads(store.get().as_ref().clone())),
+                    Arc::clone(dispatcher),
+                    env.clone(),
+                ))
+            });
+            let watcher = Arc::clone(watcher);
+            tokio::spawn(async move {
+                loop {
+                    let pause = env
+                        .clock
+                        .sleep(Duration::from_millis(watch::watcher::SWEEP_MS));
+                    tokio::select! {
+                        () = stopping.cancelled() => break,
+                        () = watcher.sweep() => {}
+                    }
+                    tokio::select! {
+                        () = stopping.cancelled() => break,
+                        () = pause => {}
+                    }
+                }
+            });
+            Ok(())
+        }
+    });
 }
 
 /// What the parts work with, once per server.
@@ -1051,5 +1125,6 @@ impl Feature for PullRequestsFeature {
         for kind in links::TYPES {
             app.command(kind, commands.clone());
         }
+        watch_pull_requests(app, &services);
     }
 }

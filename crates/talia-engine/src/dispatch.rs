@@ -442,7 +442,8 @@ impl Inner {
                 ClientCommand::ThreadPullRequestWatch(_)
                     | ClientCommand::ThreadPullRequestUnlink(_)
             )
-        );
+        ) || matches!(command, Command::Internal(internal)
+            if matches!(internal.as_ref(), InternalCommand::ThreadPullRequestWatchSync { .. }));
         if watch {
             let started = self.start_queue_with_steers(held, latest_run_ended());
             if let Err(error) = started.await {
