@@ -73,6 +73,17 @@ pub(crate) fn basename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or("")
 }
 
+/// `path.extname`: from the last dot of the last part, unless that dot starts
+/// the name.
+pub(crate) fn extname(path: &str) -> &str {
+    let name = basename(path);
+    match name.rfind('.') {
+        None | Some(0) => "",
+        Some(_) if name == ".." => "",
+        Some(at) => &name[at..],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,5 +103,10 @@ mod tests {
         assert_eq!(dirname("a"), ".");
         assert_eq!(basename("/a/b/"), "b");
         assert_eq!(basename("/"), "");
+        assert_eq!(extname("/a/.env"), "");
+        assert_eq!(extname("/a/x.tar.gz"), ".gz");
+        assert_eq!(extname("/a/x."), ".");
+        assert_eq!(extname("/a.b/x"), "");
+        assert_eq!(extname("/a/.."), "");
     }
 }

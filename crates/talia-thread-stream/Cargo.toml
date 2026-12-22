@@ -14,6 +14,7 @@ workspace = true
 async-trait.workspace = true
 axum.workspace = true
 futures-util.workspace = true
+indexmap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -24,6 +25,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true

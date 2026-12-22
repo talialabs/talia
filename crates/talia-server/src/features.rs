@@ -15,6 +15,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
+        Box::new(talia_mcp::AgentToolsFeature),
         Box::new(talia_sessions::SessionsFeature),
         // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),
@@ -31,6 +32,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_engine::EngineFeature),
         // Its preparations dispatch, so it ends before the engine does.
         Box::new(talia_launch::LaunchFeature),
+        Box::new(talia_web::IntakeFeature),
         Box::new(talia_shell::ShellFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
