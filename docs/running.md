@@ -6,8 +6,9 @@ models, and send. Claude gets what was said so far. Without that, a message ther
 "No orchestration provider adapter is registered for codex." "Set up Codex", which the page
 offers, does not work yet. T3 Code stays as it is, and going back to it is just using it.
 
-The commands below take `~/.local/share/talia-app`, the folder `scripts/package.sh` makes, as
-given. Do not build it again before the first try: that takes ten minutes or more.
+The commands below take `~/.local/share/talia-app`, the installed version (see
+[Updating](#updating)), as given. Do not build it again before the first try: that takes ten
+minutes or more.
 
 1. **On your laptop**, in a normal terminal and not in one of T3 Code's own (which ends when
    T3 Code restarts), sign in to the machine talia is on, and leave this open:
@@ -75,6 +76,50 @@ More on the import:
 - Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`
   makes no project by itself.
 
+## Updating
+
+**What you install**, in a checkout of talia with everything committed; talia can go on running:
+
+    scripts/package.sh
+    scripts/install target/package
+
+The first builds what is checked out into `target/package`, in ten minutes or more. The second
+copies that to `~/.local/share/talia-apps/<commit>`, checks the copy, and points
+`~/.local/share/talia-app` at it. It writes to no version that is there, and starts and stops
+nothing. The redesigned web app is not built by either: to keep the one you have, run
+`cp -R ~/.local/share/talia-app/web-redesign target/package/` before installing.
+
+**What you restart:** talia, when it suits you. `tmux -L talia attach`, Ctrl+C, start it again
+as in step 4, and reload the page; turns that ran go on. Until then it runs the version it was
+started from, web app included. `~/.local/share/talia-app/talia --version` says what is
+installed, and the log says at each start what runs. (A talia from before this that was started
+with `--static-dir` through `talia-app` does follow the link: `scripts/install` then asks you to
+stop it first.)
+
+**How to go back:** run the command that `scripts/install` printed, and restart. The version
+before stays; older ones are removed unless something runs from them.
+
+If the newer version changed the database, the older one does not start: "This talia build does
+not support database migration …". Before talia changes the database, it copies it to
+`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps the newest two. That
+needs one and a half times the database's size free, or it does not start. To go back to the
+copy, with talia stopped:
+
+    cd ~/.talia/userdata
+    mkdir newer
+    mv statev2.sqlite* newer/
+    cp newer/statev2.sqlite.before-<number> statev2.sqlite
+
+The higher number is from the last update. What was done since that update is not in the copy;
+it stays in `newer/`.
+
+## When something goes wrong
+
+What talia logs is also in `~/.talia/userdata/logs/talia.log`, with older parts in
+`talia.log.1` to `.4`: 50 MB at most, readable by you only. The pairing link is never in it,
+and passwords and keys that it recognises are cut out. **One sentence and the time it happened
+is enough to report a problem**; the times in the log are UTC.
+
 ## Opening it from elsewhere
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
@@ -120,7 +165,8 @@ in what both work with:
 ## More about the server
 
 - `scripts/package.sh` takes `--web <directory>` to pack another built web app than
-  upstream's, and a folder to put the package in. To check a package before using it,
+  upstream's, and a folder to put the package in (not an installed one). It refuses
+  uncommitted changes. To check a package before using it,
   `scripts/acceptance [folder]` walks through its web app in a headless browser, on a
   temporary home and data: with a scripted agent, then on a home that `talia import`
   took from upstream's server, then with the real `claude`.
@@ -151,8 +197,8 @@ them:
     env -i HOME="$HOME" PATH="$PATH" TERM="$TERM" LANG="$LANG" SHELL="$SHELL" \
       ~/.local/share/talia-app/talia serve ~/some/project
 
-Nothing is installed: no service, nothing that starts by itself. To remove talia,
-delete `~/.local/share/talia-app` and `~/.talia`. (`~/.local/share/talia` holds the Node
+Nothing else is installed: no service, nothing that starts by itself. To remove talia,
+delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
 
 What is missing is in `docs/design/as-built/`; the server names each call that nobody
