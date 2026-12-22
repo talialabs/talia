@@ -3405,6 +3405,7 @@ dependencies = [
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",
+ "talia-feedback",
  "talia-fold",
  "talia-git",
  "talia-issues",
