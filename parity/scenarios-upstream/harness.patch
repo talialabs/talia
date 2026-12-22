@@ -42,7 +42,7 @@ index f08cf1fd98..5e590fa5cb 100644
      env: {
        PATH: `${path.join(SECOND_HOME, "bin")}:${hostEnvironment.PATH ?? ""}`,
 diff --git a/scripts/scenarios/t3.ts b/scripts/scenarios/t3.ts
-index 7f8d332586..1f5f137053 100644
+index 7f8d332586..87dfef1f49 100644
 --- a/scripts/scenarios/t3.ts
 +++ b/scripts/scenarios/t3.ts
 @@ -8,6 +8,10 @@ import { test as base, type Cookie } from "@e2e-dev/web";
@@ -72,7 +72,7 @@ index 7f8d332586..1f5f137053 100644
  
    const project = Effect.fn("scenario.project")(function* (
      title: string,
-@@ -196,15 +202,104 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+@@ -196,15 +202,107 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
        workspaceRoot: workspace,
      });
      projects.push(created.id);
@@ -94,20 +94,21 @@ index 7f8d332586..1f5f137053 100644
 +    },
 +  ) {
 +    const { origin } = yield* runtimeState;
-+    const client = yield* rpcClient(home, origin);
++    const issued = yield* cli(["auth", "session", "issue", "--token-only"]);
++    const client = yield* rpcOver(origin, issued.stdout.trim());
 +    const modelSelection = {
 +      instanceId: "devReplay",
 +      model: input.model ?? "multi-turn",
 +    } as never;
 +    // Until its first ACP probe finishes, the replay provider advertises only a placeholder.
-+    yield* client[WS_METHODS.serverGetConfig]({}).pipe(
++    const config = yield* client[WS_METHODS.serverGetConfig]({}).pipe(
 +      Effect.flatMap((config) =>
 +        config.providers.some(
 +          (provider) =>
 +            provider.instanceId === "devReplay" &&
 +            provider.models.some((model) => model.slug === (input.model ?? "multi-turn")),
 +        )
-+          ? Effect.void
++          ? Effect.succeed(config)
 +          : Effect.fail(
 +              new ScenarioError({
 +                message: `${input.model ?? "multi-turn"} is not advertised by provider devReplay`,
@@ -141,7 +142,8 @@ index 7f8d332586..1f5f137053 100644
 +      projectId,
 +      title: input.title,
 +      modelSelection,
-+      runtimeMode: "full-access",
++      // As the CLI does for a caller outside a thread: what the settings say.
++      runtimeMode: config.settings.defaultRuntimeMode,
 +      interactionMode: "default",
 +      workspaceStrategy: { type: "root" },
 +      initialMessage: { messageId: firstId, text: first, attachments: [] },
@@ -156,9 +158,10 @@ index 7f8d332586..1f5f137053 100644
 +        messageId,
 +        text,
 +        attachments: [],
-+        createdBy: "user",
++        dispatchMode: { type: "queue_after_active" },
++        createdBy: "agent",
 +        creationSource: "mcp",
-+      } as never);
++      });
 +      yield* waitFor(launched.threadId, messageId);
 +    }
 +    return { threadId: launched.threadId as string } satisfies T3Thread;
@@ -177,7 +180,7 @@ index 7f8d332586..1f5f137053 100644
      // Exit code 2 means the turn waits for an answer, which a scenario may want to start from.
      const turn = (args: ReadonlyArray<string>) =>
        cli(["thread", ...args, "--wait", "--json"], [0, 2]);
-@@ -230,8 +325,15 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+@@ -230,8 +328,15 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
      return { threadId } satisfies T3Thread;
    });
  
@@ -193,7 +196,7 @@ index 7f8d332586..1f5f137053 100644
      trackProject: (id: string) => {
        projects.push(ProjectId.make(id));
      },
-@@ -262,10 +364,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
+@@ -262,10 +367,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
   * Signs in the way the pairing page does and returns the session cookies. Opening the page
   * instead races its reload after sign-in against the test's next `app.open`.
   */
@@ -205,7 +208,23 @@ index 7f8d332586..1f5f137053 100644
    const client = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl });
    // Only the cookies are read: a proof runs this against a base server whose body may differ.
    const response = yield* client.auth
-@@ -344,9 +443,37 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
+@@ -320,9 +422,14 @@ export const environmentId = (baseUrl: string) =>
+ /** The typed RPC client of the server on `home` at `origin`, signed in through its own CLI. */
+ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string, origin: string) {
+   const issued = yield* makeState(home).cli(["auth", "session", "issue", "--token-only"]);
++  return yield* rpcOver(origin, issued.stdout.trim());
++});
++
++/** The typed RPC client for a session's token. Apart from `rpcClient`, which `makeState` cannot use. */
++const rpcOver = Effect.fn("scenario.rpcOver")(function* (origin: string, token: string) {
+   const { ticket } = yield* HttpClient.execute(
+     HttpClientRequest.post(`${origin}/api/auth/websocket-ticket`).pipe(
+-      HttpClientRequest.bearerToken(issued.stdout.trim()),
++      HttpClientRequest.bearerToken(token),
+     ),
+   ).pipe(
+     Effect.flatMap(HttpClientResponse.filterStatusOk),
+@@ -344,9 +451,37 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
    return yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
  });
  
@@ -244,7 +263,7 @@ index 7f8d332586..1f5f137053 100644
      await use({
        ...state,
        trackProject,
-@@ -358,7 +485,15 @@ export const test = base.extend<{ t3: T3 }>({
+@@ -358,7 +493,15 @@ export const test = base.extend<{ t3: T3 }>({
            );
          }
          const baseUrl = app.baseUrl ?? "";
