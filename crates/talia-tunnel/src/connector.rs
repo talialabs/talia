@@ -30,7 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::HostName;
 use crate::files::FOLDER;
-use crate::relay_client::{Found, InstallError, RelayClient, Status};
+use crate::relay_client::{Found, InstallError, RelayClient, Status, Variables};
 use crate::setting::{Setting, read_token};
 
 const STABLE_UPTIME: Duration = Duration::from_secs(30);
