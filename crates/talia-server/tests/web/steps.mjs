@@ -1688,7 +1688,8 @@ async function smallWindow(walk) {
 /** A task that a request from outside starts: made on the page, called, listed, and its URL replaced. */
 async function webhookTask(walk) {
   const { page, origin, settle, shoot } = walk;
-  const dialog = page.getByRole("dialog");
+  // By name: the settings are a dialog themselves.
+  const dialog = page.getByRole("dialog", { name: /^(New task|Edit task|Deliveries)/ });
   const address = () => page.getByRole("textbox", { name: "Webhook URL" });
   const actions = async (item) => {
     await page.getByRole("button", { name: "Actions for Walk hook" }).click();
