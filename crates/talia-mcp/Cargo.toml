@@ -20,6 +20,7 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 process-wrap.workspace = true
+psl.workspace = true
 regress.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }
 rustls.workspace = true

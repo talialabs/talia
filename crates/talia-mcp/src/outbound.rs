@@ -4,8 +4,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use http_body_util::Empty;
-use hyper::body::Bytes;
-use hyper::{Method, Request};
+use hyper::body::{Bytes, Incoming};
+use hyper::{Method, Request, Response};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
@@ -67,6 +67,13 @@ fn connect() -> Option<Pool> {
 }
 
 impl Outbound {
+    /// A plain GET. The caller bounds how long it takes and how much it reads.
+    pub(crate) async fn get(&self, url: &Url) -> Option<Response<Incoming>> {
+        let pool = self.0.get_or_init(connect).as_ref()?;
+        let request = Request::builder().uri(url.as_str()).body(Empty::new());
+        pool.request(request.ok()?).await.ok()
+    }
+
     /// Asks `url` for its headers only, without any of the server's: a GET
     /// may open a stream of events. Any answer, a refusal too, counts.
     pub(crate) async fn reach(&self, url: &Url, clock: &dyn Clock) -> Reach {

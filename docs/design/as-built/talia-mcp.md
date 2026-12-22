@@ -128,6 +128,7 @@ What the machine's and the project's settings name goes to every session when it
 - Values of headers and variables are in the settings' secret store, in what the agent is handed (on its standard input or in a file of its own, never a command line) and nowhere else.
 - `mcpGateway.servers` (`gateway_list.rs`) is what Settings → Tools lists. A server that is reached over HTTP is asked for its headers only (`outbound.rs`), to tell `unreachable` apart.
 - `tools.list` (`tool_list.rs`) is what a thread's sessions get, or what a new thread of a project would: the servers with their switches and the skills of every agent, those of the thread's folder first asked for. The web app of the pinned commit calls neither it nor `thread.tool-overrides.set`; other clients do. A thread whose worktree is gone is not scanned from the project's folder instead, as upstream does (`workspaceScanDirectory`).
+- `mcpGateway.serverIcons`, and `icon` in the list, are the favicon of a server's site (`icons.rs`): 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none). Upstream first asks a signed-in server for the icon it advertises in `initialize`; that belongs with signing in and is not built. Compared with upstream by scenario 26.
 - **The seam for signing in** is `McpSignIns` (`sign_ins.rs`): whoever builds `McpClientOAuth` provides it. Until then no sign-in is held and no server offers one, so a server that wants one says `no-sign-in`.
 
 ## Pending question tool
@@ -145,7 +146,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
 - The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
-- `mcpGateway.serverIcons` and the icons in `mcpGateway.servers`, `mcpApps.*`.
+- `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.

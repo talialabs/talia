@@ -14,6 +14,7 @@ mod exposure;
 mod feature;
 mod gateway_list;
 mod http;
+mod icons;
 mod linked;
 mod login_shell;
 mod methods;

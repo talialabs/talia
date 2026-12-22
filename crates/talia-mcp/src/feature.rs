@@ -26,6 +26,7 @@ use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
 use crate::gateway_list::{self, GatewayList};
 use crate::http::Endpoint;
+use crate::icons::Icons;
 use crate::login_shell;
 use crate::outbound::Outbound;
 use crate::secrets::{self, Secrets};
@@ -133,9 +134,14 @@ fn register_gateway(
         variables,
         login_shell,
         outbound: Outbound::default(),
+        icons: Icons::default(),
     });
+    let icons = Arc::clone(&list);
     app.unary("mcpGateway.servers", move |request: RpcRequest| {
         gateway_list::rpc(Arc::clone(&list), request)
+    });
+    app.unary("mcpGateway.serverIcons", move |request: RpcRequest| {
+        gateway_list::icons_rpc(Arc::clone(&icons), request)
     });
 }
 

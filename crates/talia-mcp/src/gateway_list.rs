@@ -11,7 +11,7 @@ use talia_app::{RpcError, RpcRequest};
 use talia_contracts::{McpServerTransport, TrimmedNonEmptyString};
 use talia_contracts_rpc::{
     McpGatewayServer, McpGatewayServerSignIn, McpGatewayServers, McpGatewayServersInput,
-    McpGatewayUnavailableReason,
+    McpGatewayUnavailableReason, McpServerIcons,
 };
 use talia_kernel::{Env, SettingsReader};
 use talia_model::ServerSettings;
@@ -19,6 +19,7 @@ use talia_prims::collate::locale_compare;
 use talia_provider::{McpServer, McpTools};
 
 use crate::agent_tools;
+use crate::icons::Icons;
 use crate::login_shell;
 use crate::outbound::{self, Outbound, Reach};
 use crate::sign_ins::McpSignIns;
@@ -33,6 +34,7 @@ pub(crate) struct GatewayList {
     pub(crate) variables: fn(&str) -> Option<String>,
     pub(crate) login_shell: fn() -> Option<PathBuf>,
     pub(crate) outbound: Outbound,
+    pub(crate) icons: Icons,
 }
 
 /// A server as the settings have it, and with what its `${NAME}` stand for.
@@ -48,7 +50,43 @@ pub(crate) async fn rpc(list: Arc<GatewayList>, request: RpcRequest) -> Result<V
     serde_json::to_value(answer).map_err(invalid)
 }
 
+/// `mcpGateway.serverIcons`: the icons of the environment's servers, without the
+/// status checks the list makes.
+pub(crate) async fn icons_rpc(
+    list: Arc<GatewayList>,
+    _request: RpcRequest,
+) -> Result<Value, RpcError> {
+    let answer = list.server_icons().await;
+    serde_json::to_value(answer).map_err(|_| RpcError::Die("Invalid server icons.".to_owned()))
+}
+
 impl GatewayList {
+    async fn server_icons(&self) -> McpServerIcons {
+        let configured = match self.settings.get() {
+            Some(reader) => self.configured(&reader.current(), None).await,
+            None => Vec::new(),
+        };
+        let found = stream::iter(configured.into_iter().map(|server| async move {
+            let icon = self.icon(&server.expanded).await?;
+            let name = TrimmedNonEmptyString::try_from(server.saved.name).ok()?;
+            Some((name, icon))
+        }))
+        .buffered(AT_ONCE)
+        .filter_map(|icon| async { icon })
+        .collect()
+        .await;
+        McpServerIcons { icons: found }
+    }
+
+    async fn icon(&self, server: &McpServer) -> Option<String> {
+        let McpServerTransport::McpHttpTransport(http) = &server.transport else {
+            return None;
+        };
+        let clock = Arc::clone(&self.env.get().clock);
+        let url = http.url.to_string();
+        self.icons.of(&url, &self.outbound, &*clock).await
+    }
+
     async fn servers(&self, input: McpGatewayServersInput) -> McpGatewayServers {
         let project = input.project_id.as_ref().map(|id| id.to_string());
         let Some(reader) = self.settings.get() else {
@@ -187,11 +225,12 @@ impl GatewayList {
         } else {
             McpGatewayServerSignIn::NoSignIn
         };
+        let icon = self.icon(&server.expanded).await;
         Some(McpGatewayServer {
             name,
             summary: agent_tools::summary(&server.saved.transport),
             unavailable,
-            icon: None,
+            icon,
             sign_in,
             unreachable_reason: (reach == Some(Reach::UntrustedCertificate)).then(Default::default),
         })
