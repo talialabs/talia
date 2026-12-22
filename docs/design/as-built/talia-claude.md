@@ -117,8 +117,9 @@ comes from reading the code; none of it was run.
    prompt and an excerpt of its answer, not its tool calls; a skill that forks
    shows no work; a subagent can lack its model and effort, and one resumed after
    a restart its earlier state.
-2. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
-   `ipynb` attachment reaches Claude as the file, not as its text.
+2. **Documents.** A `docx` attachment comes with its text beside it
+   (`talia-documents`). An `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
+   `ipynb` attachment still reaches Claude as the file only.
 3. **New and cloud models.** No downloaded model manifest and no cloud model ids
    (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
    and Bedrock or Vertex can get an id they do not know.
