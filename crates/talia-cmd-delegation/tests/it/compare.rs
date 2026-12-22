@@ -161,12 +161,7 @@ fn error_json(error: &DispatchError) -> Value {
     };
     let mut out = json!({ "tag": tag, "message": error.to_string() });
     if let Some(cause) = cause {
-        // The kernel has words of its own for a thread that is not there.
-        let missing = cause.to_string();
-        let missing = { missing.strip_prefix("Orchestration thread ") }
-            .and_then(|rest| rest.strip_suffix(" was not found."))
-            .map(|id| format!("No orchestration projection exists for thread {id}."));
-        out["cause"] = json!(missing.unwrap_or_else(|| cause.to_string()));
+        out["cause"] = json!(cause.to_string());
     }
     out
 }
