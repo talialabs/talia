@@ -385,7 +385,8 @@ impl App {
             .min();
         let second = { main.works_since().or_else(|| main.setup_since()) }
             .map(|_| self.now - self.now % 1_000 + 1_000);
-        ages.into_iter().chain(second).chain(main.advance_at).min()
+        let due = main.advance_at.into_iter().chain(main.browser_due());
+        ages.into_iter().chain(second).chain(due).min()
     }
 
     fn take_pairing(&mut self) -> bool {
@@ -424,6 +425,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         main.advance();
         changed = true;
+    }
+    if let Some(main) = app.main_mut() {
+        main.send_due_size(now);
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
@@ -527,6 +531,9 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        if let Some(copied) = self.take_browser_copy() {
+            tx.copy(copied);
+        }
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
@@ -567,6 +574,7 @@ impl Main {
         self.refold();
         self.follow_diff();
         self.open_added_project();
+        self.sync_browser();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -594,6 +602,7 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } => self.browser_seen(number, seen),
             Event::NotAnswered {
                 thread,
                 request,

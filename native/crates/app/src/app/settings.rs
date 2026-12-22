@@ -205,6 +205,7 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            self.sync_browser();
         }
     }
 

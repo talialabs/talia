@@ -62,6 +62,7 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let tabs = surfaces.iter().map(|surface| {
         let title = match surface {
             Surface::Terminal(terminal) => main.terminal_title(terminal),
+            Surface::Browser(tab) => main.browser_title(tab),
             other => other.title(),
         };
         tab(look, surface, title, !listing && Some(surface) == shown)
@@ -140,6 +141,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
         Surface::PullRequest { .. } => &icons::BRANCH,
+        Surface::Browser(_) => &icons::GLOBE,
     }
 }
 
@@ -211,6 +213,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
+        Surface::Browser(tab) => crate::browser_view::view(look, main, tab),
         Surface::PullRequest { .. } => col()
             .grow(1.0)
             .center()
@@ -240,50 +243,59 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "D",
         unavailable: (!repository).then_some("Available for Git repositories."),
     };
-    let rows = terminal.into_iter().chain([diff]).map(|one| {
-        let title = one.surface.title();
-        let line = row()
-            .key(format!("open:{}", one.surface.id()))
-            .role("button")
-            .label(title.clone())
-            .h(36.0)
-            .px(10.0)
-            .gap(10.0)
-            .radius(8.0)
-            .items_center()
-            .child(icon(sign(&one.surface), 16.0).color(look.muted))
-            .child(
-                text(title)
-                    .font(SMALL_MEDIUM)
-                    .color(if one.unavailable.is_some() {
-                        look.muted
-                    } else {
-                        look.text
-                    })
-                    .grow(1.0),
-            );
-        if let Some(why) = one.unavailable {
-            return line
-                .aria_disabled(true)
-                .child(text(why).font(TINY).color(look.muted));
-        }
-        line.focusable(true)
-            .hover_fill(look.hover)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                let Some(main) = app.main_mut() else { return };
-                match &one.surface {
-                    Surface::Diff => main.open_diff(),
-                    Surface::Terminal(_) => {
-                        main.new_terminal();
-                        if let Some(Surface::Terminal(terminal)) = main.surface() {
-                            tx.focus(terminal_view::key(terminal), false);
-                        }
-                    }
-                    other => main.open_surface(other.clone()),
-                }
-            })
-            .child(text(one.letter).font(TINY).color(look.muted))
+    let browser = main.browser_supported().then(|| Opens {
+        surface: Surface::Browser(String::new()),
+        letter: "B",
+        unavailable: None,
     });
+    let rows = (browser.into_iter())
+        .chain(terminal)
+        .chain([diff])
+        .map(|one| {
+            let title = one.surface.title();
+            let line = row()
+                .key(format!("open:{}", one.surface.id()))
+                .role("button")
+                .label(title.clone())
+                .h(36.0)
+                .px(10.0)
+                .gap(10.0)
+                .radius(8.0)
+                .items_center()
+                .child(icon(sign(&one.surface), 16.0).color(look.muted))
+                .child(
+                    text(title)
+                        .font(SMALL_MEDIUM)
+                        .color(if one.unavailable.is_some() {
+                            look.muted
+                        } else {
+                            look.text
+                        })
+                        .grow(1.0),
+                );
+            if let Some(why) = one.unavailable {
+                return line
+                    .aria_disabled(true)
+                    .child(text(why).font(TINY).color(look.muted));
+            }
+            line.focusable(true)
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    let Some(main) = app.main_mut() else { return };
+                    match &one.surface {
+                        Surface::Diff => main.open_diff(),
+                        Surface::Browser(_) => main.new_browser_tab(None),
+                        Surface::Terminal(_) => {
+                            main.new_terminal();
+                            if let Some(Surface::Terminal(terminal)) = main.surface() {
+                                tx.focus(terminal_view::key(terminal), false);
+                            }
+                        }
+                        other => main.open_surface(other.clone()),
+                    }
+                })
+                .child(text(one.letter).font(TINY).color(look.muted))
+        });
     col()
         .grow(1.0)
         .center()
