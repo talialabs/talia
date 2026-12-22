@@ -19,6 +19,7 @@ pub mod settings;
 pub mod sign_in;
 pub mod terminal;
 pub mod threads;
+mod trial;
 pub mod turns;
 
 use std::collections::{HashMap, HashSet};
@@ -503,6 +504,7 @@ impl Main {
 
     /// Draws another view from now on.
     fn show(&mut self, view: View, tx: &mut Tx) {
+        let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
         if !was_there && self.thread().is_some() {
@@ -517,6 +519,7 @@ impl Main {
             self.open_thread(&first);
             crate::composer::focus(tx);
         }
+        self.tell_trial(was_loaded, was_there);
     }
 
     /// [`Main::show`] before there is a window.
