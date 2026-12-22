@@ -311,9 +311,13 @@ pub async fn while_a_turn_waits(
         project.clone(),
         folder.to_owned(),
     );
-    let turn = tokio::spawn(async move { leases.start_turn(&id, Some(&inside)).await });
+    // Each lets go by itself: they wait for each other, too.
+    let turn = tokio::spawn(async move {
+        let lease = leases.start_turn(&id, Some(&inside)).await;
+        lease.map(drop).map_err(|error| error.to_string())
+    });
     let (leases, inside) = (Arc::clone(&server.leases), folder.to_owned());
-    let terminal = tokio::spawn(async move { leases.open_terminal(&inside).await });
+    let terminal = tokio::spawn(async move { drop(leases.open_terminal(&inside).await) });
     // As long as others take, who start in other folders.
     for other in 0..20 {
         let other = format!("{}/scratch/other-{other}", server.base);
@@ -324,7 +328,7 @@ pub async fn while_a_turn_waits(
     assert!(!turn.is_finished() && !terminal.is_finished(), "{folder}");
     go.send(()).ok();
     let outcome = removal.await?;
-    drop({ turn.await? }.map_err(|error| anyhow::anyhow!("{error}"))?);
-    drop(terminal.await?);
+    { turn.await? }.map_err(anyhow::Error::msg)?;
+    terminal.await?;
     Ok(outcome)
 }
