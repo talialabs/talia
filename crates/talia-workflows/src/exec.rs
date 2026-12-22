@@ -22,6 +22,15 @@ pub(crate) const NODE_NEEDED: &str = "Node.js 22.18 or newer";
 const HOST: &str = include_str!("../host/host.mjs");
 const VENDOR: &str = include_str!("../host/vendor.mjs");
 
+/// Why the program cannot run definitions.
+#[derive(Debug)]
+pub(crate) enum Unfit {
+    /// It did not start, or does not answer as Node.js does.
+    Absent(io::Error),
+    /// A Node.js of this version, which does not run a `.ts` file.
+    Old(String),
+}
+
 /// Which program runs definitions, and where the host's own files are put.
 #[derive(Clone, Debug)]
 pub(crate) struct Exec {
@@ -36,6 +45,32 @@ impl Exec {
         Self {
             node: node.unwrap_or_else(|| "node".into()),
             host_dir: state_dir.join("workflow-host"),
+        }
+    }
+
+    /// Fails when the program is not a Node.js that runs a `.ts` file as it is.
+    pub(crate) async fn check(&self) -> Result<(), Unfit> {
+        let output = Command::new(&self.node)
+            .args([
+                "-p",
+                "process.versions.node + ' ' + !!process.features.typescript",
+            ])
+            .env_remove("TALIA_TEST_SESSION")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .output()
+            .await
+            .map_err(Unfit::Absent)?;
+        let said = String::from_utf8_lossy(&output.stdout);
+        match said.trim().split_once(' ') {
+            Some((_, "true")) if output.status.success() => Ok(()),
+            Some((version, "false")) if output.status.success() => {
+                Err(Unfit::Old(version.to_owned()))
+            }
+            _ => Err(Unfit::Absent(io::Error::other(
+                "it does not answer as Node.js does",
+            ))),
         }
     }
 

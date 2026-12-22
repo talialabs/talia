@@ -38,6 +38,8 @@ const ELSEWHERE: &str = "This run was begun by another server, so it is not repl
 pub(crate) enum RunError {
     #[error("Workflow run {0} was not found.")]
     NotFound(String),
+    #[error("{0}")]
+    Missing(String),
     #[error("No workflow named {0} is registered.")]
     NotRegistered(String),
     #[error("{0}")]
@@ -448,7 +450,11 @@ impl Engine {
         pause: Option<Pause>,
     ) -> Result<(), RunError> {
         if self.registered().get(&row.engine_tag).is_none() {
-            return Err(RunError::NotRegistered(row.engine_tag.clone()));
+            // Without Node.js nothing is registered, and that is what to say.
+            return Err(match self.definitions.missing().await {
+                Some(sentence) => RunError::Missing(sentence),
+                None => RunError::NotRegistered(row.engine_tag.clone()),
+            });
         }
         if row.ended_at.is_some() {
             return Ok(());

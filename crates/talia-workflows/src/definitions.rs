@@ -189,6 +189,8 @@ struct Files {
     held: IndexMap<String, Vec<Problem>>,
     between: Vec<Problem>,
     misnamed: Vec<Problem>,
+    /// Why nothing can be run: no Node.js, or too old a one.
+    runtime: Option<Problem>,
     loads: u64,
 }
 
@@ -229,7 +231,14 @@ impl Definitions {
 
     /// Whether something is to be tried again without a change of the folder.
     pub(crate) async fn retries(&self) -> bool {
-        !self.files.lock().await.held.is_empty() || *self.unread.borrow()
+        let files = self.files.lock().await;
+        !files.held.is_empty() || files.runtime.is_some() || *self.unread.borrow()
+    }
+
+    /// Why nothing can be run, in one sentence.
+    pub(crate) async fn missing(&self) -> Option<String> {
+        let files = self.files.lock().await;
+        files.runtime.as_ref().map(Problem::told)
     }
 
     /// Loads every file anew, for a host that was started again.
@@ -285,6 +294,23 @@ impl Definitions {
                 );
             }
         }
+        // What runs the files is looked for first: without it there is one
+        // thing to say, not one for every file.
+        let was_missing = files.runtime.take().map(|problem| problem.message);
+        files.runtime = self
+            .host
+            .usable()
+            .await
+            .err()
+            .map(|error| Problem::of(error.to_string()));
+        if let Some(missing) = &files.runtime {
+            if was_missing.as_ref() != Some(&missing.message) {
+                tracing::warn!(problem = missing.message, "workflows cannot run");
+                self.report(files);
+            }
+            return true;
+        }
+        let changed_runtime = was_missing.is_some();
         let mut changed = false;
         for name in &present {
             let Some(source) = self.folder.read(name) else {
@@ -333,7 +359,7 @@ impl Definitions {
         // Asked again while something stands between files: the runs that held
         // a version may be over.
         if !changed && files.between.is_empty() && files.held.is_empty() {
-            if renamed {
+            if renamed || changed_runtime {
                 self.report(files);
             }
             return true;
@@ -435,8 +461,9 @@ impl Definitions {
 
     fn report(&self, files: &Files) {
         let problems: Vec<String> = files
-            .broken
-            .values()
+            .runtime
+            .iter()
+            .chain(files.broken.values())
             .chain(files.held.values().flatten())
             .chain(&files.misnamed)
             .chain(&files.between)
@@ -605,8 +632,9 @@ impl Definitions {
             single: self.folder.single.is_some(),
             files: listed,
             problems: files
-                .misnamed
+                .runtime
                 .iter()
+                .chain(&files.misnamed)
                 .chain(&files.between)
                 .chain(gone)
                 .map(Problem::wire)
@@ -865,4 +893,53 @@ fn between(
         clash: false,
     });
     twice.chain(dropped).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use talia_store::{Options, StateDir};
+
+    use super::*;
+    use crate::exec::Exec;
+
+    /// What a page is told when `node` is this shell script.
+    async fn told(script: Option<&str>) -> WorkflowDefinitionFiles {
+        let home = tempfile::tempdir().unwrap();
+        let node = home.path().join("node");
+        if let Some(script) = script {
+            std::fs::write(&node, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let exec = Exec::new(Some(node.into()), home.path());
+        let host = Arc::new(Host::new(exec, Arc::new(talia_kernel::testing::env())));
+        let state = StateDir::new(home.path().join("userdata"));
+        let store = Store::open(Options::new(state)).await.unwrap();
+        let folder = Folder::new(&home.path().join("workflows"));
+        let definitions = Definitions::new(folder, host, store);
+        definitions.reload().await;
+        definitions.read().await
+    }
+
+    #[tokio::test]
+    async fn without_a_node_that_runs_typescript_the_page_says_so() {
+        for (script, ends) in [
+            (Some("echo '20.11.1 false'"), "` is 20.11.1."),
+            (Some("exit 9"), "it does not answer as Node.js does"),
+            (None, "(os error 2)"),
+        ] {
+            let read = told(script).await;
+            let said: Vec<&str> = read.problems.iter().map(|p| p.message.as_str()).collect();
+            let [said] = said[..] else {
+                panic!("one sentence, not {said:?}");
+            };
+            assert!(
+                said.starts_with("Workflows need Node.js 22.18 or newer on PATH; `"),
+                "{said}"
+            );
+            assert!(said.ends_with(ends), "{said}");
+            assert_eq!(read.problem.as_deref(), Some(said));
+        }
+    }
 }

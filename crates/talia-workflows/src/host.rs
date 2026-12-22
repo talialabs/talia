@@ -14,7 +14,10 @@ use tokio::io::{AsyncBufReadExt as _, AsyncRead, AsyncWriteExt as _, BufReader};
 use tokio::process::ChildStdin;
 use tokio::sync::oneshot;
 
-use crate::exec::{Exec, NODE_NEEDED};
+use crate::exec::{Exec, NODE_NEEDED, Unfit};
+
+/// How long `node` may take to say what it is.
+const CHECK_LIMIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum HostError {
@@ -23,6 +26,8 @@ pub(crate) enum HostError {
         program: String,
         source: std::io::Error,
     },
+    #[error("Workflows need {NODE_NEEDED} on PATH; `{program}` is {version}.")]
+    Old { program: String, version: String },
     #[error("The workflow host stopped unexpectedly. The server's log says why.")]
     Gone,
     #[error("The workflow host did not answer within {0} seconds.")]
@@ -93,6 +98,36 @@ impl Host {
         let _ = self.calls.set(calls);
     }
 
+    /// Whether the host runs, or could be started.
+    pub(crate) async fn usable(&self) -> Result<(), HostError> {
+        let running = self
+            .process
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|process| locked(&process.waiting).is_some());
+        if running {
+            return Ok(());
+        }
+        self.check().await
+    }
+
+    async fn check(&self) -> Result<(), HostError> {
+        let checked = tokio::select! {
+            checked = self.exec.check() => checked,
+            () = self.env.clock.sleep(CHECK_LIMIT) => {
+                return Err(HostError::Late(CHECK_LIMIT.as_secs()));
+            }
+        };
+        checked.map_err(|unfit| {
+            let program = self.exec.program();
+            match unfit {
+                Unfit::Absent(source) => HostError::Start { program, source },
+                Unfit::Old(version) => HostError::Old { program, version },
+            }
+        })
+    }
+
     async fn process(&self) -> Result<Arc<Process>, HostError> {
         let mut process = self.process.lock().await;
         if let Some(running) = process.as_ref()
@@ -100,6 +135,7 @@ impl Host {
         {
             return Ok(running.clone());
         }
+        self.check().await?;
         let marker = format!("\u{1}WF{}", self.env.uuids.v4());
         let mut child = self
             .exec
