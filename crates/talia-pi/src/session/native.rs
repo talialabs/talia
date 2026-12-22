@@ -194,6 +194,7 @@ pub(crate) async fn open(
         thread: None,
         prompts: IndexMap::new(),
         approvals: HashSet::new(),
+        follow_ups: HashMap::new(),
         choices: Choices::default(),
         leaf: None,
         leaf_stale: false,

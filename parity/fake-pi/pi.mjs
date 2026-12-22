@@ -9,6 +9,7 @@
 //   PARITY STEER     waits for a second prompt and answers with it
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user to pick, and says what was picked
+//   PARITY SURVEY    asks as `ask_user_question` does, and says what was answered
 //   PARITY FAIL      the model reports an error
 //   PARITY CRASH     the process ends in the middle of an answer
 //   PARITY RECALL    says what the user said before in this session
@@ -335,6 +336,33 @@ async function run(text) {
     const allowed = answered.confirmed === true;
     toolEnd(id, "bash", allowed ? "" : "Tool execution was declined", !allowed);
     say(allowed ? "The command was allowed." : "The command was refused.");
+  } else if (text.includes("PARITY SURVEY")) {
+    const id = call("ask");
+    const options = [
+      { label: "Red", description: "A warm one" },
+      { label: "Blue", description: "A cool one" },
+    ];
+    await toolStart(id, "ask_user_question", { questions: [{ header: "Color", question: "Which color?", options }] });
+    const lines = options.map((option, index) => `${index + 1}. ${option.label} \u2014 ${option.description}`);
+    const picked = await ask({
+      id: `survey-${turns}`,
+      method: "select",
+      title: "[Color] Which color?",
+      options: [...lines, "3. Type something."],
+    });
+    let answer = picked.value;
+    if (answer === "3. Type something.") {
+      // The words of the user's own are asked for in an input of their own.
+      const typed = await ask({
+        id: `typed-${turns}`,
+        method: "input",
+        title: `[Color] Which color?\n\n${lines.join("\n")}\n\nType your answer:`,
+        placeholder: "",
+      });
+      answer = typed.value;
+    }
+    toolEnd(id, "ask_user_question", `${answer}`);
+    say(`Answered ${answer}.`);
   } else if (text.includes("PARITY QUESTION")) {
     const answered = await ask({
       id: `question-${turns}`,

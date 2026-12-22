@@ -23,6 +23,9 @@ and fork), and the walk step "a thread of Pi".
   stays with that turn, and keeps the session and its run alive until then.
 - Titles, branch names and commit messages written by a `pi` of its own
   (`text.rs`).
+- A single-select question of `ask_user_question` is read back from its call
+  (`ask.rs`, compared with upstream's function), and an answer of the user's own
+  words goes to the input the extension asks next.
 - Rollback and fork (`session/fork.rs`), by forking Pi's session tree before the
   first prompt that goes, checked against the tree first; records made before a
   turn named its session file are looked for in the sibling files. The tree
@@ -49,8 +52,7 @@ and fork), and the walk step "a thread of Pi".
 
 ## What is missing
 
-- `pi-subagents`: async runs and subagent task rows. The `ask_user_question`
-  route for an answer of the user's own words.
+- `pi-subagents`: async runs and subagent task rows.
 - Background and prepared compaction, prompt suggestions.
 - A prompt that takes over Pi's own work before its run does: no test (it is a
   race against the run the server makes at once).

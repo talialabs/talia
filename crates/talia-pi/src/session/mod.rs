@@ -227,6 +227,9 @@ struct State {
     thread: Option<NativeThread>,
     prompts: IndexMap<RuntimeRequestId, prompts::Pending>,
     approvals: HashSet<String>,
+    /// Answers of the user's own words whose input is still to be asked for, by
+    /// how its title begins.
+    follow_ups: std::collections::HashMap<String, std::collections::VecDeque<String>>,
     choices: Choices,
     leaf: Option<String>,
     /// A failed `get_entries` leaves the boundary unknown until the next one.
