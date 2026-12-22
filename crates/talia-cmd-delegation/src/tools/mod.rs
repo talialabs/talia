@@ -5,8 +5,8 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 use talia_kernel::{
-    AgentCaller, AgentToolFailure, Cause, DelegatedTasks, DispatchError, DispatchOptions,
-    Dispatched, RecordFilter,
+    AgentCaller, AgentToolFailure, Cause, CreatedThread, CreatedThreadTarget, DelegatedTasks,
+    DispatchError, DispatchOptions, Dispatched, RecordFilter,
 };
 use talia_model::*;
 use talia_prims::ids;
@@ -17,6 +17,7 @@ use crate::Delegation;
 mod arguments;
 mod cancel;
 mod capabilities;
+mod create;
 mod delegate;
 mod launch;
 mod modes;
@@ -121,6 +122,13 @@ impl DelegatedTasks for Delegation {
     ) -> Result<ModelSelection, AgentToolFailure> {
         self.selection_for_launch(caller, caller_runtime_mode, requested)
             .await
+    }
+
+    async fn created_thread(
+        &self,
+        request: CreatedThread<'_>,
+    ) -> Result<CreatedThreadTarget, AgentToolFailure> {
+        self.created_thread_target(request).await
     }
 
     async fn delegate(
