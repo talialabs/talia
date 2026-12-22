@@ -177,13 +177,6 @@ async fn refusals(
         if update.linked_pull_request.is_some() {
             return Err(unbuilt_what(cx, command, "Linking a pull request"));
         }
-        if value(&update.continuation).is_some() {
-            return Err(unbuilt_what(
-                cx,
-                command,
-                "Continuing the thread in a new workspace",
-            ));
-        }
     }
     let archived = thread.archived_at.is_some();
     match client {

@@ -15,6 +15,7 @@ use talia_provider::AdapterCatalog;
 
 mod archive;
 mod checks;
+mod continuation;
 mod create;
 mod delete;
 mod helpers;
@@ -125,8 +126,10 @@ impl CommandHandler for ThreadCommands {
             }
             ClientCommand::ThreadDelete(delete) => delete::delete(cx, command, delete).await,
             ClientCommand::ThreadCreatedRecord(record) => record::record(cx, command, record).await,
-            ClientCommand::ThreadMetadataUpdate(_)
-            | ClientCommand::ThreadModelSelectionSet(_)
+            ClientCommand::ThreadMetadataUpdate(update) => {
+                continuation::mutate(&self.services, cx, command, client, update).await
+            }
+            ClientCommand::ThreadModelSelectionSet(_)
             | ClientCommand::ThreadRuntimeModeSet(_)
             | ClientCommand::ThreadInteractionModeSet(_)
             | ClientCommand::ThreadSettle(_)
