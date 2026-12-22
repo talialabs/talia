@@ -59,11 +59,10 @@ pub(crate) fn program(
     if !UPDATABLE.contains(&instance.driver()) {
         return None;
     }
-    // A managed Codex runs the server's own download, which nothing here
-    // replaces yet: never the one on `PATH`.
-    if instance.driver() == "codex"
-        && instance.config("setupMode").and_then(Value::as_str) == Some("managed")
-    {
+    // An account whose login the server keeps runs the server's own Codex, or
+    // borrows the person's: the button is not to update the person's.
+    let setup_mode = instance.config("setupMode").and_then(Value::as_str);
+    if instance.driver() == "codex" && setup_mode == Some("managed") {
         return None;
     }
     // Antigravity with a program named in the settings is updated by hand, as
@@ -228,5 +227,37 @@ impl Unary for Update {
         // The update goes on when the client stops waiting.
         let providers = runner.update(instance, target).await.map_err(failed)?;
         Ok(json!({"providers": providers}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_persons_codex_is_not_updated_for_an_account_the_server_keeps() {
+        let host = crate::Host::current("/nowhere".into());
+        let settings = serde_json::from_value(json!({
+            "providerInstances": {
+                "kept": { "driver": "codex", "config": { "setupMode": "managed" } },
+                "mine": { "driver": "codex", "config": {} },
+            },
+        }))
+        .expect("settings read");
+        let updated = |id: &str| {
+            let instances = crate::config::instances(&settings);
+            let found = instances.iter().find(|one| one.id.as_str() == id);
+            program(
+                &host,
+                found.expect("the instance is configured"),
+                None,
+                None,
+            )
+            .is_some()
+        };
+        assert!(!updated("kept"));
+        assert!(updated("mine"));
     }
 }

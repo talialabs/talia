@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use serde_json::{Map, Value, json};
 use talia_app::{ClientSession, Feature, Registry, RpcError};
 use talia_auth::{Connection, SessionCheck, TicketUse};
@@ -172,6 +173,19 @@ impl SessionCheck for NoSessions {
     async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
         unreachable!("no HTTP request is made")
     }
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
+    }
+
     async fn authenticate_upgrade(
         &self,
         _: &Parts,

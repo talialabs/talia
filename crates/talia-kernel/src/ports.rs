@@ -14,7 +14,7 @@ use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project,
+    OrchestrationV2ThreadHistoryOrigin, Project, RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use crate::decide::Decide;
 use crate::effect::EffectError;
 use crate::error::{Cause, DispatchError, cause};
+use crate::launches::{Credentials, InstanceUsage};
 use crate::lock::ThreadGuard;
 
 /// Applies events to records in memory by the same rules as the stored
@@ -279,6 +280,20 @@ pub trait ProjectFolders: Send + Sync {
     async fn repository_key(&self, _folder: &str) -> Option<String> {
         None
     }
+    /// A run may have added a project's first remote (`git remote add`,
+    /// `gh repo create`): looks again for a project that had none, and tells the
+    /// clients if there is one now (`refreshMissingRepositoryIdentity`).
+    async fn find_repository(&self, _project_id: &ProjectId) {}
+}
+
+/// What the logins of the forges' tools say of a remote that its URL does not
+/// (`refineRepositoryIdentity`, `server.ts:487-507`). `talia-pull-requests`.
+#[async_trait]
+pub trait ForgeLogins: Send + Sync {
+    /// The identity with the forge a login confirms for its host, and with the
+    /// address of its web pages where that is not the remote's host. As it came
+    /// where no login says anything.
+    async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity;
 }
 
 /// The thread's mode is above what the organisation allows
@@ -385,6 +400,8 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Reads the usage limits of one instance again (`refreshUsage`).
+    async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
     /// ([`ProviderStatus::restate`]), also while it is being checked.
     fn restate(&self, _instance: &ProviderInstanceId) {}
@@ -396,6 +413,26 @@ pub trait ProviderSnapshots: Send + Sync {
         _cwd: &str,
     ) -> Vec<ProviderSnapshot> {
         self.current()
+    }
+    /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
+    /// what the other instances know of the folder (`fresh`).
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.refresh_folder(instance, cwd).await
+    }
+    /// The same list with what the limits are known from.
+    fn usage(&self) -> Vec<InstanceUsage> {
+        self.current()
+            .into_iter()
+            .map(InstanceUsage::whole)
+            .collect()
+    }
+    /// Tells each time the list may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
     }
 }
 
@@ -425,6 +462,11 @@ pub trait SignInGate: Send + Sync {
         _sent_by_person: bool,
     ) -> BoxFuture<'a, Result<bool, String>> {
         Box::pin(async { Ok(false) })
+    }
+
+    /// `credentialBinding`: `None` for an instance that has no sign-in here.
+    fn credentials(&self, _instance: &ProviderInstanceId) -> Option<Credentials> {
+        None
     }
 }
 
@@ -728,6 +770,8 @@ pub enum WorktreePlace {
     OffLimits(String),
     /// Its real path, the same for every name of the folder.
     Ours(PathBuf),
+    /// The same for the folder of a thread without a project, which no git knows.
+    Scratch(PathBuf),
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -738,7 +782,8 @@ pub struct UnneededWorktree {
     pub path: String,
     /// The project's folder, whose repository the worktree belongs to.
     pub project_root: String,
-    /// The branch the threads are on. The worktree stays on any other.
+    /// The branch the threads are on. The worktree stays on any other. Empty for
+    /// [`WorktreePlace::Scratch`].
     pub branch: String,
     /// The threads that may have this worktree. It stays if another one does.
     pub threads: Vec<ThreadId>,
@@ -746,6 +791,8 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// Everything is looked at and nothing removed.
+    pub dry_run: bool,
     pub kept_since: KeptSince,
 }
 
@@ -769,6 +816,10 @@ pub enum WorktreeRemoval {
     Removed {
         bytes: Option<u64>,
         /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+    /// What a dry run says of one that would be removed.
+    WouldRemove {
         shipped: Option<String>,
     },
 }
@@ -971,6 +1022,19 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Part of the decision that deletes the queued wake for `run`'s tasks,
+    /// which carried `carried`: an answer one of them shares with another task of
+    /// a linked environment moves on to that one. Returns the tasks of `run`
+    /// that wait for an answer now.
+    async fn wake_deleted(
+        &self,
+        _cx: &mut Decide<'_>,
+        _run: &RunId,
+        _tasks: &[Subagent],
+        _carried: &[NodeId],
+    ) -> Result<Vec<NodeId>, DispatchError> {
+        Ok(Vec::new())
+    }
     /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
     /// its events. When it gives a delegated child new work after its result, the
     /// parent gets a task for it (`recordSubagentFollowup`,
@@ -1784,6 +1848,28 @@ pub trait ProviderStatus: Send + Sync {
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
+    /// [`Self::limits`] where no person asked for a new reading (`fresh` is
+    /// off): a driver may answer `None` and read in its own time.
+    async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {
+        self.limits(now).await
+    }
+    /// The periodic [`check`](Self::check) of a ready entry. A failure of it
+    /// is not shown until a check soon after has found it too, so it is not to
+    /// be recorded either (`DeferringFailedCheck`).
+    async fn check_deferring(&self, now: i64) -> serde_json::Value {
+        self.check(now).await
+    }
+    /// Whether the periodic check asks the agent again about an entry that
+    /// shows `shown` (`refreshOnInterval`).
+    fn checks_on_interval(&self, _shown: &serde_json::Value) -> bool {
+        true
+    }
+    /// Whether the periodic check reads the limits alone instead, of a ready,
+    /// signed-in entry that shows windows of them or whose last reading of them
+    /// failed (`refreshUsageOnInterval`, `recoverUsageOnInterval`).
+    fn rereads_limits(&self) -> bool {
+        false
+    }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.
     fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
@@ -1836,6 +1922,53 @@ pub trait TextGenerator: Send + Sync {
     /// The object the model answered with; whether it fits the schema is for
     /// the asker to check. The error is upstream's `TextGenerationError.detail`.
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+    /// As [`Self::ask`], by a model that may read the files and the history of
+    /// `question.cwd` and is given longer (`investigate`). `project` is the
+    /// folder the user's own relative paths resolve in. Only for drivers that
+    /// can be held to reading; the default is for those that cannot.
+    async fn investigate(
+        &self,
+        _question: &TextQuestion,
+        _project: &std::path::Path,
+    ) -> Result<serde_json::Value, String> {
+        Err("This agent cannot investigate a checkout read-only. Choose another review guide model, or source control writer model when none is set.".to_owned())
+    }
+}
+
+/// One review guide to be written from a checkout of the change.
+#[derive(Debug, Clone)]
+pub struct GuideQuestion {
+    pub project_id: String,
+    /// What [`ReviewGuideModel::chosen`] named.
+    pub selection: ModelSelection,
+    /// A checkout of the change.
+    pub cwd: PathBuf,
+    /// The project's folder.
+    pub project_cwd: PathBuf,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// What the model answered with; whether it fits the schema is for the asker
+/// to check.
+#[derive(Debug, Clone)]
+pub struct GuideAnswer {
+    pub value: serde_json::Value,
+    /// Who answered, as an error about the answer names it: `Claude`, `Codex`.
+    pub by: &'static str,
+}
+
+/// The models that write review guides of pull requests (`generateReviewGuide`
+/// of `TextGeneration.ts`). `talia-launch`.
+#[async_trait]
+pub trait ReviewGuideModel: Send + Sync {
+    /// The model the settings name for the guides of this project
+    /// (`resolveReviewGuideModelSelection`).
+    async fn chosen(&self, project_id: &str) -> Result<ModelSelection, String>;
+    /// Asks that model, or the one standing in for it. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn write(&self, question: GuideQuestion) -> Result<GuideAnswer, String>;
 }
 
 /// Text generators set up in settings: model APIs that write texts and run no
@@ -2363,6 +2496,9 @@ pub struct AgentLaunch {
     /// The schema of the result the first message asks for. A client's launch
     /// cannot name one.
     pub output_schema: Option<serde_json::Value>,
+    /// The pull request the new thread is to review: `{host, repository,
+    /// number, url}`. A client's launch cannot name one.
+    pub review_pull_request: Option<serde_json::Value>,
 }
 
 /// What a launch for a linked environment stores with the thread. The values

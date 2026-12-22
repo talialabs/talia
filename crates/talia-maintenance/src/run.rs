@@ -630,7 +630,6 @@ impl Runner {
         self.state(run, status, &message, output);
     }
 
-    /// Runs the update with nothing on its input, showing its last line.
     /// Kills the installers that run and lets no other start, as upstream's
     /// server does when it stops.
     pub fn stop_installers(&self) {
@@ -642,6 +641,7 @@ impl Runner {
         }
     }
 
+    /// Runs the update with nothing on its input, showing its last line.
     async fn command(
         &self,
         run: &Run,

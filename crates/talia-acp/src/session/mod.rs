@@ -16,6 +16,7 @@ mod text;
 mod turn;
 mod turns;
 mod updates;
+mod words;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -171,6 +172,8 @@ struct State {
     history: history::History,
     /// What each native session was told beside the user's messages.
     told: HashMap<String, Told>,
+    /// The MCP servers each native session was last said to do without.
+    skipped_servers: HashMap<String, String>,
     requests: IndexMap<RuntimeRequestId, requests::Request>,
     grants: requests::Grants,
     elicitations: u64,
@@ -251,6 +254,15 @@ impl Listener for Ear {
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
         if let Some(shared) = self.0.upgrade() {
             shared.asked(runtime, id, method, params);
+        }
+    }
+
+    fn notification(&self, _runtime: &Arc<Runtime>, method: &str, params: &Value) {
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        if let Some((session, failure)) = shared.adapter.flavor.retry_notice(method, params) {
+            shared.update(|state, out, now| state.retrying(&session, failure, out, now));
         }
     }
 

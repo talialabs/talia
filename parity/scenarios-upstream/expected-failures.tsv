@@ -203,7 +203,6 @@ rtf-preview-decodes-gb18030	no generic ACP agent: the Replay (dev) agent and the
 rtf-preview-keeps-named-text-characters	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 sandbox-file-link-opens-preview	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 saved-file-shows-external-edit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-scheduled-worktree-keeps-many-tracked-repositories	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 scratch-folder-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 scroll-to-end-stays-with-its-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 semicolon-csv-after-blank-line	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -269,7 +268,7 @@ ignored-file-search-reaches-large-inventory	not looked into
 labs-boring-sidebar-read-only-in-project	not looked into
 long-pr-description-keeps-video-preview	not looked into
 pr-video-url-inside-inline-code	not looked into
-returning-to-draft-finds-new-tracked-repository	not looked into
+returning-to-draft-finds-new-tracked-repository	upstream's server fails it here too, on the same screen: the workspace chip it waits for is not shown once the folders are read
 volta-script-shim-offers-volta-update	not looked into
 failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 pr-checkout-keeps-moved-draft-branch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)

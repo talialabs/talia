@@ -70,7 +70,14 @@ async fn step(
     match text("do").expect("a step") {
         "open" => {
             let thread = text("thread").expect("a thread");
-            let runtime = world.manager.open(opening(thread, session)).await?;
+            let mut input = opening(thread, session);
+            // Upstream is told the thread's agent; talia reads it off the record of its session.
+            if let Some(driver) = text("driver") {
+                let mut earlier = crate::support::session(&input.provider_session_id, false);
+                earlier.driver = id(driver);
+                input.resume_from = Some(earlier);
+            }
+            let runtime = world.manager.open(input).await?;
             *opened = Some(runtime);
         }
         "release" => {
@@ -250,6 +257,13 @@ async fn replay(case: &Value, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -
         }
         let done = step(&world, &mut opened, &case["stored"], one).await;
         errors += usize::from(done.is_err());
+        if let (Some(_), Err(error)) = (one.get("driver"), &done) {
+            let why = error.source().expect("a reason").to_string();
+            assert!(
+                why.starts_with("This thread belongs to a different"),
+                "{why}"
+            );
+        }
         busy.done(&clock).await;
         let mut calls = Vec::new();
         world.behave(|behaviour| calls.append(&mut behaviour.calls));
