@@ -36,7 +36,7 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 
 The app is 48 MB, 22 MB zipped. The Mac's window was partly covered, so its memory may be low by a drawable or two. No measurement with a server attached, and none on a real screen yet.
 
-Building here with two jobs: 4.5 min from nothing (2.5 of them fetching Rune), 5 to 20 s after a change, 4 s a picture; `native/target` 4.0 GB after a day (delete `native/target/debug/incremental` or all of it). On GitHub: Linux checks 4 to 8 min, the Mac app 14 min and at times a long wait for a machine.
+Building here with two jobs: 4.5 min from nothing (2.5 of them fetching Rune), 5 to 20 s after a change, 4 s a picture; `native/target` 4.0 GB after an afternoon of changes (delete `native/target/debug/incremental` or all of it). On GitHub: Linux checks 4 to 8 min, the Mac app 14 min and at times a long wait for a machine.
 
 ## OpenCode's desktop app
 
@@ -46,7 +46,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 
 - **No stable interface.** No releases, 2956 commits in the week before 2026-12-22, and its README says to pin a commit. Every update is a piece of work with pictures compared. Its documentation is complete and mostly right.
 - **Selecting text** across messages works, with rows out of sight too (tested without a window; copying stops at 10,000 rows or 4 MiB). Its Markdown must be told not to be a group of its own (`rows::markdown`).
-- **Input fields** are good: growing, undo, composing letters (tested without a window). Setting a new `TextEdit` loses the keyboard, use `replace_text`. `on_edit` must always return a field, hence `App::nowhere`.
+- **Input fields** are good: growing with the text and composing letters (both tested without a window). Setting a new `TextEdit` loses the keyboard, use `replace_text`. `on_edit` must always return a field, hence `App::nowhere`.
 - **Accessibility:** roles and names are set and Rune passes them to the system. Nobody has tried VoiceOver.
 - **Not tried on a Mac by a person:** the keyboard's input methods, the clipboard, the trackpad, the space for the window's buttons (a fixed 80 points), a second screen.
 - **Open upstream and relevant:** a hidden macOS window keeps a full-size drawable (#11441), a 120 Hz window beside a 60 Hz main screen animates at 60 (#11542).
