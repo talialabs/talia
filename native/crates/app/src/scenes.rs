@@ -24,6 +24,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
 use crate::settings_scenes;
+use crate::threads_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -79,6 +80,11 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("new-thread", |app| new_thread(app, false)),
     ("new-thread-dark", |app| new_thread(app, true)),
+    ("setup", |app| threads_scenes::setup(app, false, false)),
+    ("setup-dark", |app| threads_scenes::setup(app, true, false)),
+    ("setup-failed", |app| {
+        threads_scenes::setup(app, false, true)
+    }),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),

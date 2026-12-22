@@ -41,9 +41,11 @@ pub mod rows;
 pub mod scenes;
 pub mod settings_page;
 pub mod settings_scenes;
+mod setup_card;
 pub mod sidebar;
 mod tables;
 pub mod thread;
+mod threads_scenes;
 
 use app::{App, Screen};
 
