@@ -101,7 +101,8 @@ fn event(
     kind: &str,
     payload: Value,
 ) -> Result<Event, RpcError> {
-    let body = EventBody::from_json(kind, payload)
+    // As upstream writes its own literal: a key it leaves out stays out.
+    let body = talia_contracts::stored::as_written(|| EventBody::from_json(kind, payload))
         .ok_or_else(|| die(format!("unknown event type {kind}")))?
         .map_err(die)?;
     let at = serde_json::from_value(json!(at)).map_err(die)?;

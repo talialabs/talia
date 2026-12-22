@@ -87,6 +87,9 @@ export default {
     const thread = await watchThread(t, claudeThread, "taken up");
     await sendMessage(t, claudeThread, "recall", "PARITY RECALL");
     await turnEnds(thread, "completed", 1);
+    // Its checkpoint is taken after the run is over.
+    const captured = (item) => item.event?.type === "turn-item.updated" && item.event.payload.type === "checkpoint";
+    await thread.waitFor(captured, "the checkpoint");
     await t.settle();
     await thread.close();
     appendFileSync(claude, lines([said(CLAUDE, "user", 5, "Said outside afterwards.")]));
