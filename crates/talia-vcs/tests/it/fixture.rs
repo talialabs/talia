@@ -87,15 +87,19 @@ impl ImportedWork for Shared {
     }
 }
 
-/// Branches below `merged/` have a pull request that was merged as it is.
+/// Branches below `merged/` have a pull request that was merged as it is. For
+/// those below `unread/` the forge does not answer, and what was seen last says
+/// the same.
 struct PullRequests;
 
 #[async_trait]
 impl BranchPullRequests for PullRequests {
     async fn branch_pull_request(&self, head: BranchHead<'_>, _: bool) -> BranchPullRequest {
+        let unread = head.branch.starts_with("unread/");
         BranchPullRequest {
-            pr: None,
-            shipped: head.branch.starts_with("merged/"),
+            pr: unread.then(|| json!({ "state": "merged" })),
+            shipped: unread || head.branch.starts_with("merged/"),
+            failed: unread,
         }
     }
 

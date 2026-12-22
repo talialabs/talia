@@ -16,14 +16,24 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
   sockets and screenshots, so the panel shows a device. Its answers, and what of a request
   reaches the hub, are recorded from upstream's own proxy; `tests/it/proxy.rs` adds what needs a
   real connection (sockets and pictures that end with the session).
+- The agents' tools `device_list`, `device_open`, `device_screenshot` and `device_close`
+  (`tools.rs`, `service/agent.rs`), with the launcher agents drive a device by (`shim.rs` and
+  upstream's `agentDeviceLauncher.mjs`). `tests/upstream/record-tools.sh` records upstream's
+  answers, `tests/it/agents.rs` replays them. A deleted or archived thread's sessions close.
 
 Who can reach a port or another machine is decided in `proxy.rs`: the three lists of paths, the
 scope each needs, the headers that pass either way.
 
+Agents: only one whose credential has the `device` capability (the settings and its thread
+decide that), and `device_open` and `device_close` only while its run is live. A launcher is
+bound to one agent-device session and refuses `connect`, `disconnect`, `auth`, `daemon` and
+`device status`; the daemon's token is in a file only the user reads.
+
 Files that install, delete, stop processes or hold tokens: `toolchain.rs` (installs),
 `maintenance.rs` with `deviceToolMaintenance.cjs` (upstream's script, run as it is; deletes old
 tool versions), `local.rs` (stops a hub or daemon a previous server left), `agent_target.rs`
-(writes a daemon's token to a file).
+(writes a daemon's token to a file), `shim.rs` (writes the launchers and removes those of
+closed sessions, only below `<state>/device/targets`).
 
 ## Where it differs
 
@@ -45,9 +55,10 @@ real `node`, and checks nothing without one).
 
 - Hosts over SSH, EAS and Simlock; `device.testHost`, `device.easAccount`,
   `device.simlockIdentity`.
-- The agents' `device_*` tools and agent-device launchers.
-- Closing a deleted thread's devices.
+- No launcher for Windows.
 - A project folder handed to `device.open` (only EAS hosts use it).
+- A close that fails when a thread is deleted or archived is not tried again (upstream's effect
+  worker retries it); the other sessions of the thread still close.
 
 ## Surprises
 

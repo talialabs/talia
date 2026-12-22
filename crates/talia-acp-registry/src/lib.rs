@@ -5,6 +5,7 @@
 //! The protocol and the sessions are `talia-acp`'s. Here is what says how such
 //! an agent starts, what it offers, and what the provider list shows of it.
 
+pub mod accounts;
 pub mod agents;
 pub mod binaries;
 pub mod catalog;

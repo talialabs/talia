@@ -1,6 +1,7 @@
 //! Signing in with a code, against what upstream's server did with the same
 //! made-up GitHub (`upstream/signin.mjs`).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -229,6 +230,99 @@ async fn signing_in_answers_as_upstream_does() -> anyhow::Result<()> {
     let session: Value = serde_json::from_str(saved["github.com"].as_str().unwrap())?;
     assert_eq!(session["accessToken"], "app-access");
     assert_eq!(session["refreshToken"], "app-refresh");
+    Ok(())
+}
+
+/// The settings, which cannot be written the first two times.
+struct Unwritten {
+    held: Arc<Store>,
+    tried: AtomicUsize,
+}
+
+impl HostSettings for Unwritten {
+    fn github(&self) -> (Value, Value) {
+        self.held.github()
+    }
+}
+
+#[async_trait]
+impl SignInStore for Unwritten {
+    async fn save_sign_in(
+        &self,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, Cause> {
+        if self.tried.fetch_add(1, Ordering::SeqCst) < 2 {
+            return Err(talia_kernel::cause("the disk is full"));
+        }
+        self.held.save_sign_in(kind, host, session, replacing).await
+    }
+}
+
+/// Upstream saves a refreshed sign-in three times, 250 ms apart: the old pair
+/// is retired, so an unsaved one is lost with the process.
+#[tokio::test]
+async fn a_refreshed_sign_in_is_saved_again_after_a_pause() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let store = Arc::new(Unwritten {
+        held: Arc::new(Store::default()),
+        tried: AtomicUsize::new(0),
+    });
+    let stale = json!({
+        "accessToken": "old-token",
+        "accessTokenExpiresAt": 0,
+        "refreshToken": "old-refresh",
+    });
+    let stale = Value::String(stale.to_string());
+    store.held.held().insert("github.com".to_owned(), stale);
+    let allowed = Arc::new(Semaphore::new(0));
+    let clock = Polls {
+        clock: fake.clock.clone(),
+        allowed: Arc::clone(&allowed),
+    };
+    let base = fake.base.clone();
+    let github = GitHub::new(GitHubConfig {
+        gh: GhProcess {
+            program: fake.dir.path().join("gh").into(),
+            env: fake.env(),
+            cwd: fake.dir.path().to_owned(),
+        },
+        clock: Arc::new(clock),
+        settings: store.clone(),
+        endpoints: Arc::new(fake.endpoints()),
+    })
+    .with_app(AppConfig {
+        client_id: "Iv-made-up".to_owned(),
+        store: store.clone(),
+        web: Arc::new(move |_| base.clone()),
+    });
+    fake.server.queue(Answer::ok(&json!({
+        "access_token": "new-token",
+        "refresh_token": "new-refresh",
+        "expires_in": 28_800,
+    })));
+
+    let refreshing = tokio::spawn(async move {
+        let credential = github.app_credential("github.com").await;
+        credential.is_ok_and(|credential| credential.is_some())
+    });
+    // Each try after the first waits for its pause.
+    for tried in 1..=2 {
+        while store.tried.load(Ordering::SeqCst) < tried {
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(store.tried.load(Ordering::SeqCst), tried);
+        allowed.add_permits(1);
+    }
+    assert!(refreshing.await?);
+    assert_eq!(store.tried.load(Ordering::SeqCst), 3);
+    let saved = store.held.held()["github.com"].to_string();
+    assert!(saved.contains("new-refresh"), "{saved}");
     Ok(())
 }
 

@@ -265,6 +265,8 @@ pub enum Given {
     Pasted(String),
     /// The fields of [`Interaction::Credentials`], by name.
     Credentials(BTreeMap<String, String>),
+    /// Whether a page may be opened, of an [`Interaction::Browser`] that asks.
+    Consent(bool),
 }
 
 /// An answer of the person.
@@ -278,7 +280,7 @@ impl Reply {
     pub fn pasted(&self) -> &str {
         match &self.given {
             Given::Pasted(text) => text,
-            Given::Credentials(_) => "",
+            Given::Credentials(_) | Given::Consent(_) => "",
         }
     }
 
@@ -286,7 +288,7 @@ impl Reply {
     pub fn field(&self, name: &str) -> &str {
         match &self.given {
             Given::Credentials(values) => values.get(name).map_or("", String::as_str),
-            Given::Pasted(_) => "",
+            Given::Pasted(_) | Given::Consent(_) => "",
         }
     }
 
@@ -823,6 +825,13 @@ impl Controls for Flow {
                 matches!(
                     (asked, given),
                     (Some(Interaction::Credentials { .. }), Given::Credentials(_))
+                        | (
+                            Some(Interaction::Browser {
+                                requires_consent: true,
+                                ..
+                            }),
+                            Given::Consent(_)
+                        )
                 )
             })
         };

@@ -1,6 +1,5 @@
-//! Empty and disabled answers for what the web app calls while it loads, and
-//! refusals with a sentence for what it asks to do, where no feature
-//! answers yet (`docs/upstream/12-client-calls-and-socket-server.md`,
+//! Empty and disabled answers for what the web app calls while it loads, where
+//! no feature answers yet (`docs/upstream/12-client-calls-and-socket-server.md`,
 //! 1(b) to 1(d)).
 //!
 //! A feature that registers one of these methods replaces the answer here
@@ -8,7 +7,7 @@
 
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use talia_app::{Answer, Feature, Placeholder, Registry, RpcError};
+use talia_app::{Feature, Placeholder, Registry};
 
 const TRACES: &str = "/api/observability/v1/traces";
 
@@ -59,22 +58,6 @@ fn streams() -> [(&'static str, Value); 2] {
     ]
 }
 
-/// What the user asked for and talia cannot do: a sentence that says what to do
-/// instead, rather than a defect about a method.
-fn refuse(refusal: impl Fn() -> RpcError + Send + Sync + 'static) -> Placeholder {
-    Placeholder::AnswerWith(Answer::new(move |_| Err(refusal())))
-}
-
-/// `agentSessions.import`. None of the method's errors carries a sentence, and
-/// the welcome page shows its own: "Could not import thread history."
-fn no_history_import() -> RpcError {
-    RpcError::Die(
-        "This server cannot import history from an agent's own files yet. Threads kept by \
-         T3 Code come over with `talia import`."
-            .to_owned(),
-    )
-}
-
 /// The web app posts its traces whether or not anything collects them.
 async fn drop_traces() -> impl axum::response::IntoResponse {
     (
@@ -104,7 +87,6 @@ impl Feature for PlaceholdersFeature {
             let items = items.as_array().cloned().unwrap_or_default();
             app.placeholder(method, Placeholder::ThenOpen(items));
         }
-        app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }
 }

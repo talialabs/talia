@@ -81,6 +81,10 @@ impl Listing {
 
     /// The conversation as the host has it now, for the watch.
     pub(crate) async fn fresh_activity(&self, input: &Value) -> Result<Value, ReadFailure> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let activity = self.gitlab_activity(glab, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
         let repository = self.addressed(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
         let number = input["number"].as_u64().unwrap_or_default();

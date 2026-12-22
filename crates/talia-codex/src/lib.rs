@@ -20,7 +20,10 @@ macro_rules! regex {
 
 mod adapter;
 mod approvals;
+mod catalog;
+mod elicitation;
 mod events;
+mod exec;
 mod feature;
 pub mod home;
 #[cfg(test)]
@@ -30,9 +33,11 @@ pub mod limits;
 #[cfg(test)]
 mod oracle_tests;
 pub mod params;
+mod routes;
 mod session;
 pub mod settings;
 mod status;
+mod text;
 
 pub use adapter::{CodexFactory, capabilities};
 pub use feature::CodexFeature;

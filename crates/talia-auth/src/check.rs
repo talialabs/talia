@@ -57,6 +57,13 @@ pub trait SessionCheck: Send + Sync {
     /// Marks a socket as open. Call it after `authenticate_upgrade` and before
     /// the upgrade is answered; keep the result as long as the socket lives.
     async fn connected(&self, session: &ClientSession) -> Connection;
+
+    /// As [`connected`](Self::connected) for what is not the client's socket,
+    /// such as a request answered at length: its end is watched, and the client
+    /// is not marked as connected. Upstream marks only `/ws`.
+    async fn watched(&self, session: &ClientSession) -> Connection {
+        self.connected(session).await
+    }
 }
 
 /// An open socket of a session. Dropping it marks the socket as closed.

@@ -42,7 +42,11 @@ pub enum Failed {
     Disk(#[from] io::Error),
 }
 
-pub struct Http(Client<HttpsConnector<HttpConnector>, Empty<Bytes>>);
+pub struct Http {
+    client: Client<HttpsConnector<HttpConnector>, Empty<Bytes>>,
+    /// Whether this machine may be spoken to without TLS.
+    local: bool,
+}
 
 /// What `future` brings, unless the connection stays silent too long.
 async fn heard<F: Future>(clock: &dyn Clock, future: F) -> Result<F::Output, Failed> {
@@ -50,13 +54,12 @@ async fn heard<F: Future>(clock: &dyn Clock, future: F) -> Result<F::Output, Fai
     answer.ok_or_else(|| Failed::Interrupted("nothing arrived for five minutes".to_owned()))
 }
 
-/// Plain HTTP is spoken to this machine only, which is where the tests' server
-/// is.
-#[must_use]
-pub fn may_fetch(url: &Url) -> bool {
+/// HTTPS; or, where `local` says that the releases are asked of a server on
+/// this machine (the tests'), plain HTTP to it.
+fn may_fetch(url: &Url, local: bool) -> bool {
     match url.scheme() {
         "https" => true,
-        "http" => matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
+        "http" => local && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
         _ => false,
     }
 }
@@ -68,7 +71,7 @@ impl Http {
         deprecated,
         reason = "ring: aws-lc-rs is a C library that takes minutes to build"
     )]
-    pub fn new() -> Option<Self> {
+    pub fn new(local: bool) -> Option<Self> {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let connector = HttpsConnectorBuilder::new()
             .with_provider_and_native_roots(provider)
@@ -76,14 +79,15 @@ impl Http {
             .https_or_http()
             .enable_http1()
             .build();
-        Some(Self(Client::builder(TokioExecutor::new()).build(connector)))
+        let client = Client::builder(TokioExecutor::new()).build(connector);
+        Some(Self { client, local })
     }
 
     /// The answer to a `GET`, after its redirects; only a successful one.
     async fn get(&self, url: &str, range_from: u64) -> Result<Response<Incoming>, Failed> {
         let mut url = Url::parse(url).map_err(|error| Failed::Refused(error.to_string()))?;
         for _ in 0..REDIRECTS {
-            if !may_fetch(&url) {
+            if !may_fetch(&url, self.local) {
                 return Err(Failed::Refused(format!("with a {} address", url.scheme())));
             }
             let mut request = Request::get(url.as_str()).header(USER_AGENT, "talia");
@@ -94,7 +98,7 @@ impl Http {
                 .body(Empty::new())
                 .map_err(|error| Failed::Refused(error.to_string()))?;
             let response = self
-                .0
+                .client
                 .request(request)
                 .await
                 .map_err(|error| Failed::Interrupted(error.to_string()))?;
@@ -257,7 +261,7 @@ mod tests {
         let clock = ManualClock::default();
         let timed = clock.clone();
         let download = tokio::spawn(async move {
-            let http = Http::new().unwrap();
+            let http = Http::new(true).unwrap();
             http.to_file(&url, &to, 1024, &timed, &|_, _| {}).await
         });
         while !download.is_finished() {

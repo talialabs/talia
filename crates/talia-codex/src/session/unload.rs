@@ -23,6 +23,7 @@ impl Failed {
 impl State {
     /// `thread/closed`.
     pub(super) fn closed(&mut self, native: &str) {
+        self.loads.remove(native);
         if let Some(closing) = self.closings.remove(native) {
             closing.cancel();
         }

@@ -1,6 +1,7 @@
 //! What is left of the account's allowance (`codexUsageLimits.ts`).
 
 use serde_json::{Map, Value, json};
+use talia_codex_client::Error;
 use talia_model::Timestamp;
 use talia_prims::DateTimeUtc;
 use talia_prims::datetime::{Disambiguation, Parts, Zone};
@@ -71,6 +72,64 @@ pub fn windows(snapshot: &Value) -> Vec<Value> {
     }
     windows
 }
+
+/// `codexRateLimitsToLimits`, of an answer to `account/rateLimits/read`.
+pub fn of_answer(answer: &Value, checked_at: &str) -> Value {
+    let main = &answer["rateLimitsByLimitId"]["codex"];
+    let snapshot = if main.is_null() {
+        &answer["rateLimits"]
+    } else {
+        main
+    };
+    let mut windows = windows(snapshot);
+    windows.sort_by_key(|window| {
+        let kind = match window["kind"].as_str() {
+            Some("session") => 0,
+            Some("weekly") => 1,
+            Some("monthly") => 2,
+            _ => 3,
+        };
+        (kind, window["id"].as_str().map(str::to_owned))
+    });
+    let mut limits = json!({ "checkedAt": checked_at, "windows": windows });
+    let credits = &answer["rateLimitResetCredits"];
+    if !credits.is_null() {
+        let available = credits["availableCount"].as_f64().unwrap_or(0.0);
+        let mut shown = json!({ "availableCount": number(available.max(0.0)) });
+        let expiries = { credits["credits"].as_array().into_iter().flatten() }
+            .filter(|credit| credit["status"] == "available")
+            .filter_map(|credit| credit["expiresAt"].as_f64());
+        let next = expiries.reduce(f64::min);
+        if let Some(at) = next.and_then(|at| iso_of_seconds(&json!(at))) {
+            shown["nextExpiresAt"] = json!(at);
+        }
+        limits["resetCredits"] = shown;
+    }
+    limits
+}
+
+/// `makeUnavailableUsageLimits`.
+pub fn unavailable(checked_at: &str, reason: &str, message: Option<&str>) -> Value {
+    let mut unavailable = json!({ "reason": reason });
+    if let Some(message) = message.filter(|message| !message.is_empty()) {
+        unavailable["message"] = json!(message);
+    }
+    json!({ "checkedAt": checked_at, "windows": [], "unavailable": unavailable })
+}
+
+/// `codexRateLimitsFailureMessage`.
+pub fn failure(error: &Error) -> String {
+    match error {
+        Error::Request(error) => {
+            format!("Codex could not read usage (JSON-RPC {}).", error.code)
+        }
+        Error::Spawn { .. } => "Codex could not be started to read usage.".to_owned(),
+        Error::Exited { .. } => "Codex exited before it could report usage.".to_owned(),
+        _ => NO_ANSWER.to_owned(),
+    }
+}
+
+pub const NO_ANSWER: &str = "Codex did not answer the usage request.";
 
 /// A number as JavaScript writes it: whole ones without a fraction.
 fn number(value: f64) -> Value {

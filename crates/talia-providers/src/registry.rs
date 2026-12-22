@@ -99,6 +99,34 @@ fn limits_of(snapshot: &Value) -> Option<Limits> {
     read_limits(limits.clone())
 }
 
+/// Whether two readings name different accounts, or workspaces of one.
+fn is_another_account(before: &Value, after: &Value) -> bool {
+    ["email", "workspaceId"].iter().any(|key| {
+        let text = |auth: &Value| auth[key].as_str().map(str::to_lowercase);
+        matches!((text(before), text(after)), (Some(before), Some(after)) if before != after)
+    })
+}
+
+/// What a reading of the limits alone says about the account
+/// (`applyUsageLimitsProbe`): the plan of today, and who it is when that changed
+/// or was not known.
+fn renew_account(auth: &mut Value, read: &Value) {
+    let switched = is_another_account(auth, read);
+    let Some(auth) = auth.as_object_mut() else {
+        return;
+    };
+    for key in ["email", "workspaceId", "label"] {
+        if switched {
+            auth.shift_remove(key);
+        }
+        if let Some(value) = read.get(key)
+            && (key == "label" || !auth.contains_key(key))
+        {
+            auth.insert(key.to_owned(), value.clone());
+        }
+    }
+}
+
 /// The snapshot with the limits it shows now.
 fn with_limits(mut snapshot: Value, limits: Option<&Limits>) -> Value {
     let Some(map) = snapshot.as_object_mut() else {
@@ -270,18 +298,24 @@ impl Providers {
             let next = merge::snapshots(&lock(&slot.snapshot), checked);
             let mut usage = lock(&slot.usage);
             let mut snapshot = lock(&slot.snapshot);
-            let email =
-                |snapshot: &Value| snapshot["auth"]["email"].as_str().map(str::to_lowercase);
-            let switched = matches!(
-                (email(&snapshot), email(&next)),
-                (Some(before), Some(after)) if before != after
-            );
+            let switched = is_another_account(&snapshot["auth"], &next["auth"]);
             if switched {
                 usage.replace(probed);
             } else if probed.is_some() || usage.reports() == reports {
                 usage.checked(probed);
             }
-            let next = with_limits(next, usage.limits());
+            let mut next = with_limits(next, usage.limits());
+            // Limits that stay after a failed reading keep their workspace too.
+            let before = &snapshot["auth"];
+            if !switched
+                && usage.limits().is_some()
+                && next["auth"]["status"] == "authenticated"
+                && next["auth"]["type"] == before["type"]
+                && next["auth"]["workspaceId"].is_null()
+                && before["workspaceId"].is_string()
+            {
+                next["auth"]["workspaceId"] = before["workspaceId"].clone();
+            }
             if next["models"] != snapshot["models"] {
                 lock(&slot.folders).expire();
             }
@@ -395,14 +429,24 @@ impl Providers {
         if slot.readings.load(Ordering::Acquire) != seen {
             return;
         }
-        let Some(limits) = status.limits(self.now()).await.and_then(read_limits) else {
+        let Some(mut limits) = status.limits(self.now()).await else {
+            return;
+        };
+        let account = limits
+            .as_object_mut()
+            .and_then(|limits| limits.shift_remove("auth"));
+        let Some(limits) = read_limits(limits) else {
             return;
         };
         {
             let mut usage = lock(&slot.usage);
             usage.checked(Some(limits));
             let mut snapshot = lock(&slot.snapshot);
-            *snapshot = with_limits(snapshot.clone(), usage.limits());
+            let mut next = with_limits(snapshot.clone(), usage.limits());
+            if let Some(account) = &account {
+                renew_account(&mut next["auth"], account);
+            }
+            *snapshot = next;
         }
         slot.readings.fetch_add(1, Ordering::Release);
         self.changed();

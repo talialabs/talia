@@ -42,13 +42,17 @@ fn release(managed: &Path) -> PathBuf {
 }
 
 fn instance(root: &Path, path: &[&Path]) -> Instance {
+    instance_of(root, path, &Arc::default())
+}
+
+fn instance_of(root: &Path, path: &[&Path], runtimes: &Arc<Runtimes>) -> Instance {
     let path = std::env::join_paths(path).unwrap();
     let env = [(OsString::from("PATH"), path)].into_iter().collect();
     Instance::read("antigravity", &Value::Null, &env, root, root)
         .unwrap()
         .with_runtime(
             root.join("managed"),
-            Arc::new(Runtimes::default()),
+            Arc::clone(runtimes),
             Arc::new(SystemClock::new()),
         )
 }
@@ -98,4 +102,19 @@ async fn a_damaged_runtime_says_what_is_wrong() {
     fs::write(&own, "cut short").unwrap();
     let error = instance(root, &[]).executable().unwrap_err();
     assert!(error.contains("changed on disk"), "{error}");
+}
+
+/// A release is in use from the moment it is chosen, not only once it runs.
+#[tokio::test]
+async fn the_chosen_release_is_leased_until_it_is_started() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(temporary.path()).unwrap();
+    let own = release(&root.join("managed"));
+    let runtimes = Arc::new(Runtimes::default());
+    let instance = instance_of(&root, &[], &runtimes);
+    let (command, lease) = instance.command(&root, &[], None).unwrap();
+    assert_eq!(Path::new(&command.program), own);
+    assert!(runtimes.is_leased(own.parent().unwrap()));
+    drop(lease);
+    assert!(!runtimes.any_leased());
 }

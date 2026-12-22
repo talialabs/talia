@@ -467,6 +467,8 @@ pub(crate) fn read(package: &mut Package<'_>, out: &mut Writer) -> Flow {
         },
     };
     for sheet in workbook.all(ROOT, &["sheet"], &[])? {
+        // A sheet whose part is missing costs no output and reads nothing.
+        package.cancel.check()?;
         let name = match workbook.attr(sheet, "name") {
             None => "undefined".to_owned(),
             Some(name) => single_line(&decode_xstring(name)),

@@ -97,3 +97,14 @@ export async function turnEnds(thread, status = "completed", ordinal = 1) {
   const item = await thread.waitFor(runIs(status, ordinal), `run ${ordinal} to be ${status}`);
   return item.event.payload;
 }
+
+/**
+ * A subagent's thread that is done settles on its own: at once if the look that its
+ * last event asks for comes after the end of its task was stored, else with the look
+ * of every minute. Which one is chance. A changed setting asks for that look now, so
+ * the thread is settled either way.
+ */
+export async function subagentsSettle(t) {
+  await t.call("look for what is done", "server.updateSettings", { patch: { sidebarAutoSettleAfterDays: 5 } });
+  await t.settle();
+}
