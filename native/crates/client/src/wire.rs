@@ -430,6 +430,11 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // A compaction of the context.
+    pub before_token_count: Option<u64>,
+    pub after_token_count: Option<u64>,
+    pub summary: Option<String>,
+
     // Notices.
     pub message: Option<String>,
     pub failure: Option<Failure>,

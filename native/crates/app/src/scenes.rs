@@ -70,6 +70,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("compact", |app| turns_scenes::compact(app, false)),
+    ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
