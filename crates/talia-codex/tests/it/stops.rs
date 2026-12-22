@@ -2,6 +2,7 @@
 //! whoever waits for it.
 
 use serde_json::{Value, json};
+use talia_model::RuntimeMode;
 use talia_provider::{
     AdapterError, AdapterEvent, RequestResponse, RollbackTarget, RollbackThread, TerminalStatus,
 };
@@ -157,4 +158,42 @@ async fn a_late_stop_takes_the_subagents_that_started_meanwhile() {
     told(&mut play, "new").await;
     settle().await;
     is_over(&mut play).await;
+}
+
+#[tokio::test]
+async fn a_subagent_asks_the_person_who_wrote_again_meanwhile() {
+    let mut play = Play::new().await;
+    let mut first = play.input("go");
+    first.runtime_policy.runtime_mode = RuntimeMode::ApprovalRequired;
+    let first_turn = play.start_with(first, "root").await;
+    play.spawns("root", "c").await;
+    play.ends("native", "root", "completed", Value::Null).await;
+    play.start("next", "root-2").await;
+    let params = json!({
+        "threadId": "c", "turnId": "turn of c", "itemId": "command", "startedAtMs": 0,
+        "command": "touch it", "cwd": "/", "commandActions": [],
+    });
+    let request =
+        json!({ "id": 7, "method": "item/commandExecution/requestApproval", "params": params });
+    play.codex.say(request).await;
+    let mut asked = None;
+    play.until(|event| match event {
+        AdapterEvent::RuntimeRequestUpdated { request, .. } => {
+            assert_eq!(request.provider_turn_id.as_ref(), Some(&first_turn));
+            asked = Some(request.id.clone());
+            true
+        }
+        _ => false,
+    })
+    .await;
+    let answer = RequestResponse {
+        request_id: asked.unwrap(),
+        decision: Some(from(json!("accept"))),
+        feedback: None,
+        answers: None,
+    };
+    play.runtime.respond_to_request(answer).await.unwrap();
+    let answer = soon(play.codex.request()).await;
+    assert_eq!(answer["id"], 7);
+    assert_eq!(answer["result"], json!({ "decision": "accept" }));
 }
