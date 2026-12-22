@@ -1735,4 +1735,94 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       wait(1000),
     ],
   },
+  ...([true, false] as const).map((focused) => ({
+    name: focused ? "mod_pane_that_wants_focus" : "mod_pane_beside",
+    steps: [
+      ...begin("Run rm -r build"),
+      system("ui_panes", {
+        panes: [{ id: "blast-radius", title: "Blast Radius", plugin: "blast-radius", rows: 10 }],
+        shown_id: "blast-radius",
+        focused_id: null,
+        focus_requested_id: focused ? "blast-radius" : null,
+      }),
+      system("ui_invalidate", { event: "ui.render" }),
+      wait(1000),
+    ],
+  })),
+  ...(["before", "between"] as const).map((other) => {
+    const inside = { parent_tool_use_id: "toolu_a", subagent_type: "Explore" };
+    const another = () => agentStarted("a2", "toolu_b", { description: "Check the changelog" });
+    const reported = () =>
+      system("task_progress", { task_id: "a1", tool_use_id: "toolu_a", description: "Reading", usage: { total_tokens: 1, tool_uses: 1, duration_ms: 1 } });
+    const bashDone = () => toolResult("toolu_bash", "a", inside);
+    return {
+      name: `late_progress_names_the_call_${other}`,
+      steps: [
+        ...begin("Audit in the background"),
+        // No call is named until the progress.
+        agentStarted("a1", "toolu_a", { tool_use_id: undefined }),
+        result({ result: "Auditing." }),
+        ...(other === "before" ? [another()] : []),
+        says("msg_s1", "First.", inside),
+        uses("msg_s1", "toolu_bash", "Bash", { command: "ls" }, inside),
+        ...(other === "between" ? [another(), bashDone(), reported()] : [reported(), bashDone()]),
+        says("msg_s2", "Second.", inside),
+        ended("a1", { tool_use_id: "toolu_a", summary: "Second." }),
+        { wake: true },
+        result({ result: "The auditor finished.", ...origin() }),
+        wait(1000),
+      ],
+    };
+  }),
+  {
+    name: "frames_before_the_subagent_starts",
+    steps: [
+      ...begin("Run an auditor"),
+      says("msg_s1", "Starting early.", { parent_tool_use_id: "toolu_a" }),
+      uses("msg_s1", "toolu_bash", "Bash", { command: "ls" }, { parent_tool_use_id: "toolu_a" }),
+      toolResult("toolu_bash", "a", { parent_tool_use_id: "toolu_a" }),
+      agentStarted("a1", "toolu_a"),
+      says("msg_s2", "Still working.", { parent_tool_use_id: "toolu_a" }),
+      system("task_progress", { task_id: "a1", description: "Checking the diffs", usage: { total_tokens: 1, tool_uses: 1, duration_ms: 1 } }),
+      says("msg_s3", "Early auditor done.", { parent_tool_use_id: "toolu_a" }),
+      ended("a1", { tool_use_id: "toolu_a", summary: "Early auditor done." }),
+      result({ result: "The auditor finished." }),
+      wait(1000),
+    ],
+  },
+  ...(["api_error", "aborted_streaming"] as const).map((reason) => ({
+    name: `workflow_after_root_${reason}`,
+    steps: [
+      ...begin("Run the workflow"),
+      ...workflowStarted("w1", "toolu_w"),
+      snapshot("w1", "toolu_w", [member(0, "start", { ...running, agentId: undefined }), member(1, "queued")]),
+      wait(10),
+      result({ result: "Root turn ended.", terminal_reason: reason, is_error: reason === "api_error" }),
+      wait(1000),
+    ],
+  })),
+  {
+    name: "goal_at_the_stop_hook_block_cap",
+    steps: [
+      ...begin("/goal never.txt exists"),
+      synthetic("Goal set: never.txt exists"),
+      says("msg_1", "The file does not exist."),
+      ...["goal-check-1", "goal-check-2"].map((id) =>
+        frame({
+          type: "user",
+          message: { role: "user", content: "Stop hook feedback:\n[never.txt exists]: missing" },
+          parent_tool_use_id: null,
+          isSynthetic: true,
+        }),
+      ),
+      system("notification", {
+        key: "stop-hook-block-cap",
+        text: "A hook blocked the turn from ending 2 consecutive times — overriding and ending turn.",
+        priority: "high",
+        color: "warning",
+      }),
+      result({ result: "The file is still missing." }),
+      wait(1000),
+    ],
+  },
 ];

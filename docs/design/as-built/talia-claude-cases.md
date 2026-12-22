@@ -64,7 +64,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 111 | exit before init: prompt dropped, fresh | same ("dies before the first line") |
 | 112 | completed without started fails | same (completed_without_starting; a started one: fixture steers) |
 | 113 | a quiet Claude surfaces | same (silence) |
-| 114 | a focused mod pane fails the turn | read (`ui_panes`) |
+| 114 | a focused mod pane fails the turn | same (mod_pane_that_wants_focus, mod_pane_beside) |
 | 115 | wake run on wake init, empty continuation | same (wake_command, wake_never_told) |
 | 116 | cancelled wake not offered again | same (wake_retired, wake_retired_before_it_opened) |
 | 117 | exited command stays listed until its wake | same (wake_command) |
@@ -78,8 +78,8 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 125 | completed subagent resumes while idle | same (resumed_subagent) |
 | 126 | nested launch in order while idle | same (tape_claude_nested_subagent_model) |
 | 127 | plain background subagent settles | same (tape_claude_background_subagent_after_root) |
-| 128 | late progress naming its tool use | read |
-| 129 | frames before `task_started` held | read |
+| 128 | late progress naming its tool use | same (late_progress_names_the_call_before, …_between) |
+| 129 | frames before `task_started` held | same (frames_before_the_subagent_starts) |
 | 130 | stop one native subagent | same (parity 49-stop-subagent, T86) |
 | 131 | subagent model, not the parent's | same (subagent_effort, tape_claude_nested_subagent_model) |
 | 132 | forked skill in its subagent thread | same (forked_skill) |
@@ -87,13 +87,13 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 134 | thinking change that would kill a subagent | read ("…end a command in the background" shows the refusal) |
 | 135 | stop a live workflow | same (workflow_stopped, workflow_stop_reported); the request itself read |
 | 136 | workflow members as subagent threads | same (workflow) |
-| 137 | live workflow stopped after the root result | read |
+| 137 | live workflow stopped after the root result | same (workflow_after_root_api_error, …_aborted_streaming; the stop sent to Claude too) |
 | 138 | settled members from transcript or excerpt | same (workflow_transcripts) |
 | 139 | running member's transcript streams | same (workflow_transcripts) |
 | 140 | resumed run's reused answer | read |
 | 141 | transcript past 512 KB, across a restart | read |
 | 142 | answers a Stop hook continued past | same (goals) |
 | 143 | `/goal` through unmet checks and clear | same (goals) |
-| 144 | `/goal` stays at the block cap | read |
+| 144 | `/goal` stays at the block cap | same (goal_at_the_stop_hook_block_cap) |
 
 No case of the file is about delegated tasks: that rule is above the adapter.
