@@ -82,14 +82,37 @@ pub(crate) fn label(line: &Line) -> Option<String> {
     label.map(str::to_owned)
 }
 
-/// The `/pair` address of `base` that carries `code`.
-pub(crate) fn pairing_url(base: &str, code: &str) -> Option<String> {
-    let mut url = url::Url::parse(base).ok()?.join("/pair").ok()?;
+/// `url` with `code` after its `#`, where it is not sent to any server.
+fn with_code(mut url: url::Url, code: &str) -> String {
     let fragment = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("token", code)
         .finish();
     url.set_fragment(Some(&fragment));
-    Some(url.into())
+    url.into()
+}
+
+/// The `/pair` address of a server that carries `code` (`buildPairingUrl`):
+/// whatever else `connection` asks for stays.
+pub(crate) fn pairing_url(connection: &str, code: &str) -> Option<String> {
+    let mut url = url::Url::parse(connection).ok()?;
+    url.set_path("/pair");
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(name, _)| name != "token")
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect();
+    url.set_query(None);
+    if !kept.is_empty() {
+        url.query_pairs_mut().extend_pairs(kept);
+    }
+    Some(with_code(url, code))
+}
+
+/// The same below `--base-url`, of which only the origin counts
+/// (`formatIssuedPairingCredential`).
+fn base_pairing_url(base: &str, code: &str) -> Option<String> {
+    let url = url::Url::parse(base).ok()?.join("/pair").ok()?;
+    Some(with_code(url, code))
 }
 
 /// `--base-url`: where others reach the server.
@@ -117,7 +140,7 @@ async fn create_pairing(line: &Line, around: &Around, base_dir: &Path) -> Result
         .create_pairing_link(scopes, label(line), ttl)
         .await
         .map_err(|error| server::failed(&error))?;
-    let url = base.and_then(|base| pairing_url(base, &link.credential));
+    let url = base.and_then(|base| base_pairing_url(base, &link.credential));
     print(&access_text::new_pairing_link(
         &link,
         url.as_deref(),
@@ -234,5 +257,25 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
             Ok(())
         }
         _ => Err(Failure::new("This command is not available yet.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_and_addresses_are_upstream_s() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected.json")).unwrap();
+        for case in expected["durations"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            assert_eq!(duration(text), case["millis"].as_i64(), "{text:?}");
+        }
+        for case in expected["urls"].as_array().unwrap() {
+            let (address, code) = (case["address"].as_str(), case["code"].as_str());
+            let url = pairing_url(address.unwrap(), code.unwrap());
+            assert_eq!(url.as_deref(), case["url"].as_str());
+        }
     }
 }

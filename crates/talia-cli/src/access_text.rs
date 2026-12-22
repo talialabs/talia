@@ -172,3 +172,128 @@ pub(crate) fn sessions(sessions: &[ListedSession], as_json: bool) -> String {
         .collect();
     blocks(shown, "No active sessions.")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CODE: &str = "K7QM2XFDHJ3P";
+
+    fn at(day: u8) -> DateTimeUtc {
+        DateTimeUtc::parse(&format!("2026-01-0{day}T03:04:05.678Z")).unwrap()
+    }
+
+    fn scopes() -> Vec<Scope> {
+        vec![Scope::OrchestrationRead, Scope::AccessWrite]
+    }
+
+    fn made(label: Option<&str>) -> NewPairingLink {
+        NewPairingLink {
+            id: "link-1".to_owned(),
+            credential: CODE.to_owned(),
+            label: label.map(str::to_owned),
+            scopes: scopes(),
+            expires_at: at(2),
+        }
+    }
+
+    fn listed_link(id: &str, label: Option<&str>) -> PairingLink {
+        PairingLink {
+            id: id.to_owned(),
+            label: label.map(str::to_owned),
+            scopes: scopes(),
+            created_at: at(1),
+            expires_at: at(2),
+        }
+    }
+
+    fn issued() -> NewSession {
+        NewSession {
+            session_id: "session-1".to_owned(),
+            token: "body.signature".to_owned(),
+            method: Method::BearerAccessToken,
+            scopes: scopes(),
+            subject: "cli-issued-session".to_owned(),
+            client: ClientMetadata {
+                label: Some("ci".to_owned()),
+                device_type: DeviceType::Bot,
+                ..ClientMetadata::default()
+            },
+            expires_at: at(3),
+        }
+    }
+
+    fn listed_session() -> ListedSession {
+        ListedSession {
+            session_id: "session-1".to_owned(),
+            method: Method::BearerAccessToken,
+            scopes: scopes(),
+            subject: "cli-issued-session".to_owned(),
+            client: ClientMetadata::default(),
+            connected: false,
+            issued_at: at(1),
+            expires_at: at(3),
+            last_connected_at: None,
+        }
+    }
+
+    fn other_session() -> ListedSession {
+        let full = |text: &str| Some(text.to_owned());
+        ListedSession {
+            session_id: "session-2".to_owned(),
+            method: Method::BrowserSessionCookie,
+            client: ClientMetadata {
+                label: full("a phone"),
+                ip_address: full("10.0.0.2"),
+                user_agent: full("Agent/1"),
+                device_type: DeviceType::Mobile,
+                os: full("iOS"),
+                browser: full("Safari"),
+            },
+            connected: true,
+            last_connected_at: Some(at(2)),
+            ..listed_session()
+        }
+    }
+
+    #[test]
+    fn everything_is_printed_as_upstream_prints_it() {
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected.json")).unwrap();
+        let mut printed = Vec::new();
+        let base = "https://host.example/pair#token=K7QM2XFDHJ3P";
+        let links = [
+            listed_link("link-1", None),
+            listed_link("link-2", Some("a phone")),
+        ];
+        let both = [listed_session(), other_session()];
+        for (as_json, kind) in [(false, "text"), (true, "json")] {
+            printed.extend([
+                (
+                    format!("pairing create, {kind}"),
+                    new_pairing_link(&made(None), None, as_json),
+                ),
+                (
+                    format!("pairing create with a label and a base URL, {kind}"),
+                    new_pairing_link(&made(Some("a phone")), Some(base), as_json),
+                ),
+                (format!("pairing list 0, {kind}"), pairing_links(&[], as_json)),
+                (format!("pairing list 1, {kind}"), pairing_links(&links, as_json)),
+                (
+                    format!("session issue, {kind}"),
+                    new_session(&issued(), as_json, false),
+                ),
+                (format!("session list 0, {kind}"), sessions(&[], as_json)),
+                (format!("session list 1, {kind}"), sessions(&both, as_json)),
+            ]);
+        }
+        printed.push((
+            "session issue, token only".to_owned(),
+            new_session(&issued(), false, true),
+        ));
+        assert_eq!(printed.len(), expected["printed"].as_object().unwrap().len());
+        for (name, ours) in printed {
+            assert_eq!(Some(ours.as_str()), expected["printed"][&name].as_str(), "{name}");
+        }
+    }
+}

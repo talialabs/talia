@@ -121,7 +121,8 @@ is enough to report a problem**; the times in the log are UTC.
 ## Opening it from elsewhere
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
-  start talia again: each start prints a new link.
+  run `talia pair` while talia runs: it prints a new link and a QR code. `talia auth session
+  list` shows who is signed in, and `talia auth session revoke <id>` signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
 - Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it

@@ -38,3 +38,22 @@ pub fn app_link(pairing_url: &str) -> String {
         .finish();
     format!("t3code://pair?{query}")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_and_codes_are_upstream_s() {
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected.json")).unwrap();
+        for case in expected["links"].as_array().unwrap() {
+            let url = case["url"].as_str().unwrap();
+            assert_eq!(Some(app_link(url).as_str()), case["link"].as_str());
+        }
+        for case in expected["codes"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            assert_eq!(terminal(text).as_deref(), case["code"].as_str(), "{text}");
+        }
+    }
+}

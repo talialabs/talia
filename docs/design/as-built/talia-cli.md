@@ -11,6 +11,13 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   in this process while it holds the data's owner lock. No worker or provider starts then; what a
   removal leaves to do, the next server does.
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.
+- `pair`: a new pairing code for the running server, as QR code, address and app link.
+- `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is
+  printed to standard output and nowhere else; no command takes one as an argument. Lists have
+  neither. `revoke` goes through the HTTP API, of the running server or of one in this process,
+  so that what the client has open is closed. They work without a server too.
+- What these print, the links, the QR code and the durations of `--ttl` are compared with
+  upstream's own code (`tests/upstream/record.sh`).
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 
 ## How a command gets in
@@ -23,6 +30,7 @@ process lives. It then writes itself a session into that database with the serve
 
 - `thread`'s workflow commands, `project`'s other subcommands, `browser setup`, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
+- `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 
 ## What surprised
