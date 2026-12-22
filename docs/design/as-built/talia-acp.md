@@ -40,6 +40,13 @@ and what it stands on. What is special about one agent is a `Flavor`:
   command that is silent for 30 min is no longer waited for. What the agent says or asks
   with no turn is held and asks for one (`Continuations`). The flavor's records say which
   subagents still work, sleep or were killed, also for those of earlier turns.
+- A command that a reply leaves running is listed on its thread
+  (`pendingBackgroundTasks`, `session/roster.rs`) until the turn its end asks for has
+  started, or that turn never runs, or it has said nothing for 30 min. It keeps the
+  session from being released when idle, and Stop ends it, unless it was given up for
+  silence.
+- What a call of the server's own tools shows is taken from the MCP endpoint where the
+  agent reports nothing or a summary of it (`session/recovery.rs`, `McpSessions`).
 - `/compact` goes to an agent that compacts by its own command only if it offers
   one, and a completed one is shown as "Context compacted".
 - `Flavor`: how the agent is started, which mode a policy means, how a model is

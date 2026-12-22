@@ -12,6 +12,7 @@ mod history;
 mod open;
 mod recovery;
 mod requests;
+mod roster;
 mod selection;
 mod subagents;
 mod text;

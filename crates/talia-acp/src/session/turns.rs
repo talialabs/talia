@@ -226,6 +226,9 @@ impl State {
         }
         changes["status"] = json!("active");
         changes["lastRunOrdinal"] = json!(run);
+        if let Some(list) = self.list_at_end(&turn, ending == Ending::Completed) {
+            changes["pendingBackgroundTasks"] = list;
+        }
         if thread.first_run_ordinal.is_none() {
             changes["firstRunOrdinal"] = json!(run);
         }
@@ -696,6 +699,9 @@ impl Shared {
             let mut changes = state.thread_state(&native, &input.provider_thread);
             changes["status"] = json!("active");
             changes["updatedAt"] = json!(now);
+            if let Some(list) = state.list_at_start(&native, &input.provider_thread) {
+                changes["pendingBackgroundTasks"] = list;
+            }
             let thread = amended(&names.driver, &input.provider_thread, changes);
             let metadata = serde_json::to_value(&thread.native_metadata).unwrap_or_default();
             if let Value::Object(metadata) = metadata {

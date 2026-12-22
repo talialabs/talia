@@ -14,6 +14,7 @@ use talia_model::*;
 use talia_provider::{AdapterEvent, AwaitTasks, ContinuationDelivery, ContinuationRequest};
 
 use super::emit::Emit;
+use super::roster::Roster;
 use super::subagents::Subagent;
 use super::turn::{Ending, Turn, status_name};
 use super::watch::{Silent, Watched};
@@ -109,7 +110,9 @@ pub(super) struct Background {
     pub stopped: bool,
     /// The turns that ended with a command they waited for no more, which
     /// still runs (`detachedUnawaitedTools`). Their rows are kept up.
-    released: Vec<Turn>,
+    pub released: Vec<Turn>,
+    /// Which of those commands the thread is said to wait for.
+    pub roster: Roster,
 }
 
 impl Background {
@@ -383,6 +386,7 @@ impl State {
         self.background.parked_at = None;
         self.end_released(out, now, "interrupted");
         self.end_carried(out, now);
+        self.drop_lists(out, now);
         let idle = std::mem::take(&mut self.background.idle);
         let mut emit = Emit {
             names: &self.names,
@@ -494,8 +498,8 @@ impl State {
             let turn = &mut self.background.released[at];
             let normalize = |call| flavor.normalize_call(call);
             turn.tool(&mut emit, call, None, normalize, |_| None, &mut None);
-            let runs = (turn.tools.get(&call.id))
-                .is_some_and(|known| matches!(status_name(known.status), "pending" | "running"));
+            let status = turn.tools.get(&call.id).and_then(|known| known.status);
+            let runs = matches!(status_name(status), "pending" | "running");
             if !runs {
                 ended = true;
                 turn.held.given_up.remove(&call.id);
@@ -503,6 +507,7 @@ impl State {
                     self.background.released.remove(at);
                 }
             }
+            self.heard_of_left(&call.id, status, now.epoch_millis());
         }
         (rest, ended)
     }
@@ -574,10 +579,12 @@ impl State {
         turn.is_some_and(|turn| !self.requests.is_empty() || turn.has_working_subagents())
             || !self.background.wake.is_empty()
             || self.background.asked.is_some()
+            || self.runs_left()
     }
 
     /// Whether this turn is one the agent asked for, and what it had said.
     pub(super) fn take_wake(&mut self, session: &str) -> (Option<Waker>, Vec<Object>) {
+        self.background.roster.taken();
         let mut wake = std::mem::take(&mut self.background.wake);
         wake.retain(|params| text_of(params, "sessionId") == Some(session));
         (self.background.asked.take(), wake)
@@ -589,6 +596,7 @@ impl State {
         if self.background.asked.is_none() || self.background.wake.is_empty() {
             self.background.asked = None;
             self.background.wake.clear();
+            self.background.roster.taken();
             // A request that is on its way is not dispatched.
             self.background.generation += 1;
         }
@@ -776,6 +784,7 @@ impl State {
     ) -> Due {
         let flavor = &shared.adapter.flavor;
         let mut due = Due::default();
+        self.release_silent(now, out, at);
         if self.background.parked_at.is_some_and(|at| at <= now) {
             self.background.parked_at = None;
             due.parked = true;
@@ -830,7 +839,8 @@ impl State {
             .filter(|call| status_name(call.status) == "running" && flavor.holds_as_command(call))
             .map(|call| call.id.clone())
             .collect();
-        turn.held.given_up.extend(silent);
+        turn.held.given_up.extend(silent.clone());
+        self.background.roster.expire(silent);
         true
     }
 
@@ -850,7 +860,8 @@ impl State {
                 .flatten()
                 .min()
         });
-        [held, self.background.parked_at]
+        let left = self.background.roster.next_release();
+        [held, self.background.parked_at, left]
             .into_iter()
             .flatten()
             .min()
@@ -1047,8 +1058,12 @@ impl Shared {
     /// `offerContinuationRun`: asks for a turn of the agent's own.
     pub(super) fn offer(self: &Arc<Self>, waker: Waker) {
         let request = self.update(|state, _, _| {
-            let background = &state.background;
-            if background.asked.is_some() || background.stopped {
+            let background = &mut state.background;
+            if background.stopped {
+                return None;
+            }
+            if background.asked.is_some() {
+                background.roster.claim(true);
                 return None;
             }
             if state.restart || self.ended.is_cancelled() {
@@ -1057,6 +1072,7 @@ impl Shared {
             let (thread_id, provider_thread_id) = state.background.route.clone()?;
             state.background.asked = Some(waker);
             state.background.generation += 1;
+            state.background.roster.claim(false);
             Some((thread_id, provider_thread_id, state.background.generation))
         });
         let Some((thread_id, provider_thread_id, generation)) = request else {
@@ -1084,7 +1100,7 @@ impl Shared {
                 let Some(shared) = shared.upgrade() else {
                     return;
                 };
-                shared.update(|state, _, _| {
+                shared.update(|state, out, now| {
                     let background = &mut state.background;
                     if background.generation != generation || background.asked.is_none() {
                         return;
@@ -1092,6 +1108,7 @@ impl Shared {
                     // Only the request is over: what the agent said and asked
                     // stays for the next one (`clearOwner`).
                     background.asked = None;
+                    state.unlist_claimed(out, now);
                 });
             }),
         });

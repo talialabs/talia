@@ -12,6 +12,7 @@ mod protocol;
 mod questions;
 mod recovery;
 mod resolve;
+mod roster;
 mod session;
 mod session_files;
 mod skills;
