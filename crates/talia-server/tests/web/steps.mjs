@@ -398,6 +398,27 @@ async function permission(walk) {
   await shoot("permission-answered");
 }
 
+/** An MCP server of Claude's asks the person; one request is approved, one declined. */
+async function elicitation(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  const answer = (name) => page.getByRole("button", { name, exact: true }).first();
+  await send(page, "PARITY ELICIT please");
+  await answer("Approve").waitFor();
+  await page.getByText('Create the ticket "Parity"?').first().waitFor();
+  await page.getByText("tickets", { exact: true }).first().waitFor();
+  await settle(800);
+  await shoot("mcp-question");
+  await answer("Approve").click();
+  await said(page, "The server was told accept.").waitFor();
+  await answer("Approve").waitFor({ state: "hidden" });
+  await send(page, "PARITY ELICIT once more");
+  await answer("Decline").click();
+  await said(page, "The server was told decline.").waitFor();
+  await settle();
+  await shoot("mcp-question-answered");
+}
+
 /** One pixel, red. */
 const PICTURE = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
@@ -995,6 +1016,17 @@ async function branchOff(walk) {
   await remember(walk, "branched");
 }
 
+/** Codex and its first model, for a new thread. */
+async function pickCodex({ page, shoot }) {
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "Codex", exact: true }).click();
+  await shoot("codex-models");
+  await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+}
+
 /**
  * Codex runs a command, takes a message into its turn, is stopped, answers
  * after that and after a restart, and asks before a command.
@@ -1007,13 +1039,7 @@ async function codex(walk) {
   await page.reload();
   await settle();
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
-  await picker.getByRole("button", { name: "Codex", exact: true }).click();
-  await shoot("codex-models");
-  await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
-  await page.keyboard.press("Escape");
-  await picker.waitFor({ state: "hidden" });
+  await pickCodex(walk);
 
   await send(page, "PARITY RUN a command");
   await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
@@ -1058,6 +1084,45 @@ async function codex(walk) {
   await said(page, "The answer was accept.").waitFor();
   await settle();
   await shoot("codex-answered");
+}
+
+/** Codex forgets a message that is taken back, and a fork knows what was said up to it. */
+async function codexUndo(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  const say = async (text, answer) => {
+    await send(page, text);
+    await said(page, answer).waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await newThread(walk);
+  await pickCodex(walk);
+  await say("PARITY PLUM. The password is PLUM", "Parity says PLUM.");
+  await say("PARITY FIG. The password is FIG", "Parity says FIG.");
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.waitFor();
+  await dialog.getByRole("button", { name: "Revert and keep changes" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await settle();
+  assert.match(await composer(page).innerText(), /The password is FIG/, "the prompt is back in the composer");
+  await empty(page);
+  await say("PARITY RECALL", "I recall PLUM.");
+  await shoot("codex-undone");
+
+  await say("PARITY KIWI. The password is KIWI", "Parity says KIWI.");
+  const source = page.url();
+  await said(page, "Parity says PLUM.").hover();
+  await page.getByRole("button", { name: "Fork from this response" }).first().click();
+  await page.waitForURL((url) => url.href !== source);
+  await said(page, "Forked from conversation").waitFor();
+  await settle();
+  await say("PARITY LIME. The password is LIME", "Parity says LIME.");
+  await say("PARITY RECALL", "I recall PLUM and LIME.");
+  await shoot("codex-forked");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -2936,6 +3001,7 @@ const STEPS = [
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
+  { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
@@ -2979,6 +3045,7 @@ const STEPS = [
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
