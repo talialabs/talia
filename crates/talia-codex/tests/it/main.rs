@@ -2,6 +2,8 @@
 //! compared with upstream by `parity/run 16-codex 17-codex-items 18-codex-restart
 //! 30-codex-account`; and what those cannot time.
 
+#![allow(clippy::unwrap_used)]
+
 mod unload;
 
 #[test]

@@ -1474,8 +1474,7 @@ async fn restart_during_preparation(killed: bool) {
     let hold = home.path().join("hold-git");
     let reached = home.path().join("hold-git.reached");
     let mut held = command(&home);
-    let real = std::env::var("PATH").unwrap_or_default();
-    held.env("PATH", format!("{HELD_GIT}:{real}"))
+    held.env("PATH", format!("{HELD_GIT}:{}", crate::server::path()))
         .env("HOLD_GIT", &hold);
     let server = Server::spawn(held).await;
     let mut path = Steps {

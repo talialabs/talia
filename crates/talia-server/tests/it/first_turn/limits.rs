@@ -62,9 +62,11 @@ async fn each_account_shows_what_it_has_left_and_a_turn_moves_it() {
     let end = watch.ended(&mut path.client, &run).await;
     assert_eq!(end, "completed", "{}", path.trouble());
 
-    let (moved, still) = spent(&mut path.client, as_listed()).await;
+    let (moved, mut still) = spent(&mut path.client, as_listed()).await;
     assert_eq!(moved["windows"][0]["usedPercent"], 93, "{moved}");
     assert_eq!(moved["windows"][0]["resetsAt"], "2100-01-01T00:00:00.000Z");
+    // The check of the server's own start may end after the one asked for above.
+    still["checkedAt"] = other["checkedAt"].clone();
     assert_eq!(still, other);
 
     // Read again, the account's own answer is the newer one.
