@@ -5,7 +5,6 @@ use serde_json::Value;
 use talia_contracts::{ServerSettings, SpeechAcceleration, SpeechModelUnloadTimeout};
 
 use crate::catalog::{self, Model};
-use crate::platform;
 use crate::store::Store;
 
 #[derive(Serialize)]
@@ -38,12 +37,17 @@ struct Supported {
     gpu_devices: [Value; 0],
 }
 
-pub(crate) fn status(settings: &ServerSettings, store: &Store) -> serde_json::Result<Value> {
+/// `unsupported` is why nothing here writes speech down, if nothing does.
+pub(crate) fn status(
+    settings: &ServerSettings,
+    store: &Store,
+    unsupported: Option<String>,
+) -> serde_json::Result<Value> {
     let model = catalog::selected(&settings.speech_model_id);
-    let (Some(model), None) = (model, platform::unsupported_reason()) else {
+    let (Some(model), None) = (model, &unsupported) else {
         return serde_json::to_value(Unsupported {
             supported: false,
-            reason: platform::unsupported_reason()
+            reason: unsupported
                 .unwrap_or_else(|| "voice transcription is not available".to_owned()),
         });
     };
