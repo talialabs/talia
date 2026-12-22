@@ -48,6 +48,10 @@ pub enum ToolError {
     /// The arguments fit the schema and still make no sense.
     #[error("{0}")]
     InvalidArguments(String),
+    /// An error result the tool shaped itself, as upstream's tools that
+    /// answer with images do.
+    #[error("the tool failed")]
+    Result(ToolOutput),
     /// Anything else. It is logged, and the agent only learns that it happened.
     #[error("{0}")]
     Internal(String),

@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    Cause, Env, ManagedCeiling, Reads, ScriptTerminals, SettingsReader, VcsStatusRefresh,
-    WorkspaceHolds, WorktreeLaunches,
+    BranchPullRequests, Cause, Env, ManagedCeiling, Reads, ScriptTerminals, SettingsReader,
+    VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
 };
 use talia_store::Store;
 
@@ -66,6 +66,7 @@ struct Needs {
     terminals: Want<dyn ScriptTerminals>,
     reads: Want<dyn Reads>,
     ceiling: Want<dyn ManagedCeiling>,
+    pull_requests: Want<dyn BranchPullRequests>,
 }
 
 impl Needs {
@@ -80,7 +81,8 @@ impl Needs {
         // around it, say after `git init ~`.
         git.ceiling = Some(base.clone());
         let git = GitDriver::new(git, Arc::clone(&env.uuids));
-        let workflow = Workflow::new(git.with_clock(Arc::clone(&env.clock)));
+        let workflow = Workflow::new(git.with_clock(Arc::clone(&env.clock)))
+            .with_pull_requests(self.pull_requests);
         let leases = Arc::new(Leases::default());
         let policy = ServerPolicy {
             settings: Arc::clone(self.settings.get()),
@@ -144,6 +146,7 @@ impl Feature for VcsFeature {
             terminals: app.wants::<dyn ScriptTerminals>(),
             reads: app.wants::<dyn Reads>(),
             ceiling: app.wants::<dyn ManagedCeiling>(),
+            pull_requests: app.wants::<dyn BranchPullRequests>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));

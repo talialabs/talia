@@ -11,8 +11,8 @@
 //!   comes meanwhile ends the command too, and is answered in the same turn.
 //! - A prompt `delegate TASK` calls `delegate_task` of the server's own MCP
 //!   server and answers when it has the result; `ask TASK` has the call wait for
-//!   the task.
-//! - A prompt `write FILE` adds a line to that file and then answers.
+//!   the task, `branch off TASK` gives it a worktree of its own.
+//! - A prompt or task `write FILE` adds a line to that file and then answers.
 //! - What comes before the user's own message, such as history from another
 //!   agent, is stored and changes nothing.
 //! - Any other prompt `X` is answered with `You said: X`.
@@ -216,6 +216,9 @@ impl Cli {
             "claude_code_version": "2.1.353"}));
         if let Some(task) = prompt.strip_prefix("delegate ") {
             self.call_server("delegate_task", json!({"task": task}));
+        } else if let Some(task) = prompt.strip_prefix("branch off ") {
+            let input = json!({"task": task, "isolation": "worktree"});
+            self.call_server("delegate_task", input);
         } else if let Some(task) = prompt.strip_prefix("ask ") {
             self.call_server("delegate_task", json!({"task": task, "mode": "wait"}));
         } else if prompt.contains("wait") {
@@ -225,7 +228,12 @@ impl Cli {
             self.printed(&id, "hi");
             self.answer("It said hi.");
         } else {
-            if let Some(name) = prompt.strip_prefix("write ") {
+            // A task comes with a line about its sender before it. A wake
+            // only quotes one.
+            let task = { prompt.strip_prefix("[T3 Code: ") }
+                .and_then(|rest| rest.split_once("]\n\n"))
+                .map_or(prompt, |(_, task)| task);
+            if let Some(name) = task.strip_prefix("write ") {
                 let file = std::fs::File::options()
                     .create(true)
                     .append(true)

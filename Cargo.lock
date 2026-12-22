@@ -2807,6 +2807,8 @@ dependencies = [
  "base64",
  "futures-util",
  "indexmap",
+ "regress",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2945,17 +2947,25 @@ name = "talia-pull-requests"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "axum",
  "http-body-util",
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "indexmap",
+ "regex",
  "rustix",
  "rustls",
  "serde",
  "serde_json",
  "sha2",
+ "talia-app",
+ "talia-contracts-rpc",
+ "talia-git",
+ "talia-kernel",
  "talia-prims",
+ "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3095,6 +3105,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-search"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "icu_normalizer",
+ "icu_properties",
+ "regress",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "talia-server"
 version = "0.0.0"
 dependencies = [
@@ -3136,11 +3172,13 @@ dependencies = [
  "talia-prims",
  "talia-projects",
  "talia-providers",
+ "talia-pull-requests",
  "talia-reads",
  "talia-recovery",
  "talia-rpc",
  "talia-run",
  "talia-schema",
+ "talia-search",
  "talia-session-effects",
  "talia-sessions",
  "talia-settings",

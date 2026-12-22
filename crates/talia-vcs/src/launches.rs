@@ -17,8 +17,8 @@ use talia_contracts_rpc::{
     WorktreeSetupStageStatus as Status,
 };
 use talia_git::{
-    GitDriver, GitFailureReason, NewWorktree, RemoveWorktree, WorktreeEvent, WorktreeProgress,
-    flatten_temporary_worktree_branch_name, is_temporary_worktree_branch,
+    GitDriver, GitFailureReason, Invoke, NewWorktree, RemoveWorktree, WorktreeEvent,
+    WorktreeProgress, flatten_temporary_worktree_branch_name, is_temporary_worktree_branch,
 };
 use talia_kernel::{
     Cause, MadeWorktree, WantedWorktree, WorkspaceHold, WorkspaceHolds, WorktreeAttempt,
@@ -78,6 +78,25 @@ async fn has_more_repositories(project: &ProjectPlace) -> bool {
 /// project's own commands (`linkOriginIsFenced`).
 fn is_fenced(origin: &LinkOrigin) -> bool {
     origin.access.flatten() != Some(Access::FullAccess) && origin.adopted.flatten().is_none()
+}
+
+/// A refusal as the agent that delegates reads it.
+fn for_agent(refusal: WorktreeRefusal) -> WorktreeRefusal {
+    WorktreeRefusal {
+        message: format!(
+            "{} Use isolation \"shared\" to work in the parent's folder.",
+            refusal.message
+        ),
+        ..refusal
+    }
+}
+
+/// `resolveCommit`: `None` when `revision` names no commit there.
+async fn commit(git: &GitDriver, folder: &Path, revision: &str) -> Option<String> {
+    let commit = format!("{revision}^{{commit}}");
+    let args = ["rev-parse", "--verify", &commit];
+    let done = git.run(Invoke::new("GitVcsDriver.resolveCommit", folder, args));
+    Some(done.await.ok()?.stdout.trim().to_owned())
 }
 
 impl Services {
@@ -265,6 +284,60 @@ impl WorktreeLaunches for Shared {
             // The launch says that there is no such project.
             None => Ok(()),
         }
+    }
+
+    async fn base_of_child(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+        branch: Option<&str>,
+    ) -> Result<String, WorktreeRefusal> {
+        let refuse = |message: String| refusal("OrchestratorMcpFailure", message);
+        let services = self.get();
+        let Some(project) = services.project(project_id).await else {
+            return Err(refuse(format!("Project {project_id} was not found.")));
+        };
+        let git = &services.workflow.git;
+        let root = Path::new(&project.workspace_root);
+        if self.is_plain_folder(project_id).await {
+            // Upstream makes a folder with a worktree of each repository in it.
+            let wanted = WantedWorktree {
+                base_ref: "HEAD".to_owned(),
+                ..WantedWorktree::default()
+            };
+            let refused = services.check_worktree(&project, &wanted).await;
+            return match refused {
+                Err(refused) => Err(for_agent(refused)),
+                Ok(()) => Ok(wanted.base_ref),
+            };
+        }
+        let folder = worktree.map_or(root, Path::new);
+        let Some(base) = commit(git, folder, "HEAD").await else {
+            let why = "Unable to resolve the parent checkout commit.";
+            return Err(refuse(why.to_owned()));
+        };
+        // The worktree is made from the project's folder, which may be another
+        // repository than the parent's.
+        if worktree.is_some() && commit(git, root, &base).await.is_none() {
+            return Err(refuse(format!(
+                "Isolation \"worktree\" creates the child checkout in project \"{}\" ({}), which does not contain the parent checkout's commit. Use isolation \"shared\" to work in the parent's checkout.",
+                project.title, project.workspace_root
+            )));
+        }
+        let mut base_ref = base.clone();
+        if let Some(branch) = branch {
+            let at = commit(git, root, &format!("refs/heads/{branch}")).await;
+            if at.as_ref() == Some(&base) {
+                base_ref = branch.to_owned();
+            }
+        }
+        let wanted = WantedWorktree {
+            base_ref,
+            ..WantedWorktree::default()
+        };
+        // What this server cannot make is refused before there is a child.
+        { services.check_worktree(&project, &wanted).await }.map_err(for_agent)?;
+        Ok(wanted.base_ref)
     }
 
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold {

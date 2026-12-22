@@ -204,6 +204,27 @@ impl ShellReader {
         Ok(shells.into_iter().next())
     }
 
+    /// The active rows of these threads in the order listed, and the sequence
+    /// they were read at (`loadOlderSettledThreadsPage`).
+    pub async fn listed_rows(&self, ids: &[ThreadId]) -> Result<(Vec<Value>, i64), ReadError> {
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        self.store
+            .read(move |conn| {
+                let mut shells = Vec::new();
+                if !ids.is_empty() {
+                    let select = Select {
+                        ids: Some(ids.clone()),
+                        ..Select::active()
+                    };
+                    shells = read::shells(conn, &select)?;
+                    shells.sort_by_key(|shell| ids.iter().position(|id| id == shell.id()));
+                }
+                let shells = shells.into_iter().map(Shell::into_value).collect();
+                Ok((shells, read::latest_sequence(conn)?))
+            })
+            .await
+    }
+
     /// The rows of these threads, without deleted ones.
     pub async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<Shell>, ReadError> {
         let select = Select {

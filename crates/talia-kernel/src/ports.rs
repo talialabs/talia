@@ -240,6 +240,48 @@ pub trait ProviderSnapshots: Send + Sync {
 pub trait ThreadShells: Send + Sync {
     /// In no particular order. Deleted threads are left out.
     async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause>;
+
+    /// The rows of the active threads among these as the wire carries them,
+    /// in the order listed, and the application sequence they were read at.
+    async fn listed_rows(&self, ids: &[ThreadId]) -> Result<(Vec<serde_json::Value>, i64), Cause> {
+        let _ = ids;
+        Err(cause("no thread rows"))
+    }
+}
+
+/// A thread an agent's search found (`ThreadSearchHit`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadHit {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub title: String,
+    pub source: ThreadHitSource,
+}
+
+/// Where the query was found, with what a message hit adds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ThreadHitSource {
+    /// The title, branch, pull request or project name.
+    Title,
+    Message {
+        from_user: bool,
+        snippet: String,
+        message_created_at: Option<String>,
+    },
+}
+
+/// Threads by title, then message text (`ThreadSearch.searchThreads`, what
+/// `t3_thread_search` answers). `talia-search`.
+#[async_trait]
+pub trait ThreadSearch: Send + Sync {
+    /// `query` is trimmed, 2 to 200 UTF-16 units, and `limit` 1 to 50 (50
+    /// when absent): the caller has checked them.
+    async fn search_threads(
+        &self,
+        query: &str,
+        limit: Option<u64>,
+        project_id: Option<&ProjectId>,
+    ) -> Result<Vec<ThreadHit>, Cause>;
 }
 
 /// The git status clients see of a folder
@@ -312,6 +354,17 @@ pub trait WorkspaceHolds: Send + Sync {
     }
 }
 
+/// Prepares the folder of a run that was committed as "preparing" by someone
+/// else than a launch (`ThreadLaunchService.prepareRun`). Always `wants`:
+/// without it nothing may commit such a run. `talia-launch`.
+#[async_trait]
+pub trait RunPreparations: Send + Sync {
+    /// Starts it and returns. The run starts when its folder is there, or fails
+    /// with the reason. `command_id` committed the run and names the commands of
+    /// the preparation; a second call with it does nothing.
+    async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
 /// Makes the worktrees of launched threads and shows clients how far each is
 /// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
 /// Always `wants`: without it such a launch is refused. `talia-vcs`.
@@ -327,6 +380,17 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal>;
+    /// The base of a worktree for a task that a thread of the project delegates:
+    /// what the parent has checked out, in `worktree` or else in the project's
+    /// folder. It is `branch`, the parent's, while that points there, else the
+    /// commit (`delegateTask`, `OrchestratorMcpService.ts:3406-3490`). The refusal
+    /// is written for the agent that delegates.
+    async fn base_of_child(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+        branch: Option<&str>,
+    ) -> Result<String, WorktreeRefusal>;
     /// Messages to the thread wait until the hold drops (`holdWorkspace`).
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold;
     /// Remembers why the thread has no worktree (`failWorkspace`).
@@ -926,4 +990,41 @@ pub enum ShellEvent {
     Closed,
     /// The shell could not be started.
     Failed(String),
+}
+
+/// The pull request of the branch a folder is on, for the folder's status
+/// (`lookupStatusPr`, `GitManager.ts`). Always `wants`: without it no status
+/// names a pull request. `talia-pull-requests`.
+#[async_trait]
+pub trait BranchPullRequests: Send + Sync {
+    /// Never fails: what cannot be read is the last answer for the branch, or
+    /// none. `refresh_missing` asks again if the last answer was that there is
+    /// none, as after a run.
+    async fn branch_pull_request(
+        &self,
+        head: BranchHead<'_>,
+        refresh_missing: bool,
+    ) -> BranchPullRequest;
+
+    /// Drops what was read for the folder, after a change made to it.
+    fn forget(&self, cwd: &str);
+}
+
+/// A branch a folder is on.
+#[derive(Clone, Copy, Debug)]
+pub struct BranchHead<'a> {
+    pub cwd: &'a str,
+    pub branch: &'a str,
+    pub upstream_ref: Option<&'a str>,
+    pub default_branch: Option<&'a str>,
+    pub is_default_branch: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BranchPullRequest {
+    /// The `pr` of the folder's status.
+    pub pr: Option<serde_json::Value>,
+    /// The checked-out commit is what that pull request merged into the default
+    /// branch, so nothing of it is left to ship.
+    pub shipped: bool,
 }
