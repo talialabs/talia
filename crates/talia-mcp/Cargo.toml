@@ -24,6 +24,7 @@ talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-fold = { path = "../talia-fold" }
 talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
@@ -31,6 +32,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+talia-settlement = { path = "../talia-settlement" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
@@ -53,6 +55,7 @@ talia-engine = { path = "../talia-engine" }
 talia-fold = { path = "../talia-fold" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-log = { path = "../talia-log" }
+talia-pull-requests = { path = "../talia-pull-requests" }
 talia-reads = { path = "../talia-reads" }
 tempfile.workspace = true
 tracing-subscriber.workspace = true

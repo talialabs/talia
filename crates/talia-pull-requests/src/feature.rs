@@ -6,10 +6,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
+use axum::http::Method;
 use futures_util::stream::BoxStream;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
+};
+use talia_auth::SessionCheck;
 use talia_contracts_rpc::{PullRequestInvalidateInput, PullRequestRef};
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
@@ -354,6 +358,16 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
+    let route = crate::http::diff_route(
+        app.needs::<dyn SessionCheck>(),
+        app.needs::<Env>(),
+        move |input| {
+            let shared = shared.clone();
+            async move { shared.0.listing.diff(&input).await }
+        },
+    );
+    app.http(Method::POST, "/api/pull-requests/diff", route);
+    let shared = services.clone();
     app.unary("pullRequests.summary", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
@@ -396,6 +410,10 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
         register_methods(app, &services);
+        // The list, a pull request, its conversation and diff, and acting on
+        // it are built; what the other names stand for is not.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["pullRequests"]);
 
         let commands = Arc::new(PullRequestCommands::new(
             app.wants::<dyn ProjectFolders>(),
