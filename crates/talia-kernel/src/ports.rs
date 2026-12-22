@@ -385,6 +385,8 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Reads the usage limits of one instance again (`refreshUsage`).
+    async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
     /// ([`ProviderStatus::restate`]), also while it is being checked.
     fn restate(&self, _instance: &ProviderInstanceId) {}

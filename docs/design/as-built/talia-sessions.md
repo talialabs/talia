@@ -77,6 +77,9 @@ failing store.
 
 - A turn that is held and running counts twice, so the end of the hold does not make the process idle.
   Upstream has one entry for both.
+- A thread whose instance id now belongs to another agent is refused with upstream's words. Upstream
+  compares the driver of the provider thread, talia the one in the record of its session
+  (`OpenSession::resume_from`), so a conversation that never had a session is not caught.
 
 ## What surprised me
 
