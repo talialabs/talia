@@ -166,7 +166,7 @@ fn execution(
 
 /// What a fork from `run` takes along: what its source inherited, then the
 /// source's own (`readForkHistoryItems`).
-async fn fork_items(
+pub(crate) async fn fork_items(
     reads: &Arc<dyn Reads>,
     source: &ThreadRecords,
     run: &Run,

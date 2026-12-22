@@ -1,6 +1,8 @@
 // The threads and agents of the recorded scenarios, as upstream stores them
 // (encoded). record.mjs runs each one.
 
+import { forked } from "./forked.mjs";
+
 const at = (second) => `2026-01-02T03:04:${String(second).padStart(2, "0")}.000Z`;
 export const now = at(30);
 const driver = "claudeAgent";
@@ -1222,5 +1224,9 @@ export function scenarios(capabilities) {
         },
       }),
     ], { appThread: { historyOrigin: "v1_import" } }),
+    ...forked({
+      scenario, threads, items, turn, answered, providerThread, loaded, providerTurn, userItem,
+      said, work, last, handoff, appThread, thread, runId, at, ref, main,
+    }),
   ];
 }

@@ -1,5 +1,6 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -592,6 +593,31 @@ async function review(walk) {
   await remember(walk, "review");
 }
 
+/** What the agent wrote is committed from the git menu, with a typed message. */
+async function commit(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  // The card shows the git actions only once asked to.
+  await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Git action options" }).click();
+  await page.getByRole("menuitem", { name: "Commit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Commit changes" });
+  await dialog.getByRole("textbox").fill("Committed by the walk");
+  await shoot("commit-dialog");
+  await dialog.getByRole("button", { name: "Commit", exact: true }).click();
+  await page.getByText(/^Committed [0-9a-f]{7}$/).waitFor();
+  await shoot("committed");
+  assert.equal(git("log", "-1", "--format=%s"), "Committed by the walk\n", "the commit");
+  assert.equal(git("status", "--porcelain"), "", "nothing is left");
+}
+
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
@@ -661,6 +687,64 @@ async function branchOff(walk) {
   assert.equal(readFileSync(join(made[0], "parity.txt"), "utf8"), "parity\n", "the child works in the worktree");
   assert.ok(!existsSync(join(sandbox.project, "parity.txt")), "the project's own folder is untouched");
   await remember(walk, "branched");
+}
+
+/** A second Claude account beside the default one: the same program, another config folder. */
+async function addAccount(walk) {
+  const { page, sandbox, settle } = walk;
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    claude_other: {
+      driver: "claudeAgent",
+      enabled: true,
+      displayName: "Claude (other)",
+      config: { homePath: join(sandbox.dir, "claude-other") },
+    },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.reload();
+  await settle();
+}
+
+/** Moves the open thread to the account of that name, keeping the model. */
+async function pickAccount({ page }, account) {
+  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: account, exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Opus 5\.5/ }).first().click();
+  // The menu stays open for the options of the model.
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+}
+
+/**
+ * A thread moves to another Claude account and back. Each account is told what
+ * it has missed, and the first one still has what it was told itself.
+ */
+async function otherAccount(walk) {
+  const { page, settle, shoot } = walk;
+  await addAccount(walk);
+  await newThread(walk);
+  const say = async (text, answer) => {
+    await send(page, text);
+    await said(page, answer).waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await say("The password is PLUM", HELLO);
+
+  await pickAccount(walk, "Claude (other)");
+  await say("PARITY RECALL", "In claude-other I recall PLUM.");
+  await shoot("other-account");
+  await say("The password is FIG", HELLO);
+  await say("PARITY RECALL", "In claude-other I recall PLUM and FIG.");
+
+  await pickAccount(walk, "Claude");
+  await say("PARITY RECALL", "In .claude I recall PLUM and FIG.");
+  await shoot("first-account-again");
+  await remember(walk, "account");
 }
 
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
@@ -768,8 +852,10 @@ const STEPS = [
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
+  { name: "another account", run: otherAccount, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 

@@ -11,6 +11,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_log::LogFeature),
         Box::new(talia_reads::ReadsFeature),
         Box::new(talia_projects::ProjectsFeature),
+        Box::new(talia_import::ImportFeature),
         Box::new(talia_claude::ClaudeFeature),
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.

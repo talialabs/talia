@@ -44,9 +44,12 @@ export const calm = (sandbox) => ({
         },
         mcpServers: {
           tracker: {
-            type: "http",
-            url: "https://mcp.invalid/mcp",
-            headers: [{ name: "Authorization", value: SECRET, sensitive: true }],
+            enabled: false,
+            transport: {
+              type: "http",
+              url: "https://mcp.invalid/mcp",
+              headers: [{ name: "Authorization", value: SECRET, sensitive: true }],
+            },
           },
         },
       },
@@ -55,7 +58,7 @@ export const calm = (sandbox) => ({
 
     const talk = await createThread(t, projectId, { name: "talk" });
     const talking = await watchThread(t, talk, "talk");
-    await sendMessage(t, talk, "first", "PARITY TOOL please");
+    await sendMessage(t, talk, "first", "PARITY WRITE a file please");
     await turnEnds(talking, "completed", 1);
     await sendMessage(t, talk, "second", "PARITY hello");
     await turnEnds(talking, "completed", 2);
@@ -128,7 +131,6 @@ export const busy = (then) => ({
       messageId: t.id("message-queued"),
       text: "PARITY hello from the queue",
       attachments: [],
-      deliveryIntent: "queue",
       dispatchMode: { type: "queue_after_active" },
     });
 
@@ -155,6 +157,7 @@ export const read = (names) => ({
     await t.connect();
     const shell = await t.subscribe("shell", "orchestration.subscribeShell", SHELL);
     await shell.waitFor(synchronized, "synchronized");
+    await shell.waitFor((item) => item.resolvedRepositoryIdentityRoots, "the projects' repositories");
     await shell.close();
     for (const name of names) {
       const threadId = t.id(name);

@@ -27,6 +27,8 @@ mod delegated;
 mod installed;
 mod scheduled;
 mod search;
+mod tools;
+mod wakes;
 mod worktree;
 
 /// Shorter than the client's patience, to say what is stored instead.

@@ -173,7 +173,6 @@ impl RunControls for Controls {
                 .session
                 .has_background_work(Some(&self.provider_thread))
                 .await
-            || start.inherits_history()
         {
             return Ok(None);
         }

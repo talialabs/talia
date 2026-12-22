@@ -7,3 +7,4 @@ mod branch;
 mod fake;
 mod github;
 mod links;
+mod summary;

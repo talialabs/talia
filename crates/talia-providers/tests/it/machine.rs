@@ -145,6 +145,7 @@ pub fn impatient() -> Timeouts {
         version: Duration::from_secs(3),
         initialize: Duration::from_secs(3),
         settings: Duration::from_secs(1),
+        usage: Duration::from_secs(1),
     }
 }
 
@@ -157,8 +158,16 @@ pub fn comparable(provider: &Value, root: &Path) -> Value {
     let mut provider: Value = serde_json::from_str(&text).unwrap();
     let provider_map = provider.as_object_mut().unwrap();
     provider_map.shift_remove("checkedAt");
-    // Usage limits are not built.
-    provider_map.shift_remove("usageLimits");
+    // talia reads no limits of a driver it does not run, not even to say that
+    // it would need access to them.
+    if provider["driver"] != "claudeAgent" {
+        provider
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("usageLimits");
+    } else if let Some(limits) = provider.get_mut("usageLimits") {
+        limits["checkedAt"] = Value::Null;
+    }
     if let Some(advisory) = provider.get_mut("versionAdvisory") {
         advisory["checkedAt"] = Value::Null;
     }

@@ -246,6 +246,7 @@ impl Session {
             mcp: Arc::clone(&mcp),
             continuations,
             imported: setup.imported.clone(),
+            rate_limits: None,
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))

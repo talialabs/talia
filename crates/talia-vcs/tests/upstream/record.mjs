@@ -12,7 +12,11 @@
 //   {"close": name}
 //   {"out": line}                         what a shell line prints
 //   {"await": file}                       until something made that file
-//   {"events": prefix}                    what commands with such ids stored
+//   {"events": prefix}                    what commands with such ids stored;
+//                                         with "sorted" in any order
+//   {"stored": command}                   until that command has stored something
+//   {"set": patch}                        a change of the settings
+//   {"notices": true}                     the notices the server put into threads
 // `$ROOT` stands for the case's folder everywhere. A call with
 // `"worktree": "$NAME"` gives later steps the path of the worktree it made: the
 // folder's name ends in a hash of temporary paths, which reads `-$HASH` here. `settings` is written into
@@ -37,9 +41,9 @@ const replaced = (value, from, to) => JSON.parse(JSON.stringify(value).replaceAl
 
 const steady = (text) =>
   text
-    .replace(/(t3[/-])[0-9a-f]{8}\b/g, "$1$$HEX")
     .replace(/-[0-9a-f]{16}\b/g, "-$$HASH")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "$$UUID")
+    .replace(/\b[0-9a-f]{8}\b/g, "$$HEX")
     .replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "$$TIME");
 
 /** What a client holds after `items`, as its reducer applies them. */
@@ -52,6 +56,16 @@ function folded(items) {
     else state = item;
   }
   return state;
+}
+
+/** What the server's database has, in order. */
+function stored(sandbox) {
+  const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+  const rows = database
+    .prepare("SELECT command_id, event_type, payload_json FROM orchestration_events ORDER BY sequence")
+    .all();
+  database.close();
+  return rows;
 }
 
 async function signIn(server) {
@@ -107,16 +121,27 @@ async function record(name) {
           await sleep(50);
         }
         answers.push(null);
+      } else if (step.stored) {
+        for (let left = 600; !stored(sandbox).some((row) => row.command_id === step.stored); left -= 1) {
+          if (left === 0) throw new Error(`${step.stored} stored nothing`);
+          await sleep(50);
+        }
+        answers.push(null);
       } else if (step.events) {
-        const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
-        const rows = database
-          .prepare("SELECT command_id, event_type, payload_json FROM orchestration_events ORDER BY sequence")
-          .all();
-        database.close();
+        const rows = stored(sandbox).filter((row) => row.command_id?.startsWith(step.events));
+        if (step.sorted) rows.sort((a, b) => (a.command_id < b.command_id ? -1 : a.command_id > b.command_id ? 1 : 0));
         answers.push(
-          rows
-            .filter((row) => row.command_id?.startsWith(step.events))
-            .map((row) => ({ command: row.command_id, type: row.event_type, payload: JSON.parse(row.payload_json) })),
+          rows.map((row) => ({ command: row.command_id, type: row.event_type, payload: JSON.parse(row.payload_json) })),
+        );
+      } else if (step.set) {
+        const answer = await client.call("server.updateSettings", { patch: step.set });
+        if (answer.clientError || answer.exit._tag !== "Success") throw new Error(JSON.stringify(answer));
+        answers.push(null);
+      } else if (step.notices) {
+        answers.push(
+          stored(sandbox)
+            .map((row) => JSON.parse(row.payload_json))
+            .filter((payload) => payload.type === "system_notice"),
         );
       } else if (step.thread) {
         await made("orchestration.dispatchCommand", {

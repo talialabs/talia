@@ -23,6 +23,7 @@ fn main() -> ExitCode {
         });
     let options = match command {
         Ok(Command::Run(options)) => *options,
+        Ok(Command::Import(import)) => return run_import(import),
         Ok(Command::Help) => {
             print!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -54,6 +55,29 @@ fn main() -> ExitCode {
     // What still blocks a thread now has nothing left to finish.
     runtime.shutdown_background();
     code
+}
+
+fn run_import(import: talia_import::Import) -> ExitCode {
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let progress = Box::new(|what: &str| eprintln!("{what} ..."));
+    let env = talia_server::system_env();
+    let imported = talia_import::import(import, &env, progress);
+    match runtime.block_on(imported) {
+        Ok(report) => {
+            print!("{report}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("Nothing was imported. {error}");
+            ExitCode::from(1)
+        }
+    }
 }
 
 async fn serve(options: Options) -> ExitCode {
