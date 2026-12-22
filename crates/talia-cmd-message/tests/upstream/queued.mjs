@@ -277,6 +277,16 @@ const edited = [
   },
   { name: "edit-model", prepare: behind(send(2, queue)), command: edit(2, { modelSelection: sonnet }) },
   {
+    name: "edit-asked-to-command",
+    prepare: behind(send(2, { ...queue, outputSchema: { type: "object" } })),
+    command: edit(2, { text: "/compact" }),
+  },
+  {
+    name: "edit-asked",
+    prepare: behind(send(2, { ...queue, outputSchema: { type: "object" } })),
+    command: edit(2),
+  },
+  {
     name: "edit-provider",
     providers: twoProviders,
     prepare: behind(send(2, queue)),

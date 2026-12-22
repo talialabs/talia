@@ -2623,6 +2623,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "tempfile",
  "thiserror 2.0.21",
  "unicode-segmentation",
  "url",
@@ -3589,6 +3590,14 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "talia-run-output"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "talia-json",
 ]
 
 [[package]]

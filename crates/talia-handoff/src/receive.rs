@@ -44,6 +44,12 @@ fn unwritten() -> AgentToolFailure {
     failed("The thread could not be imported.")
 }
 
+/// An outcome the sender does not take as final: it asks again, also after the
+/// restart.
+fn stopping() -> AgentToolFailure {
+    failed("This environment is stopping.")
+}
+
 /// The thread an import of this source creates, the same on every retry.
 pub(crate) fn imported_thread_id(
     environment_id: &str,
@@ -231,6 +237,7 @@ impl Moves {
                 bundle_path: &file,
                 bundle,
                 extras: arguments.subagent_branches.as_deref().unwrap_or_default(),
+                stop: &self.stopping,
             })
             .await;
         match applied {
@@ -555,15 +562,21 @@ impl Moves {
         );
         let thread_id = ThreadId::new(id).map_err(|_| unwritten())?;
         let held = self.imports.lock(thread_id.clone()).await;
+        if self.stopping.is_cancelled() {
+            return Err(stopping());
+        }
         let mut landed = self.landed(&thread_id).await?;
         let created = landed.is_none();
         let mut workspace = None;
         if created {
             // Only workspace preparation runs after the lookup found no
             // imported thread, so its failures say there is none.
-            let none_here = |failure: AgentToolFailure| AgentToolFailure {
-                code: "thread_not_found",
-                message: failure.message,
+            let none_here = |failure: AgentToolFailure| match self.stopping.is_cancelled() {
+                true => stopping(),
+                false => AgentToolFailure {
+                    code: "thread_not_found",
+                    message: failure.message,
+                },
             };
             workspace = if let Some(bundle) = &arguments.bundle {
                 let made = self
@@ -584,6 +597,12 @@ impl Moves {
             } else {
                 None
             };
+            if self.stopping.is_cancelled() {
+                if let Some(workspace) = workspace {
+                    self.undo(workspace).await;
+                }
+                return Err(stopping());
+            }
             let written = async {
                 let events = self.created(
                     &thread_id,
@@ -667,9 +686,12 @@ impl ThreadMoves for Moves {
     }
 
     async fn import(&self, import: ThreadImport) -> Result<Value, AgentToolFailure> {
-        // A dropped call must not leave a checkout without its thread.
+        // A dropped call must not leave a checkout without its thread, and a
+        // stop of the server waits for it to be written or taken back.
         let moves = self.clone();
-        let done = self.tasks.spawn(async move { moves.take_in(import).await });
+        let done = self
+            .arriving
+            .spawn(async move { moves.take_in(import).await });
         done.await.map_err(|_| unwritten())?
     }
 

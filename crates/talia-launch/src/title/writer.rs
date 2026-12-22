@@ -3,7 +3,8 @@
 //! that somebody here can write with count.
 
 use serde_json::{Value, json};
-use talia_contracts::ServerSettings;
+use talia_contracts::{ServerProviderAuthStatus, ServerProviderState, ServerSettings};
+use talia_kernel::ProviderSnapshot;
 use talia_model::ModelSelection;
 
 use super::TitleError;
@@ -34,12 +35,7 @@ pub(crate) fn choose(
     let enabled =
         |id: &str| talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id);
     let instances = &settings["providerInstances"];
-    // A built-in instance has its driver's name.
-    let driver_of = |id: &str| match instances.get(id) {
-        Some(instance) => instance["driver"].as_str().unwrap_or_default().to_owned(),
-        None => id.to_owned(),
-    };
-    let usable = |id: &str| writes(&driver_of(id)) && enabled(id);
+    let usable = |id: &str| writes(driver_of(instances, id)) && enabled(id);
     let is = |selection: &Value, test: &dyn Fn(&str) -> bool| {
         selection["instanceId"].as_str().is_some_and(test)
     };
@@ -59,34 +55,89 @@ pub(crate) fn choose(
     let selection = if is(chosen, &usable) {
         chosen.clone()
     } else {
-        let configured = instances.as_object().into_iter().flat_map(|i| i.keys());
-        let id = DEFAULT_MODELS
-            .iter()
-            .map(|(driver, _)| *driver)
-            .chain(configured.map(String::as_str))
-            .find(|id| usable(id))
-            .ok_or_else(|| TitleError(NO_GENERATOR.to_owned()))?;
-        // A model of the user's own, chosen for new threads, is kept.
-        let preferred = overrides
-            .get("defaultModelSelection")
-            .or_else(|| settings.get("defaultModelSelection"))
-            .filter(|s| s["instanceId"] == id && has_own_model(&instances[id], &s["model"]));
-        preferred.cloned().unwrap_or_else(|| {
-            let driver = driver_of(id);
-            let model = DEFAULT_MODELS.iter().find(|(of, _)| *of == driver);
-            json!({ "instanceId": id, "model": model.map_or("default", |(_, model)| *model) })
-        })
+        let preferred = overrides.get("defaultModelSelection");
+        let preferred = preferred.or_else(|| settings.get("defaultModelSelection"));
+        fallback(instances, preferred, &usable)
+            .ok_or_else(|| TitleError(NO_GENERATOR.to_owned()))?
     };
-    let instance = selection["instanceId"]
-        .as_str()
-        .and_then(|id| instances.get(id))
-        .cloned()
-        .unwrap_or(Value::Null);
-    Ok(Writer {
-        instance,
-        selection: serde_json::from_value(selection)
-            .map_err(|error| TitleError(error.to_string()))?,
-    })
+    Writer::new(instances, selection)
+}
+
+/// The driver of an instance. A built-in one has its driver's name.
+fn driver_of<'a>(instances: &'a Value, id: &'a str) -> &'a str {
+    match instances.get(id) {
+        Some(instance) => instance["driver"].as_str().unwrap_or_default(),
+        None => id,
+    }
+}
+
+impl Writer {
+    fn new(instances: &Value, selection: Value) -> Result<Self, TitleError> {
+        let instance = selection["instanceId"].as_str();
+        let instance = instance.and_then(|id| instances.get(id)).cloned();
+        Ok(Self {
+            instance: instance.unwrap_or(Value::Null),
+            selection: serde_json::from_value(selection)
+                .map_err(|error| TitleError(error.to_string()))?,
+        })
+    }
+}
+
+/// `fallbackTextGenerationModelSelection`.
+fn fallback(
+    instances: &Value,
+    preferred: Option<&Value>,
+    usable: &dyn Fn(&str) -> bool,
+) -> Option<Value> {
+    let configured = instances.as_object().into_iter().flat_map(|i| i.keys());
+    let id = DEFAULT_MODELS
+        .iter()
+        .map(|(driver, _)| *driver)
+        .chain(configured.map(String::as_str))
+        .find(|id| usable(id))?;
+    // A model of the user's own, chosen for new threads, is kept.
+    let preferred =
+        preferred.filter(|s| s["instanceId"] == id && has_own_model(&instances[id], &s["model"]));
+    Some(preferred.cloned().unwrap_or_else(|| {
+        let driver = driver_of(instances, id);
+        let model = DEFAULT_MODELS.iter().find(|(of, _)| *of == driver);
+        json!({ "instanceId": id, "model": model.map_or("default", |(_, model)| *model) })
+    }))
+}
+
+fn has_failed(provider: &ProviderSnapshot) -> bool {
+    provider.status == ServerProviderState::Error
+}
+
+/// Whether nobody is signed in there.
+fn is_signed_out(provider: &ProviderSnapshot) -> bool {
+    provider.auth.status == ServerProviderAuthStatus::Unauthenticated
+}
+
+/// Who writes in place of an instance that is not installed or signed out, as
+/// its last check found (`TextGeneration.ts`). Not yet looked at: whether the
+/// account of an instance is used up, and models that write no texts.
+pub(super) fn stand_in(
+    settings: &ServerSettings,
+    providers: &[ProviderSnapshot],
+    selection: &ModelSelection,
+    writes: &dyn Fn(&str) -> bool,
+) -> Option<Writer> {
+    let of = |id: &str| { providers.iter() }.find(|it| it.instance_id.as_str() == id);
+    let rejected = selection.instance_id.as_str();
+    // Only a failed check counts: before the first one nothing is installed.
+    of(rejected)
+        .filter(|it| it.enabled && has_failed(it) && (!it.installed || is_signed_out(it)))?;
+    let all = serde_json::to_value(settings).ok()?;
+    let instances = &all["providerInstances"];
+    let usable = |id: &str| {
+        let is_ready = |it: &ProviderSnapshot| {
+            it.enabled && it.installed && !is_signed_out(it) && !has_failed(it)
+        };
+        id != rejected && writes(driver_of(instances, id)) && of(id).is_some_and(is_ready)
+    };
+    let selection = fallback(instances, all.get("defaultModelSelection"), &usable)?;
+    Writer::new(instances, selection).ok()
 }
 
 fn has_own_model(instance: &Value, model: &Value) -> bool {
@@ -95,4 +146,46 @@ fn has_own_model(instance: &Value, model: &Value) -> bool {
         let slug = own.as_str().or_else(|| own["slug"].as_str());
         slug.is_some_and(|slug| Some(slug.trim()) == model.as_str())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provider(id: &str, more: Value) -> ProviderSnapshot {
+        let mut provider = json!({
+            "instanceId": id, "driver": id, "enabled": true, "installed": true, "version": null,
+            "status": "ready", "auth": { "status": "authenticated" },
+            "checkedAt": "2026-01-01T00:00:00.000Z",
+            "models": [], "slashCommands": [], "skills": [],
+        });
+        let fields = provider.as_object_mut().unwrap();
+        fields.extend(more.as_object().unwrap().clone());
+        serde_json::from_value(provider).unwrap()
+    }
+
+    /// Who writes when Codex, which does by default, is in this state.
+    fn instead_of(codex: Value) -> Option<String> {
+        let settings = serde_json::from_value(json!({})).unwrap();
+        let claude = provider("claudeAgent", json!({}));
+        let selection = json!({ "instanceId": "codex", "model": "gpt-6-luna" });
+        let selection = serde_json::from_value(selection).unwrap();
+        let providers = [provider("codex", codex), claude];
+        stand_in(&settings, &providers, &selection, &|_| true)
+            .map(|writer| writer.selection.instance_id.as_str().to_owned())
+    }
+
+    #[test]
+    fn another_agent_writes_for_one_that_cannot() {
+        let claude = Some("claudeAgent".to_owned());
+        let gone = json!({ "installed": false, "status": "error" });
+        assert_eq!(instead_of(gone), claude);
+        let out = json!({ "auth": { "status": "unauthenticated" }, "status": "error" });
+        assert_eq!(instead_of(out), claude);
+        // Not checked yet, and an error that says nothing about either.
+        let unknown = json!({ "installed": false, "status": "warning" });
+        assert_eq!(instead_of(unknown), None);
+        assert_eq!(instead_of(json!({ "status": "error" })), None);
+        assert_eq!(instead_of(json!({})), None);
+    }
 }

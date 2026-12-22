@@ -39,6 +39,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+talia-run-output = { path = "../talia-run-output" }
 talia-settlement = { path = "../talia-settlement" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
@@ -50,7 +51,7 @@ tokio.workspace = true
 tower-service.workspace = true
 unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 url.workspace = true
 

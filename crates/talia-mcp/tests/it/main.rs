@@ -13,6 +13,7 @@ mod listings;
 mod pending;
 mod schedules;
 mod secrets;
+mod signin;
 mod support;
 mod threads;
 mod tools;

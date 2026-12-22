@@ -1,0 +1,1985 @@
+{
+ "a sign-in, its token and its refresh": {
+  "results": [
+   "signedOut",
+   false,
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   {
+    "error": "That address isn't from this sign-in. Paste the address your browser went to after you approved."
+   },
+   {
+    "error": "That address isn't from this sign-in. Paste the address your browser went to after you approved."
+   },
+   {
+    "error": "That isn't an address. Paste the whole address from your browser."
+   },
+   "ok",
+   "signedIn",
+   true,
+   "second",
+   "second",
+   {
+    "error": "Start the sign-in to logs again."
+   },
+   null,
+   false,
+   "second",
+   "ok",
+   null,
+   false
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   }
+  ]
+ },
+ "an address pasted without its scheme, declined, or without a code": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   {
+    "error": "The sign-in to logs was declined."
+   },
+   {
+    "error": "logs didn't finish the sign-in. Start again."
+   },
+   "ok",
+   "second"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   }
+  ]
+ },
+ "a token endpoint over plain HTTP off this machine": {
+  "results": [
+   {
+    "error": "logs doesn't offer an OAuth sign-in."
+   },
+   "noSignIn"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "HEAD",
+    "host": "BASE",
+    "path": "/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   }
+  ]
+ },
+ "a configured secret goes only to a sign-in server settings trust": {
+  "results": [
+   {
+    "error": "mail sends its sign-in to a server it doesn't trust. Set its OAuth issuer and token endpoint to trust them.",
+    "untrusted": true
+   },
+   {
+    "error": "mail sends its sign-in to a server it doesn't trust. Set its OAuth issuer and token endpoint to trust them.",
+    "untrusted": true
+   },
+   {
+    "authorizationUrl": "OTHER/authorize?response_type=code&client_id=mine&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "second",
+   null,
+   null
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "OTHER",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "OTHER",
+    "path": "/token",
+    "authorization": "Basic bWluZTpjbGllbnQtc2VjcmV0",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "OTHER",
+    "path": "/token",
+    "authorization": "Basic bWluZTpjbGllbnQtc2VjcmV0",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ]
+    ]
+   }
+  ]
+ },
+ "metadata that names another issuer": {
+  "results": [
+   {
+    "error": "logs doesn't offer an OAuth sign-in."
+   },
+   "noSignIn"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "HEAD",
+    "host": "BASE",
+    "path": "/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   }
+  ]
+ },
+ "a resource document of another resource": {
+  "results": [
+   {
+    "error": "logs doesn't offer an OAuth sign-in."
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   }
+  ]
+ },
+ "a client that takes Basic only": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=mine+id&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "second",
+   null
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": "Basic bWluZSUyMGlkOnMlM0FlJTIwYyUyRnIlMkJ0",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine id"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": "Basic bWluZSUyMGlkOnMlM0FlJTIwYyUyRnIlMkJ0",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine id"
+     ]
+    ]
+   }
+  ]
+ },
+ "a confidential client when the server lists no method": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=mine&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": "Basic bWluZTpjbGllbnQtc2VjcmV0",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ]
+    ]
+   }
+  ]
+ },
+ "a confidential client when the server takes the secret in the form": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=mine&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "second"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ],
+     [
+      "client_secret",
+      "client-secret"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ],
+     [
+      "client_secret",
+      "client-secret"
+     ]
+    ]
+   }
+  ]
+ },
+ "a secret the server issued at registration": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=made&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "second"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": "Basic bWFkZTppc3N1ZWQ=",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "made"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": "Basic bWFkZTppc3N1ZWQ=",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "made"
+     ]
+    ]
+   }
+  ]
+ },
+ "a registration that gives no client": {
+  "results": [
+   {
+    "error": "logs didn't register T3 Code as a client."
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   }
+  ]
+ },
+ "a server with no registration": {
+  "results": [
+   {
+    "error": "logs needs a client you register with it. Add its client ID (and secret) to the server."
+   },
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=mine&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "second"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ]
+    ]
+   }
+  ]
+ },
+ "only standard error codes are shown": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   {
+    "error": "logs didn't accept the sign-in. Start again."
+   },
+   {
+    "error": "logs didn't accept the client. Check its client ID and secret."
+   },
+   {
+    "error": "logs didn't accept the sign-in (invalid_grant). Start again."
+   },
+   {
+    "error": "logs didn't accept the sign-in. Start again."
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   }
+  ]
+ },
+ "a token endpoint off the issuer's origin": {
+  "results": [
+   {
+    "error": "mail sends its sign-in to a server it doesn't trust. Set its OAuth issuer and token endpoint to trust them.",
+    "untrusted": true
+   },
+   {
+    "error": "mail sends its sign-in to a server it doesn't trust. Set its OAuth issuer and token endpoint to trust them.",
+    "untrusted": true
+   },
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=mine&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "second",
+   null
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "OTHER",
+    "path": "/token",
+    "authorization": "Basic bWluZTpjbGllbnQtc2VjcmV0",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "OTHER",
+    "path": "/token",
+    "authorization": "Basic bWluZTpjbGllbnQtc2VjcmV0",
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "mine"
+     ]
+    ]
+   }
+  ]
+ },
+ "an outage keeps a grant and a refusal forgets it": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "first",
+   true,
+   null,
+   true,
+   "first",
+   null,
+   false
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   }
+  ]
+ },
+ "a refresh that gives a new refresh token": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "second",
+   "second"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r2"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   }
+  ]
+ },
+ "a token without a refresh token": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   true,
+   "first",
+   null,
+   null,
+   false
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   }
+  ]
+ },
+ "a token the server turns down early": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   },
+   "ok",
+   "first",
+   "second",
+   "second"
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "authorization_code"
+     ],
+     [
+      "code",
+      "c"
+     ],
+     [
+      "redirect_uri",
+      "http://127.0.0.1:PORT/callback"
+     ],
+     [
+      "code_verifier",
+      "VERIFIER"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/token",
+    "authorization": null,
+    "type": "application/x-www-form-urlencoded",
+    "body": [
+     [
+      "grant_type",
+      "refresh_token"
+     ],
+     [
+      "refresh_token",
+      "r"
+     ],
+     [
+      "resource",
+      "BASE/mcp"
+     ],
+     [
+      "client_id",
+      "registered"
+     ]
+    ]
+   }
+  ]
+ },
+ "metadata under an issuer's path": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp"
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server/tenant",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/openid-configuration/tenant",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/tenant/.well-known/openid-configuration",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   }
+  ]
+ },
+ "metadata in a sign-in challenge": {
+  "results": [
+   {
+    "authorizationUrl": "BASE/authorize?response_type=code&client_id=registered&redirect_uri=http%3A%2F%2F127.0.0.1%3APORT%2Fcallback&state=STATE&code_challenge=CHALLENGE&code_challenge_method=S256&resource=BASE%2Fmcp&scope=read+write"
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/prm",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "host": "BASE",
+    "path": "/register",
+    "authorization": null,
+    "type": "application/json",
+    "body": {
+     "client_name": "T3 Code",
+     "redirect_uris": [
+      "http://127.0.0.1:PORT/callback"
+     ],
+     "grant_types": [
+      "authorization_code",
+      "refresh_token"
+     ],
+     "response_types": [
+      "code"
+     ],
+     "token_endpoint_auth_method": "none"
+    }
+   }
+  ]
+ },
+ "a challenge that names another origin": {
+  "results": [
+   {
+    "error": "logs doesn't offer an OAuth sign-in."
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/openid-configuration",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   }
+  ]
+ },
+ "a server that takes no OAuth": {
+  "results": [
+   "noSignIn",
+   {
+    "error": "logs doesn't offer an OAuth sign-in."
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/openid-configuration",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "HEAD",
+    "host": "BASE",
+    "path": "/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   }
+  ]
+ },
+ "metadata past its size limit": {
+  "results": [
+   {
+    "error": "logs doesn't offer an OAuth sign-in."
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-protected-resource",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/mcp",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/oauth-authorization-server",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "host": "BASE",
+    "path": "/.well-known/openid-configuration",
+    "authorization": null,
+    "type": null,
+    "body": ""
+   }
+  ]
+ }
+}

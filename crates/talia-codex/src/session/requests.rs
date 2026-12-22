@@ -319,11 +319,10 @@ impl Shared {
     ) {
         let writer = self.adapter.host.settings_writer.as_ref();
         let written = match writer {
-            Some(writer) => {
-                writer
-                    .patch(json!({ "rememberCodexMcpToolApproval": kept }))
-                    .await
-            }
+            Some(writer) => writer
+                .update(json!({ "rememberCodexMcpToolApproval": kept }))
+                .await
+                .map(drop),
             None => Err(talia_kernel::cause(std::io::Error::other(
                 "nothing keeps settings here",
             ))),

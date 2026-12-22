@@ -1,6 +1,6 @@
-//! The seam for signing in to a server (`McpClientOAuth`, `McpSignIn`), which
-//! is not built here: whoever builds it provides [`McpSignIns`], and until then
-//! no sign-in is held and no server offers one.
+//! What the gateway and the servers' list ask of the sign-ins
+//! (`McpClientOAuth`). `signin.rs` provides [`McpSignIns`]; tests put fakes in
+//! its place.
 
 use async_trait::async_trait;
 use talia_model::ThreadId;
@@ -16,6 +16,12 @@ pub trait McpSignIns: Send + Sync {
 
     /// Whether a server no sign-in is held for asks for one.
     async fn offers_sign_in(&self, server: &McpServer) -> bool;
+
+    /// The server did not answer the check that followed: ask it anew next
+    /// time, in case it comes back with a sign-in.
+    fn unanswered(&self, server: &McpServer) {
+        let _ = server;
+    }
 
     /// The token to reach the server with; `refused` is one it has just turned
     /// down, to be renewed. `None`: the user has to sign in again.

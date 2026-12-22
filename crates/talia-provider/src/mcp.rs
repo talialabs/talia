@@ -2,7 +2,7 @@
 //! `provider-core/src/server/mcpSession.ts` and the session part of
 //! `McpProviderSessions.ts`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -98,6 +98,8 @@ pub struct StartupFailure {
 pub struct McpSessions {
     sessions: Mutex<HashMap<ThreadId, Arc<McpSession>>>,
     failures: watch::Sender<Vec<StartupFailure>>,
+    /// The servers reached through the gateway that wait for a sign-in.
+    waiting: Mutex<HashSet<(ThreadId, String)>>,
 }
 
 impl McpSessions {
@@ -111,7 +113,29 @@ impl McpSessions {
 
     pub fn set(&self, session: McpSession) {
         let thread_id = session.thread_id.clone();
+        self.waiting().retain(|(thread, _)| *thread != thread_id);
         self.sessions().insert(thread_id, Arc::new(session));
+    }
+
+    fn waiting(&self) -> MutexGuard<'_, HashSet<(ThreadId, String)>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The gateway could not sign a request of the thread in to the server, or
+    /// it could again.
+    pub fn set_gateway_sign_in(&self, thread_id: &ThreadId, server: &str, required: bool) {
+        let key = (thread_id.clone(), server.to_owned());
+        match required {
+            true => self.waiting().insert(key),
+            false => self.waiting().remove(&key),
+        };
+    }
+
+    /// Whether the thread's server behind the gateway waits for a sign-in
+    /// (`gatewaySignInRequired`): the agent only sees that it failed.
+    pub fn gateway_sign_in_required(&self, thread_id: &ThreadId, server: &str) -> bool {
+        self.waiting()
+            .contains(&(thread_id.clone(), server.to_owned()))
     }
 
     /// Forgets the thread's session if it still is this one.

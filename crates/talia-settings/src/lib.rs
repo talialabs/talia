@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
+use serde_json::{Value, json};
 use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
     ServerOptions,
@@ -185,13 +186,16 @@ impl SettingsReader for Lazy {
 
 #[async_trait]
 impl SettingsWriter for Lazy {
-    async fn patch(&self, patch: serde_json::Value) -> Result<(), Cause> {
-        let payload = serde_json::json!({ "patch": patch });
-        let service = self.get();
-        let written = service.update(&payload, SettingsClient::default()).await;
-        written
-            .map(drop)
-            .map_err(|error| talia_kernel::cause(std::io::Error::other(format!("{error:?}"))))
+    async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        // The answer is read below; which form the call gives does not matter.
+        let client = SettingsClient {
+            secret_references: true,
+            http_usage_limit_sources: true,
+        };
+        let payload = json!({ "patch": patch });
+        let updated = self.get().update(&payload, client).await;
+        updated.map_err(talia_kernel::cause)?;
+        Ok(self.get().settings())
     }
 }
 
