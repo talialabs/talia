@@ -8,8 +8,9 @@ use serde_json::json;
 use talia_app::Want;
 use talia_kernel::testing::id;
 use talia_kernel::*;
-use talia_model::RunAttemptId;
+use talia_model::{ProjectId, RunAttemptId};
 use talia_turn_start::{StartTurnEffect, Starter};
+use talia_vcs::Leases;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
@@ -82,8 +83,29 @@ impl Drop for Place {
     }
 }
 
+/// Where the threads of these cases work.
+const TREE: &str = "/work/tree";
+
+/// The leases of the server, for a start in [`TREE`].
+#[derive(Default)]
+struct Folders(Leases);
+
+#[async_trait]
+impl FolderLeases for Folders {
+    async fn undo(&self, _: &str, _: bool) -> FolderLease {
+        unreachable!()
+    }
+    async fn start_turn(&self, _: &ProjectId, _: Option<&str>) -> Result<FolderLease, Cause> {
+        Ok(self.0.start_turn(TREE, &[TREE.to_owned()]).await)
+    }
+    async fn open_terminal(&self, _: &str) -> FolderLease {
+        unreachable!()
+    }
+}
+
 struct Case {
     world: Arc<World>,
+    folders: Arc<Folders>,
     open: Arc<Semaphore>,
     handler: StartTurnEffect,
     released: Arc<Semaphore>,
@@ -110,9 +132,12 @@ fn case(delegated: bool, by: &str, valid: &[bool], not_ours: bool) -> Case {
     });
     let mut services = world.services();
     services.launches = Want::ready(Arc::new(Handle(slots)));
+    let folders = Arc::new(Folders::default());
+    services.leases = Want::ready(folders.clone());
     Case {
         handler: StartTurnEffect::new(Arc::new(Starter::new(services))),
         world,
+        folders,
         open,
         released: Arc::new(Semaphore::new(0)),
     }
@@ -182,6 +207,30 @@ async fn a_task_whose_slot_is_gone_waits_again() {
         expected.extend(["valid", "retry"]);
     }
     expected.push("valid");
+    expected.extend(STARTS);
+    expected.push("leave");
+    assert_eq!(case.world.called(), expected);
+}
+
+/// It can wait for hours, and others need the folder meanwhile.
+#[tokio::test]
+async fn a_task_that_waits_for_a_slot_leaves_its_folder_to_others() {
+    let case = case(true, "agent", &[false], false);
+    let others = async {
+        for waits in ["acquire", "retry"] {
+            while case.world.called().last().map(String::as_str) != Some(waits) {
+                tokio::task::yield_now().await;
+            }
+            let undo = case.folders.0.undo(TREE, true);
+            let limit = std::time::Duration::from_secs(20);
+            let undo = tokio::time::timeout(limit, undo).await;
+            drop(undo.unwrap_or_else(|_| panic!("it holds the folder in {waits}")));
+            case.open.add_permits(1);
+        }
+    };
+    let (started, ()) = tokio::join!(case.run(CancellationToken::new()), others);
+    started.unwrap();
+    let mut expected = vec!["acquire", "valid", "retry", "valid"];
     expected.extend(STARTS);
     expected.push("leave");
     assert_eq!(case.world.called(), expected);

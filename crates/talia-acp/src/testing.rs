@@ -17,6 +17,7 @@ use talia_kernel::Env;
 use talia_kernel::testing::CountingUuids;
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom};
+use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{
     AdapterError, AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread,
     InterruptTurn, McpSessions, OpenAdapterSession, OpenSession, ProviderAdapter, RuntimePolicy,
@@ -447,6 +448,20 @@ impl Flavor for Plain {
 
     fn mcp_over_http(&self) -> bool {
         self.mcp_over_http
+    }
+
+    fn retry_notice(&self, method: &str, params: &Value) -> Option<(String, ProviderFailure)> {
+        let (Some(session), Some(detail)) =
+            (params["sessionId"].as_str(), params["detail"].as_str())
+        else {
+            return None;
+        };
+        let failure = provider_failure(FailureInput {
+            message: Some(detail),
+            retryable: Some(true),
+            ..FailureInput::default()
+        });
+        (method == "_plain/retrying").then(|| (session.to_owned(), failure))
     }
 
     fn tool_exposure(&self) -> Option<&'static str> {

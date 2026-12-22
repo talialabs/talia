@@ -57,8 +57,10 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command
-  (`ensureCommandTranscripts`), and `prepared-run.retry` goes to the engine, not
-  to the launch service's `retryPreparation`.
+  (`ensureCommandTranscripts`). `prepared-run.retry` is dispatched and starts
+  the preparation (`RunPreparations`), after waiting for the folder of a stopped
+  run to be free. A client's Stop calls off a retry that still waits; a Stop
+  that another part of the server sends does not.
 - Compression of files over 16 MiB.
 - The advertised capabilities are `attachmentUploads`, `fileAttachments` and
   `wsAckWindow`; each feature adds its own through `EnvironmentCapabilities`.
