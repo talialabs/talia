@@ -123,6 +123,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// The pull request its card names.
+    pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
@@ -167,6 +169,7 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            pull: None,
             pinned: false,
             settled: false,
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
@@ -305,7 +308,13 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .unwrap_or_default(),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
     };
+    let pull = crate::commits::pulls::of_thread(
+        &thread.pull_requests,
+        thread.linked_pull_request.as_ref(),
+        thread.branch_pull_request.as_ref(),
+    );
     ThreadRow {
+        pull,
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),

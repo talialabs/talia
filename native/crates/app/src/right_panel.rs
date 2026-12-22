@@ -5,7 +5,7 @@ use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row,
 
 use crate::app::right::{SHARE, Surface};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::{diff_panel, icons, keys, sidebar, terminal_view};
 
 const LAUNCHER: &str = "launcher";
@@ -144,7 +144,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
-        Surface::PullRequest { .. } => &icons::BRANCH,
+        Surface::PullRequest { .. } => &icons::PULL_REQUEST,
     }
 }
 
@@ -216,10 +216,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
-        Surface::PullRequest { .. } => col()
-            .grow(1.0)
-            .center()
-            .child(text(surface.title()).font(SMALL).color(look.muted)),
+        Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
     }
 }
 
@@ -270,6 +267,10 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let surface = match keys::letter(event) {
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
         Some('d') if main.view.changes.is_some() => Surface::Diff,
+        Some('p') if main.thread_pull().is_some() => {
+            main.open_pull();
+            return true;
+        }
         _ => return false,
     };
     open(main, &surface, tx);
@@ -290,8 +291,21 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "D",
         unavailable: (!repository).then_some("Available for Git repositories."),
     };
-    let rows = terminal.into_iter().chain([diff]).map(|one| {
-        let title = one.surface.title();
+    let pull = main.thread_pull().map(|pull| Opens {
+        surface: Surface::PullRequest {
+            host: pull.host,
+            repository: pull.repository,
+            number: pull.number,
+        },
+        letter: "P",
+        unavailable: None,
+    });
+    let offered = terminal.into_iter().chain([diff]).chain(pull);
+    let rows = offered.map(|one| {
+        let title = match &one.surface {
+            Surface::PullRequest { number, .. } => format!("Pull request #{number}"),
+            surface => surface.title(),
+        };
         let line = row()
             .key(format!("open:{}", one.surface.id()))
             .role("button")
